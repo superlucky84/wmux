@@ -113,6 +113,13 @@ Claude 문서의 hooks와 구조화 입출력은 관측·연동 후보다. Stop�
 
 Antigravity는 hooks에서 종료 이유·백그라운드 작업 상태를 제공하며 구조화된 다회차 입출력을 문서화한다. headless 대화를 시작하는 것과 이미 실행 중인 TUI에 붙는 것은 별도 검증이다. [Antigravity hooks](https://antigravity.google/docs/hooks), [headless 입출력](https://antigravity.google/docs/cli/headless/).
 
+참고 구현 [AgentBridge](https://github.com/firejune/AgentBridge)의 README는 실행 중 세션에 전달하는 다음 통로를 기술한다(2026-11-04 확인, 미실증). 공식 문서에 없는 내부 인터페이스일 수 있어 버전 변화에 취약하다고 보고, Claude·Antigravity 실증의 출발점으로만 사용한다.
+
+- Claude Code·Desktop: 실행 중 세션의 메시지 소켓(`peerProtocol 1`)에 직접 전달한다. 소켓 위치·활성화 조건·터미널 CLI 지원 여부는 문서에 없다.
+- Antigravity: 로컬 `language_server` 또는 `agy --hub`에 ConnectRPC로 연결한다. 작업 중에는 `SendAgentMessage`로 시스템 메시지를 넣고, idle 세션은 빈 `SendUserCascadeMessage`로 깨운다. agy TUI 지원 여부는 문서에 없다.
+- Codex Desktop: `CODEX_HOME/ipc/ipc.sock`으로 진행 중 turn에 steer한다. wmux는 사용자가 명시하지 않은 진행 중 작업 변경을 피하므로(8절) app-server 대기열을 우선한다.
+- AgentBridge는 Codex를 `approvalPolicy: never`·전체 접근 권한으로 연다. wmux는 전달을 위해 대상의 승인·권한 설정을 바꾸지 않는다.
+
 ### 5.1. 어댑터의 공통 계약
 
 `probe`, `bind`, `observe`, `readReplies`, `submit`, `interrupt`, `resume`, `restart`, `listModels`를 책임별 인터페이스로 분리한다. 지원 기능별 결과는 `verified`, `limited`, `unsupported`, `unknown`으로 반환하고 근거 버전·검증 일자와 이유를 기록한다.
@@ -130,6 +137,8 @@ hooks는 관측 또는 수신함 조회의 후보이며, 정확히 한 번 전�
 tmux는 pane 캡처·키 입력·창 조작을 제공한다. 그러나 화면이 idle처럼 보이는 것과 사용자가 입력 중이 아닌 것은 같은 사실이 아니다. 화면 검사 후 키 입력까지의 사이에도 사용자가 입력할 수 있다. [tmux 매뉴얼](https://man.openbsd.org/tmux.1).
 
 따라서 네이티브 대기열·검증된 협조적 체크포인트를 우선한다. raw 키 입력만 가능한 연결은 미리보기·수동 조작 수준으로 구분하며, 사용자의 원래 입력과 충돌 없이 자동 전달된다는 출시 판정에 사용하지 않는다. 이 경로만 가능한 서비스는 요구사항을 충족한 것으로 선언하지 않고 실증 단계의 미해결 항목으로 남긴다.
+
+유사 도구 ntm은 TUI 붙여넣기·Enter로 전달하고 화면 판독으로 상태를 판정한다. 같은 방식은 wmux에서 미리보기·수동 조작 수준으로만 쓴다. 유사 도구 비교는 [요구사항 10.1절](REQUIREMENTS.md#101-유사-도구-조사)에 둔다.
 
 Phase 0의 격리 tmux 실험에서 사용자가 작성하던 합성 문자열 뒤에 별도 관제 문자열이 합쳐지는 현상을 재현했다. 이는 일반 TTY 입력의 위험 확인이며, 특정 서비스에 안전한 자동 전달을 구현·검증했다는 결과는 아니다.
 

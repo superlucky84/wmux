@@ -225,7 +225,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 - 완료: 요구사항 42개·시나리오 24개와 문서 초안, Go 진단 CLI·Bubble Tea UI 실증 코드, 두 모듈의 빌드·race 테스트·정적 검사, Codex stdio 메타데이터 조회·합성 tmux 입력 충돌 재현(사용자 터미널, 에이전트 쉘 재현). Codex 0.166.0의 대기열·상태·완료 인터페이스 조사, `probe codex-live` 격리 실시간 실증 도구와 자동 검사.
 - 현재 단계: Phase 0 진행 중. Phase 1과 제품의 자동 전달·공유·예약 구현에는 진입하지 않았다. Phase 0은 완료되지 않아 `Files:` 블록을 쓰지 않았다.
-- 다음 작업: (1) Codex 사용 한도 회복 후 `./bin/wmux probe codex-live --project .cache/phase0-codex/proj --allow-model-calls --verbose`를 실행해 결합·초안 보존·대기열 순서·답변 결합을 판정하고 [실증 기록](evidence/phase0/RESULTS.md)에 남긴다. (2) 통과하면 공유 daemon의 기존 세션 결합과 pane 대응 근거를 실증한다. (3) Claude, Antigravity 순으로 같은 형식의 격리 실증을 만든다. (4) 사용자가 실제 터미널·tmux에서 한글 입력기 조합(M-13)을 확인한다.
+- 다음 작업: (1) Codex 사용 한도 회복 후 `./bin/wmux probe codex-live --project .cache/phase0-codex/proj --allow-model-calls --verbose`를 실행해 결합·초안 보존·대기열 순서·답변 결합을 판정하고 [실증 기록](evidence/phase0/RESULTS.md)에 남긴다. (2) 통과하면 공유 daemon의 기존 세션 결합과 pane 대응 근거를 실증한다. (3) Claude, Antigravity 순으로 같은 형식의 격리 실증을 만든다. 출발점은 [설계 5절](DESIGN.md#5-서비스-연동의-근거와-검증-경계)의 AgentBridge 단서(Claude `peerProtocol` 소켓, Antigravity ConnectRPC `SendAgentMessage`·`SendUserCascadeMessage`)이며 승인·권한 설정은 바꾸지 않는다. (4) 사용자가 실제 터미널·tmux에서 한글 입력기 조합(M-13)을 확인한다.
 - 차단 요인: Codex 5시간 사용 한도 소진(2026-11-04 18시대). Claude·Antigravity 실증도 모델 호출이 필요해 사용량을 감안해 착수하지 않았다.
 - 미결 사항: IC-03의 전체 스택 선정, IC-13의 private 배포, IC-15의 실제 작업 제어 지원표와 상세 운영 정책.
 - 작업 환경: Go 1.27.3, Git `main`, remote `origin`(private `superlucky84/wmux`). 현재 에이전트 쉘은 Unix 소켓·격리 tmux 사용이 가능했다. 외부 Go 모듈 다운로드는 `GOPROXY=off`로 회피했다.

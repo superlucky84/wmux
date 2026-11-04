@@ -697,3 +697,19 @@ Phase 0에서 Go·Bubble Tea 실증 화면을 구현하고 자동 편집 상태 
 - Homebrew tap은 배포 패키지 정의를 제공하는 저장소다. `brew update`는 패키지 정보를 갱신하고, `brew upgrade`는 설치된 패키지를 새 버전으로 올린다. [Homebrew tap 관리 문서](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap).
 
 설치·업데이트 명령과 배포 저장소는 제품 배포 단계에서 실제로 검증한다. 현재 문서 작성 단계에서 Homebrew 패키지를 생성하거나 공개 배포한 것은 아니다.
+
+### 10.1. 유사 도구 조사
+
+2026-11-04에 각 저장소 README·소개 페이지로 확인했다. 직접 설치·실행하지 않았으며 기능 유무는 문서 기준이다. 제품 요구를 바꾸지 않고 차별점과 연동 단서를 기록한다.
+
+| 도구 | 성격 | wmux와의 관계 |
+| --- | --- | --- |
+| [ntm](https://github.com/Dicklesworthstone/ntm) | Go 기반 tmux 다중 에이전트 관제. Claude Code·Codex·Antigravity 등 지원, 대시보드, Agent Mail 메시지, 규칙 기반 coordinator, REST/SSE/WebSocket API. MIT + OpenAI/Anthropic Rider(내용 미확인) | 가장 가까운 도구. 주로 직접 띄운 pane을 관리하고, 전달은 TUI 붙여넣기·Enter, 상태는 화면 판독이다. 기존 세션 결합, 네이티브 경로의 충돌 없는 전달, 메인 AI의 자연어 조건부 예약은 문서에 없다 |
+| [Claude Squad](https://github.com/smtg-ai/claude-squad) | 여러 에이전트를 git worktree로 격리해 병렬 실행하는 TUI 세션 관리자. AGPL-3.0 | worktree 단계(RQ-33)의 참고. 에이전트 간 결과 전달은 범위 밖 |
+| [tmai](https://github.com/trust-delta/tmai) | Claude Code hooks 기반 상태 감시, WebUI 지시·승인, 프로젝트별 Producer 세션. MIT | 관측·메인 세션 참고. 조건부 후속 작업·예약은 v3.0.0에서 제거됐다 |
+| [coders](https://github.com/jayphen/coders), oh-my-claudecode | 메인 에이전트가 하위 세션을 띄워 작업을 나눈다. coders는 Redis 필요 | 새 세션 위임형. 기존 세션 관제와 다르다 |
+| superharness, handoff-cli | Claude Code·Codex 사이의 대기열·인계 CLI | 관제 UI 없음. 대기열·인계 계약 참고 |
+| [AgentBridge](https://github.com/firejune/AgentBridge) | 열려 있는 Claude·Codex·Antigravity 세션에 네이티브 통로로 메시지를 넣어 에이전트끼리 질문·인계를 주고받게 하는 Python 브리지. 주 대상은 데스크톱 앱, 주로 에이전트가 스킬로 호출. MIT | 연동 단서로 유용하다(설계 5절). Codex를 승인 없음·전체 권한으로 여는 등 자율 실행 쪽이며, 사람 중심 관제·공유 기본 OFF인 wmux 정책과 다르다 |
+| `codex agents` | Codex 내장 Agent Command Center. 공유 daemon의 Codex 세션 조회 | Codex 전용. 다른 서비스와의 결합·전달은 범위 밖 |
+
+정리: tmux에서 여러 AI를 한 화면에 모아 보는 기능은 기존 도구로 상당 부분 가능하다. wmux의 차별점은 이미 사용 중인 세션을 그대로 관제에 넣는 것, 키 입력 대신 검증된 네이티브 경로로 사용자 입력과 충돌 없이 전달하는 것, 선택한 메인 AI에게 자연어로 조건부 후속 작업을 맡기고 공유 범위를 사용자가 통제하는 것이다. Phase 0 실증이 이 차별점의 성립 여부를 판정한다.
