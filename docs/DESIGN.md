@@ -1,7 +1,7 @@
 # wmux 설계 초안
 
 - 상태: 설계 초안과 Phase 0 진단·TUI·Codex 대기열 실증 도구 구현. 자동 전달·공유·예약의 제품 구현은 아직 없다. 문서·도움말·메타데이터 확인과 실제 작업 제어 검증을 구분한다.
-- 갱신: 2026-11-04
+- 갱신: 2026-11-05
 - 요구사항: [REQUIREMENTS.md](REQUIREMENTS.md)
 - 구현 계획: [IMPLEMENT.md](IMPLEMENT.md)
 - 검증 계획: [MANUAL_TEST_CHECKLIST.md](MANUAL_TEST_CHECKLIST.md)
@@ -36,6 +36,7 @@ worktree와 인계 묶음은 다음 단계, 합류 조건·템플릿·메인 교
 | [ ] IC-13 | Homebrew tap과 private 배포물 인증 방식을 배포 단계에서 결정한다. 저장소는 private로 유지한다. | 현재 저장소를 공개로 전환하거나 별도 저장소를 생성하는 결정은 포함하지 않는다. DC-28, M-20, M-21. |
 | [x] IC-14 | 재시작 시 자동화는 일시정지 상태로 복구하고, 연결·전송 결과를 확인한 뒤 사용자가 재개한다. | 결과 불명 작업과 오래된 관측값이 즉시 실행되는 일을 막는다. DC-29, DC-38, M-09, M-10, M-21. |
 | [ ] IC-15 | 실제 터미널·CLI 버전별 지원표와 운영 기본값을 Phase 0 결과로 확정한다. | 문서에 인터페이스가 있는 것과 기존 세션에서 동작하는 것은 다르다. DC-35, DC-37, M-04, M-13, M-31. |
+| [x] IC-16 | 목록 레이어를 관제탑 → 소속 세션의 두 단계로 구성한다. 탑 선택은 관제 화면, 세션 선택은 원래 CLI 이동으로 구분한다. | 사용자 확정 그룹 단위(DC-45)를 보존한다. 동일 프로젝트·별칭을 가진 탑을 합치지 않고 선택을 공유 권한 변경으로 해석하지 않는다. 세부 키맵·실제 tmux 동작은 DC-46, M-34에서 실증한다. |
 
 ## 3. 구성과 책임
 
@@ -63,7 +64,7 @@ flowchart LR
 | tmux 연결부 | 명시한 서버의 pane 발견·미리보기·이동·새 pane 실행과 생존 확인을 담당한다. |
 | 저장소 | 정책·가입 상태·대기열·규칙·선택된 답변 스냅샷·전송 기록을 보존한다. |
 
-한 사용자 데몬을 기본 단위로 하고 첫 UI는 한 관제탑을 관리한다. `controller_id`로 자료를 구분하되 여러 관제탑을 동시에 편집하는 제품 기능은 추가 범위로 만들지 않는다. UI를 닫아도 데몬과 이미 등록된 작업은 계속된다. 데몬 종료와 에이전트 종료는 별도 동작이다.
+한 사용자 데몬을 기본 단위로 하고 UI는 한 번에 한 관제탑을 관리한다. RQ-44에 따라 목록 레이어에서 여러 관제탑의 메타데이터와 소속 세션을 조회하고 원하는 탑 또는 원래 CLI로 이동할 수 있다. `controller_id`로 자료를 구분하며 여러 관제탑의 동시 편집·일괄 지시는 이번 범위에 포함하지 않는다. UI를 닫아도 데몬과 이미 등록된 작업은 계속된다. 데몬 종료와 에이전트 종료는 별도 동작이다.
 
 클라이언트 통신은 사용자 전용 Unix socket과 버전이 있는 요청·응답·이벤트 형식을 후보로 사용한다. 권한은 같은 OS 사용자로 제한하고 외부 네트워크 리스너는 첫 버전 범위에 포함하지 않는다. 메인 프로세스의 표준 입출력 스트림과 사용자 TUI 출력은 분리한다.
 
@@ -97,7 +98,7 @@ internal/integrations/     알림·클립보드·초기 설정
 
 ## 5. 서비스 연동의 근거와 검증 경계
 
-2026-11-04 확인: 사용자가 Go 1.27.3과 Git을 준비했다. tmux 3.5a, Codex CLI 0.166.0, Claude Code 2.1.311, agy 1.4.5의 버전·도움말을 확인했다. 사용자가 실행한 Codex stdio 초기화·모델 목록 조회와 격리 tmux의 합성 입력 충돌 재현 결과도 받았다. 실제 사용 세션에 지시하거나 모델 작업을 실행하지 않았다. [실증 기록](evidence/phase0/RESULTS.md)에 출처와 미실증 항목을 구분했다. 아래 표는 연동 후보이며 제품 지원 합격표가 아니다.
+2026-11-04 초기 확인: 사용자가 Go 1.27.3과 Git을 준비했다. tmux 3.5a, Codex CLI 0.166.0, Claude Code 2.1.311, agy 1.4.5의 버전·도움말을 확인했고 초기 진단은 모델 호출 없이 수행했다. 이후 집 PC에서 Codex 격리 실증을 모델 호출 5회로 통과했다(5.3절). 이 PC의 agy는 미설치다. [실증 기록](evidence/phase0/RESULTS.md)에 출처와 미실증 항목을 구분했다. 아래 표는 연동 후보이며 제품 지원 합격표가 아니다.
 
 | 서비스 | 기존 세션 연결 후보 | 메인 에이전트 후보 | Phase 0에서 확인할 사항 |
 | --- | --- | --- | --- |
@@ -107,7 +108,7 @@ internal/integrations/     알림·클립보드·초기 설정
 
 Codex 공식 문서는 app-server의 thread·turn 이벤트, 모델 목록 조회와 기존 세션 메시지 등록 명령을 제공한다. 메시지 등록 성공만으로 실행·완료를 확인한 것으로 보지 않는다. [OpenAI App Server](https://learn.chatgpt.com/docs/app-server), [Codex 개발 명령](https://learn.chatgpt.com/docs/developer-commands).
 
-메타데이터 진단은 JSONL인 `app-server --stdio`를 사용한다. Unix socket은 WebSocket 프레이밍이 필요하며, Phase 0에서 표준 라이브러리 기반 최소 클라이언트를 구현해 격리 app-server 실증에 사용한다. 사용자의 공유 daemon 연결은 격리 실증 통과 뒤 별도로 검증한다. `app-server proxy`를 JSONL로 가정한 초기 실험은 시간 초과였으며 지원 근거에서 제외했다.
+메타데이터 진단은 JSONL인 `app-server --stdio`를 사용한다. Unix socket은 WebSocket 프레이밍이 필요하며, Phase 0의 최소 클라이언트로 격리 app-server와 기존 공유 daemon의 테스트 fixture 연결을 확인했다. 임의의 기존 사용 pane 결합은 별도다. `app-server proxy`를 JSONL로 가정한 초기 실험은 시간 초과였으며 지원 근거에서 제외했다.
 
 Claude 문서의 hooks와 구조화 입출력은 관측·연동 후보다. Stop에는 마지막 응답과 백그라운드 작업 정보가 있을 수 있지만, Stop 자체를 사용자가 맡긴 업무의 성공 판정으로 해석하지 않는다. [Claude hooks](https://code.claude.com/docs/en/hooks), [CLI reference](https://code.claude.com/docs/en/cli-reference).
 
@@ -119,6 +120,20 @@ Antigravity는 hooks에서 종료 이유·백그라운드 작업 상태를 제�
 - Antigravity: 로컬 `language_server` 또는 `agy --hub`에 ConnectRPC로 연결한다. 작업 중에는 `SendAgentMessage`로 시스템 메시지를 넣고, idle 세션은 빈 `SendUserCascadeMessage`로 깨운다. agy TUI 지원 여부는 문서에 없다.
 - Codex Desktop: `CODEX_HOME/ipc/ipc.sock`으로 진행 중 turn에 steer한다. wmux는 사용자가 명시하지 않은 진행 중 작업 변경을 피하므로(8절) app-server 대기열을 우선한다.
 - AgentBridge는 Codex를 `approvalPolicy: never`·전체 접근 권한으로 연다. wmux는 전달을 위해 대상의 승인·권한 설정을 바꾸지 않는다.
+
+Claude의 다음 실증은 현재 터미널 CLI가 자체 fixture의 `~/.claude/sessions/<pane_pid>.json`에 `sessionId`·`peerProtocol`·`messagingSocketPath`를 제공하는지 확인한다. AgentBridge의 [sessions.py](https://github.com/firejune/AgentBridge/blob/f766d7489e42862245ed4eee99584e80cb071117/skill/agent-bridge/scripts/sessions.py)·[bridge.py](https://github.com/firejune/AgentBridge/blob/f766d7489e42862245ed4eee99584e80cb071117/skill/agent-bridge/scripts/bridge.py)가 근거이며 공식 지원 계약은 아니다. 첫 확인은 모델 호출·키 파일 읽기·소켓 전달 없이 진행한다. CLI 로그인 상태는 CLI 명령의 상태 필드만 확인하고 계정 식별자는 보존하지 않는다. 신뢰 확인 화면에는 응답하지 않으며, 테스트 CLI에만 safe-mode·도구 비활성화를 적용해 사용자 설정과 hooks를 실행하지 않는다.
+
+공식 [Channels](https://code.claude.com/docs/en/channels-reference)는 MCP 서버의 알림으로 세션에 메시지를 넣는 별도 후보지만 연구 미리보기이며 사용자 정의 채널의 별도 활성화가 필요하다. 기존 세션 무중단 결합·입력 보존을 검증한 근거로 취급하지 않는다.
+
+2026-11-05 사용자 승인 후 해당 테스트 폴더만 Claude에서 신뢰했고, 실제 터미널 fixture의 PID·sessionId·cwd 일치, peerProtocol 1·소켓 존재·idle 상태를 모델 호출 없이 확인했다. 후속 실증은 `spikes/claude/probe.py`에 둔다. 초기 직접 입력 답변과 native idle을 확인하고 한글 초안을 남긴 뒤, 그 fixture의 로컬 메시징 전용 key만 메모리에서 읽어 auth/user NDJSON을 보낸다. CLI 로그인 토큰·Keychain을 직접 읽거나 재사용하지 않는다. 소켓 EOF는 접수·실행 성공으로 처리하지 않고, 정확한 fixture transcript에서 입력·답변과 native idle, 초안 보존·비병합을 추가 확인한다. 소켓 전송 이후 불명 상태는 재시도하지 않는다. 도구·hooks·MCP는 테스트 CLI에만 비활성화하며 전역 설정은 변경하지 않는다.
+
+같은 날 실제 모델 호출 2회로 직접 입력과 peer 소켓 입력·답변·native idle, 한글 초안 보존·비병합을 확인했다. 다만 보낸 msg_id가 관측한 transcript의 uuid/msg_id 필드에 그대로 유지되는 근거는 없어 `automatic_delivery=limited`로 판정한다. EOF를 접수 확인으로 승격하거나 자동 재전송하지 않는다. 작업 중 전달 순서·초안 원문 제출·hooks 재적용·질문/권한/실패 조합은 아직 확인하지 않았다. [Claude peer 실증](evidence/phase0/claude-peer-home.json). fixture 프로세스는 종료하고 소량의 테스트 대화 기록은 CLI의 자체 기록에 남겼다.
+
+후속 조사에서 같은 fixture의 user 기록에 `origin.kind=peer`, `origin.msg_id`, `origin.verifiedPeerPid`와 별도의 native `uuid`, `turnPosition`이 있음을 확인했다. 첫 실증의 제한 판정은 최상위 uuid/msg_id만 본 검사 범위에 따른 것이며, 전송 ID가 저장되지 않는다고 단정하지 않는다.
+
+확장 실증 `--extended`는 보낸 msg_id·로컬 송신 PID·session ID를 해당 origin과 대조하고 단일 native user UUID를 접수 근거로 고정하는 경로를 확인한다. 답변은 같은 session의 parentUuid 연결과 assistant의 `stop_reason=end_turn`으로 이 user 기록에 결합한다. 누락·중복·다른 PID·끊긴 연결은 접수/완료로 승격하지 않는다. 보존된 한글 초안의 원문 제출, native working 상태 중 peer 전달, 서로 다른 native turn/assistant ID의 응답 순서를 추가 확인한다. 이는 합성 turn의 응답 종료 검증이며 일반 업무 완료·질문·권한·실패의 검증은 별도다. 소켓 기록 이후 불명 상태는 계속 자동 재전송하지 않는다. 관련: IC-05, IC-06, IC-07, IC-09, M-04, M-07, M-10, M-31.
+
+2026-11-05 확장 실증을 모델 호출 5회로 통과했다. origin.msg_id와 확인된 송신 PID → native user UUID → parentUuid/end_turn 답변 연결을 확인했다. 한글 초안은 원문 그대로 제출됐고, native busy 상태에서 보낸 peer 지시는 기존 응답을 끝낸 뒤 별도 turn 5에서 응답했다(기존 turn 4). [확장 결과](evidence/phase0/claude-peer-extended-home.json)의 판정은 peer_extended_verified / candidate다. 초기 limited 결과는 당시 검사 범위의 이력으로 남긴다. hooks 적용 시점·질문/권한/실패·임의 기존 사용자 세션과 제품의 복구·재전송은 아직 미실증이다.
 
 ### 5.1. 어댑터의 공통 계약
 
@@ -144,7 +159,7 @@ Phase 0의 격리 tmux 실험에서 사용자가 작성하던 합성 문자열 �
 
 ### 5.3. Codex 연동 후보 경로
 
-Codex 0.166.0 설치본 스키마와 Phase 0 격리 실증에서 정한 후보다. 실제 결합·전달은 아직 미실증이며 [실증 기록](evidence/phase0/RESULTS.md#codex-네이티브-대기열-실증)의 결과로 확정한다.
+Codex 0.166.0 설치본 스키마와 Phase 0 격리 실증에서 정한 후보다. 2026-11-04 격리 app-server의 실제 TUI에서 thread 결합·네이티브 대기열 전달·초안 보존·답변 결합·작업 순서를 확인했다. 공유 daemon의 기존 세션과 pane 대응은 여전히 미실증이다. [실증 기록](evidence/phase0/RESULTS.md#codex-네이티브-대기열-실증)의 범위로 판정한다.
 
 - 연결: 일반 `codex` TUI는 공유 로컬 app-server daemon을 자동 시작해 사용한다. 어댑터는 같은 daemon의 제어 소켓에 WebSocket 클라이언트로 붙는다. 소켓 경로는 `codex app-server daemon version`에서 얻고 추측하지 않는다.
 - 결합: 네이티브 thread ID를 `thread/resume`으로 구독한다. 첫 turn이 저장되기 전의 thread는 구독이 거절될 수 있으므로 재시도하고, 그동안 연결 상태를 `unknown`으로 둔다. 여러 thread 중 pane과의 대응을 추측하지 않는다. pane 결합 근거(예: 참여 명령의 `TMUX_PANE`과 thread의 cwd·시작 정보)는 별도로 실증한다.
@@ -152,6 +167,18 @@ Codex 0.166.0 설치본 스키마와 Phase 0 격리 실증에서 정한 후보�
 - 완료: `turn/completed`의 상태가 `completed`이고 해당 turn의 마지막 `agentMessage`를 스냅샷으로 고정한다. thread의 `waitingOnApproval`·`waitingOnUserInput` 플래그와 `failed`·`interrupted`는 완료로 보지 않는다. 논리적 업무 완료 판정은 7절의 기준을 따른다.
 - 보호: 관측 클라이언트는 승인·사용자 입력 요청에 응답하지 않는다. 사용 한도는 모델 호출 없이 `account/rateLimits/read`로 확인할 수 있으며, 실증 도구는 일반 사용 불가 시 실행 전에 멈춘다. 제품의 사용량 감지·서비스 교체는 범위 미확정 후보로 유지한다.
 - 폴더 신뢰: 처음 쓰는 경로는 TUI가 신뢰 확인을 요구하고 사용자 설정에 저장한다. wmux는 이 화면에 대신 응답하지 않는다.
+
+#### 공유 daemon·pane 대응 실증
+
+Phase 0의 별도 `probe codex-shared`는 이미 실행 중인 daemon의 `version` 응답에서 소켓을 얻는다. daemon을 시작·재시작·종료하거나 사용자의 기존 대화 목록을 수집하지 않는다. 테스트용 격리 tmux에 같은 프로젝트의 Codex TUI 두 개를 띄워 cwd가 같아도 서로 다른 pane·네이티브 대화임을 확인한다.
+
+2026-11-04 이 경로를 모델 호출 3회로 통과했다. 두 fixture의 원본 turn·cwd·pane 프로세스를 대조하고 A의 대기열 clientId/답변·한글 초안과 B의 원래 turn/초안 보존을 확인했다. 테스트 thread 2개를 보관하고 daemon을 유지했다. [공유 실증 결과](evidence/phase0/codex-shared-home.json). /status의 Session 필드는 이 새 root fixture에서 thread ID와 일치했으며, 임의 하위 thread·session tree나 기존 사용자 pane에 일반화하지 않는다.
+
+테스트 pane의 `/status`에서 명시적인 대화 ID를 읽는 경로를 우선 실증한다. UUID가 없거나 여러 개여서 확정할 수 없으면 차단하고 cwd·생성 순서·전체 목록 차이로 대체하지 않는다. pane ID·PID·프로세스 시작 시각을 함께 기록하고 전송 직전에 재검사한다. 이 경로는 테스트 TUI의 참여 절차 실증이며, 임의 사용 pane의 무인 자동 결합을 확정하지 않는다.
+
+공유 관측 클라이언트는 처음에는 허용 thread가 없고, fixture에서 확인한 ID만 범위에 추가한다. thread별 RPC·이벤트·서버 요청은 이 범위를 검사한다. 다른 thread 및 thread를 식별하지 못한 승인 요청에는 응답하지 않고 내용도 보존하지 않는다. 테스트 thread의 승인 요청만 거절한다. 전체 목록 조회·설정 변경·일반 작업 시작 RPC는 허용하지 않는다.
+
+검증은 TUI 직접 입력의 기존 turn 확인 → 선택한 pane에 한글 초안을 남김 → 해당 thread에 네이티브 대기열 전달 → clientId/답변·초안 보존 → 같은 cwd의 다른 fixture가 영향을 받지 않음 순서다. 종료 시 fixture tmux와 확인한 테스트 thread만 정리·보관하고 공유 daemon은 유지한다. 사용 한도 확인과 `--allow-model-calls`를 적용한다. 근거: DC-05, IC-05, M-02, M-04, M-18, M-31.
 
 ## 6. 세션 초대·제외·실행
 
@@ -284,11 +311,36 @@ wmux doctor
 
 구체적 테마·키맵·최소 크기는 후보 비교와 실제 사용 환경 검증에서 정한다. 화면 구성만으로 QG 항목이 합격했다고 기록하지 않는다.
 
+### 11.1. 관제탑별 목록 레이어
+
+확정된 구조는 `관제탑 → 소속 세션`이다(RQ-44, DC-45). 다음 화면은 표시·조작의 설계안이며 실제 연결 상태가 아니다.
+
+```text
+관제탑 · 세션 선택                      검색: 로그인
+▾ 로그인 기능  [메인 Codex / 선택 모델]  2 세션 · 주의 1
+    A  Claude       진행 중    로그인 API 구현     api
+  › B  Codex        권한 대기  테스트 실행 확인    api
+▾ 기술 조사    [메인 Claude / 선택 모델] 1 세션
+    C  Antigravity  완료       의존성 조사         web
+
+↑↓ 선택  ←→ 접기/펼치기  Enter 열기  Esc 닫기
+```
+
+- 호출: tmux 팝업 또는 관제 UI의 레이어로 같은 목록을 연다. 사용자가 언급한 `b + p`는 호출 경험의 참고다. tmux prefix와 후속 키를 구분하고, 실제 바인딩은 setup에서 충돌을 확인한 후 정한다(DC-46). Phase 0 데모의 F3는 내부 실증용이다.
+- 탐색: 그룹 헤더도 선택할 수 있다. 헤더에서 Enter는 그 관제탑의 메인 관제 화면을 열고, 세션 행에서 Enter는 해당 세션의 원래 pane으로 이동한다. 좌우 키로 그룹을 접고 펼치며 검색 결과에도 소속 탑을 남긴다. 검색·필터는 소속 관계를 변경하지 않는다.
+- 표시: 그룹에는 이름·메인 서비스/모델·세션 수·주의 수를 표시하는 안을 사용한다. 모델·상태를 확인하지 못했으면 불명으로 표시한다. 세션에는 별칭·서비스·상태·요약·프로젝트를 표시한다. 빈 관제탑·일치 항목 없음·연결 끊김도 별도 상태로 표시한다.
+- 선택 계약: 행은 인덱스나 별칭 대신 `controller_id`와 불변 `session_id`로 고정한다. 이동 직전에 가입 세대와 pane 결합을 다시 검사한다. 갱신으로 대상이 사라지면 다른 행을 자동 선택·실행하지 않고 갱신을 안내한다.
+- 편집 상태: 레이어의 이동 키·검색·Enter를 기존 메시지 입력창에 전달하지 않는다. 취소하면 초안·커서·스크롤·포커스를 복원한다. 관제탑 전환 시 편집 상태는 원래 `controller_id`에 보존하고 새 탑에는 그 탑의 상태를 연다. 이전 초안을 새 대상에 제출하지 않는다. 구체적 저장 수명은 DC-46에서 정한다.
+- tmux 이동: 호출한 클라이언트를 식별해 그 클라이언트만 선택한 pane으로 이동시킨다. 관제 UI의 대상 선택과 원래 CLI 이동은 별도 동작이며, 목록 선택으로 지시·승인·가입·공유 설정을 바꾸지 않는다.
+- Phase 0 경계: 합성 관제탑 두 개와 세션으로 열기·접기·검색·선택 의도·취소를 실증한다. Enter는 이동할 대상의 미리보기만 남기고 실제 탑·pane·전송 대상은 바꾸지 않는다. 실서비스 조회·상태 집계·편집 상태의 탑별 복원은 Phase 1·3의 제품 구현에서 검증한다.
+
+ccmux의 팝업 호출, 그룹 접기·펼치기와 Enter 선택을 참고했다. wmux의 관제탑 그룹 계약과 권한 정책은 위에서 정의한다. [팝업 호출](https://ccmux.dev/docs/getting-started/), [키보드 조작](https://ccmux.dev/docs/keyboard-controls/). 검증: M-13, M-34.
+
 ## 12. 데이터와 복구
 
 | 자료 | 주요 필드·목적 |
 | --- | --- |
-| 관제 설정 | controller ID, main provider/model, tmux 서버, 자동화·공유 정책 세대 |
+| 관제 설정 | controller ID, 표시 이름, main provider/model, tmux 서버, 자동화·공유 정책 세대. 목록은 이 설정과 소속 세션의 최소 메타데이터를 조회한다. |
 | 세션·가입 | 불변 session ID, 별칭, provider/native ID, pane 결합, 가입 세대·유효 상태 |
 | 관측·작업 실행 | 원본 이벤트 ID, 상태 근거, 관측 세대, task run ID, native turn, 종료 사유 |
 | 답변 스냅샷 | reply ID, 원본 작업·turn, 선택 범위, 내용·해시·시각·잘림 여부 |

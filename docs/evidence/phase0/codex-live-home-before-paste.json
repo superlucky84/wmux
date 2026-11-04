@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "provider": "codex",
+  "transport": "unix_websocket",
+  "status": "blocked",
+  "isolated_server": true,
+  "isolated_tmux": true,
+  "codex_version": "codex-cli 0.166.0",
+  "steps": [
+    {
+      "name": "private_app_server",
+      "result": "pass"
+    },
+    {
+      "name": "observer_connected",
+      "result": "pass",
+      "detail": "experimentalApi=true"
+    },
+    {
+      "name": "usage_preflight",
+      "result": "pass",
+      "detail": "allowed"
+    },
+    {
+      "name": "tui_ready",
+      "result": "pass"
+    },
+    {
+      "name": "bind_thread",
+      "result": "fail",
+      "detail": "resume: rpc_error_-32600; the first turn was never persisted (usage limit or startup failure)"
+    }
+  ],
+  "usage_preflight": "allowed",
+  "thread_bound": false,
+  "draft_preserved": false,
+  "draft_submitted_intact": false,
+  "queue_client_id_bound": false,
+  "reply_bound": false,
+  "server_requests_declined": 0,
+  "thread_archived": false,
+  "error_class": "thread_subscribe_failed",
+  "automatic_delivery": "unverified",
+  "model_calls": 1
+}

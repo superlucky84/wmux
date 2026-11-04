@@ -1,16 +1,18 @@
 # Phase 0 실증 기록
 
-- 일자: 2026-11-04
+- 일자: 2026-11-04~05
 - 상태: 진행 중. 자동 전달·기존 네이티브 대화 연결·업무 완료 판정의 제품 합격은 아직 없다.
 - 범위: 표준 라이브러리 기반 Go 진단 CLI와 별도 Bubble Tea TUI 실증 모듈, 격리 app-server를 사용하는 Codex 실시간 실증 도구.
-- 실제 모델 작업 완료: 0. Codex 실시간 실증의 TUI 입력 제출 시도 3회는 사용 한도 소진으로 turn이 기록되지 않았다. 실제 사용 세션·공유 daemon에 지시·중단을 하지 않았다.
-- 사용자 설정 변경: 사용자 승인 아래 `~/.codex/config.toml`에 테스트 폴더 `.cache/phase0-codex/proj`의 신뢰 항목 1개를 추가했다. 그 외 설정은 바꾸지 않았다.
+- 실제 모델 작업 완료: 격리 Codex 실증 5회 + 공유 daemon fixture 3회 + Claude peer fixture 2회 + Claude 확장 fixture 5회 = 15회. 초기 다른 PC의 TUI 제출 시도 3회와 집 PC의 paste 보강 전 시도에서는 turn이 기록되지 않았다. 사용 중인 대화에는 지시·중단하지 않았고 공유 daemon을 재시작·종료하지 않았다.
+- 사용자 설정 변경: 다른 PC에 이어, 집 PC에서도 사용자 확인·승인 아래 `~/.codex/config.toml`에 테스트 폴더 `/Users/superlucky84/project/wmux/.cache/phase0-codex/proj`의 신뢰 항목 1개만 추가했다. 이 PC에 없던 Go 1.27.3을 Homebrew로 설치하고 고정된 TUI 모듈 의존성을 받았다.
 
 ## 환경과 실행 경계
 
 Go 1.27.3 darwin/arm64, tmux 3.5a, Codex CLI 0.166.0, Claude Code 2.1.311, Antigravity CLI 1.4.5를 확인했다. 사용자가 일반 터미널에서 Go 설치·Git 초기화·TUI 모듈 다운로드를 수행했다.
 
 이전 에이전트 쉘에서는 외부 Go 모듈 호스트 조회와 Unix 소켓 접근이 제한됐다. 2026-11-04 이어서 작업한 에이전트 쉘에서는 Unix 소켓·격리 tmux 생성이 가능해 `probe tmux`와 Codex 실시간 실증을 직접 실행했다. 이미 사용자가 받은 의존성은 오프라인으로 빌드·검사했다. 실제 소켓 실증은 사용자가 일반 터미널에서 실행하고 반환한 JSON을 별도 출처로 기록한다.
+
+집 PC 이어서 작업: Go 1.27.3 darwin/arm64, tmux 3.5a, Codex 0.166.0, Claude 2.1.311을 확인했다. 이 PC에는 Antigravity(`agy`)가 없다. 네트워크·홈 디렉터리 쓰기가 필요한 의존성 준비와 Codex 실증은 승인된 실행 환경에서 수행했다. 이전 PC의 신뢰 설정·캐시·바이너리를 그대로 사용할 수 있다고 가정하지 않았다.
 
 ## 확인한 항목
 
@@ -24,8 +26,9 @@ Go 1.27.3 darwin/arm64, tmux 3.5a, Codex CLI 0.166.0, Claude Code 2.1.311, Antig
 | TUI 상태 갱신·리사이즈·포커스 | 초안·커서·읽던 기록 위치 보존 테스트 통과 | 자동화된 편집 상태 불변식 확인 |
 | 긴 붙여넣기 | 한글·영문 300줄 보존과 추가 줄바꿈 테스트 통과 | 전송 없이 편집을 계속할 수 있음 |
 | Unix socket WebSocket 클라이언트 | 표준 라이브러리 기반 RFC 6455 최소 구현. 핸드셰이크 검증·조각난 메시지·ping/pong·마스킹·크기 제한 자동 검사 통과 | 실증 도구의 연결 수단. 공유 daemon 연결의 합격 아님 |
-| 실시간 RPC 관측 클라이언트 | 허용 목록 밖 메서드 차단, 승인 등 서버 요청 자동 거절, 순서가 바뀐 응답 연결, 스트림 종료 시 대기 호출 실패 자동 검사 통과 | 관측·대기열 실증용. 승인 응답·작업 시작 기능 없음 |
+| 실시간 RPC 관측 클라이언트 | 허용 목록 밖 메서드 차단, 승인 등 서버 요청 자동 거절, 순서가 바뀐 응답 연결, 스트림 종료 시 대기 호출 실패 자동 검사 통과 | 관측·대기열 실증용. turn/start·승인 허용은 하지 않으며 대기열 접수·시작 경로만 허용 |
 | PTY 실행 | 80×24 PTY에 한글·영문 두 줄을 bracketed paste로 입력, 상태 갱신 #1·#2 후 보존, Ctrl+C 종료 코드 0 | PTY 입력·렌더링 확인. macOS 입력기의 실제 조합 과정·사용자 tmux UI 판정은 미완료 |
+| 관제탑별 목록 레이어 | F3/--picker, 관제탑별 소속·검색·접기·선택 미리보기·빈 탑·대상 소실·입력 상태 보존 검사. 36×17 이상 크기 제한, 그 미만에서는 선택 차단. 80×24 PTY에서 세션 선택 미리보기·정상 종료 | 합성 자료 기반 UI 실증. 실제 관제탑 조회·pane 이동·전역 tmux 호출은 미실증. [스냅샷](tower-picker-demo.txt) |
 
 ## 자동 검사
 
@@ -41,6 +44,8 @@ GOCACHE=/tmp/wmux-go-build GOPROXY=off go -C spikes/tui vet ./...
 RPC 검사는 알림의 비보존, 불필요한 서버 요청 거절, 작업·인증 쓰기 명령 차단, 잘못된 ID·JSON·결과 없는 응답·RPC 오류·과도한 프레임·EOF·시간 초과를 다룬다. 오류 메시지의 원문·계정 정보는 진단 결과에 출력하지 않는다.
 
 TUI 검사에서 300줄을 붙여넣은 후 추가 줄바꿈이 막히는 기본 textarea 높이 제한을 재현했다. 작은 표시 영역과 편집 가능 줄 수를 분리하도록 실증 화면의 legacy `MaxHeight` 제한을 해제한 뒤 같은 회귀 검사를 통과했다.
+
+집 PC에서 목록 레이어와 Codex 실증 입력 보강 후 `GOCACHE=/tmp/wmux-go-build GOPROXY=off make build test vet`를 실행했다. 두 모듈 빌드·race 테스트·vet 모두 종료 코드 0이다. 목록의 최초 36×17 크기 검사는 테두리와 패딩 때문에 높이 19로 실패했고, 콘텐츠 너비와 프레임 너비를 맞춘 뒤 통과했다. 그보다 작은 창에서는 보이지 않는 행을 Enter로 선택할 수 없도록 막았다. 문서 ID·로컬 링크와 `git diff --check`도 확인했으며 제품 동작 검사와 구분한다.
 
 ## Codex 연결 방식 실험
 
@@ -93,10 +98,50 @@ Codex CLI 0.166.0의 `codex app-server generate-json-schema [--experimental]` �
 | 신뢰되지 않은 폴더 | `folder_trust_required`에서 중단, 모델 호출 0, 설정 변경 없음. TUI의 `-c` 덮어쓰기와 격리 서버의 `-c`로는 신뢰 확인을 생략하지 못했다. 신뢰는 정확한 경로 단위였다 |
 | 신뢰 폴더, 1~3회 | 격리 서버·관측 연결·TUI 준비 통과. TUI 입력 후 `thread/loaded/list`에 thread 1개가 나타났으나 `thread/resume`이 `no rollout found`로 30초간 거절됐다. 첫 turn이 기록되지 않았다 |
 | 사전 확인 추가 후 | `usage_preflight: blocked`, `usage_limit_reached`, 모델 호출 0. 사용자가 Codex 5시간 사용 한도 소진을 알렸다. [codex-live-agent.json](codex-live-agent.json) |
+| 집 PC, 신뢰 전 | 사용 한도 `allowed`, `folder_trust_required`, 모델 호출 0. 사용자에게 테스트 경로 신뢰 추가를 확인받았다. [codex-live-home-trust.json](codex-live-home-trust.json) |
+| 집 PC, 신뢰 후·입력 보강 전 | `allowed`이나 첫 turn이 저장되지 않아 `thread_subscribe_failed`. 보고서의 `model_calls=1`은 제출 시도 횟수이며 실제 완료는 0. [codex-live-home-before-paste.json](codex-live-home-before-paste.json) |
+| 집 PC, bracketed paste + composer 확인 후 | 모델 호출 5회. thread 결합·초안 보존·원문 제출·clientId/답변 결합·진행 중 turn 이후 대기열 순서 모두 통과. idle 대기열 자동 시작, 실증 thread 보관 완료. `queue_delivery_verified` / `automatic_delivery=candidate`. [codex-live-home.json](codex-live-home.json) |
 
-TUI는 첫 입력 전에도 thread를 메모리에 만들고, 기록 파일은 첫 turn이 저장된 뒤에 생기는 것으로 관측됐다. 따라서 결합 단계는 구독을 재시도해야 하며, 첫 turn 전 thread는 다른 클라이언트가 구독할 수 없을 수 있다. 사용 한도 소진 상태의 관측이므로 정상 한도에서 다시 확인한다.
+TUI는 첫 입력 전에도 thread를 메모리에 만들고, 기록 파일은 첫 turn이 저장된 뒤에 생기는 것으로 관측됐다. 정상 한도에서 보강 후 실행했을 때도 최초 `thread/resume`은 한 번 거절됐고 다음 재시도에서 구독·답변 조회에 성공했다.
 
-현재 판정: 대기열 기반 자동 전달은 유력 후보이며 실증 도구가 준비됐다. 기존 thread 결합·초안 보존·완료 결합은 **미실증**이다. 실제 사용 중인 공유 daemon 세션과의 결합은 격리 서버 결과가 통과한 뒤 별도로 확인한다.
+입력 보강 전에는 literal tmux 키 묶음 직후 Enter를 보냈다. 보강 후에는 명시적인 bracketed paste를 보내고 토큰이 composer에 보이는 것을 확인한 다음 Enter를 보낸다. 이 변경으로 정상 turn과 후속 검증이 통과했으므로 TUI의 paste-burst 입력 처리가 원인 후보이나, 내부 처리 과정을 직접 계측한 결과는 아니다. 원래 raw tmux 입력 충돌 실험은 그대로 유지했다. 이 조작은 테스트 전용 격리 TUI의 입력 방식이며, 실제 사용자 pane으로의 자동 키 입력 전달을 지원한다는 근거가 아니다.
+
+현재 판정: 격리 서버에서 TUI와 같은 thread의 네이티브 대기열 전달·초안 보존·응답 결합·실행 순서를 확인했다. 실제 공유 daemon 세션과 pane의 대응, 임의 업무의 논리적 완료 판정, 질문·권한·실패 조합은 별도로 확인한다. 제품의 자동 전달 전체 합격으로 승격하지 않는다.
+
+## Codex 공유 daemon의 pane 대응 실증
+
+2026-11-04 `./bin/wmux probe codex-shared --project .cache/phase0-codex/proj --allow-model-calls --verbose`를 실행했다. [codex-shared-home.json](codex-shared-home.json)에 결과를 남겼다. 판정은 `shared_binding_verified` / `automatic_delivery=candidate`이다.
+
+- `codex app-server daemon version`이 반환한 기존 실행 중 소켓으로 연결했다. daemon을 시작·재시작·종료하는 명령은 실행하지 않았다.
+- 같은 cwd의 새 TUI 두 개를 격리 tmux의 서로 다른 pane에서 시작했다. 각 pane의 /status 단일 Session 필드를 읽어 후보를 얻고, 해당 thread의 직접 입력 challenge·답변·cwd를 대조했다. pane ID·PID·프로세스 시작 시각을 전송 전에 다시 검사했다. 전체 사용자 대화 목록은 조회하지 않았다.
+- 각 TUI의 직접 입력 1회씩과 A의 네이티브 대기열 1회로 모델 호출은 3회다. A의 clientId·답변과 한글 초안을 확인했다. B는 미제출 한글 초안과 원래 단일 turn을 유지했고 새 turn 시작도 없었다.
+- 테스트 thread 2개만 보관하고 fixture tmux를 종료했다. 기존 공유 daemon의 같은 소켓·버전이 계속 실행 중임을 확인했다.
+- `NewScopedLiveRPC`는 확인한 fixture 밖의 thread RPC를 보내지 않고, 다른 thread·식별 불가의 이벤트를 보존하지 않으며 승인 요청에 답하지 않는다. 해당 경계를 가짜 연결의 섞인 요청·이벤트로 자동 검사했다. fixture의 승인 요청만 거절한다.
+- 한계: /status를 조작하는 테스트용 참여 절차의 근거다. 사용자가 이미 쓰는 임의 pane에 무인으로 붙거나, 여러 하위 thread가 같은 session tree를 공유하는 경우를 확인한 결과는 아니다. 제품의 일반 자동 결합은 여전히 미구현이다.
+
+## Claude 터미널 초기 확인
+
+CLI 자체의 `claude auth status --json`은 종료 코드 0·`loggedIn=true`였다. 초기 테스트 TUI는 폴더 신뢰에서 멈췄다. 모델 호출 0, registry·peer key 읽기와 전달 0. [신뢰 전 결과](claude-terminal-before-trust.json). 계정 식별자·로그인 인증값은 기록하지 않았다.
+
+2026-11-05 사용자에게 Claude의 별도 신뢰 승인을 받고 해당 테스트 폴더만 TUI에서 승인했다. 기본 선택은 No이므로 Yes가 실제 선택된 것을 확인한 후 Enter를 보냈다. 자체 fixture registry의 sessionId·PID·cwd 일치, peerProtocol 1·메시징 소켓과 idle을 모델 호출 없이 확인했다. [신뢰 후 메타데이터](claude-terminal-metadata.json). 참고 구현은 AgentBridge 커밋 `f766d7489e42862245ed4eee99584e80cb071117`의 sessions.py·bridge.py이며, peerProtocol 1은 공식 계약이 아닌 내부 인터페이스다.
+
+이어 `python3 spikes/claude/probe.py --project .cache/phase0-codex/proj --allow-model-calls`를 실행했다. safe-mode·도구 비활성화·격리 tmux와 새 UUID를 사용했다. 모델 호출 2회로 직접 입력의 답변·native idle → 한글 초안 → peer 소켓 입력의 transcript·답변·native idle → 초안 보존·비병합을 확인했다. 로컬 소켓 인증 key는 자기 fixture의 키 파일만 메모리에서 읽었으며 저장·로그하지 않았다. CLI 로그인 토큰이나 Keychain을 직접 읽지 않았다. [실시간 peer 결과](claude-peer-home.json).
+
+초기 판정은 `peer_delivery_verified` / `automatic_delivery=limited`였다. 당시 검사는 최상위 uuid/msg_id만 확인했으며 이 결과를 msg_id가 아예 저장되지 않는다는 근거로 사용하지 않는다. 후속 조사에서 origin.msg_id·verifiedPeerPid를 확인해 확장 실증으로 대조했다. 소켓 EOF 자체는 접수·실행 확인이 아니며 전송 후 불명은 재전송하지 않는다. fixture는 종료했고 소량의 테스트 대화 기록은 CLI의 자체 기록에 보존했다.
+
+### Claude 확장 실증
+
+2026-11-05 `python3 spikes/claude/probe.py --project .cache/phase0-codex/proj --allow-model-calls --extended`를 모델 호출 5회로 통과했다. [확장 결과](claude-peer-extended-home.json)는 `peer_extended_verified` / `automatic_delivery=candidate`다.
+
+- 전송 msg_id·sessionId·실제 송신 PID를 native origin과 대조하고 단일 user UUID를 접수 근거로 고정했다. 답변은 attachment/system을 포함한 parentUuid 연결과 stop_reason=end_turn, native assistant message ID로 결합했다.
+- 한글 초안은 peer 답변 뒤에도 보존됐고, 사용자가 제출했을 때 원문 그대로 별도 입력·답변으로 이어졌다.
+- native status=busy에서 peer를 보냈다. 진행 중 turn 4의 응답이 중단 없이 종료되고 서로 다른 assistant message ID의 turn 5 답변이 뒤따랐다.
+- 수신 누락·다른 origin/PID/session·중복·잘못된 UUID, 다른 입력의 답변·깨진/순환 parent 연결과 end_turn이 아닌 응답을 통과시키지 않는 자동 검사 4개를 확인했다.
+- JSON의 delivery=accepted는 마지막 전송의 native 수신 상태다. 별도의 reply_bound와 peer_while_active_ordered가 답변 연결·순서 확인 결과를 표시한다. logical 업무 성공이나 정확히 한 번 전달·복구·hooks·권한/질문/실패의 제품 합격은 아니다.
+
+### 중단 시점의 Antigravity 준비
+
+이 PC의 PATH·기본 경로에 agy가 없다. [공식 시작 문서](https://antigravity.google/docs/getting-started?tab=cli)와 설치 스크립트를 확인했다. 스크립트는 플랫폼별 release manifest의 URL·SHA512를 사용하며, 마지막에는 shell 환경을 설정하는 install 명령을 호출한다. 다음 실증은 manifest·해시를 검증한 바이너리를 프로젝트 캐시에 준비하는 방식으로 진행할 수 있다. manifest 다운로드 승인 대기 중 사용자가 작업을 중단했으며, manifest 파일과 바이너리는 아직 없다. 모델 호출·로그인·shell 설정 변경은 하지 않았다.
 
 ## 서비스 지원 판정
 
@@ -105,17 +150,18 @@ TUI는 첫 입력 전에도 thread를 메모리에 만들고, 기록 파일은 �
 | 설치 버전·CLI 플래그 | 확인 | 확인 | 확인 |
 | 설치본의 프로토콜 스키마 출력 | 확인 | 대상 아님 | 대상 아님 |
 | 메타데이터 초기화·모델 목록 | stdio 확인 | 미실증 | 미실증 |
-| 네이티브 대기열·상태 인터페이스 | 스키마 확인, 실증 도구 준비 | 미실증 | 미실증 |
-| 기존 대화·pane과의 결합 | 미실증(사용 한도로 차단) | 미실증 | 미실증 |
-| 직접 입력과 충돌 없는 자동 전달 | 미실증(사용 한도로 차단) | 미실증 | 미실증 |
-| 업무 완료·마지막 답변 결합 | 미실증(사용 한도로 차단) | 미실증 | 미실증 |
+| 네이티브 대기열·상태 인터페이스 | 격리 서버에서 대기열 접수·자동 시작·순서 확인 | peerProtocol 1·origin.msg_id/수신 UUID·busy/idle·응답 순서 확인 | 미실증 |
+| 기존 대화·pane과의 결합 | 격리 서버와 기존 공유 daemon의 테스트 pane 두 개에서 확인. 임의 사용 pane의 자동 결합은 미구현 | 자체 fixture의 명시적 sessionId·pane PID·cwd·원본 입력 대조 확인 | 미실증 |
+| 직접 입력과 충돌 없는 자동 전달 | 격리 서버의 한글 초안·작업 중 대기열, 공유 daemon의 A/B 대상 구분·초안 유지 확인 | fixture의 초안 보존·비병합·원문 제출·busy 중 전달 순서 확인 | 미실증 |
+| 업무 완료·마지막 답변 결합 | 격리 turn·답변 결합 확인. 논리적 업무 완료와 대기·실패 조합은 미실증 | native 수신 UUID·parentUuid·end_turn 답변 결합 확인. 논리적 업무 완료는 미실증 | 미실증 |
 | 메인 에이전트의 구조화 명령 | 미실증 | 미실증 | 미실증 |
 
 ## 남은 통과 조건
 
 - 실제 사용 터미널·tmux에서 한글 입력기의 조합, 포커스·복사·크기 변경 확인: M-13.
-- 세 서비스의 테스트용 기존 세션 결합·안전한 전달·직접 입력 병행: M-02, M-04. Codex는 사용 한도 회복 후 `probe codex-live` 재실행.
+- 세 서비스의 테스트용 기존 세션 결합·안전한 전달·직접 입력 병행: M-02, M-04. Codex의 격리·공유 daemon과 Claude 확장 fixture는 확인했다. 일반 사용 pane 참여 UX, hooks 적용·논리적 완료·권한·질문·실패·메인 구조화 명령과 Antigravity 환경·연동 실증이 남았다.
 - 업무 완료·질문·권한 대기·실패와 고정한 마지막 답변의 결합: M-07.
 - 메인 provider·모델 선택과 구조화 명령 반환: M-01, M-30.
+- 관제탑별 목록의 실제 조회·탑별 편집 상태 복원·호출 클라이언트의 pane 이동·tmux 전역 호출: M-34. 합성 자료의 선택 미리보기와 구분한다.
 
 Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코드의 통과 결과를 제품 자동화 기능의 완료로 승격하지 않는다.

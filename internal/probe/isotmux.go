@@ -51,6 +51,13 @@ func (t *isolatedTmux) typeText(ctx context.Context, text string) error {
 	return err
 }
 
+// pasteText marks a complete paste so a TUI's paste-burst detector cannot
+// consume the following Enter as part of an unfinished keyboard burst.
+// This helper is only for the isolated fixture, never for live user panes.
+func (t *isolatedTmux) pasteText(ctx context.Context, text string) error {
+	return t.typeText(ctx, "\x1b[200~"+text+"\x1b[201~")
+}
+
 func (t *isolatedTmux) key(ctx context.Context, key string) error {
 	_, err := t.run(ctx, "send-keys", "-t", t.target, key)
 	return err

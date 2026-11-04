@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "status": "shared_binding_verified",
+  "codex_version": "0.166.0",
+  "isolated_tmux": true,
+  "steps": [
+    {
+      "name": "shared_daemon",
+      "result": "pass",
+      "detail": "running daemon discovered without start or restart"
+    },
+    {
+      "name": "usage_preflight",
+      "result": "pass",
+      "detail": "no model call for preflight"
+    },
+    {
+      "name": "bind_fixture",
+      "result": "pass",
+      "detail": "fixture 1 bound by explicit ID, cwd, and direct-turn challenge"
+    },
+    {
+      "name": "bind_fixture",
+      "result": "pass",
+      "detail": "fixture 2 bound by explicit ID, cwd, and direct-turn challenge"
+    },
+    {
+      "name": "distinct_fixtures",
+      "result": "pass",
+      "detail": "same cwd, distinct native threads and panes"
+    },
+    {
+      "name": "queue_binding",
+      "result": "pass",
+      "detail": "queue clientId/reply and A draft match; B draft and sole turn unchanged"
+    }
+  ],
+  "bindings": [
+    {
+      "pane_id": "%0",
+      "pid": 70745,
+      "process_started": "Wed Nov  4 23:34:13 2026",
+      "thread_id": "01a1a6fb-5f18-7e81-a431-778c24e2b0dd",
+      "source": "fixture /status Session + pane ID/PID/process start",
+      "cwd_matched": true
+    },
+    {
+      "pane_id": "%1",
+      "pid": 71682,
+      "process_started": "Wed Nov  4 23:34:18 2026",
+      "thread_id": "01a1a6fb-732f-7973-8ccf-12bd9f81aa10",
+      "source": "fixture /status Session + pane ID/PID/process start",
+      "cwd_matched": true
+    }
+  ],
+  "usage_preflight": "allowed",
+  "draft_preserved": true,
+  "queue_client_id_bound": true,
+  "reply_bound": true,
+  "other_fixture_unchanged": true,
+  "pane_identities_retained": true,
+  "archived_fixtures": 2,
+  "shared_daemon_maintained": true,
+  "automatic_delivery": "candidate",
+  "model_calls": 3
+}

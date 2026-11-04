@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "provider": "claude",
+  "status": "peer_delivery_verified",
+  "isolated_tmux": true,
+  "model_calls": 2,
+  "delivery": "reply_observed",
+  "automatic_delivery": "limited",
+  "steps": [
+    {
+      "name": "cli_login",
+      "result": "pass"
+    },
+    {
+      "name": "fixture_bound",
+      "result": "pass"
+    },
+    {
+      "name": "direct_turn_reply_and_idle",
+      "result": "pass"
+    },
+    {
+      "name": "peer_socket_eof",
+      "result": "pass"
+    },
+    {
+      "name": "peer_reply_draft_and_native_idle",
+      "result": "pass"
+    }
+  ],
+  "fixture_session_id": "a07c176d-d705-459c-a0fa-5d781d669233",
+  "claude_version": "2.1.311 (Claude Code)",
+  "fixture_pid": 75275,
+  "peer_protocol": 1,
+  "binding_source": "explicit --session-id + exact pane PID registry + cwd",
+  "peer_input_observed": true,
+  "draft_preserved": true,
+  "draft_not_merged": true,
+  "message_id_retained": false,
+  "reply_bound": true,
+  "native_idle_observed": true,
+  "fixture_stopped": true,
+  "fixture_transcript_retained": true
+}

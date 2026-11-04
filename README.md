@@ -13,6 +13,7 @@ go run ./cmd/wmux doctor --json
 go run ./cmd/wmux probe codex
 go run ./cmd/wmux probe tmux
 go run ./cmd/wmux probe codex-live --project DIR --allow-model-calls --verbose
+go run ./cmd/wmux probe codex-shared --project DIR --allow-model-calls --verbose
 go test ./...
 ```
 
@@ -21,6 +22,20 @@ go test ./...
 `probe codex-live`는 **실제 Codex 모델을 호출**하므로 `--allow-model-calls`가 있어야 실행됩니다. 사용자의 공유 daemon이나 기존 세션에는 연결하지 않고, 매번 임시 app-server와 격리 tmux 안에서 실제 Codex TUI를 띄워 thread 결합·입력 초안 보존·네이티브 대기열 전달·답변 결합을 확인합니다. `DIR`은 Codex가 이미 신뢰하는 테스트 전용 폴더여야 하며, 신뢰 확인 화면에는 응답하지 않고 멈춥니다. 모델 호출 전에 사용 한도를 확인해 한도가 소진됐으면 `usage_limit_reached`로 멈춥니다. 승인 요청은 모두 거절하고, 끝나면 실증 thread를 보관 처리합니다(`--keep-thread`로 유지).
 
 진단 실행 자체가 끝난 것과 연동 성공은 다릅니다. JSON의 `status`와 `automatic_delivery`를 확인합니다. `blocked` 또는 `unverified`는 기능 합격을 뜻하지 않습니다.
+
+`probe codex-shared`는 이미 실행 중인 공유 daemon에서 **테스트용 새 TUI 두 개**를 격리 tmux에 만들고 모델을 약 3회 호출합니다. 같은 폴더의 두 pane을 /status의 명시적 대화 ID와 pane PID·시작 시각으로 대조하고, A의 대기열 전달·초안 보존과 B의 무변경을 확인합니다. 전용 관측 클라이언트는 이 테스트 대화만 처리하며 사용 중인 대화의 목록·내용을 수집하지 않습니다. 종료 시 테스트 대화만 보관하고 daemon은 유지합니다. 이것은 테스트용 참여 절차의 실증이며 임의의 기존 사용자 pane을 자동으로 결합하는 제품 명령은 아닙니다.
+
+Claude 터미널의 내부 peerProtocol 소켓은 Python 표준 라이브러리 실증으로 확인합니다. Python 3.9+, 로그인된 Claude, 신뢰된 테스트 경로가 필요하며 모델을 약 2회 호출합니다.
+
+```sh
+python3 spikes/claude/probe.py --project DIR --allow-model-calls
+python3 spikes/claude/probe.py --project DIR --allow-model-calls --extended
+python3 -B -m unittest discover -s spikes/claude -p 'test_*.py'
+```
+
+새 테스트 세션의 직접 입력·native idle·peer 소켓 답변·한글 초안 보존을 확인합니다. 로컬 메시징 key는 해당 fixture의 것만 메모리에서 쓰며 로그인 토큰을 읽지 않습니다. 소켓 EOF는 접수 확인이 아니며, 전송 ID를 추적할 근거가 부족하면 limited로 표시합니다. 테스트 프로세스는 종료하고 작은 테스트 대화 기록은 CLI 자체 기록에 남깁니다. 일반 사용자 세션의 제품 연동은 아직 구현하지 않았습니다.
+
+확장 실증은 총 약 5회 호출합니다. origin.msg_id·송신 PID → native 수신 UUID → parentUuid/end_turn 답변 연결, 보존된 한글 초안 원문 제출과 작업 중 peer 전달 후 응답 순서를 확인합니다. 실증의 candidate 판정은 제품 전체 자동화 지원의 완료를 뜻하지 않습니다.
 
 ## TUI 실증 화면
 
@@ -40,8 +55,18 @@ go -C spikes/tui run .
 | Tab, ↑↓ | 입력·세션 목록 포커스 전환과 대상 선택 |
 | PgUp / PgDn | 읽던 대화 위치 이동 |
 | F1 / F2 | 도움말 / 데모 메인 서비스 선택 |
+| F3 | 관제탑별 소속 세션 목록 레이어 열기·닫기 |
 | F4 / F6 | 데모 자동화 정지 / 공유 표시 전환 |
 | Ctrl+C | 종료 |
+
+관제탑별 목록 레이어만 먼저 확인하려면 다음 명령을 실행합니다.
+
+```sh
+./bin/wmux-tui --picker
+./bin/wmux-tui --picker --snapshot --width 100 --height 24
+```
+
+목록은 ↑↓로 선택, ←→로 접기·펼치기, /로 검색합니다. 검색 중 Esc는 검색 편집을 끝내고, 다시 Esc를 누르면 목록을 닫습니다. Enter는 선택한 관제탑·세션으로 이동할 의도를 관제 대화에 미리보기로 남깁니다. 실제 pane이나 메시지 대상은 바뀌지 않습니다. F3로 열기 전의 초안·커서·포커스는 유지됩니다. 이 F3는 데모 내부 키이며 tmux 전역 호출 키는 아직 정하지 않았습니다.
 
 [Phase 0 실증 기록](docs/evidence/phase0/RESULTS.md)에 통과·미실증·환경 제한을 구분해 기록합니다.
 

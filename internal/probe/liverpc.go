@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 )
 
@@ -35,11 +36,12 @@ type messageConn interface {
 }
 
 // LiveRPC is a concurrent JSON-RPC client for the live Codex probe.
-// Only methods in its allow-list may be called; server requests such as
-// approvals are always declined so the probe never approves work.
+// Only methods in its allow-list may be called. Private-server requests are
+// declined; a scoped client ignores requests outside its bound fixtures.
 type LiveRPC struct {
 	conn          messageConn
 	allowed       map[string]bool
+	threadScope   map[string]bool // nil for a private server, empty until bound on a shared server
 	mu            sync.Mutex
 	nextID        int
 	pending       map[int]chan rpcReply
@@ -49,12 +51,25 @@ type LiveRPC struct {
 }
 
 func NewLiveRPC(conn messageConn, allowed ...string) *LiveRPC {
+	return newLiveRPC(conn, false, allowed...)
+}
+
+// NewScopedLiveRPC neither reads thread events nor answers server requests
+// until a fixture's independently verified thread ID has been allowed.
+func NewScopedLiveRPC(conn messageConn, allowed ...string) *LiveRPC {
+	return newLiveRPC(conn, true, allowed...)
+}
+
+func newLiveRPC(conn messageConn, scoped bool, allowed ...string) *LiveRPC {
 	client := &LiveRPC{
 		conn:          conn,
 		allowed:       map[string]bool{},
 		pending:       map[int]chan rpcReply{},
 		Notifications: make(chan Notification, 4096),
 		done:          make(chan struct{}),
+	}
+	if scoped {
+		client.threadScope = map[string]bool{}
 	}
 	for _, method := range allowed {
 		client.allowed[method] = true
@@ -63,8 +78,43 @@ func NewLiveRPC(conn messageConn, allowed ...string) *LiveRPC {
 	return client
 }
 
+// AllowThread must only be called with an ID obtained from our own fixture.
+func (c *LiveRPC) AllowThread(threadID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.threadScope != nil && threadID != "" {
+		c.threadScope[threadID] = true
+	}
+}
+
+func scopedThreadID(params json.RawMessage) string {
+	var value struct {
+		ThreadID string `json:"threadId"`
+		Thread   struct {
+			ID string `json:"id"`
+		} `json:"thread"`
+	}
+	if json.Unmarshal(params, &value) != nil {
+		return ""
+	}
+	if value.ThreadID != "" && value.Thread.ID != "" && value.ThreadID != value.Thread.ID {
+		return ""
+	}
+	if value.ThreadID != "" {
+		return value.ThreadID
+	}
+	return value.Thread.ID
+}
+
+func (c *LiveRPC) inScope(params json.RawMessage) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.threadScope == nil || c.threadScope[scopedThreadID(params)]
+}
+
 func (c *LiveRPC) readLoop() {
 	defer close(c.done)
+	defer close(c.Notifications)
 	for {
 		data, err := c.conn.ReadText(maxFrameBytes * 8)
 		if err != nil {
@@ -88,6 +138,9 @@ func (c *LiveRPC) readLoop() {
 		hasID := len(message.ID) > 0 && string(message.ID) != "null"
 		switch {
 		case message.Method != "" && hasID: // server request: never approve
+			if !c.inScope(message.Params) {
+				continue // Do not interfere with another session's approval.
+			}
 			reply, _ := json.Marshal(map[string]any{"id": message.ID, "error": map[string]any{"code": -32601, "message": "wmux probe observer declines server requests"}})
 			_ = c.conn.WriteText(reply)
 			select {
@@ -95,6 +148,9 @@ func (c *LiveRPC) readLoop() {
 			default:
 			}
 		case message.Method != "":
+			if !c.inScope(message.Params) {
+				continue
+			}
 			select {
 			case c.Notifications <- Notification{Method: message.Method, Params: message.Params}:
 			default: // full buffer: drop rather than block the reader
@@ -137,6 +193,13 @@ func (c *LiveRPC) Call(ctx context.Context, method string, params any) (json.Raw
 	if !c.allowed[method] {
 		return nil, errors.New("method_not_allowed")
 	}
+	encodedParams, err := json.Marshal(params)
+	if err != nil {
+		return nil, errors.New("invalid_rpc_params")
+	}
+	if strings.HasPrefix(method, "thread/") && !c.inScope(encodedParams) {
+		return nil, errors.New("thread_outside_scope")
+	}
 	waiter := make(chan rpcReply, 1)
 	c.mu.Lock()
 	if c.readErr != nil {
@@ -166,6 +229,12 @@ func (c *LiveRPC) Call(ctx context.Context, method string, params any) (json.Raw
 }
 
 func (c *LiveRPC) Notify(method string) error {
+	c.mu.Lock()
+	scoped := c.threadScope != nil
+	c.mu.Unlock()
+	if scoped && method != "initialized" {
+		return errors.New("method_not_allowed")
+	}
 	payload, _ := json.Marshal(map[string]any{"method": method})
 	return c.conn.WriteText(payload)
 }

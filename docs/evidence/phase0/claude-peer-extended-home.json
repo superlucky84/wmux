@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "provider": "claude",
+  "status": "peer_extended_verified",
+  "isolated_tmux": true,
+  "model_calls": 5,
+  "delivery": "accepted",
+  "automatic_delivery": "candidate",
+  "steps": [
+    {
+      "name": "cli_login",
+      "result": "pass"
+    },
+    {
+      "name": "fixture_bound",
+      "result": "pass"
+    },
+    {
+      "name": "direct_turn_reply_and_idle",
+      "result": "pass"
+    },
+    {
+      "name": "peer_socket_eof",
+      "result": "pass"
+    },
+    {
+      "name": "peer_reply_draft_and_native_idle",
+      "result": "pass"
+    },
+    {
+      "name": "draft_submitted_intact",
+      "result": "pass"
+    },
+    {
+      "name": "peer_socket_eof",
+      "result": "pass"
+    },
+    {
+      "name": "active_peer_turn_order",
+      "result": "pass"
+    }
+  ],
+  "fixture_session_id": "579a944c-dd54-4ff9-8f9c-17a67ea24a12",
+  "claude_version": "2.1.311 (Claude Code)",
+  "fixture_pid": 47100,
+  "peer_protocol": 1,
+  "binding_source": "explicit --session-id + exact pane PID registry + cwd",
+  "receipts": [
+    {
+      "dispatch_id": "8dd7d4dd-2e88-4f7a-8d69-2bb83411d570",
+      "native_user_uuid": "1362de3b-81ab-4692-adbe-2779f6661697",
+      "sender_pid_verified": true,
+      "native_turn_position": {
+        "promptIndex": 1,
+        "turnIndex": 2
+      },
+      "reply_native_uuid": "7df5d07e-2e66-4534-83e8-8bb070ab6a07",
+      "reply_message_id": "msg_011Cgi8oSFe5tDwEWkK9L4pk"
+    },
+    {
+      "dispatch_id": "e2adfd79-5bcd-4424-96bf-649619e2206c",
+      "native_user_uuid": "0a1f59e3-74d6-4830-b02d-3a3336071c1e",
+      "sender_pid_verified": true,
+      "native_turn_position": {
+        "promptIndex": 3,
+        "turnIndex": 5
+      },
+      "reply_native_uuid": "ce673b48-f25b-4850-a84f-8786998808ee",
+      "reply_message_id": "msg_011Cgi8oz5JstRumHF5otxJY"
+    }
+  ],
+  "peer_input_observed": true,
+  "draft_preserved": true,
+  "draft_not_merged": true,
+  "message_id_retained": true,
+  "message_id_source": "origin.msg_id + origin.verifiedPeerPid + sessionId",
+  "reply_bound": true,
+  "native_idle_observed": true,
+  "draft_submitted_intact": true,
+  "active_state_samples": [
+    "busy",
+    "idle"
+  ],
+  "native_working_at_send": "busy",
+  "active_response_uninterrupted": true,
+  "peer_while_active_ordered": true,
+  "active_turn_index": 4,
+  "next_turn_index": 5,
+  "fixture_stopped": true,
+  "fixture_transcript_retained": true
+}

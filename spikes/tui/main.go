@@ -15,6 +15,7 @@ import (
 type tickMsg time.Time
 
 type agent struct {
+	id, tower                            string
 	alias, provider, state, task, detail string
 }
 
@@ -26,6 +27,7 @@ type model struct {
 	sharing                     bool
 	agents                      []agent
 	entries                     []string
+	picker                      sessionPicker
 }
 
 var (
@@ -41,8 +43,12 @@ func main() {
 	snapshot := flag.Bool("snapshot", false, "화면을 출력하고 종료합니다")
 	width := flag.Int("width", 110, "스냅샷 너비")
 	height := flag.Int("height", 34, "스냅샷 높이")
+	picker := flag.Bool("picker", false, "관제탑별 목록 레이어에서 시작합니다 (데모)")
 	flag.Parse()
 	m := newModel(*width, *height)
+	if *picker {
+		m.openPicker()
+	}
 	if *snapshot {
 		fmt.Println(m.render())
 		return
@@ -66,10 +72,11 @@ func newModel(width, height int) *model {
 	m := &model{
 		input: input,
 		agents: []agent{
-			{"A", "Claude", "진행 중", "로그인 기능 구현", "api · feature/auth"},
-			{"B", "Codex", "확인 대기", "테스트 실행 권한 요청", "api · test/auth"},
-			{"C", "Antigravity", "완료", "의존성 조사", "web · main"},
+			{id: "auth-claude", tower: "auth", alias: "A", provider: "Claude", state: "진행 중", task: "로그인 기능 구현", detail: "api · feature/auth"},
+			{id: "auth-codex", tower: "auth", alias: "B", provider: "Codex", state: "확인 대기", task: "테스트 실행 권한 요청", detail: "api · test/auth"},
+			{id: "research-agy", tower: "research", alias: "C", provider: "Antigravity", state: "완료", task: "의존성 조사", detail: "web · main"},
 		},
+		picker: newSessionPicker(),
 		entries: []string{
 			"관제  ·  화면 실증 모드입니다. 실제 에이전트에 연결하지 않습니다.",
 			"A  ·  로그인 기능을 구현하고 있습니다. 다음 작업은 아직 등록하지 않았습니다.",
@@ -100,9 +107,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nextTick()
 	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "ctrl+c":
+		if msg.String() == "ctrl+c" {
 			return m, tea.Quit
+		}
+		if m.picker.open {
+			return m, m.updatePicker(msg)
+		}
+		switch msg.String() {
 		case "tab", "shift+tab":
 			m.listFocus = !m.listFocus
 			if m.listFocus {
@@ -115,6 +126,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		case "f2":
 			m.mainIndex = (m.mainIndex + 1) % 3
+			return m, nil
+		case "f3":
+			m.openPicker()
 			return m, nil
 		case "f4":
 			m.paused = !m.paused
@@ -145,8 +159,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
+	case tea.PasteMsg:
+		if m.picker.open {
+			if m.picker.searching {
+				m.picker.query += strings.Join(strings.Fields(msg.Content), " ")
+				m.pickerFirst()
+			}
+			return m, nil
+		}
 	}
-	if m.listFocus {
+	if m.listFocus || m.picker.open {
 		return m, nil
 	}
 	var cmd tea.Cmd
@@ -176,6 +198,9 @@ func (m *model) View() tea.View {
 func (m *model) render() string {
 	if m.width < 36 || m.height < 17 {
 		return lipgloss.NewStyle().MaxWidth(m.width).MaxHeight(m.height).Render("wmux · 창을 조금 넓혀 주세요.\n작성 중인 입력은 보존됩니다.\nCtrl+C 종료")
+	}
+	if m.picker.open {
+		return m.renderPicker()
 	}
 	w := m.width - 4
 	title := lipgloss.NewStyle().Foreground(accent).Bold(true).Render("wmux")
@@ -208,7 +233,7 @@ func (m *model) render() string {
 	}
 	inputTitle := "메시지 작성  ·  Enter 줄바꿈 / Ctrl+S 미리보기"
 	input := panel(w, m.input.Height()+2, inputTitle, m.input.View(), !m.listFocus)
-	foot := dim(fmt.Sprintf("Tab 포커스  F1 도움말  F2 메인  F4 자동화  F6 공유  PgUp/PgDn 기록  ·  %ds", m.ticks))
+	foot := dim(fmt.Sprintf("Tab 포커스  F1 도움말  F2 메인  F3 목록  F4 자동화  F6 공유  PgUp/PgDn 기록  ·  %ds", m.ticks))
 	if m.help {
 		foot = dim("입력과 세션 목록을 Tab으로 전환합니다. 목록은 ↑↓, 대화는 PgUp/PgDn. 모든 조작은 데모이며 Ctrl+C로 종료합니다.")
 	}

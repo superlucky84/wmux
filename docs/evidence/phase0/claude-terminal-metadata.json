@@ -1,0 +1,41 @@
+{
+  "provider": "claude",
+  "model_calls": 0,
+  "registry_observed": true,
+  "trust_confirmed": true,
+  "trust_selected_before": [
+    "\u276f No, exit"
+  ],
+  "trust_selected_after": [
+    "\u276f Yes, I trust this folder"
+  ],
+  "fixture_pid": 65361,
+  "fixture_session_id": "e17f45b5-3940-4fd4-95fe-0821b0d97316",
+  "registry_pid_matched": true,
+  "registry_session_matched": true,
+  "registry_cwd_matched": true,
+  "peer_protocol": 1,
+  "messaging_socket_present": true,
+  "status": "idle",
+  "registry_fields": [
+    "cwd",
+    "entrypoint",
+    "kind",
+    "messagingSocketPath",
+    "name",
+    "nameSince",
+    "nameSource",
+    "peerFeatures",
+    "peerProtocol",
+    "pid",
+    "pidDomain",
+    "procStart",
+    "sessionId",
+    "startedAt",
+    "status",
+    "statusUpdatedAt",
+    "tmux",
+    "updatedAt",
+    "version"
+  ]
+}

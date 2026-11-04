@@ -1,0 +1,9 @@
+{
+  "provider": "claude",
+  "model_calls": 0,
+  "auth_exit_code": 0,
+  "logged_in": true,
+  "registry_observed": false,
+  "fixture_session_id": "16cf9a0e-dce7-4be5-86ce-2780840b8aef",
+  "ui_class": "folder_trust_required"
+}

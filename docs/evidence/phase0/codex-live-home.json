@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "provider": "codex",
+  "transport": "unix_websocket",
+  "status": "queue_delivery_verified",
+  "isolated_server": true,
+  "isolated_tmux": true,
+  "codex_version": "codex-cli 0.166.0",
+  "steps": [
+    {
+      "name": "private_app_server",
+      "result": "pass"
+    },
+    {
+      "name": "observer_connected",
+      "result": "pass",
+      "detail": "experimentalApi=true"
+    },
+    {
+      "name": "usage_preflight",
+      "result": "pass",
+      "detail": "allowed"
+    },
+    {
+      "name": "tui_ready",
+      "result": "pass"
+    },
+    {
+      "name": "bind_thread",
+      "result": "pass",
+      "detail": "observer saw the TUI's own turn and reply on thread 01a1a6e1-2d17-72b1-a0f5-c5c619b74583"
+    },
+    {
+      "name": "draft_typed",
+      "result": "pass"
+    },
+    {
+      "name": "queue_add_idle",
+      "result": "pass",
+      "detail": "queued submission accepted"
+    },
+    {
+      "name": "queue_turn_idle",
+      "result": "pass",
+      "detail": "status=completed started=auto clientId_bound=true"
+    },
+    {
+      "name": "draft_preserved",
+      "result": "pass",
+      "detail": "draft still in composer after queued turn"
+    },
+    {
+      "name": "draft_submitted",
+      "result": "pass",
+      "detail": "draft arrived unchanged as a separate turn"
+    },
+    {
+      "name": "queue_while_active",
+      "result": "pass",
+      "detail": "TUI turn finished uninterrupted, queued turn ran next"
+    }
+  ],
+  "usage_preflight": "allowed",
+  "thread_bound": true,
+  "queue_idle_started": "auto",
+  "draft_preserved": true,
+  "draft_submitted_intact": true,
+  "queue_client_id_bound": true,
+  "queue_while_active": "ordered",
+  "reply_bound": true,
+  "server_requests_declined": 0,
+  "thread_archived": true,
+  "automatic_delivery": "candidate",
+  "model_calls": 5
+}

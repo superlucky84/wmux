@@ -16,8 +16,8 @@ import (
 	"time"
 )
 
-// CodexLiveOptions configures the live Codex probe. It always runs a private
-// app-server and an isolated tmux server; it never connects to the shared daemon.
+// CodexLiveOptions configures real-Codex fixtures. CodexLive uses a private
+// app-server; CodexShared uses an existing daemon. Both isolate their tmux panes.
 type CodexLiveOptions struct {
 	Project     string        // existing directory Codex already trusts
 	StepTimeout time.Duration // per model turn
@@ -341,6 +341,23 @@ func CodexLive(ctx context.Context, options CodexLiveOptions) (report CodexLiveR
 	}
 	step("tui_ready", "pass", "")
 
+	// Literal tmux key bursts can be buffered by the TUI's paste detector.
+	// Use an explicit paste and observe it in the composer before Enter.
+	pasteAndSubmit := func(text, token string) error {
+		if err := tmux.pasteText(ctx, text); err != nil {
+			return errors.New("tui_input_failed")
+		}
+		inputCtx, cancelInput := context.WithTimeout(ctx, 5*time.Second)
+		defer cancelInput()
+		if _, err := tmux.waitScreen(inputCtx, func(screen string) bool { return composerContains(screen, token) }); err != nil {
+			return errors.New("tui_input_not_visible")
+		}
+		if err := tmux.key(ctx, "Enter"); err != nil {
+			return errors.New("tui_submit_failed")
+		}
+		return nil
+	}
+
 	turnsList := func(threadID string) ([]liveTurn, error) {
 		raw, err := call("thread/turns/list", map[string]any{"threadId": threadID, "limit": 20, "itemsView": "full", "sortDirection": "asc"})
 		if err != nil {
@@ -385,11 +402,11 @@ func CodexLive(ctx context.Context, options CodexLiveOptions) (report CodexLiveR
 	// subscribe to that same thread and see the turn it produced.
 	tokenA := probeToken("WMUX_A")
 	before := events.mark()
-	if err := tmux.typeText(ctx, "Reply with exactly "+tokenA+" and nothing else."); err != nil {
-		report.ErrorClass = "tui_input_failed"
+	if err := pasteAndSubmit("Reply with exactly "+tokenA+" and nothing else.", tokenA); err != nil {
+		step("tui_input", "fail", err.Error())
+		report.ErrorClass = err.Error()
 		return report
 	}
-	_ = tmux.key(ctx, "Enter")
 	report.ModelCalls++
 	threadID := ""
 	findCtx, cancelFind := context.WithTimeout(ctx, 30*time.Second)
@@ -423,7 +440,8 @@ func CodexLive(ctx context.Context, options CodexLiveOptions) (report CodexLiveR
 		time.Sleep(500 * time.Millisecond)
 	}
 	if resumeErr != nil {
-		step("bind_thread", "fail", "resume: "+protocolError(resumeErr)+"; the first turn was never persisted (usage limit or startup failure)")
+		screen, _ := tmux.capture(ctx)
+		step("bind_thread", "fail", fmt.Sprintf("resume: %s; first turn not persisted; input_still_in_composer=%t", protocolError(resumeErr), composerContains(screen, tokenA)))
 		report.ErrorClass = "thread_subscribe_failed"
 		return report
 	}
@@ -461,7 +479,7 @@ func CodexLive(ctx context.Context, options CodexLiveOptions) (report CodexLiveR
 	// the idle thread. The draft must survive and must not be merged.
 	draftToken := probeToken("WMUX_DRAFT")
 	draft := "사용자 작성 중 " + draftToken + " 이 문장을 그대로 따라 쓰지 말고 OK만 답해"
-	if err := tmux.typeText(ctx, draft); err != nil {
+	if err := tmux.pasteText(ctx, draft); err != nil {
 		report.ErrorClass = "tui_input_failed"
 		return report
 	}
@@ -556,8 +574,11 @@ func CodexLive(ctx context.Context, options CodexLiveOptions) (report CodexLiveR
 	// Step D: queue while the TUI's own turn is still running.
 	tokenD1, tokenD2 := probeToken("WMUX_D1"), probeToken("WMUX_D2")
 	before = events.mark()
-	_ = tmux.typeText(ctx, "Write the numbers from 1 to 150 separated by spaces, then on a new line write "+tokenD1+".")
-	_ = tmux.key(ctx, "Enter")
+	if err := pasteAndSubmit("Write the numbers from 1 to 150 separated by spaces, then on a new line write "+tokenD1+".", tokenD1); err != nil {
+		step("tui_input_active", "fail", err.Error())
+		report.ErrorClass = err.Error()
+		return report
+	}
 	report.ModelCalls++
 	activeCtx, cancelActive := context.WithTimeout(ctx, options.StepTimeout)
 	startedD1, err := events.waitFor(activeCtx, before, turnEvent("turn/started", threadID))
