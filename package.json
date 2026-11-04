@@ -1,0 +1,5 @@
+{
+  "name": "wmux",
+  "private": true,
+  "description": "ctxbin context key anchor for this Go project; not an npm package"
+}

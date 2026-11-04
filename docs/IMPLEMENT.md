@@ -230,5 +230,5 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 - 미결 사항: IC-03의 전체 스택 선정, IC-13의 private 배포, IC-15의 실제 작업 제어 지원표와 상세 운영 정책.
 - 작업 환경: Go 1.27.3, Git `main`, remote `origin`(private `superlucky84/wmux`). 현재 에이전트 쉘은 Unix 소켓·격리 tmux 사용이 가능했다. 외부 Go 모듈 다운로드는 `GOPROXY=off`로 회피했다.
 - 사용자 환경 변경: 승인 아래 `~/.codex/config.toml` 끝에 `[projects."/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"] trust_level = "trusted"`를 추가했다. 실증이 끝나면 사용자 의사에 따라 제거한다.
-- 커밋: 2026-11-04 원격 `dd0b97c` 위에 Phase 0 진행분(문서 4종·실증 코드·증거)을 한 커밋으로 올려 `origin/main`에 푸시했다. 최신 SHA는 `git log -1`과 ctxbin 인계(`t-multi-agent/main`)에 기록한다.
+- 커밋: 2026-11-04 원격 `dd0b97c` 위에 Phase 0 진행분(문서 4종·실증 코드·증거)을 한 커밋으로 올려 `origin/main`에 푸시했다. 최신 SHA는 `git log -1`과 ctxbin 인계(`wmux/main`, 키 고정용 `package.json`)에 기록한다.
 - 검증 근거: [실증 기록](evidence/phase0/RESULTS.md). 메타데이터·합성 테스트와 차단 판정을 실제 자동 전달의 합격으로 처리하지 않는다. 수동 검증 32개는 아직 제품 전체 합격 상태가 아니다.
