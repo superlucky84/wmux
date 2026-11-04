@@ -1,0 +1,46 @@
+{
+  "observed_by": "agent_shell",
+  "date": "2026-11-04",
+  "command": "./bin/wmux probe codex-live --project .cache/phase0-codex/proj --allow-model-calls",
+  "report": {
+    "schema_version": 1,
+    "provider": "codex",
+    "transport": "unix_websocket",
+    "status": "blocked",
+    "isolated_server": true,
+    "isolated_tmux": true,
+    "codex_version": "codex-cli 0.166.0",
+    "steps": [
+      {
+        "name": "private_app_server",
+        "result": "pass"
+      },
+      {
+        "name": "observer_connected",
+        "result": "pass",
+        "detail": "experimentalApi=true"
+      },
+      {
+        "name": "usage_preflight",
+        "result": "blocked",
+        "detail": "ordinary usage is not allowed now; no model call was made"
+      }
+    ],
+    "usage_preflight": "blocked",
+    "thread_bound": false,
+    "draft_preserved": false,
+    "draft_submitted_intact": false,
+    "queue_client_id_bound": false,
+    "reply_bound": false,
+    "server_requests_declined": 0,
+    "thread_archived": false,
+    "error_class": "usage_limit_reached",
+    "automatic_delivery": "unverified",
+    "model_calls": 0
+  },
+  "earlier_attempts": {
+    "count": 3,
+    "result": "TUI 입력 후 thread는 loaded/list에 1개 나타났으나 thread/resume이 'no rollout found'로 거절됨. 첫 turn이 기록되지 않음. 사용자가 Codex 5시간 사용 한도 소진을 알렸고, 이후 account/rateLimits/read 사전 확인에서 일반 사용 불가로 판정됨(모델 호출 없음).",
+    "model_turns_completed": 0
+  }
+}

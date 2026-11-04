@@ -1,0 +1,15 @@
+{
+  "observed_by": "user_terminal",
+  "date": "2026-11-04",
+  "command": "./bin/wmux probe tmux",
+  "report": {
+    "schema_version": 1,
+    "status": "raw_input_collision_reproduced",
+    "isolated_socket": true,
+    "synthetic_input": true,
+    "collision_observed": true,
+    "received": "사용자 작성 중 + 관제 지시",
+    "automatic_delivery": "unverified",
+    "model_calls": 0
+  }
+}

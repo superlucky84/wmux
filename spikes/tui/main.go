@@ -1,0 +1,259 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"charm.land/bubbles/v2/textarea"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+)
+
+type tickMsg time.Time
+
+type agent struct {
+	alias, provider, state, task, detail string
+}
+
+type model struct {
+	input                       textarea.Model
+	width, height, selected     int
+	ticks, logOffset, mainIndex int
+	listFocus, help, paused     bool
+	sharing                     bool
+	agents                      []agent
+	entries                     []string
+}
+
+var (
+	accent = lipgloss.Color("#A6A0FF")
+	muted  = lipgloss.Color("#8994A7")
+	text   = lipgloss.Color("#E4E9F2")
+	green  = lipgloss.Color("#8BD5B0")
+	gold   = lipgloss.Color("#EBCB8B")
+	border = lipgloss.Color("#384355")
+)
+
+func main() {
+	snapshot := flag.Bool("snapshot", false, "화면을 출력하고 종료합니다")
+	width := flag.Int("width", 110, "스냅샷 너비")
+	height := flag.Int("height", 34, "스냅샷 높이")
+	flag.Parse()
+	m := newModel(*width, *height)
+	if *snapshot {
+		fmt.Println(m.render())
+		return
+	}
+	if _, err := tea.NewProgram(m).Run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func newModel(width, height int) *model {
+	input := textarea.New()
+	input.Placeholder = "!A 작업이 끝나면 테스트를 작성해줘"
+	input.Prompt = "› "
+	input.ShowLineNumbers = false
+	input.CharLimit = 0
+	// Keep the viewport small without the legacy 99-line editing limit.
+	input.MaxHeight = 0
+	input.SetVirtualCursor(true)
+	input.Focus()
+	m := &model{
+		input: input,
+		agents: []agent{
+			{"A", "Claude", "진행 중", "로그인 기능 구현", "api · feature/auth"},
+			{"B", "Codex", "확인 대기", "테스트 실행 권한 요청", "api · test/auth"},
+			{"C", "Antigravity", "완료", "의존성 조사", "web · main"},
+		},
+		entries: []string{
+			"관제  ·  화면 실증 모드입니다. 실제 에이전트에 연결하지 않습니다.",
+			"A  ·  로그인 기능을 구현하고 있습니다. 다음 작업은 아직 등록하지 않았습니다.",
+			"B  ·  테스트 실행 권한 확인을 기다리고 있습니다.",
+			"C  ·  의존성 조사 결과를 정리했습니다.",
+			"관제  ·  한글·여러 줄·붙여넣기를 입력해 보세요. Ctrl+S로 전달 내용을 미리 봅니다.",
+		},
+	}
+	m.resize(width, height)
+	return m
+}
+
+func nextTick() tea.Cmd {
+	return tea.Tick(time.Second, func(t time.Time) tea.Msg { return tickMsg(t) })
+}
+
+func (m *model) Init() tea.Cmd { return tea.Batch(textarea.Blink, nextTick()) }
+
+func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.resize(msg.Width, msg.Height)
+		return m, nil
+	case tickMsg:
+		m.ticks++
+		if m.ticks%8 == 0 {
+			m.appendEntry(fmt.Sprintf("관제  ·  데모 상태 갱신 #%d. 입력 내용과 읽던 위치를 유지합니다.", m.ticks/8))
+		}
+		return m, nextTick()
+	case tea.KeyPressMsg:
+		switch msg.String() {
+		case "ctrl+c":
+			return m, tea.Quit
+		case "tab", "shift+tab":
+			m.listFocus = !m.listFocus
+			if m.listFocus {
+				m.input.Blur()
+				return m, nil
+			}
+			return m, m.input.Focus()
+		case "f1":
+			m.help = !m.help
+			return m, nil
+		case "f2":
+			m.mainIndex = (m.mainIndex + 1) % 3
+			return m, nil
+		case "f4":
+			m.paused = !m.paused
+			return m, nil
+		case "f6":
+			m.sharing = !m.sharing
+			return m, nil
+		case "pgup":
+			m.logOffset = min(len(m.entries)-1, m.logOffset+3)
+			return m, nil
+		case "pgdown":
+			m.logOffset = max(0, m.logOffset-3)
+			return m, nil
+		case "ctrl+s", "ctrl+enter":
+			if value := strings.TrimSpace(m.input.Value()); value != "" {
+				m.appendEntry("사용자  ·  " + value)
+				m.appendEntry("관제  ·  입력 미리보기입니다. 실제 세션으로 전송하지 않았습니다.")
+				m.input.Reset()
+			}
+			return m, nil
+		}
+		if m.listFocus {
+			switch msg.String() {
+			case "up", "k":
+				m.selected = (m.selected + len(m.agents) - 1) % len(m.agents)
+			case "down", "j":
+				m.selected = (m.selected + 1) % len(m.agents)
+			}
+			return m, nil
+		}
+	}
+	if m.listFocus {
+		return m, nil
+	}
+	var cmd tea.Cmd
+	m.input, cmd = m.input.Update(msg)
+	return m, cmd
+}
+
+func (m *model) appendEntry(entry string) {
+	m.entries = append(m.entries, entry)
+	if m.logOffset > 0 {
+		m.logOffset++
+	}
+}
+
+func (m *model) resize(width, height int) {
+	m.width, m.height = max(1, width), max(1, height)
+	m.input.SetWidth(max(8, width-10))
+	m.input.SetHeight(max(2, min(4, height-16)))
+}
+
+func (m *model) View() tea.View {
+	v := tea.NewView(m.render())
+	v.AltScreen = true
+	return v
+}
+
+func (m *model) render() string {
+	if m.width < 36 || m.height < 17 {
+		return lipgloss.NewStyle().MaxWidth(m.width).MaxHeight(m.height).Render("wmux · 창을 조금 넓혀 주세요.\n작성 중인 입력은 보존됩니다.\nCtrl+C 종료")
+	}
+	w := m.width - 4
+	title := lipgloss.NewStyle().Foreground(accent).Bold(true).Render("wmux")
+	tag := dim("  YOUR AGENT CONTROL ROOM")
+	mainName := []string{"Codex", "Claude", "Antigravity"}[m.mainIndex]
+	share, automation := "공유 OFF", "자동화 실행"
+	if m.sharing {
+		share = "공유 ON · A ↔ B"
+	}
+	if m.paused {
+		automation = "자동화 일시정지"
+	}
+	header := title + tag + "\n" + dim("화면 실증 · 실제 에이전트 미연결")
+	status := lipgloss.NewStyle().Foreground(text).Render("메인 " + mainName + "   ·   " + share + "   ·   " + automation)
+	bodyHeight := max(3, m.height-16)
+	bodyWidth := w
+	wide := m.width >= 96
+	if wide {
+		bodyWidth = w - 29
+	}
+	conversation := m.conversation(bodyWidth-4, bodyHeight)
+	body := panel(bodyWidth, bodyHeight+2, "관제 대화", conversation, false)
+	if wide {
+		body = lipgloss.JoinHorizontal(lipgloss.Top, panel(27, bodyHeight+2, "세션  3", m.sessionList(23), m.listFocus), "  ", body)
+	} else {
+		a := m.agents[m.selected]
+		status += "\n" + dim(fmt.Sprintf("선택 %s · %s · %s  [Tab 전환]", a.alias, a.provider, a.state))
+		bodyHeight = max(3, bodyHeight-1)
+		body = panel(bodyWidth, bodyHeight+2, "관제 대화", m.conversation(bodyWidth-4, bodyHeight), false)
+	}
+	inputTitle := "메시지 작성  ·  Enter 줄바꿈 / Ctrl+S 미리보기"
+	input := panel(w, m.input.Height()+2, inputTitle, m.input.View(), !m.listFocus)
+	foot := dim(fmt.Sprintf("Tab 포커스  F1 도움말  F2 메인  F4 자동화  F6 공유  PgUp/PgDn 기록  ·  %ds", m.ticks))
+	if m.help {
+		foot = dim("입력과 세션 목록을 Tab으로 전환합니다. 목록은 ↑↓, 대화는 PgUp/PgDn. 모든 조작은 데모이며 Ctrl+C로 종료합니다.")
+	}
+	page := lipgloss.JoinVertical(lipgloss.Left, header, "", status, "", body, input, foot)
+	return lipgloss.NewStyle().Padding(1, 2).MaxWidth(m.width).MaxHeight(m.height).Render(page)
+}
+
+func (m *model) sessionList(width int) string {
+	var rows []string
+	for i, a := range m.agents {
+		marker := "  "
+		color := muted
+		if i == m.selected {
+			marker, color = "› ", accent
+		}
+		stateColor := green
+		if a.state == "확인 대기" {
+			stateColor = gold
+		}
+		label := lipgloss.NewStyle().Foreground(color).Bold(i == m.selected).Render(marker + a.alias + "  " + a.provider)
+		state := lipgloss.NewStyle().Foreground(stateColor).Render("   ● " + a.state)
+		rows = append(rows, label+"\n"+state+"\n"+dim("   "+a.task)+"\n"+dim("   "+a.detail))
+	}
+	return lipgloss.NewStyle().Width(width).Render(strings.Join(rows, "\n\n"))
+}
+
+func (m *model) conversation(width, height int) string {
+	end := max(0, len(m.entries)-m.logOffset)
+	start := max(0, end-max(1, height/3))
+	var entries []string
+	for _, entry := range m.entries[start:end] {
+		entries = append(entries, lipgloss.NewStyle().Foreground(text).Width(width).Render(entry))
+	}
+	return lipgloss.NewStyle().Width(width).MaxHeight(height).Render(strings.Join(entries, "\n\n"))
+}
+
+func panel(width, height int, title, content string, focused bool) string {
+	color := border
+	if focused {
+		color = accent
+	}
+	label := lipgloss.NewStyle().Foreground(muted).Render(title)
+	return lipgloss.NewStyle().Width(width-2).Height(height-2).
+		Border(lipgloss.RoundedBorder()).BorderForeground(color).
+		Padding(0, 1).Render(label + "\n" + content)
+}
+
+func dim(s string) string { return lipgloss.NewStyle().Foreground(muted).Render(s) }

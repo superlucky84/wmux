@@ -1,0 +1,25 @@
+{
+  "observed_by": "user_terminal",
+  "date": "2026-11-04",
+  "command": "./bin/wmux probe codex",
+  "report": {
+    "schema_version": 1,
+    "provider": "codex",
+    "transport": "stdio",
+    "status": "metadata_verified",
+    "initialized": true,
+    "models_listed": true,
+    "model_ids": [
+      "gpt-6.1-sol",
+      "gpt-6-astra",
+      "gpt-6.1-terra",
+      "gpt-6-sol",
+      "gpt-6-luna",
+      "gpt-5.6-sol",
+      "gpt-5.6-terra",
+      "gpt-5.6-luna"
+    ],
+    "automatic_delivery": "unverified",
+    "model_calls": 0
+  }
+}

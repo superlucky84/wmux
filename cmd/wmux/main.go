@@ -1,0 +1,130 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"time"
+
+	"github.com/superlucky84/wmux/internal/probe"
+)
+
+const version = "0.0.0-phase0"
+
+func main() {
+	if len(os.Args) > 1 && os.Args[1] == "__input_fixture" {
+		probe.InputFixture(os.Stdin, os.Stdout)
+		return
+	}
+	if err := run(os.Args[1:], os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "wmux:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string, out io.Writer) error {
+	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
+		_, err := fmt.Fprintln(out, "wmux · Phase 0\n\n  doctor [--json]       실행 파일과 연동 후보 확인\n  probe codex          초기화·모델 목록 프로토콜 확인 (모델 실행 없음)\n  probe tmux           격리된 합성 입력으로 tmux 입력 충돌 실증\n  probe codex-live --project DIR --allow-model-calls\n                       격리 app-server·tmux에서 실제 Codex TUI와 네이티브 대기열 실증 (모델 호출 있음)\n  version              버전 확인\n\n제품의 자동 전달·공유·예약 기능은 아직 구현하지 않았습니다.")
+		return err
+	}
+	switch args[0] {
+	case "version", "--version":
+		_, err := fmt.Fprintln(out, version)
+		return err
+	case "doctor":
+		flags := flag.NewFlagSet("doctor", flag.ContinueOnError)
+		flags.SetOutput(io.Discard)
+		asJSON := flags.Bool("json", false, "JSON 결과")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 {
+			return fmt.Errorf("doctor는 위치 인자를 받지 않습니다")
+		}
+		report := probe.Doctor(context.Background(), probe.ExecRunner{})
+		if *asJSON {
+			return writeJSON(out, report)
+		}
+		fmt.Fprintf(out, "wmux %s · %s/%s\n\n", version, report.OS, report.Arch)
+		for _, tool := range report.Tools {
+			fmt.Fprintf(out, "%-9s %-14s %s\n", tool.Name, tool.Status, tool.Version)
+		}
+		_, err := fmt.Fprintln(out, "\n버전·도움말 확인 결과입니다. 실제 자동 전달 지원은 아직 검증하지 않았습니다.")
+		return err
+	case "probe":
+		if len(args) < 2 {
+			return fmt.Errorf("probe codex 또는 probe tmux를 지정해 주세요")
+		}
+		if args[1] == "codex-live" {
+			return runCodexLive(args[2:], out)
+		}
+		flags := flag.NewFlagSet("probe", flag.ContinueOnError)
+		flags.SetOutput(io.Discard)
+		timeout := flags.Duration("timeout", 10*time.Second, "최대 실행 시간")
+		transport := flags.String("transport", "stdio", "Codex 실증 연결: stdio")
+		if err := flags.Parse(args[2:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 || *timeout <= 0 || *timeout > time.Minute {
+			return fmt.Errorf("실증 시간은 0초 초과 1분 이하로 지정해 주세요")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), *timeout)
+		defer cancel()
+		switch args[1] {
+		case "codex":
+			if *transport != "stdio" {
+				return fmt.Errorf("현재 Codex 실증은 stdio만 지원합니다. Unix socket의 WebSocket 연결은 별도 검증 대상입니다")
+			}
+			return writeJSON(out, probe.CodexMetadata(ctx, *transport))
+		case "tmux":
+			exe, err := os.Executable()
+			if err != nil {
+				return err
+			}
+			return writeJSON(out, probe.TmuxInput(ctx, exe))
+		default:
+			return fmt.Errorf("알 수 없는 실증 대상: %s", args[1])
+		}
+	default:
+		return fmt.Errorf("알 수 없는 명령: %s (wmux help를 확인해 주세요)", args[0])
+	}
+}
+
+func runCodexLive(args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("codex-live", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	project := flags.String("project", "", "Codex가 이미 신뢰하는 테스트 전용 디렉터리")
+	allow := flags.Bool("allow-model-calls", false, "실제 모델 호출 허용")
+	keep := flags.Bool("keep-thread", false, "실증 thread를 보관 처리하지 않음")
+	verbose := flags.Bool("verbose", false, "진행 상황을 stderr에 출력")
+	stepTimeout := flags.Duration("step-timeout", 90*time.Second, "모델 turn 하나의 최대 대기 시간")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 || *project == "" {
+		return fmt.Errorf("--project DIR을 지정해 주세요")
+	}
+	if !*allow {
+		return fmt.Errorf("이 실증은 실제 Codex 모델을 여러 번 호출합니다. 동의하면 --allow-model-calls를 추가해 주세요")
+	}
+	if *stepTimeout <= 0 || *stepTimeout > 5*time.Minute {
+		return fmt.Errorf("step-timeout은 0초 초과 5분 이하로 지정해 주세요")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+	options := probe.CodexLiveOptions{Project: *project, StepTimeout: *stepTimeout, Archive: !*keep}
+	if *verbose {
+		options.Log = os.Stderr
+	}
+	return writeJSON(out, probe.CodexLive(ctx, options))
+}
+
+func writeJSON(out io.Writer, value any) error {
+	encoder := json.NewEncoder(out)
+	encoder.SetIndent("", "  ")
+	encoder.SetEscapeHTML(false)
+	return encoder.Encode(value)
+}
