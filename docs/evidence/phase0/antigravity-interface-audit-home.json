@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "provider": "antigravity",
+  "version": "1.5.0",
+  "model_calls": 0,
+  "fixture_only": true,
+  "source": "read-only inspection of cached official Mach-O Go metadata and instructions",
+  "findings": {
+    "discovery_function": "language_server.(*Server).writeDiscoveryFile",
+    "discovery_subdirectory": "daemon",
+    "discovery_filename_template": "ls_%s.json",
+    "discovery_guard": "LanguageServerConfig.PersistentMode",
+    "discovery_fields": [
+      "pid",
+      "httpsPort",
+      "httpPort",
+      "lsVersion",
+      "csrfToken"
+    ],
+    "normal_tui_discovery_observed": false,
+    "rpc_auth_failure_requires_account_login": false
+  },
+  "interpretation": "A local RPC integration prerequisite, not evidence that the user account needs login; existing CLI headless inference was already verified. No private process memory or account credential files inspected.",
+  "binary_sha256": "5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f"
+}

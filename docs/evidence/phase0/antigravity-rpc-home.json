@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "provider": "antigravity",
+  "model_calls": 0,
+  "fixture_only": true,
+  "automatic_delivery": "unverified",
+  "status": "fixture_rpc_unverified",
+  "local_rpc_token_recorded": false,
+  "fixture_pid": 32480,
+  "fixture_stopped": true
+}

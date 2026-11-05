@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "provider": "antigravity",
+  "model_calls": 0,
+  "fixture_only": true,
+  "candidate_file_pattern": "daemon/ls_*.json",
+  "metadata_matches": [],
+  "fixture_pid": 77781,
+  "owned_listener_count": 2,
+  "fixture_stopped": true
+}

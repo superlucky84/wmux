@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "provider": "claude",
+  "case": "api-failure",
+  "fixture_session_id": "20e627b3-a83b-4edb-bdae-59801b5b67de",
+  "fixture_only": true,
+  "model_submissions": 0,
+  "model_calls": 0,
+  "status": "unverified",
+  "automatic_delivery": "unverified",
+  "claude_version": "2.1.311 (Claude Code)",
+  "dummy_api_auth_selected": true,
+  "exit_code": 1,
+  "local_api_requests": 3,
+  "result_types": [
+    {
+      "subtype": "success",
+      "is_error": true
+    }
+  ],
+  "fixture_stopped": true,
+  "reason": "stop_failure_not_observed",
+  "events": [
+    {
+      "event": "SessionStart",
+      "session_id": "20e627b3-a83b-4edb-bdae-59801b5b67de",
+      "revision": "api-failure",
+      "observed_ns": 1793871116502789000,
+      "source": "startup"
+    },
+    {
+      "event": "UserPromptSubmit",
+      "session_id": "20e627b3-a83b-4edb-bdae-59801b5b67de",
+      "revision": "api-failure",
+      "observed_ns": 1793871116541633000,
+      "prompt_sha256": "a4c65fc31aa712cc78b304e0a3cc03543d8cb79311a56ce3d1f6e94dc35d1c28"
+    },
+    {
+      "event": "SessionEnd",
+      "session_id": "20e627b3-a83b-4edb-bdae-59801b5b67de",
+      "revision": "api-failure",
+      "observed_ns": 1793871116704881000
+    }
+  ]
+}

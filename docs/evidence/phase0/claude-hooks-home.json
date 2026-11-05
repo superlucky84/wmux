@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "provider": "claude",
+  "fixture_session_id": "99291daa-5403-43c6-bf13-7851def08e4d",
+  "model_calls": 2,
+  "status": "hook_observation_verified",
+  "automatic_delivery": "unverified",
+  "settings_sources": "explicit --settings only + managed policy",
+  "checks": {
+    "startup_hook": true,
+    "turn_1": {
+      "input_uuid": "272bbf69-9eaf-4b0f-877f-05541c23dce8",
+      "assistant_message_id": "msg_011Cgj8kDjV1TQW8G4YwYTzQ",
+      "stop_revision": "startup",
+      "prompt_revision": "startup",
+      "stop_text_hash_matches_terminal_reply": true,
+      "background_tasks_count": 0,
+      "session_crons_count": 0
+    },
+    "turn_2": {
+      "input_uuid": "976b4334-3b03-4616-bd80-8d95961f1c91",
+      "assistant_message_id": "msg_011Cgj8kPzNwwkC5bYmaVArb",
+      "stop_revision": "startup",
+      "prompt_revision": "startup",
+      "stop_text_hash_matches_terminal_reply": true,
+      "background_tasks_count": 0,
+      "session_crons_count": 0
+    }
+  },
+  "claude_version": "2.1.311 (Claude Code)",
+  "fixture_pid": 48201,
+  "settings_file_reload": false,
+  "logical_work_completion": "not_inferred_from_stop",
+  "fixture_stopped": true,
+  "events": [
+    {
+      "event": "SessionStart",
+      "session_id": "99291daa-5403-43c6-bf13-7851def08e4d",
+      "revision": "startup",
+      "observed_ns": 1793852183542968000,
+      "source": "startup"
+    },
+    {
+      "event": "UserPromptSubmit",
+      "session_id": "99291daa-5403-43c6-bf13-7851def08e4d",
+      "revision": "startup",
+      "observed_ns": 1793852183863498000,
+      "prompt_sha256": "41e6eef1fc9104d2c9b439fe6067c75e788a239cb124bbdfbd959ec9bffc94a9"
+    },
+    {
+      "event": "Stop",
+      "session_id": "99291daa-5403-43c6-bf13-7851def08e4d",
+      "revision": "startup",
+      "observed_ns": 1793852185450790000,
+      "last_assistant_message_sha256": "5f9f9db5ded0be56f0d422f2fc1c09428e077cbe1a70f1f4e2cf1ca6a9c7a2a3",
+      "background_tasks_count": 0,
+      "session_crons_count": 0,
+      "stop_hook_active": false
+    },
+    {
+      "event": "UserPromptSubmit",
+      "session_id": "99291daa-5403-43c6-bf13-7851def08e4d",
+      "revision": "startup",
+      "observed_ns": 1793852186580356000,
+      "prompt_sha256": "6c197c072154aee9889c307acba9a7315dc3f0f33eebb163357866f762d057a7"
+    },
+    {
+      "event": "Stop",
+      "session_id": "99291daa-5403-43c6-bf13-7851def08e4d",
+      "revision": "startup",
+      "observed_ns": 1793852187973569000,
+      "last_assistant_message_sha256": "c75b20b5f3a33a6bb4591973e6e2d390ef468b39396f8d4d11341ff6ed289b4f",
+      "background_tasks_count": 0,
+      "session_crons_count": 0,
+      "stop_hook_active": false
+    }
+  ]
+}

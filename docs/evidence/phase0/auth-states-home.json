@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "model_calls": 0,
+  "credential_files_read_directly": false,
+  "login_or_logout_performed": false,
+  "scope": "current CLI invocation; run in a host environment that can access native credential stores",
+  "providers": {
+    "claude": {
+      "current_exit_code": 0,
+      "current_state": "ready",
+      "isolated_exit_code": 1,
+      "isolated_state": "logged_out",
+      "isolation": "fresh CLAUDE_CONFIG_DIR; credential environment variables absent"
+    },
+    "codex": {
+      "current_exit_code": 0,
+      "current_state": "ready",
+      "isolated_exit_code": 1,
+      "isolated_state": "logged_out",
+      "isolation": "per-process ephemeral credential store; CODEX_HOME unchanged"
+    }
+  },
+  "status": "auth_states_verified"
+}

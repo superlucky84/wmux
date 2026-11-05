@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "provider": "antigravity",
+  "status": "structured_plan_verified",
+  "fixture_only": true,
+  "real_tasks_registered": 0,
+  "real_deliveries": 0,
+  "model_submissions": 1,
+  "completed_fixture_results": 1,
+  "tool_boundary": "strict permission mode; unapproved headless tools denied",
+  "requested_model": "gemini-3.8-flash-low",
+  "exit_code": 0,
+  "general_tool_uses": 0,
+  "authentication_error": false,
+  "result_count": 1,
+  "plan_valid": true,
+  "fixture_plan": {
+    "action": "schedule_relay",
+    "attach": "last_reply",
+    "condition": "work_completed",
+    "instruction": "테스트를 작성해 주세요",
+    "source_run": "run-A-1",
+    "source_session": "session-A",
+    "target_session": "session-C"
+  },
+  "diagnostics": {
+    "login_required": false,
+    "auth_required": false,
+    "usage_limited": false,
+    "rate_limited": false,
+    "schema_error": false,
+    "permission_denied": false
+  }
+}

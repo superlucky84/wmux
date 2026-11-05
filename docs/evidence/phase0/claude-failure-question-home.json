@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "provider": "claude",
+  "fixture_session_id": "6687d06f-a1b7-491d-b2bc-3d899acc92dd",
+  "model_calls": 1,
+  "status": "blocked",
+  "automatic_delivery": "unverified",
+  "settings_sources": "explicit --settings only + managed policy",
+  "checks": {
+    "startup_hook": true
+  },
+  "claude_version": "2.1.311 (Claude Code)",
+  "fixture_pid": 91438,
+  "fixture_stopped": true,
+  "events": [
+    {
+      "event": "SessionStart",
+      "session_id": "6687d06f-a1b7-491d-b2bc-3d899acc92dd",
+      "revision": "startup",
+      "observed_ns": 1793853702789068000,
+      "source": "startup"
+    },
+    {
+      "event": "UserPromptSubmit",
+      "session_id": "6687d06f-a1b7-491d-b2bc-3d899acc92dd",
+      "revision": "startup",
+      "observed_ns": 1793853703114191000,
+      "prompt_sha256": "8f8e2866b93df2ca8a679de795f6ba22bff735c8c50da6a4674d44f7bdddec60"
+    },
+    {
+      "event": "PreToolUse",
+      "session_id": "6687d06f-a1b7-491d-b2bc-3d899acc92dd",
+      "revision": "startup",
+      "observed_ns": 1793853705211461000,
+      "tool_name": "Read",
+      "tool_use_id": "toolu_01AvWfMbfrXfCqKkPyNniWbU"
+    },
+    {
+      "event": "PostToolUseFailure",
+      "session_id": "6687d06f-a1b7-491d-b2bc-3d899acc92dd",
+      "revision": "startup",
+      "observed_ns": 1793853705246262000,
+      "tool_name": "Read",
+      "tool_use_id": "toolu_01AvWfMbfrXfCqKkPyNniWbU",
+      "error_present": true
+    },
+    {
+      "event": "Stop",
+      "session_id": "6687d06f-a1b7-491d-b2bc-3d899acc92dd",
+      "revision": "startup",
+      "observed_ns": 1793853706402076000,
+      "last_assistant_message_sha256": "908a4298f1bbe1ee04f18dc688aac9afa81c94af03476179610b7e4646919835",
+      "background_tasks_count": 0,
+      "session_crons_count": 0,
+      "stop_hook_active": false
+    },
+    {
+      "event": "Notification",
+      "session_id": "6687d06f-a1b7-491d-b2bc-3d899acc92dd",
+      "revision": "startup",
+      "observed_ns": 1793853766456496000,
+      "notification_type": "idle_prompt"
+    }
+  ],
+  "reason": "failed_read_reply_not_bound"
+}

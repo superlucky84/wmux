@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "provider": "antigravity",
+  "model_calls": 0,
+  "fixture_only": true,
+  "automatic_delivery": "unverified",
+  "status": "native_rpc_available",
+  "fixture_pid": 49887,
+  "owned_listener_count": 2,
+  "last_http_status": 400,
+  "response_keys": [],
+  "response_empty": true,
+  "fixture_stopped": true
+}

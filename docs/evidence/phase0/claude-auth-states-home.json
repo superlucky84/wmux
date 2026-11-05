@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "provider": "claude",
+  "model_calls": 0,
+  "runtime": "approved host execution; no logout performed",
+  "isolated_exit_code": 1,
+  "isolated_logged_in": false,
+  "isolated_auth_method": "none",
+  "current_exit_code": 0,
+  "current_logged_in": true,
+  "current_auth_method": "claude.ai",
+  "restricted_runtime_note": "The same current-account check inside the sandbox returned loggedIn=false; that was not used as evidence that the host account was logged out."
+}

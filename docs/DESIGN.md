@@ -98,7 +98,7 @@ internal/integrations/     알림·클립보드·초기 설정
 
 ## 5. 서비스 연동의 근거와 검증 경계
 
-2026-11-04 초기 확인: 사용자가 Go 1.27.3과 Git을 준비했다. tmux 3.5a, Codex CLI 0.166.0, Claude Code 2.1.311, agy 1.4.5의 버전·도움말을 확인했고 초기 진단은 모델 호출 없이 수행했다. 이후 집 PC에서 Codex 격리 실증을 모델 호출 5회로 통과했다(5.3절). 이 PC의 agy는 미설치다. [실증 기록](evidence/phase0/RESULTS.md)에 출처와 미실증 항목을 구분했다. 아래 표는 연동 후보이며 제품 지원 합격표가 아니다.
+2026-11-04 초기 확인: 사용자가 Go 1.27.3과 Git을 준비했다. tmux 3.5a, Codex CLI 0.166.0, Claude Code 2.1.311, agy 1.4.5의 버전·도움말을 확인했고 초기 진단은 모델 호출 없이 수행했다. 이후 집 PC에서 Codex 격리 실증을 모델 호출 5회로 통과했다(5.3절). 집 PC의 agy는 처음에는 없었고 2026-11-05 프로젝트 캐시에 1.5.0을 준비했다. PATH 설치는 하지 않았다. [실증 기록](evidence/phase0/RESULTS.md)에 출처와 미실증 항목을 구분했다. 아래 표는 연동 후보이며 제품 지원 합격표가 아니다.
 
 | 서비스 | 기존 세션 연결 후보 | 메인 에이전트 후보 | Phase 0에서 확인할 사항 |
 | --- | --- | --- | --- |
@@ -134,6 +134,26 @@ Claude의 다음 실증은 현재 터미널 CLI가 자체 fixture의 `~/.claude/
 확장 실증 `--extended`는 보낸 msg_id·로컬 송신 PID·session ID를 해당 origin과 대조하고 단일 native user UUID를 접수 근거로 고정하는 경로를 확인한다. 답변은 같은 session의 parentUuid 연결과 assistant의 `stop_reason=end_turn`으로 이 user 기록에 결합한다. 누락·중복·다른 PID·끊긴 연결은 접수/완료로 승격하지 않는다. 보존된 한글 초안의 원문 제출, native working 상태 중 peer 전달, 서로 다른 native turn/assistant ID의 응답 순서를 추가 확인한다. 이는 합성 turn의 응답 종료 검증이며 일반 업무 완료·질문·권한·실패의 검증은 별도다. 소켓 기록 이후 불명 상태는 계속 자동 재전송하지 않는다. 관련: IC-05, IC-06, IC-07, IC-09, M-04, M-07, M-10, M-31.
 
 2026-11-05 확장 실증을 모델 호출 5회로 통과했다. origin.msg_id와 확인된 송신 PID → native user UUID → parentUuid/end_turn 답변 연결을 확인했다. 한글 초안은 원문 그대로 제출됐고, native busy 상태에서 보낸 peer 지시는 기존 응답을 끝낸 뒤 별도 turn 5에서 응답했다(기존 turn 4). [확장 결과](evidence/phase0/claude-peer-extended-home.json)의 판정은 peer_extended_verified / candidate다. 초기 limited 결과는 당시 검사 범위의 이력으로 남긴다. hooks 적용 시점·질문/권한/실패·임의 기존 사용자 세션과 제품의 복구·재전송은 아직 미실증이다.
+
+도구 사용이 포함된 답변의 parent 연결에서는 `type=user`인 네이티브 `tool_result`를 새 사람 입력과 구분한다. 도구 결과만 있는 메시지이고 각 `tool_use_id`가 부모 assistant의 실제 tool_use와 일치할 때에만 원래 입력까지 거슬러 올라간다. 다른 사람 입력·혼합 메시지·알 수 없는 도구 ID는 건너뛰지 않는다. 실패 fixture에서 발견한 답변 결합 누락의 수정이며, 오류 도구 결과 뒤 `end_turn`을 업무 성공으로 해석하는 변경은 아니다.
+
+2026-11-05 재개 실증 계획: Antigravity는 공식 manifest의 archive SHA512를 먼저 검증한 캐시 바이너리로 버전·도움말·`models`를 확인한다. 메타데이터 실증은 프롬프트를 제출하지 않고, 모델 목록 성공을 기존 대화 결합·자동 전달 성공으로 확대하지 않는다. CLI의 자체 인증만 사용하며 계정·토큰과 오류 원문은 증거에 기록하지 않는다. 숨은 `--hub`와 ConnectRPC는 제공 여부와 자체 fixture 결합을 확인하기 전까지 미지원/불명으로 둔다. 첫 `models`는 sandbox의 로컬 포트 bind 차단으로 실패했으나 승인된 실행에서 6개 모델 조회를 성공했다. 이 결과는 인증 조회 가능성의 근거이며 모델 실행·사용 한도는 별도다.
+
+Claude hooks 실증은 `--safe-mode`가 hooks까지 끄므로 별도의 `--restricted --setting-sources '' --strict-mcp-config` fixture를 사용한다. 명시적 `--settings`에 자체 수집기만 등록하고, 도구 목록을 제한한다. 수집기는 명시한 session ID·cwd만 허용하고 이벤트 종류·네이티브 ID·종료 이유·백그라운드 작업 유무 등 필요한 필드만 보존한다. CLI transcript와 Stop 시점의 기록 순서를 비교하며 Stop/idle만으로 논리적 업무 완료를 확정하지 않는다. 질문·권한·실패는 관측된 근거로 구분하고, 미실행 조합은 남긴다. 기존 사용 세션의 설정은 변경하지 않는다. 관련: IC-05, IC-06, IC-07, M-02, M-04, M-07, M-33.
+
+메인 구조화 출력 실증은 가상 ID `session-A`·`session-C`·`run-A-1`만 입력한다. 고정한 원본 실행의 업무 완료 후 마지막 답변을 전달하는 계획을 JSON Schema로 받고 ID·동작·조건·추가 필드를 별도 검증한다. 실제 예약 등록·전송은 하지 않는다. Claude는 `--restricted --tools ''`로 일반 도구를 제거하고, Antigravity는 세션별 `toolPermission=strict`와 headless의 미승인 도구 차단을 후보로 확인한다. Codex는 설치본의 `exec --output-schema --ephemeral --ignore-user-config --ignore-rules --sandbox read-only`와 shell·앱·플러그인·브라우저·하위 에이전트·hooks 기능 끄기를 사용한다. 기존 인증은 CLI가 처리하고 공유 daemon은 조작하지 않는다. 응답 형식 검증과 CLI의 실제 도구 제한은 별도 판정이며, 도구가 실행됐거나 제한 근거가 부족하면 완전한 메인 경로로 표시하지 않는다. 관련: RQ-21, RQ-22, RQ-23, RQ-36, IC-02, IC-06, M-01, M-30, M-33.
+
+Antigravity 실제 TUI는 모델 0회로 테스트 폴더의 workspace 신뢰 화면·자체 PID의 리스너 2개를 확인했다. 사용자가 2026-11-05 `/Users/superlucky84/project/wmux/.cache/phase0-codex/proj`만 신뢰하도록 허용했다. 내부 서버 플래그를 넣은 별도 app_data_dir 실행은 RPC를 제공했지만 실제 TUI 입력이 나타나지 않아 모델 0회로 중단했다. 다음 실증은 공개 terminal 플래그·격리 tmux·자체 PID 포트를 사용한다. 최초 대화 목록이 비어 있지 않으면 모델 호출 전에 중단하며, 빈 자체 프로세스에서 생긴 대화만 결합한다. 신뢰 화면에는 정확한 경로와 Yes 선택을 확인한 경우에만 응답한다. 다른 서버의 토큰을 가져오거나 로그인 토큰을 직접 읽지 않는다. 입력 초안과 시스템 메시지/깨우기 요청을 구분하고, 접수·응답 종료·업무 완료를 별도 판정한다.
+
+첫 재개 시점 판정: Claude hooks의 시작·입력·Stop 결합과 프로젝트 watcher 갱신을 확인했다. 명시적 `--settings` 수정은 실행 중 반영되지 않았다. 권한/질문은 모두 waiting·PermissionRequest일 수 있어 도구 종류를 함께 사용하며, 권한 Esc 취소의 Stop 부재와 Read 실패 후 Stop 발생을 구분한다. Claude·Antigravity의 고정 headless 계획 반환은 통과했고 당시 Codex는 native error item 원인 불명으로 전체 경로를 미검증으로 두었다. Antigravity 일반 TUI는 401이며 자체 PID argv·자체 시작 로그에도 사용할 CSRF 필드가 없었다. 기존 TUI 자동 전달 자격은 부여하지 않는다. 구체적 증거는 [재개 실증](evidence/phase0/RESULTS.md#2026-11-05-재개-실증)에 둔다.
+
+추가 조사에서는 설치본의 `writeDiscoveryFile`과 pid/httpPort/httpsPort/lsVersion/csrfToken 메타데이터 형식을 출발점으로 사용한다. 계정 인증 파일과 분리된 discovery 후보만 읽고, 새 자체 fixture 시작 이후의 일반 파일·현재 사용자 소유·PID·실제 리스너 포트 일치를 확인한 경우에만 로컬 CSRF를 메모리에서 사용한다. 다른 PID·오래된 파일·소유권/포트 불일치·여러 상충한 후보는 결합하지 않는다. 값이 없는 경우 계정 재로그인으로 해결된다고 안내하지 않고 로컬 연결 지원 불명으로 남긴다. 이는 내부 버전별 실증 경로이며 공식 지원 계약으로 표시하지 않는다.
+
+Codex 추가 진단에서 native error item의 정확한 원인은 의도적으로 `code_mode_host`를 끈 상태의 Code Mode 비활성 알림이었다. 이 기능을 다시 켜서 오류를 감추지 않는다. 설치본의 정확한 고정 알림·실제 비활성 구성·도구 사용 0·유효한 계획/종료 결과를 모두 대조한 경우에만 예상된 제한 알림으로 분류한다. 다른 문장·다른 구성·알 수 없는 native 오류는 계속 미검증/실패로 둔다. 기존 오류 원문은 저장하지 않고 해시와 분류 근거만 증거에 남긴다.
+
+Claude 추가 경계 실증은 API 실패와 백그라운드 작업을 분리한다. API 실패는 별도 CLAUDE_CONFIG_DIR·더미 API key·자체 loopback HTTP 실패 fixture만 사용해 StopFailure와 Stop 부재를 확인한다. 실제 계정 인증값은 읽거나 이 endpoint에 보내지 않으며 이 구성을 제품 인증 경로로 채택하지 않는다. 백그라운드 fixture는 기존 CLI 인증으로 입력 1개를 제출한다. 자체 대기용 child 명령 하나와 run_in_background=true만 hook에서 허용하고, Stop의 배경 작업 ID/종류/상태와 종료 답변을 함께 관측한다. TUI를 먼저 정리한 뒤 명시적으로 소유한 child만 종료해 자동 후속 turn을 막는다. 종료 답변·idle만으로 업무 완료를 확정하지 않는다.
+
+추가 관측 결과: 배경 fixture의 Stop은 shell task 1개/running을 포함했고 native backgroundTaskId·입력·종료 답변에 결합됐다. Stop 직후 transcript의 최종 답변이 아직 보이지 않을 수 있어 한 번 읽고 실패시키지 않고 제한 시간 동안 재검사한다. 로컬 HTTP 400 fixture의 print 모드는 StopFailure 없이 `subtype=success, is_error=true`와 종료 코드 1을 반환했다. 따라서 headless 결과는 is_error가 우선이며 StopFailure hook을 전제로 삼지 않는다. TUI의 API 오류 hook 및 배경 종료 이후 재개/cron 조합은 별도 미실증이다.
 
 ### 5.1. 어댑터의 공통 계약
 
@@ -266,14 +286,15 @@ RQ-43에 따라 서비스별 인증 상태를 `not_installed`, `logged_out`, `us
 
 | 서비스 | 확인 후보 (2026-11-04 설치본) | 상태 |
 | --- | --- | --- |
-| Codex | `codex login status`(로그인 시 종료 코드 0 확인), app-server `account/read`, 사용 한도는 `account/rateLimits/read` | 명령 존재 확인. 미로그인 출력·종료 코드는 미실증 |
-| Claude Code | `claude auth status --json`(로그인 시 종료 코드 0 확인) | 명령 존재 확인. 미로그인 출력은 미실증 |
-| Antigravity | `agy` 도움말에 로그인 상태 명령 없음. `agy models` 등 간접 확인 후보 | 미실증. 확인 전까지 `unknown` |
+| Codex | `codex login status`, app-server `account/read`, 사용 한도는 `account/rateLimits/read` | 호스트 현재 로그인은 종료 코드 0. 프로세스 전용 `cli_auth_credentials_store=ephemeral`·자격 환경변수 제외 시 Not logged in/종료 코드 1 확인. CODEX_HOME·실제 계정 상태는 바꾸지 않았다 |
+| Claude Code | `claude auth status --json` | 호스트 현재 로그인은 loggedIn=true/종료 코드 0. 빈 CLAUDE_CONFIG_DIR·자격 환경변수 제외 시 loggedIn=false/종료 코드 1 확인 |
+| Antigravity | 로그인 상태 전용 명령은 도움말에 없음. 1.5.0에서 models·/usage·빈 stream-json 초기화와 headless 계획 실행을 확인 | 모델 목록만으로 `ready`로 만들지 않는다. 모델 0회 로그인/미로그인 구분은 여전히 `unknown` |
 
 - 확인 시점: `doctor`·setup, 메인 provider 선택, 새 세션 실행 전, 세션 초대 시. 실행 중에는 전송 실패의 인증 오류를 관측해 상태를 갱신한다.
 - 안내: 상태별로 사용자가 실행할 조치를 보여준다. 예: `codex login`, `claude auth login`, Antigravity는 `agy`를 실행해 로그인. 브라우저 인증 같은 대화형 로그인을 wmux가 대신 실행하지 않는다.
 - 정책: `ready`가 아닌 서비스는 메인 선택에서 비활성(이유 표시), 자동 전송 자격 없음. 인증 오류로 실패한 전송은 `not_sent`로 기록하고, 결과를 알 수 없으면 `delivery_unknown`으로 둔다. 재로그인 후에도 자동 재전송하지 않고 사용자가 재개한다(IC-14).
 - `unknown`을 `ready`로 승격하지 않는다. 확인 명령이 없는 서비스는 실제 조회 성공 근거가 생길 때까지 `unknown`이다.
+- 상태는 CLI가 실행되는 환경의 관측이다. 에이전트 sandbox에서 Keychain 접근이 제한되면 실제 호스트 계정이 로그인돼 있어도 Claude가 loggedIn=false를 반환한 사례를 확인했다. 이를 사용자 계정이 실제 로그아웃됐다는 근거로 일반화하거나 무조건 재로그인을 요구하지 않는다. 실패한 환경과 자격 저장소 접근 전제를 함께 표시한다.
 
 메인 에이전트에는 관제 조회·지시·중계·규칙 등록·목록·일시정지 같은 제한된 관제 도구 또는 구조화 명령을 제공한다. 프로젝트 코드를 직접 변경하는 일반 실행 권한은 현재 관제 역할의 필수 범위가 아니다. 네이티브 CLI 자체의 도구·권한 제한도 provider마다 검증한다. 구조화 계획만 반환하는 경로를 사용하더라도 출력 검증이 CLI 내부의 일반 도구 실행까지 차단한다고 가정하지 않는다. 필요한 제한을 제공할 수 없는 경로는 실증 전 완전 지원으로 표시하지 않는다.
 

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "provider": "antigravity",
+  "model_calls": 0,
+  "delivery": "not_sent",
+  "fixture_only": true,
+  "automatic_delivery": "unverified",
+  "status": "native_fixture_failed",
+  "entrypoint": "terminal --cli_dir_name (internal)",
+  "rpc_auth": "fixture-supplied local CSRF",
+  "fixture_pid": 57227,
+  "fixture_stopped": true
+}

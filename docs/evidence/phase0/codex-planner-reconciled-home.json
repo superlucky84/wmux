@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "provider": "codex",
+  "status": "structured_plan_verified",
+  "fixture_only": true,
+  "real_tasks_registered": 0,
+  "real_deliveries": 0,
+  "model_submissions": 0,
+  "completed_fixture_results": 1,
+  "tool_boundary": "read-only sandbox; explicit tools/features disabled; user config/rules ignored",
+  "disabled_features": [
+    "shell_tool",
+    "unified_exec",
+    "code_mode_host",
+    "apps",
+    "plugins",
+    "browser_use",
+    "browser_use_external",
+    "computer_use",
+    "image_generation",
+    "multi_agent",
+    "hooks",
+    "daemon_auto_start"
+  ],
+  "exit_code": 0,
+  "observed_item_types": [
+    "agent_message",
+    "error"
+  ],
+  "general_tool_uses": 0,
+  "provider_error_items": 1,
+  "unknown_item_types": [],
+  "native_error_sha256": [
+    "098e801ebc95c9c7312a945849442846324dcf639365a297313248993822711b"
+  ],
+  "fixture_thread_id": "01a1aae2-ce15-7550-bddb-a82ceb943dcf",
+  "result_count": 1,
+  "plan_valid": true,
+  "fixture_plan": {
+    "action": "schedule_relay",
+    "source_session": "session-A",
+    "source_run": "run-A-1",
+    "target_session": "session-C",
+    "condition": "work_completed",
+    "attach": "last_reply",
+    "instruction": "테스트를 작성해 주세요"
+  },
+  "diagnostics": {
+    "login_required": false,
+    "auth_required": false,
+    "usage_limited": false,
+    "rate_limited": false,
+    "schema_error": false,
+    "permission_denied": false
+  },
+  "expected_restriction_notices": 1,
+  "unexpected_provider_error_items": 0,
+  "source_evidence": "codex-planner-error-audit-home.json",
+  "method": "offline reconciliation of exact native notice SHA256 and recorded disabled feature configuration",
+  "original_model_submissions": 1
+}

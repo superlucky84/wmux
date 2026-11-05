@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "provider": "claude",
+  "status": "background_stop_replay_verified",
+  "source_evidence": "claude-background-home.json",
+  "fixture_session_id": "178a60b0-fc0f-442e-8ac0-e39746059eca",
+  "model_calls": 0,
+  "model_submissions": 0,
+  "original_model_submissions": 1,
+  "method": "offline replay after waiting for native transcript final-message persistence",
+  "input_uuid": "4c9b02cb-67c2-4467-9662-cfcbe8981000",
+  "assistant_message_id": "msg_011CgjXhxoRjcNJwkc6GoZxA",
+  "background_task": {
+    "id": "be23m9erh",
+    "type": "shell",
+    "status": "running"
+  },
+  "native_task_id_bound": true,
+  "stop_hash_matches": true,
+  "logical_work_completion": "not_completed_while_native_background_task_is_running",
+  "fixture_stopped": true,
+  "owned_child_cleanup_checked": true
+}

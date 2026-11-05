@@ -24,7 +24,11 @@ Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-14, RQ-21, RQ-22, RQ-23, RQ-26, RQ-36, RQ-4
 
 착수 기록: 2026-11-04 사용자가 구현 진행을 요청했다. 사용자가 일반 터미널에서 Go와 Git을 준비했고 Go 1.27.3 darwin/arm64와 `main` 초기화를 확인했다. 최초 Git 상태는 커밋이 없는 저장소의 `docs/` 미추적 상태다. 루트 Go 모듈은 표준 라이브러리 기반 진단 도구, `spikes/tui/`는 Bubble Tea 후보 실증용 별도 모듈로 분리한다. 에이전트 쉘의 Go 모듈 프록시 호스트 조회는 실패했으며 의존성 준비와 실제 테스트 결과를 구분해 기록한다.
 
-이번 이어서 작업의 시작 상태: HEAD 3a655e8, 이전 턴의 문서·목록 데모·Codex 입력 보강·증거 16개 파일이 미커밋 상태다. 기존 변경을 유지하면서 공유 실증과 관측 클라이언트 범위 검사만 추가한다.
+2026-11-05 재개 기록: 사용자가 `doc-driven-designer-v1`으로 계속 진행하도록 요청했다. 시작 HEAD는 `90eaaa2`이며 `git status --short --branch`에서 `main...origin/main`, 변경 파일 없음으로 확인했다. Antigravity 공식 manifest의 macOS ARM64 바이너리를 프로젝트 캐시에 내려받아 SHA512를 검증하고, 버전·도움말·모델 호출 없는 인증/연결 전제부터 확인한다. 로그인·workspace 신뢰가 필요하면 해당 지점과 독립적으로 가능한 Claude 관측 실증을 구분한다. Phase 0 종료 후 멈추는 사용자 요청을 유지한다.
+
+추가 재개 기록: 사용자가 계속 진행하며 인증에 필요한 도움을 물었다. 시작 HEAD는 동일한 `90eaaa2`, 이전 턴의 35개 변경/미추적 파일을 보존한다. 현재 계정 모델 실행은 확인돼 추가 로그인 전제가 아니라 동일 TUI의 로컬 RPC 결합 문제로 다룬다. 설치 바이너리의 discovery metadata 경로를 확인하고 자체 fixture PID·시작 시각·포트·파일 소유권이 일치하는 경우에만 로컬 CSRF를 메모리에서 사용한다. Codex 오류는 모델 입력 전에 동일 실행 구성의 무입력 초기화로 원인을 좁힌다.
+
+이전 작업의 시작 상태(90eaaa2 저장 전): HEAD 3a655e8, 이전 턴의 문서·목록 데모·Codex 입력 보강·증거 16개 파일이 미커밋 상태다. 기존 변경을 유지하면서 공유 실증과 관측 클라이언트 범위 검사만 추가한다.
 
 - [x] 설치 버전·CLI 인터페이스·실제 테스트 환경과 지원 기능 표를 기록한다. 미실증 기능을 확인된 것으로 표시하지 않는다.
 - [ ] Go 도구와 TUI 후보의 한글 입력·붙여넣기·스크롤·포커스·좁은 pane 동작을 비교 검증한다.
@@ -35,17 +39,31 @@ Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-14, RQ-21, RQ-22, RQ-23, RQ-26, RQ-36, RQ-4
   - [x] 보강 후 격리 서버에서 결합·초안 보존·초안 원문 제출·대기열 clientId/답변 결합·진행 중 turn 이후 순서 검증 통과. 모델 호출 5회, thread 보관 완료. 공유 daemon의 기존 세션·pane 대응은 남았다.
   - [x] `probe codex-shared`에서 기존 daemon을 유지한 채 같은 cwd의 테스트 TUI 두 개를 pane ID·PID·시작 시각과 명시적 대화 ID로 결합한다. 확인한 fixture thread만 RPC·이벤트·승인 응답 범위에 넣고, 대기열의 정확한 대상과 다른 fixture의 무변경을 확인한다. /status의 단일 Session 필드와 원본 turn·cwd 대조로 통과했다. 모델 호출 3회, 테스트 thread 2개 보관, 공유 daemon 유지. 임의 사용자 pane의 자동 결합은 미구현이다.
 
-이번 이어서 작업의 시작 상태: HEAD 3a655e8, 이전 턴의 문서·목록 데모·Codex 입력 보강·증거 16개 파일이 미커밋 상태다. 기존 변경을 유지하면서 공유 실증과 관측 클라이언트 범위 검사만 추가한다.
+이전 작업의 시작 상태(90eaaa2 저장 전): HEAD 3a655e8, 이전 턴의 문서·목록 데모·Codex 입력 보강·증거 16개 파일이 미커밋 상태다. 기존 변경을 유지하면서 공유 실증과 관측 클라이언트 범위 검사만 추가한다.
 - [ ] Claude의 기존 대화 식별·hooks 적용 시점·관측·안전한 전달·메인 스트림을 검증한다.
   - [x] 모델 호출 없이 격리 TUI fixture의 명시적 session ID·pane PID와 해당 PID의 Claude registry만 대조해 peerProtocol 소켓 제공 여부를 확인한다. 신뢰·로그인 차단은 별도로 기록하고 키 파일·기존 사용자 대화는 읽지 않는다.
   - [x] 2026-11-05 사용자 승인 후 테스트 폴더만 Claude에서 신뢰했다. 터미널 fixture의 registry PID/sessionId/cwd와 peerProtocol 1·소켓·idle을 모델 0회로 확인했다.
   - [x] Python 표준 라이브러리 기반 `spikes/claude/probe.py`에서 직접 입력 → idle·답변 → 미제출 한글 초안 → 로컬 peer 소켓 전달 → transcript의 입력·답변·idle·초안 비병합을 확인한다. 키는 메모리에서만 쓰고 전송 후 불명 상태를 자동 재시도하지 않는다.
   - [x] `--extended`에서 origin.msg_id·송신 PID·native user UUID 접수 결합과 parentUuid/end_turn 답변 결합을 모델 5회로 확인했다. 한글 초안 원문 제출과 native busy 중 전달 후 별도 turn(4→5)의 응답 순서를 통과했다. 누락·중복·다른 세션·깨진 parent 연결의 자동 검사 4개도 통과했다. hooks·권한·질문·실패 조합은 남았다.
+  - [x] `hooks_probe.py`로 SessionStart·UserPromptSubmit·Stop과 원본 입력 UUID/답변 ID를 2개 입력으로 대조했다. `--settings` 파일 수정은 실행 중 반영되지 않았고, 프로젝트 설정 watcher는 ConfigChange 후 변경 hook을 적용했다(추가 모델 0회).
+  - [x] 권한 대기와 질문은 모두 native `waiting`이며 tool 이름·이벤트를 함께 봐야 한다. 권한 Esc 취소에는 오류 tool_result와 Stop 부재가 남았다. Read 실패에는 PostToolUseFailure 뒤 Stop/end_turn이 발생했다. 각 fixture 입력 1개이며 오류 결과를 업무 성공으로 승격하지 않는다.
+  - [x] 실패 fixture에서 user형 tool_result를 새 사용자 지시로 오인하는 답변 결합 결함을 수정했다. 실제 기록 재생과 7개 Python 검사로 검증했다. 다른 입력·알 수 없는 도구 ID·혼합 메시지는 건너뛰지 않는다.
+  - [ ] TUI API 실패·배경 종료/cron·논리적 업무 완료와 권한/질문 대기 중 peer 전달의 조합은 남았다.
+  - [x] 배경 fixture 입력 1개에서 Stop/end_turn 뒤에도 shell task가 running임을 확인했다. 즉시 transcript 조회의 경합을 보강하고 기존 기록 재생으로 native backgroundTaskId·입력·답변·Stop을 결합했다. TUI와 자체 child를 정리했으며 모델 재호출은 하지 않았다.
+  - [x] 자체 loopback HTTP 400·더미 key의 print fixture에서 Stop/StopFailure 없이 native result의 subtype=success/is_error=true·종료 코드 1을 확인했다. 실계정/실제 모델 추론 0이며 headless 실패 판정만 검증했다.
+  - [ ] TUI API 오류 hook, 배경 완료 후 재개·cron과 권한/질문 대기 중 peer 전달·논리적 업무 완료 전체는 남았다.
 - [ ] Antigravity의 기존 대화 결합·종료·백그라운드 작업·안전한 전달·메인 스트림을 검증한다.
-  - [ ] 이 PC의 PATH와 기본 설치 경로에 agy가 없음을 확인했다. 공식 설치 스크립트를 캐시에 받아 release manifest·SHA512 경로를 확인했지만, manifest 다운로드 승인 대기 중 사용자가 중단했다. 바이너리는 아직 준비하지 않았다. 재개 시 프로젝트 캐시에 준비하고 버전·도움말·인증 전제부터 확인한다. shell profile을 설정하는 install 하위 명령은 실증에 필요하지 않다.
+  - [x] 공식 manifest의 1.5.0 macOS ARM64 archive와 추출 바이너리를 SHA512로 대조해 `.cache/antigravity/agy`에 준비했다. 버전·도움말·모델 6개·빈 stream-json 초기화·`/usage`를 모델 0회로 확인했다. native install·shell 설정 변경은 하지 않았다.
+  - [x] strict headless에서 `gemini-3.8-flash-low`의 고정 JSON 계획을 1개 입력으로 확인했다. 모델 목록 조회만으로 로그인 준비를 확정하지 않는다.
+  - [x] 사용자 승인 후 정확한 테스트 폴더만 TUI에서 신뢰했다. 자체 PID의 리스너 2개를 확인했지만 일반 TUI의 인증값 없는 RPC는 401이었다. 자체 CSRF를 넣은 별도 서버의 빈 registry는 조회됐으나 실제 TUI 입력 경로는 확인하지 못했다. 이 준비·차단 확인은 모델 0회·전달 0회다.
+  - [ ] 실제 TUI와 인증된 RPC의 결합, 직접 입력과 안전한 전달·초안 보존·순서·종료/백그라운드 판정은 남았다. 내부 flag의 별도 서버를 기존 TUI 결합 성공으로 처리하지 않는다.
 - [ ] 원래 CLI에서 입력 중인 상태와 관제 지시가 겹칠 때 원문과 대화 맥락이 보존되는지 확인한다.
 - [ ] 완료·응답 종료·질문·권한 요청·실패를 구분하고 마지막 답변을 원본 작업에 결합할 수 있는지 검증한다.
 - [ ] 구조화된 메인 명령 반환과 provider별 모델 선택·인증 경로를 검증한다. 서비스별 로그인 상태 확인 명령의 로그인·미로그인 출력과 종료 코드, Antigravity의 간접 확인 가능 여부를 모델 호출 없이 확인한다(설계 10.1절).
+  - [x] `spikes/planner/`의 고정 가상 ID/실행/조건 JSON Schema에서 Claude·Antigravity 각 1개 입력이 계획 검증·일반 도구 실행 0으로 통과했다. Codex는 2개 입력 모두 계획 반환은 통과했으나 native error item이 있어 전체 경로는 미검증이다. 두 번째 입력에서 오류 이벤트를 도구로 잘못 집계한 진단 코드를 수정했고 추가 모델 재호출은 하지 않았다.
+  - [x] 추가 Codex 진단 입력 1개로 native error가 비활성화한 code_mode_host의 고정 제한 알림임을 확인했다. 정확한 알림 해시·실제 비활성 구성·도구 사용 0·유효한 계획을 재생해 현재 구성의 계획 반환을 통과로 판정했다. 다른 native 오류·구성은 계속 차단한다.
+  - [x] `spikes/auth/`로 실제 호스트의 Codex·Claude 로그인(종료 코드 0)과 격리된 미로그인(종료 코드 1)을 모델 0회로 확인했다. 실제 logout·인증 파일 읽기·CODEX_HOME 변경은 하지 않았다. 제한된 sandbox의 자격 접근 실패와 호스트 계정 상태를 구분한다.
+  - [ ] 실제 등록 ID·사용자 위임·모호한 지시·모델 선택 UI와 적대적 도구 제한, 로그인/미로그인 전 조합은 남았다.
 
 현재 구현·검증:
 
@@ -241,17 +259,20 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
-- 중단: 2026-11-05 사용자가 여기서 중단하고 커밋·푸시·ctxbin 저장을 요청했다. Phase 0 진행 중으로 보존하며 Phase 1에는 진입하지 않는다. Phase 0 종료 조건이 남아 Files: 블록을 쓰지 않았다. 다음 사용자 재개 요청 후 아래 작업을 이어간다.
-- 저장 기준: 작업 시작 HEAD는 3a655e8(main, origin/main)이었다. 이 인계를 포함한 저장점의 최종 SHA·원격 푸시 결과는 git log -1과 ctxbin wmux/main에 기록한다. 기존 미커밋 변경을 포함한 이번 진행분을 함께 저장한다.
-- 요구사항·UI: RQ-44/DC-45/IC-16의 관제탑 → 소속 세션 목록을 네 문서에 반영했다. F3/--picker 데모의 그룹·접기·검색·선택 미리보기·취소, 초안/커서/포커스/기록 유지·대상 소실·좁은 화면과 80×24 PTY 선택을 확인했다. 실제 탑 조회·탑별 초안 복원·pane 이동·tmux 전역 호출은 미구현이다.
-- Codex: 격리 codex-live 결합·네이티브 대기열·초안 보존/원문 제출·clientId/답변·작업 중 순서(모델 5회)를 통과했다. codex-shared는 기존 daemon의 같은 cwd 테스트 TUI 두 개를 /status의 명시적 ID·원본 turn·cwd·pane ID/PID/시작 시각으로 결합했다. A 전달/초안과 B 무변경을 모델 3회로 확인하고 fixture thread 2개만 보관했다. 공유 daemon은 유지했다. 임의 사용 pane·하위 session tree 자동 결합은 미구현이다.
-- 공유 RPC: 확인한 fixture만 범위에 넣고 다른 thread·식별 불가의 이벤트를 보존하거나 승인에 답하지 않는다. fixture 밖의 조회·제출·보관을 차단한다. 경계·pane 재사용·모델 호출 승인 플래그를 자동 검사했다.
-- Claude: 사용자 승인 후 같은 테스트 경로만 별도로 신뢰했다. PID/sessionId/cwd·peerProtocol 1·소켓/idle을 모델 0회로 확인했다. 최초 peer 2회는 최상위 필드만 검사해 limited로 남겼지만, 이후 실제 origin.msg_id·verifiedPeerPid를 확인했다. --extended 5회로 전송 ID/송신 PID → native 수신 UUID → parentUuid/end_turn 답변 연결, 한글 초안 보존/비병합/원문 제출과 native busy 중 peer 전달 뒤 별도 turn 4→5 응답 순서를 통과했다. 현재 fixture 후보 판정은 candidate다. fixtures는 종료했고 작은 테스트 대화는 CLI 자체 기록에 남겼다.
-- 수신·답변 검사: spikes/claude/reconcile.py·test_reconcile.py에서 다른 origin/PID/session·중복 수신·잘못된 UUID, 끊기거나 순환한 parent 연결·다른 입력의 답변·end_turn이 아닌 응답을 통과시키지 않는 4개 검사를 통과했다. 소켓 EOF를 접수로 승격하거나 전송 후 불명 상태를 재전송하지 않는다. 메시징 key는 자기 fixture 것만 메모리에서 쓰고 로그인 토큰/Keychain을 직접 읽지 않았다.
-- Antigravity 중단 지점: PATH와 ~/.local/bin/agy 등 기본 위치에 agy가 없다. 공식 시작 문서·설치 스크립트를 확인했고 스크립트는 .cache/agy-install.sh에만 있다. manifest 다운로드 승인 대기에서 사용자가 중단했으며 .cache/agy-manifest.json과 바이너리는 없다. 설치·로그인·shell 설정 변경·모델 호출은 하지 않았다. 재개 시 공식 script의 DOWNLOAD_BASE_URL/manifests/darwin_arm64.json을 받아 URL·SHA512를 확인하고 바이너리를 프로젝트 캐시에 준비한다. native install은 shell 환경도 설정하므로 실증에 필요한 바이너리 준비와 구분한다.
-- 다음 작업: (1) Antigravity 바이너리·버전·도움말·인증 전제를 확인한 뒤 격리 conversation/ConnectRPC 전달 후보를 실증한다. (2) Claude hooks 적용·상태 관측, 권한/질문/실패와 논리적 업무 완료를 확인한다. (3) 메인 provider/model 선택·구조화 명령·권한 제한, 로그인/미로그인 상태 구분을 검증한다. (4) 사용자가 실제 터미널·tmux의 한글 입력기 조합(M-13)·목록 호출(M-34)을 확인한다. 현재 합성 응답 종료를 일반 업무 완료로 확대하지 않는다.
-- 미결: IC-03 전체 스택, IC-13 private 배포, IC-15 서비스별 실제 지원표, DC-46 실제 호출 키·tmux 클라이언트 라우팅·편집 상태 저장 수명. 요구 44개·시나리오 25개·수동 검증 34개의 전체 합격은 아니다. 확인한 모델 호출은 누적 15회(Codex 8, Claude 7)이며 실패한 제출 시도와 구분한다.
-- 환경·검증: /Users/superlucky84/project/wmux, Go 1.27.3 darwin/arm64, tmux 3.5a, Codex 0.166.0, Claude 2.1.311, Python 3.9.6. GOCACHE=/tmp/wmux-go-build GOPROXY=off make build test vet로 두 Go 모듈 빌드/race/vet 통과. Python은 python3 -B -m unittest discover -s spikes/claude -p 'test_*.py', 구문·모델 승인 플래그 검사와 실제 확장 실증을 통과했다. 문서 ID·로컬 링크·증거 JSON·diff 검사도 수행한다. 중단 저장 작업에서 모델은 호출하지 않는다.
-- 사용자 환경 변경: 이 PC의 ~/.codex/config.toml에 [projects."/Users/superlucky84/project/wmux/.cache/phase0-codex/proj"] trust_level="trusted"를 승인 후 추가했다. Claude도 별도 승인 후 같은 폴더만 TUI에서 신뢰했다. 다른 PC의 /Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj 설정은 별도다. 사용자 의사 없이 삭제하지 않는다. hooks/plugins/권한 설정을 전역으로 바꾸지 않았다.
-- 재실행(사용자 재개 후): Codex는 ./bin/wmux probe codex-shared --project .cache/phase0-codex/proj --allow-model-calls --verbose(약 3회), Claude는 python3 spikes/claude/probe.py --project .cache/phase0-codex/proj --allow-model-calls --extended(약 5회). .cache와 bin은 git에 없으므로 새 PC는 테스트 폴더·빌드·CLI별 신뢰·인증을 다시 준비한다. 문장 수정/delete·undefined 대화는 사용자가 다른 세션 요청이었다고 정정했으므로 프로젝트 범위에서 제외한다.
-- 근거: [실증 기록](evidence/phase0/RESULTS.md), [Codex 공유](evidence/phase0/codex-shared-home.json), [Claude 초기](evidence/phase0/claude-peer-home.json), [Claude 확장](evidence/phase0/claude-peer-extended-home.json), [목록 스냅샷](evidence/phase0/tower-picker-demo.txt).
+- 갱신: 2026-11-05 사용자가 진행분의 커밋·푸시와 ctxbin 인계 저장을 요청했다. Phase 0 진행 중이며 Phase 1에는 진입하지 않았다. 종료 조건이 남아 `Files:` 블록을 작성하지 않는다. 한 phase가 끝나면 멈추고 코드·문서를 동기화한다는 요청을 유지한다.
+- Git 기준: 이번 변경 묶음의 부모 커밋은 `90eaaa22f498f3016449849480eef635f724a610` (`90eaaa2`, main)이다. 최초 재개는 clean, 추가 재개는 이전 35개 변경/미추적 파일을 보존하고 시작했다. 이 인계를 포함한 저장점의 최종 SHA·원격 푸시 결과는 `git log -1`과 ctxbin `wmux/main`에서 확인한다. 기존 변경을 포함한 코드·문서·증거를 함께 저장하며, 저장 작업에서는 모델을 호출하지 않는다.
+- 기존 결과 유지: Codex 격리 5개 입력·공유 daemon 3개 입력의 native queue/초안/답변/순서, Claude peer 2개·확장 5개 입력의 origin.msg_id/송신 PID/native UUID/parent/end_turn/초안/순서를 통과한 근거는 그대로 유지한다. 공유 RPC는 확인된 fixture 밖의 thread·이벤트·승인 응답을 차단한다. 임의 사용자 pane 참여와 하위 session tree 결합은 여전히 미구현이다.
+- Claude 신규: hooks 시작·입력·Stop과 원본 답변을 2개 입력으로 결합했다. 명시적 `--settings` 변경은 실행 중 미반영, 프로젝트 settings watcher는 모델 0회로 updated hook 적용을 확인했다. 자체 수집기는 session/cwd 범위를 검사하고 원문 대신 ID·해시·종류만 저장한다.
+- 대기/실패: 권한 fixture는 native waiting/PermissionRequest를 관측했지만 Esc 뒤 종료 답변을 기대한 초기 harness가 시간 초과했다. 실제 오류 tool_result·Stop 부재를 확인했다. Read 실패는 PostToolUseFailure와 Stop/end_turn이 있었다. user형 tool_result를 새 사용자 지시로 취급하던 결합 결함을 수정하고 실제 기록 재생으로 원본 입력/도구 오류/답변/Stop 해시를 확인했다. 질문 fixture는 실제 Alpha/Beta 선택지·AskUserQuestion·waiting·Stop 부재를 확인했다. 질문에도 PermissionRequest가 와서 이벤트 이름 하나로 분류하면 안 된다.
+- 추가 background/API: 입력 1개에서 Stop 뒤 shell task 1개/running이 남았고 native backgroundTaskId·입력/답변·Stop을 기록 재생으로 결합했다. 즉시 transcript 조회의 경합을 bounded wait로 보강했다. TUI와 자체 child를 정리하고 모델을 다시 호출하지 않았다. 별도 설정·더미 key·자체 loopback HTTP 400의 print fixture는 subtype=success/is_error=true·종료 코드 1이었으며 Stop/StopFailure는 없었다. 실제 계정/추론은 0이다. TUI API 오류·배경 종료 후 재개/cron은 남았다.
+- 메인 계획: 가상 ID/실행과 고정 JSON Schema만 사용한다. Claude·Antigravity의 기존 통과를 유지한다. Codex 추가 진단 입력 1개에서 native error는 의도적으로 끈 code_mode_host의 고정 제한 알림임을 확인했다. 정확한 알림 SHA256·실제 비활성 구성·도구 0·유효한 JSON/종료 상태를 재생해 현재 계획 경로를 통과로 정정했다. 다른 문장/구성/오류는 계속 차단하고 실행기는 켜지 않았다. 실제 예약/전송은 0이다.
+- Antigravity 준비: 공식 manifest의 1.5.0 macOS ARM64 archive SHA512와 추출 바이너리를 대조했고 `.cache/antigravity/agy`에 있다. 버전·도움말·모델 6개·빈 stream-json 초기화·/usage·headless 모델 실행을 확인했다. PATH 설치·native install·shell profile 변경은 하지 않았다. CLI 자체 초기화로 native config/projects와 fixture profile 기록은 생겼다.
+- Antigravity native 경계: 별도 서버 flags+자체 CSRF에서는 자체 PID의 RPC·빈 registry를 확인했으나 실제 TUI 입력은 나타나지 않아 모델 0회로 중단했다. 일반 TUI는 자체 PID 리스너 2개·신뢰 처리를 확인했으나 인증값 없는 RPC가 401이었다. 내부 CLI profile flags의 공백/등호 형식 모두 시작 실패였다. 자체 PID argv·자체 startup log의 CSRF 필드도 없었고 RPC는 401로 남았다. 기존 TUI 결합·전달·초안 보존을 통과로 표시하지 않는다. `spikes/antigravity/probe.py`에는 PID/시작 시각/포트 재검사와 대상 ID 제한, 전송 후 불명 자동 재시도 금지를 둔다.
+- 추가 native 조사: 설치본의 discovery 작성은 LanguageServerConfig.PersistentMode 분기 아래 daemon/ls_%s.json이었다. 정확한 파일 형식으로 자체 TUI 실행 중 검사해도 PID/포트가 일치하는 metadata는 없었고 자체 HTTP /는 404였다. 계정 자격 파일·다른 프로세스·private process memory를 조사하지 않았다. 일반 TUI의 같은 401 검사를 반복하지 않으며, 계정 재로그인으로 해결된다고 안내하지 않는다. 공식 ACP는 새 stdio subprocess 흐름이며 기존 TUI 동시 결합의 증거가 아니다. Remote Control의 로컬 전용 적합성도 확인 전 도입하지 않는다.
+- 사용자 승인: 사용자가 이 PC `/Users/superlucky84/project/wmux/.cache/phase0-codex/proj`만 Antigravity에서도 신뢰하도록 허용했고, 일반 TUI에서 정확한 경로·Yes 선택을 대조해 처리했다. 앞서 별도로 허용한 Codex·Claude의 같은 경로 신뢰도 유지한다. 다른 PC `/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj`의 설정은 별개이며 임의로 삭제하지 않는다. 로그인 토큰/Keychain을 직접 읽지 않고 CLI 자체 인증을 사용했다. 다른 프로세스의 로컬 RPC 인증값을 가져오지 않는다.
+- 사용자 UI 확인: 입력기/붙여넣기/리사이즈/F3 확인 요청에 “잘 되는거 같은데”라고 응답했다. Ctrl+S가 기록 추가·입력창 비우기의 데모이며 실제 전송은 없다고 설명했다. 세부 환경·전체 체크별 결과가 없으므로 M-13/M-34 전체 합격은 아니다. 실제 탑 조회·pane 이동·tmux 전역 호출은 미구현이다.
+- 인증 답변: 호스트의 Codex·Claude 현재 로그인은 정상(종료 코드 0)이며 격리된 미로그인은 종료 코드 1로 확인했다. 실제 logout·인증 파일 직접 읽기·CODEX_HOME 변경은 없다. sandbox의 Claude loggedIn=false는 호스트 계정 로그아웃의 근거로 쓰지 않았다. 사용자에게 추가 로그인/토큰 제공을 요청할 이유는 없다.
+- 입력 집계: 이전 실제 provider 입력 24개 + 추가 Codex 1개/Claude background 1개 = 26개다. 이전 권한 취소·질문 대기 2개를 제외한 24개는 종료 답변을 관측했다. 더미 loopback HTTP 실패용 CLI 입력 2개는 별도이며 실제 추론이 아니다. 실제 HTTP 모델 요청 수는 집계하지 않았다. Antigravity 조사·인증 상태·기록 재생은 모델 0회다. 검증한 경로를 이유 없이 다시 호출하지 않는다.
+- 다음: (1) Antigravity가 동일 TUI의 로컬 RPC 인증을 제공하는 지원 경로를 확인한다. 계정 재로그인이나 다른 프로세스 인증값으로 대체하지 않는다. (2) Claude TUI API 오류·배경 종료 후 재개/cron·권한/질문 중 peer 전달과 일반 업무 완료를 확인한다. (3) Antigravity의 모델 0회 로그인 판정·지원표/스택 IC-03·IC-15와 실제 tmux UX를 마무리한다. 필수 경로가 없으면 대안·요구 영향과 미지원 근거를 제시하고 Phase 1을 전제로 진행하지 않는다.
+- 미결 설계: IC-03 전체 스택/저장 드라이버, IC-13 private 배포, IC-15 지원표, DC-46 실제 호출 키·다중 클라이언트 라우팅·편집 상태 수명. 요구 44개·시나리오 25개·수동 검증 34개 전체 합격은 아니다. 문장 수정/delete·undefined 대화는 이전에 다른 세션 요청으로 정정돼 이 범위에 포함하지 않는다.
+- 검증/재실행: Claude 자동 검사는 `python3 -B -m unittest discover -s spikes/claude -p 'test_*.py'` 9개, planner는 같은 명령의 `-s spikes/planner` 5개, 인증 상태는 `-s spikes/auth` 2개가 통과했다. 실증 예시는 README에 있다. 모델 입력에는 `--allow-model-calls`가 필요하다. `.cache/`와 `bin/`은 git에 없으므로 새 PC는 다운로드·해시·빌드·CLI 인증/신뢰를 준비한다. Python 구문·증거 JSON·문서 링크/ID·모델 승인 flag 차단·whitespace 검사도 통과했다. Go 코드는 이번에 바꾸지 않아 기존 build/race/vet 근거를 유지한다. 상세 근거는 [실증 기록](evidence/phase0/RESULTS.md)에 둔다.

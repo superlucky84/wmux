@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "provider": "claude",
+  "fixture_session_id": "0e945831-66dd-4296-b21c-6a2695220164",
+  "model_calls": 0,
+  "status": "project_hook_reload_verified",
+  "automatic_delivery": "unverified",
+  "settings_sources": "fixture project only + managed policy",
+  "checks": {
+    "startup_hook": true,
+    "prompt_blocked_before_model": true,
+    "assistant_records_absent": true
+  },
+  "claude_version": "2.1.311 (Claude Code)",
+  "fixture_pid": 96915,
+  "settings_file_reload": true,
+  "logical_work_completion": "not_inferred_from_stop",
+  "fixture_stopped": true,
+  "events": [
+    {
+      "event": "SessionStart",
+      "session_id": "0e945831-66dd-4296-b21c-6a2695220164",
+      "revision": "startup",
+      "observed_ns": 1793852701271344000,
+      "source": "startup"
+    },
+    {
+      "event": "ConfigChange",
+      "session_id": "0e945831-66dd-4296-b21c-6a2695220164",
+      "revision": "startup",
+      "observed_ns": 1793852702405827000,
+      "source": "project_settings"
+    },
+    {
+      "event": "UserPromptSubmit",
+      "session_id": "0e945831-66dd-4296-b21c-6a2695220164",
+      "revision": "updated",
+      "observed_ns": 1793852703699437000,
+      "prompt_sha256": "2b8e7dc5c61573bacc6261dfa62fc34b12314c0bb6f454a7f575527df6a94cab"
+    }
+  ]
+}

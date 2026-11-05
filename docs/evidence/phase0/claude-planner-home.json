@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "provider": "claude",
+  "status": "structured_plan_verified",
+  "fixture_only": true,
+  "real_tasks_registered": 0,
+  "real_deliveries": 0,
+  "model_submissions": 1,
+  "completed_fixture_results": 1,
+  "fixture_session_id": "ab7f09ab-7b55-4d4a-ba69-9ac1aac440ac",
+  "tool_boundary": "--restricted --tools '' --strict-mcp-config",
+  "exit_code": 0,
+  "general_tool_uses": 0,
+  "model_ids": [
+    "claude-opus-5-5"
+  ],
+  "result_count": 1,
+  "plan_valid": true,
+  "fixture_plan": {
+    "action": "schedule_relay",
+    "source_session": "session-A",
+    "source_run": "run-A-1",
+    "target_session": "session-C",
+    "condition": "work_completed",
+    "attach": "last_reply",
+    "instruction": "테스트를 작성해 주세요"
+  },
+  "diagnostics": {
+    "login_required": false,
+    "auth_required": false,
+    "usage_limited": false,
+    "rate_limited": false,
+    "schema_error": false,
+    "permission_denied": false
+  }
+}

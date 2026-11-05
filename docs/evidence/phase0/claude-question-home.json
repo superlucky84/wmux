@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "provider": "claude",
+  "fixture_session_id": "effe6517-bb98-4ae7-89b5-bc4ef6fb95dc",
+  "model_calls": 1,
+  "status": "interaction_observation_verified",
+  "automatic_delivery": "unverified",
+  "settings_sources": "explicit --settings only + managed policy",
+  "checks": {
+    "startup_hook": true,
+    "pending_question": {
+      "event": "PreToolUse",
+      "tool_use_id": "toolu_013YqgEvQAEgALcHPnSMnDn3",
+      "native_status": "waiting",
+      "options_visible": true,
+      "stop_observed": false
+    }
+  },
+  "claude_version": "2.1.311 (Claude Code)",
+  "fixture_pid": 80158,
+  "logical_work_completion": "not_inferred_from_stop",
+  "fixture_stopped": true,
+  "events": [
+    {
+      "event": "SessionStart",
+      "session_id": "effe6517-bb98-4ae7-89b5-bc4ef6fb95dc",
+      "revision": "startup",
+      "observed_ns": 1793854977277755000,
+      "source": "startup"
+    },
+    {
+      "event": "UserPromptSubmit",
+      "session_id": "effe6517-bb98-4ae7-89b5-bc4ef6fb95dc",
+      "revision": "startup",
+      "observed_ns": 1793854977570537000,
+      "prompt_sha256": "df2e7c1fcb584d99367afa6b56562449d959ba8c868bb40aeec84e5b2444eb38"
+    },
+    {
+      "event": "PreToolUse",
+      "session_id": "effe6517-bb98-4ae7-89b5-bc4ef6fb95dc",
+      "revision": "startup",
+      "observed_ns": 1793854979564563000,
+      "tool_name": "AskUserQuestion",
+      "tool_use_id": "toolu_013YqgEvQAEgALcHPnSMnDn3"
+    },
+    {
+      "event": "PermissionRequest",
+      "session_id": "effe6517-bb98-4ae7-89b5-bc4ef6fb95dc",
+      "revision": "startup",
+      "observed_ns": 1793854979602806000,
+      "tool_name": "AskUserQuestion"
+    }
+  ]
+}

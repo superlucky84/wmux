@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "provider": "antigravity",
+  "model_calls": 0,
+  "fixture_only": true,
+  "fixture_pid": 82839,
+  "bootstrap_observations": [
+    {
+      "status": 400
+    },
+    {
+      "status": 404
+    }
+  ],
+  "fixture_stopped": true
+}

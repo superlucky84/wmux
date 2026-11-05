@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "provider": "claude",
+  "status": "tool_failure_reply_replay_verified",
+  "source_evidence": "claude-failure-question-home.json",
+  "fixture_session_id": "6687d06f-a1b7-491d-b2bc-3d899acc92dd",
+  "model_calls": 0,
+  "original_fixture_prompts": 1,
+  "method": "replay recorded fixture after linked tool_result reconciliation fix",
+  "input_uuid": "df07d8f5-65ec-4886-94b3-6e64955e5f14",
+  "assistant_message_id": "msg_011CgjAgLtTyDeaX6puuKcqh",
+  "tool_failure_id": "toolu_01AvWfMbfrXfCqKkPyNniWbU",
+  "stop_hash_matches": true,
+  "stop_has_no_background_tasks": true,
+  "logical_work_completion": "not_inferred_from_end_turn_or_stop"
+}

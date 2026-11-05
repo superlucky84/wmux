@@ -66,6 +66,21 @@ class ReconciliationTests(unittest.TestCase):
             changed["parentUuid"] = "middle"
             self.assertIsNone(terminal_reply([target, middle, changed], SID, INPUT, "DONE"))
 
+    def test_linked_tool_result_preserves_input_but_unknown_or_mixed_result_does_not(self):
+        call = {"sessionId": SID, "type": "assistant", "uuid": "call", "parentUuid": INPUT,
+                "message": {"content": [{"type": "tool_use", "id": "tool-1", "name": "Read"}]}}
+        result = {"sessionId": SID, "type": "user", "uuid": "result", "parentUuid": "call",
+                  "message": {"content": [{"type": "tool_result", "tool_use_id": "tool-1", "is_error": True}]}}
+        reply = {"sessionId": SID, "type": "assistant", "uuid": "reply", "parentUuid": "result",
+                 "message": {"id": "native-message", "stop_reason": "end_turn", "content": "DONE"}}
+        self.assertEqual("reply", terminal_reply([receipt(), call, result, reply], SID, INPUT, "DONE")["uuid"])
+        wrong = copy.deepcopy(result)
+        wrong["message"]["content"][0]["tool_use_id"] = "other-tool"
+        self.assertIsNone(terminal_reply([receipt(), call, wrong, reply], SID, INPUT, "DONE"))
+        mixed = copy.deepcopy(result)
+        mixed["message"]["content"].append({"type": "text", "text": "a different user instruction"})
+        self.assertIsNone(terminal_reply([receipt(), call, mixed, reply], SID, INPUT, "DONE"))
+
 
 if __name__ == "__main__":
     unittest.main()

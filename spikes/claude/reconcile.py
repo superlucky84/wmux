@@ -47,6 +47,32 @@ def terminal_reply(entries, session_id, input_uuid, token, suffix=False):
                 raise ProbeFailure("transcript_uuid_ambiguous")
             by_uuid[key] = entry
 
+    def linked_tool_result(entry):
+        blocks = entry.get("message", {}).get("content")
+        if not isinstance(blocks, list) or not blocks or any(
+                not isinstance(block, dict) or block.get("type") != "tool_result" for block in blocks):
+            return False
+        result_ids = [block.get("tool_use_id") for block in blocks]
+        if any(not isinstance(key, str) or not key for key in result_ids) or len(set(result_ids)) != len(result_ids):
+            return False
+        parent = entry.get("parentUuid")
+        seen = set()
+        while parent and parent not in seen and parent in by_uuid:
+            seen.add(parent)
+            ancestor = by_uuid[parent]
+            if ancestor.get("type") == "user":
+                return False
+            if ancestor.get("type") == "assistant":
+                content = ancestor.get("message", {}).get("content", [])
+                if not isinstance(content, list):
+                    return False
+                call_ids = {block.get("id") for block in content
+                            if isinstance(block, dict) and block.get("type") == "tool_use"
+                            and isinstance(block.get("id"), str)}
+                return set(result_ids).issubset(call_ids)
+            parent = ancestor.get("parentUuid")
+        return False
+
     def belongs_to_input(entry):
         cursor = entry.get("parentUuid")
         seen = set()
@@ -54,7 +80,10 @@ def terminal_reply(entries, session_id, input_uuid, token, suffix=False):
             seen.add(cursor)
             ancestor = by_uuid[cursor]
             if ancestor.get("type") == "user":
-                return cursor == input_uuid
+                if cursor == input_uuid:
+                    return True
+                if not linked_tool_result(ancestor):
+                    return False
             cursor = ancestor.get("parentUuid")
         return False
 

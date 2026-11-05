@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "provider": "antigravity",
+  "model_calls": 0,
+  "fixture_only": true,
+  "automatic_delivery": "unverified",
+  "fixture_pid": 26947,
+  "listener_count": 2,
+  "trust_prompt": true,
+  "login_prompt": false,
+  "color_prompt": false,
+  "rendering_prompt": false,
+  "fixture_stopped": true
+}

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "provider": "antigravity",
+  "model_calls": 0,
+  "delivery": "not_sent",
+  "fixture_only": true,
+  "automatic_delivery": "unverified",
+  "status": "native_rpc_unverified",
+  "entrypoint": "public terminal flags only",
+  "rpc_auth": "no externally supplied CSRF; own PID ports only",
+  "fixture_pid": 94274,
+  "own_process_csrf_flag_present": false,
+  "own_startup_csrf_field_present": false,
+  "owned_listener_count": 2,
+  "last_http_status": 401,
+  "fixture_stopped": true
+}

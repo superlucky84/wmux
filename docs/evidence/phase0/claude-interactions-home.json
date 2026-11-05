@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "provider": "claude",
+  "fixture_session_id": "92d8b3f1-35f0-4581-8827-96656f93cfe4",
+  "model_calls": 1,
+  "status": "blocked",
+  "automatic_delivery": "unverified",
+  "settings_sources": "explicit --settings only + managed policy",
+  "checks": {
+    "startup_hook": true,
+    "permission_wait": {
+      "event": "PermissionRequest",
+      "native_status": "waiting",
+      "tool_use_id": null
+    }
+  },
+  "claude_version": "2.1.311 (Claude Code)",
+  "fixture_pid": 48122,
+  "fixture_stopped": true,
+  "events": [
+    {
+      "event": "SessionStart",
+      "session_id": "92d8b3f1-35f0-4581-8827-96656f93cfe4",
+      "revision": "startup",
+      "observed_ns": 1793853233659155000,
+      "source": "startup"
+    },
+    {
+      "event": "UserPromptSubmit",
+      "session_id": "92d8b3f1-35f0-4581-8827-96656f93cfe4",
+      "revision": "startup",
+      "observed_ns": 1793853233974692000,
+      "prompt_sha256": "e35ed8e7edcdbf0027761cbdd47bb198c2e59ae8074ccdeff3185fc8053b0fe1"
+    },
+    {
+      "event": "PreToolUse",
+      "session_id": "92d8b3f1-35f0-4581-8827-96656f93cfe4",
+      "revision": "startup",
+      "observed_ns": 1793853235578624000,
+      "tool_name": "Bash",
+      "tool_use_id": "toolu_01LxDF51LXCP2NuosmAwXSR6"
+    },
+    {
+      "event": "PermissionRequest",
+      "session_id": "92d8b3f1-35f0-4581-8827-96656f93cfe4",
+      "revision": "startup",
+      "observed_ns": 1793853235615777000,
+      "tool_name": "Bash"
+    }
+  ],
+  "reason": "permission_denial_reply_not_bound",
+  "post_run_observations": {
+    "native_rejected_tool_result_ids": [
+      "toolu_01LxDF51LXCP2NuosmAwXSR6"
+    ],
+    "stop_event_observed": false,
+    "interpretation": "permission wait observed; Escape produced an error tool result and no Stop; original harness expected a reply and timed out"
+  }
+}
