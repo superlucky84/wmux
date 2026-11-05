@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "status": "tmux_popup_navigation_verified",
+  "model_submissions": 0,
+  "isolated_server": true,
+  "global_configuration_changed": false,
+  "checks": {
+    "cancel_preserves_cursor_and_draft": true,
+    "session_selection": {
+      "launch_id": "6c51773204264d97b034473c982b5074",
+      "phase": "finished",
+      "caller_pid": 39483,
+      "before": {
+        "39483": {
+          "pid": 39483,
+          "name": "/dev/ttys045",
+          "created": "1793911514",
+          "session": "$0",
+          "pane": "%0",
+          "flags": "attached,focused,active-pane,UTF-8"
+        },
+        "39484": {
+          "pid": 39484,
+          "name": "/dev/ttys046",
+          "created": "1793911514",
+          "session": "$0",
+          "pane": "%0",
+          "flags": "attached,focused,ignore-size,UTF-8"
+        }
+      },
+      "intent": {
+        "schema_version": 1,
+        "kind": "session",
+        "tower_id": "auth",
+        "session_id": "auth-claude"
+      },
+      "outcome": "moved",
+      "target_pane": "%1",
+      "after": {
+        "39483": {
+          "pid": 39483,
+          "name": "/dev/ttys045",
+          "created": "1793911514",
+          "session": "$0",
+          "pane": "%0",
+          "flags": "attached,focused,active-pane,UTF-8"
+        },
+        "39484": {
+          "pid": 39484,
+          "name": "/dev/ttys046",
+          "created": "1793911514",
+          "session": "$0",
+          "pane": "%0",
+          "flags": "attached,focused,ignore-size,UTF-8"
+        }
+      }
+    },
+    "tower_return_preserves_original_edit_position": true,
+    "same_pane_new_pid_rejected": true,
+    "popup_resize_preserves_underlying_edit": true
+  },
+  "tmux_version": "tmux 3.5a",
+  "native_commands_available": {
+    "display-popup": true,
+    "switch-client": true
+  },
+  "fixture_stopped": true,
+  "owned_clients_stopped": true
+}

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -20,6 +22,29 @@ type sessionPicker struct {
 
 type pickerRow struct {
 	id, towerID, sessionID, label string
+}
+
+type pickerIntent struct {
+	Version   int    `json:"schema_version"`
+	Kind      string `json:"kind"`
+	TowerID   string `json:"tower_id,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
+}
+
+func writePickerIntent(path string, intent *pickerIntent) error {
+	if intent == nil || intent.Version != 1 || (intent.Kind != "cancel" && intent.Kind != "tower" && intent.Kind != "session") {
+		return fmt.Errorf("picker selection was not confirmed")
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := json.NewEncoder(file).Encode(intent); err != nil {
+		file.Close()
+		os.Remove(path)
+		return err
+	}
+	return file.Close()
 }
 
 func newSessionPicker() sessionPicker {
@@ -99,6 +124,10 @@ func (m *model) updatePicker(key tea.KeyPressMsg) tea.Cmd {
 	p := &m.picker
 	name := key.String()
 	if name == "f3" || (name == "esc" && !p.searching) {
+		if m.pickerOnce {
+			m.pickerIntent = &pickerIntent{Version: 1, Kind: "cancel"}
+			return tea.Quit
+		}
 		return m.closePicker()
 	}
 	if name == "esc" {
@@ -150,6 +179,14 @@ func (m *model) updatePicker(key tea.KeyPressMsg) tea.Cmd {
 				p.cursor = "tower:" + row.towerID
 				return nil
 			}
+			if m.pickerOnce {
+				kind := "tower"
+				if row.sessionID != "" {
+					kind = "session"
+				}
+				m.pickerIntent = &pickerIntent{Version: 1, Kind: kind, TowerID: row.towerID, SessionID: row.sessionID}
+				return tea.Quit
+			}
 			// Only record navigation intent. Never change a live target or pane.
 			destination := "관제 화면"
 			if row.sessionID != "" {
@@ -199,6 +236,9 @@ func (m *model) renderPicker() string {
 		dim("화면 실증 · 실제 에이전트 미연결 · Enter는 이동 미리보기"),
 		"검색: " + m.picker.query,
 		"",
+	}
+	if m.pickerOnce {
+		lines[1] = dim("tmux 팝업 실증 · 합성 대상 선택 · Enter 선택 / Esc 취소")
 	}
 	for _, row := range rows[start:end] {
 		label := "  " + row.label

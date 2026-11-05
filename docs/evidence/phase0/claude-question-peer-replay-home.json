@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "provider": "claude",
+  "status": "waiting_peer_absorption_verified",
+  "automatic_delivery_for_waiting_state": "ineligible",
+  "source_report": "claude-question-peer-native-home.json",
+  "fixture_session_id": "9bc80827-1ab3-44ba-a3ae-885dadf7bd09",
+  "model_submissions": 0,
+  "original_fixture_inputs": 2,
+  "dispatch_id": "7f44f436-2ffc-4a1c-9b86-33bb579339b2",
+  "native_authenticated_sender_pid": 73220,
+  "original_report_sender_pid_recorded": false,
+  "native_attachment_uuid": "cbdcc448-9bde-4aac-a8e7-6fa0280ccd95",
+  "native_source_uuid": "6b94cbad-c269-4ab0-bfa9-b98c7f43142b",
+  "native_delivery_id": "6dc4ea39-ae96-4f05-905e-872de8024019",
+  "queue_operations": [
+    {
+      "operation": "enqueue",
+      "reason": null
+    },
+    {
+      "operation": "remove",
+      "reason": "absorbed_mid_turn"
+    }
+  ],
+  "original_input_uuid": "371c1b77-d144-4b19-a56f-0f63f870a038",
+  "question_reply_id": "msg_011CgjdDz7inXfCYL2X1My5Y",
+  "question_reply_stop_hash_matches": true,
+  "separate_native_peer_receipt_absent": true,
+  "separate_peer_answer_absent": true,
+  "fixture_stopped": true,
+  "automatic_retry": false
+}

@@ -45,9 +45,17 @@ python3 -B spikes/claude/hooks_probe.py --project DIR --allow-model-calls --relo
 python3 -B spikes/claude/hooks_probe.py --project DIR --allow-model-calls --interactions --output /tmp/wmux-interactions.json
 python3 -B spikes/claude/edge_probe.py --case background --project DIR --allow-model-calls --output /tmp/wmux-background.json
 python3 -B spikes/claude/edge_probe.py --case api-failure --project DIR --output /tmp/wmux-api-failure.json
+python3 -B spikes/claude/tui_failure_probe.py --project DIR --allow-fixture-trust --output /tmp/wmux-tui-api-failure.json
+python3 -B spikes/claude/edge_probe.py --case background --observe-completion --project DIR --allow-model-calls --output /tmp/wmux-background-resume.json
+python3 -B spikes/claude/hooks_probe.py --project DIR --peer-metadata-only --output /tmp/wmux-peer-metadata.json
+python3 -B spikes/claude/hooks_probe.py --project DIR --allow-model-calls --interactions --question-only --peer-during-question --output /tmp/wmux-question-peer.json
 ```
 
 background는 입력 1개로 Stop 뒤에도 남은 자체 shell 작업을 확인합니다. api-failure는 격리된 설정·더미 key·자체 loopback 실패 서버만 사용하며 실제 모델 추론은 없습니다. print 모드는 API 실패에도 StopFailure가 없을 수 있으므로 native result의 `is_error`와 종료 코드를 확인합니다.
+
+`tui_failure_probe.py`는 동일한 실패를 실제 TUI에서 확인합니다. 새 임시 설정에 더미 키만 허용하며 `--allow-fixture-trust`는 사용자가 허용한 정확한 테스트 폴더에만 사용합니다. 실계정·실제 추론은 없습니다. TUI는 native API 오류·StopFailure 뒤에도 idle이 될 수 있습니다. `--observe-completion`은 수동 입력 1개 뒤 자체 배경 작업의 종료와 자동 후속 turn 1개를 확인합니다. 입력 수는 실제 HTTP 추론 요청 수와 다릅니다.
+
+질문 대기 중 peer 실증은 입력 전 메타데이터를 확인하고 AskUserQuestion만 허용합니다. 확인한 2.1.311 구성에서는 next 메시지가 현재 turn의 첨부로 흡수돼 별도 입력/답변이 없었습니다. 이 제한을 확인한 fixture는 종료 코드 1이며 자동 재전송하지 않습니다. 해당 상태의 제품 자동 전달은 보류 대상입니다.
 
 `spikes/planner/probe.py`는 `--provider claude|codex|antigravity`, `--binary PATH`, `--project DIR`, `--output FILE`, `--allow-model-calls`로 고정한 가상 계획만 반환하는 fixture입니다. provider당 입력 1개이며 실제 등록·전송은 없습니다. native 오류·알 수 없는 이벤트가 있으면 계획 JSON이 유효해도 전체 경로 합격으로 기록하지 않습니다.
 
@@ -55,7 +63,22 @@ Codex의 의도적인 code_mode_host 비활성 알림은 정확한 고정 문장
 
 `python3 -B spikes/auth/probe.py --output /tmp/wmux-auth.json`은 Codex·Claude의 현재 로그인과 격리된 미로그인 상태를 모델 호출 없이 비교합니다. 로그아웃·인증 파일 복사·CODEX_HOME 변경은 하지 않습니다. Keychain에 접근할 수 있는 호스트에서 실행해야 하며, sandbox 안의 인증 접근 실패를 실제 계정 로그아웃으로 일반화하지 않습니다.
 
-Antigravity 1.5.0은 공식 manifest·archive SHA512를 검증해 프로젝트 캐시에 준비했습니다. `spikes/antigravity/metadata.py`는 `--binary`, `--manifest`, `--archive`, `--output`을 받아 버전·도움말·모델 목록만 검사합니다. `spikes/antigravity/probe.py`는 격리 TUI·자체 PID/포트·RPC의 실험 코드이며 **기존 TUI 전달은 미검증**입니다. 폴더 신뢰는 사용자가 허용한 정확한 테스트 경로에만 `--allow-fixture-trust`로 적용합니다. `--allow-model-calls` 없는 기본 실행은 프롬프트를 제출하지 않습니다. PATH 설치·shell 환경 변경은 하지 않았습니다.
+Antigravity 1.5.0은 공식 manifest·archive SHA512를 검증해 프로젝트 캐시에 준비했습니다. `spikes/antigravity/metadata.py`는 `--binary`, `--manifest`, `--archive`, `--output`을 받아 버전·도움말·모델 목록만 검사합니다. 초기 `probe.py`는 기존 TUI의 인증된 전달을 확인하지 못했으며, 후속 hook/명령 자식 실증에서 같은 TUI 전달·초안 보존 경로를 확인했습니다. 폴더 신뢰는 사용자가 허용한 정확한 테스트 경로에만 `--allow-fixture-trust`로 적용합니다. PATH 설치·shell 환경 변경은 하지 않았습니다.
+
+후속 `hook_probe.py`는 같은 TUI의 프로젝트 hook과 명령 자식이 제공하는 로컬 연결을 검증합니다. 테스트 경로의 기존 hooks 파일은 복원합니다. 아래 첫 명령은 호출 전 차단이 확인되면 실제 추론 0이며, 두 번째는 자체 진단 명령을 위한 입력 1개입니다. strict 권한 화면에서는 gate·명령·PID를 대조해 그 명령만 허용합니다. `--bridge-delivery`를 추가하면 메모리 전용 Unix socket bridge로 메시지 1회와 한글 초안 원문 제출까지 총 입력 3개를 시도합니다. 실제 bootstrap 단계에서 막히면 그 이후 입력은 제출하지 않습니다.
+
+```sh
+python3 -B spikes/antigravity/hook_probe.py --binary .cache/antigravity/agy --project DIR --allow-model-calls --output /tmp/wmux-agy-hooks.json
+python3 -B spikes/antigravity/hook_probe.py --binary .cache/antigravity/agy --project DIR --allow-model-calls --command-child --output /tmp/wmux-agy-child.json
+python3 -B spikes/antigravity/hook_probe.py --binary .cache/antigravity/agy --project DIR --allow-model-calls --command-child --bridge-delivery --during-work --output /tmp/wmux-agy-working.json
+python3 -B -m unittest discover -s spikes/antigravity -p 'test_*.py'
+```
+
+명령 자식의 로컬 RPC·agentapi와 hook 자식의 환경은 다릅니다. CSRF·환경 전체는 저장하지 않으며, bridge는 자체 대화 조회와 고정 메시지 1회만 허용합니다. CLI 버전·실증 결과·제한은 [실증 기록](docs/evidence/phase0/RESULTS.md)에 있습니다.
+
+`--during-work`는 총 fixture 입력 4개로 전송 직전 native RUNNING·원래 전체 응답/후속 답변의 순서·한글 초안 보존/원문 제출을 확인합니다. 상태가 먼저 바뀌면 전송 전에 멈추며 재시도하지 않습니다. 통과 범위는 도구 없는 응답 생성 중 전달이며, 권한·질문·배경 작업과 임의 사용자 pane 참여는 별도입니다.
+
+저장 후보는 별도 `spikes/store/` 모듈의 modernc.org/sqlite v1.61.1입니다. 합성 임시 DB의 트랜잭션/제약·WAL snapshot·동시 claim·프로세스 종료 복구를 검사합니다. `make test vet`에 이 모듈도 포함되며, `make store-cgo-free`는 CGo를 끄고 검증합니다. 제품 스키마와 저장 계층은 아직 구현하지 않았습니다.
 
 ## TUI 실증 화면
 
@@ -66,7 +89,7 @@ go -C spikes/tui run .
 
 이 화면은 데모 자료를 사용하며 실제 에이전트에 연결하지 않습니다. 한글 입력·여러 줄 편집·붙여넣기·화면 갱신·크기 변경·스크롤·포커스를 확인하기 위한 프로토타입입니다.
 
-의존성을 받은 뒤에는 `make build`로 두 실행 파일을 만들고 `./bin/wmux-tui`로 실행할 수 있습니다. `make test`와 `make vet`는 두 모듈을 검사합니다.
+의존성을 받은 뒤에는 `make build`로 두 실행 파일을 만들고 `./bin/wmux-tui`로 실행할 수 있습니다. `make test`와 `make vet`는 루트·TUI·저장 실증의 세 모듈을 검사합니다.
 
 | 조작 | 기능 |
 | --- | --- |
@@ -87,6 +110,15 @@ go -C spikes/tui run .
 ```
 
 목록은 ↑↓로 선택, ←→로 접기·펼치기, /로 검색합니다. 검색 중 Esc는 검색 편집을 끝내고, 다시 Esc를 누르면 목록을 닫습니다. Enter는 선택한 관제탑·세션으로 이동할 의도를 관제 대화에 미리보기로 남깁니다. 실제 pane이나 메시지 대상은 바뀌지 않습니다. F3로 열기 전의 초안·커서·포커스는 유지됩니다. 이 F3는 데모 내부 키이며 tmux 전역 호출 키는 아직 정하지 않았습니다.
+
+실제 tmux 팝업·이동 실증은 사용자 서버와 분리된 임시 서버에 합성 입력 pane과 두 PTY 클라이언트를 만듭니다. 모델 호출은 없습니다.
+
+```sh
+python3 -B spikes/tmux/popup_probe.py --binary bin/wmux-tui --output /tmp/wmux-popup.json
+python3 -B -m unittest discover -s spikes/tmux -p 'test_*.py'
+```
+
+tmux 3.5a의 같은 window에서 호출한 클라이언트만 이동하고, 취소·왕복·리사이즈 때 한글 초안과 편집 위치를 보존했습니다. 교체된 pane·필수 client flag 부재·호출 client 연결 종료도 검사합니다. `active-pane` flag와 원래 키 바인딩 문맥의 `select-pane`이 필요하며, 외부 `switch-client -c`는 다른 client까지 움직였습니다. `--picker-result PATH`는 새 0600 파일에 선택 의도만 남기는 실증용 옵션입니다. 제품 탑 조회·전역 키 설치·다른 tmux 버전/window/session은 별도 검증 대상입니다.
 
 [Phase 0 실증 기록](docs/evidence/phase0/RESULTS.md)에 통과·미실증·환경 제한을 구분해 기록합니다.
 

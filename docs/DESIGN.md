@@ -1,7 +1,7 @@
 # wmux 설계 초안
 
 - 상태: 설계 초안과 Phase 0 진단·TUI·Codex 대기열 실증 도구 구현. 자동 전달·공유·예약의 제품 구현은 아직 없다. 문서·도움말·메타데이터 확인과 실제 작업 제어 검증을 구분한다.
-- 갱신: 2026-11-05
+- 갱신: 2026-11-06
 - 요구사항: [REQUIREMENTS.md](REQUIREMENTS.md)
 - 구현 계획: [IMPLEMENT.md](IMPLEMENT.md)
 - 검증 계획: [MANUAL_TEST_CHECKLIST.md](MANUAL_TEST_CHECKLIST.md)
@@ -23,7 +23,7 @@ worktree와 인계 묶음은 다음 단계, 합류 조건·템플릿·메인 교
 | --- | --- | --- |
 | [x] IC-01 | ccmux 없는 독립 제품을 현재 구현의 기본안으로 선택한다. | 사용자 구현 진행 요청 아래 권장안을 적용한 설계 선택. 배포·예약·공유 정책을 직접 소유한다. DC-30, M-01, M-20. |
 | [x] IC-02 | 기존 CLI·인증을 기본 경로로 사용하고 별도 API는 확장 후보로 둔다. 미로그인·확인 불가는 상태와 조치를 안내한다(10.1절). | 2026-11-04 사용자 확정(RQ-43, DC-44). 사용자 환경의 CLI 인증으로 Codex stdio 메타데이터 조회를 확인했다. 모델 작업 실행 검증은 별도다. DC-23, DC-26, M-01, M-02, M-33. |
-| [ ] IC-03 | Go + Bubble Tea/Bubbles/Lip Gloss + SQLite 후보. Go·TUI는 빌드·편집 상태 테스트·PTY 실행을 확인했다. 실제 입력기·tmux UX와 저장 드라이버는 남았다. | 전체 기술 선정 완료로 표시하지 않는다. DC-16, M-13, M-20. |
+| [ ] IC-03 | Go + Bubble Tea/Bubbles/Lip Gloss + SQLite를 기본 후보로 둔다. modernc.org/sqlite v1.61.1의 CGo 비활성 실행·복구/동시성·두 대상 cross compile을 확인했다. 실제 입력기/tmux UX와 전체 배포 환경 판정은 남았다. | 전체 기술 선정 완료로 표시하지 않는다. DC-16, M-13, M-20. |
 | [x] IC-04 | TUI·명령 클라이언트, 로컬 관제 데몬, 서비스 어댑터, 메인 에이전트 실행부를 분리한다. | 메인 AI 장애와 화면 종료가 예약 실행부를 끊지 않게 한다. DC-23, M-11, M-12. |
 | [x] IC-05 | tmux pane과 네이티브 대화 ID를 별도로 식별하고 결합을 검증한다. | pane 번호 재사용을 다른 대화에 대한 지시로 오인하지 않는다. DC-05, M-02, M-18. |
 | [x] IC-06 | 응답 종료·대기·실패와 논리적 작업 완료를 구분한다. | 완료되지 않은 작업의 답변이 후속 작업으로 전달되는 일을 막는다. DC-07, DC-25, M-07. |
@@ -74,13 +74,15 @@ flowchart LR
 | --- | --- |
 | 실행 파일 | Go 단일 바이너리 후보. 같은 바이너리가 TUI·데몬·hooks·CLI 하위 명령을 제공한다. |
 | TUI | Bubble Tea 계열 후보. 한글 조합·여러 줄 입력·붙여넣기·포커스 유지·tmux 크기 변경을 Phase 0에서 검증한다. |
-| 저장 | 로컬 SQLite. 데몬이 쓰기를 직렬화한다. WAL 사용과 드라이버·빌드 의존성은 배포 검증 후 확정한다. |
+| 저장 | 로컬 SQLite + modernc.org/sqlite v1.61.1/libc v1.79.0을 기본 후보로 선택한다. WAL·CGo 비활성·복구/동시성 실증을 통과했다. 데몬 쓰기 직렬화·제품 스키마/migration·배포 환경 전체는 후속 검증이다. |
 | 운영 환경 | 현재 실증 환경은 macOS arm64. 첫 검증은 이 환경을 기준으로 하고 지원 OS·CPU 표는 Phase 0과 배포 단계에서 확정한다. |
 | 에이전트 연동 | 네이티브 메시지 인터페이스·hooks·구조화 스트림 우선. 전체 터미널 출력의 문자열 판별만으로 자동 실행을 허용하지 않는다. |
 
 Bubble Tea는 터미널 UI 프레임워크이고 Charm은 스타일·구성 요소 도구를 제공한다. 채택만으로 한글 입력 품질이 보장되는 것은 아니므로 실제 검증을 선정 조건으로 둔다. [Bubble Tea](https://pkg.go.dev/charm.land/bubbletea/v2), [Charm](https://charm.land/).
 
 SQLite WAL은 로컬 저장의 동시 읽기와 쓰기를 위한 후보이며, 운영 DB를 공유 네트워크 파일시스템에 두는 구성은 첫 버전에서 다루지 않는다. [SQLite WAL](https://www.sqlite.org/wal.html).
+
+저장 드라이버 후보는 database/sql의 modernc.org/sqlite를 별도 `spikes/store/` 모듈에서 검증한다. CGo 없는 배포 빌드를 우선하되 현재 런타임 통과 환경은 macOS arm64로 제한한다. 버전을 고정하고 트랜잭션 rollback/재열기·foreign key/중복 ID·WAL의 읽기 snapshot/쓰기 병행·commit 뒤 프로세스 강제 종료와 재열기를 확인한다. 합성 상태 dispatching이 살아남는 것은 확인 가능하지만 외부 전송과 DB commit의 원자성을 뜻하지 않으므로, 재시작 때 이를 자동 재전송하는 코드는 실증에 넣지 않는다. driver의 libc 의존 버전은 해당 go.mod의 고정을 따른다. [driver 문서](https://pkg.go.dev/modernc.org/sqlite).
 
 후보 제품 코드 경계는 다음과 같다. 현재는 `cmd/wmux/`와 `internal/probe/`에 표준 라이브러리 기반 진단·실증 도구를, 별도 모듈 `spikes/tui/`에 데모 UI를 구현했다. 나머지는 아직 제품 구현이 아니다. 스택 확정 시 경로를 동기화한다.
 
@@ -149,11 +151,33 @@ Antigravity 실제 TUI는 모델 0회로 테스트 폴더의 workspace 신뢰 �
 
 추가 조사에서는 설치본의 `writeDiscoveryFile`과 pid/httpPort/httpsPort/lsVersion/csrfToken 메타데이터 형식을 출발점으로 사용한다. 계정 인증 파일과 분리된 discovery 후보만 읽고, 새 자체 fixture 시작 이후의 일반 파일·현재 사용자 소유·PID·실제 리스너 포트 일치를 확인한 경우에만 로컬 CSRF를 메모리에서 사용한다. 다른 PID·오래된 파일·소유권/포트 불일치·여러 상충한 후보는 결합하지 않는다. 값이 없는 경우 계정 재로그인으로 해결된다고 안내하지 않고 로컬 연결 지원 불명으로 남긴다. 이는 내부 버전별 실증 경로이며 공식 지원 계약으로 표시하지 않는다.
 
+설치본에 자식 프로세스용 `ANTIGRAVITY_LS_ADDRESS`·`ANTIGRAVITY_CSRF_TOKEN` 이름이 있어, 자체 TUI의 프로젝트 hook 자식에게 실제로 제공되는지 추가 확인한다. 공개 hooks 설정은 테스트 프로젝트의 기존 파일을 보존·복원하는 범위에서만 적용한다. hook은 부모 프로세스 계보가 명시한 자체 TUI PID에 닿고 workspace가 정확히 일치할 때만 수집한다. SessionStart·PreInvocation을 대조하고 PreInvocation은 terminate로 차단한다. 환경 전체와 인증값은 기록하지 않고 지정한 필드의 존재·대화 ID 일치만 남긴다. 로컬 주소가 loopback이며 그 포트를 자체 PID가 소유한 경우만 읽기 전용 RPC를 시도한다. hook 활성·차단이 실제로 확인되기 전에는 모델 0회라고 단정하지 않는다. 이 경로가 없으면 전송 권한을 부여하지 않는다.
+
+hook 자식의 연결 필드 부재를 일반 명령 자식에도 곧바로 적용하지 않는다. 추가 실증에서는 모델 입력 1개로 자체 진단 명령만 요청하고, PreToolUse가 정확한 CommandLine·Cwd의 run_command만 허용하며 다른 도구/명령은 거절한다. 진단은 동일한 부모 PID·프로젝트·대화 ID 범위를 검사하고 연결 필드 존재와 소유 포트의 읽기 전용 RPC 결과만 기록한다. 계정 인증값·환경 전체를 출력하지 않고 종료 시 프로젝트 hook을 원복한다.
+
+실제 1.5.1의 run_command는 요청한 Cwd를 도구 인자에서 생략했다. 명령 gate는 고정한 실행 파일/인자 토큰만 허용하고, Cwd가 있으면 정확한 프로젝트여야 한다. Cwd가 없을 때는 hook의 단일 workspace 일치와 실행 자식의 실제 cwd를 각각 검사한다. 셸 연산자·추가 인자·다른 디렉터리는 거절한다. PreToolUse 설정은 일반 이벤트의 직접 handler 배열과 달리 matcher/hooks 구조가 필요하며, 이를 TUI에서 확인한 뒤에만 입력한다.
+
+자체 명령 자식에서 로컬 주소·CSRF·agentapi 제공과 자체 TUI 소유 포트의 GetCascadeTrajectory HTTP 200을 확인했다. hook 자식에는 이 필드들이 없으므로 두 실행 경로를 구분한다. strict 모드에서는 auto_approve hook 뒤에도 native 권한 화면이 나타났다. 테스트는 정확한 단일 명령·gate 결과·PID/시작 시각·선택을 대조한 뒤 그 명령만 승인했으며 영구 권한은 추가하지 않았다.
+
+다음 전달 실증은 명령 자식이 해당 로컬 연결 정보를 메모리에서만 유지하는 자체 bridge를 시작하는 방식이다. bridge는 임시 디렉터리의 사용자 전용 Unix socket(0600)으로만 요청을 받고, 고정한 대화 ID의 읽기와 미리 정한 메시지 1회만 허용한다. 요청마다 TUI PID/시작 시각·포트 소유권을 재검사한다. native agentapi send-message를 1회 호출하고 전송 후 불명은 재시도하지 않는다. 대화의 입력 step·마지막 답변·idle과 한글 초안의 원문 제출을 대조한다. bridge는 자체 프로세스만 종료하고 프로젝트 hook을 복원한다. 계정 인증 파일·다른 프로세스의 로컬 키·클라우드 Remote Control을 사용하지 않는다. 이 fixture의 bootstrap 승인은 임의 사용 세션의 무인 참여 구현과 별개다.
+
+작업 중 전달은 별도 --during-work fixture에서 확인한다. bootstrap 이후 숫자 순서/종료 표식의 직접 입력을 1개 제출하고, bridge가 전송 직전에 같은 대화의 RUNNING 상태를 읽은 경우에만 고정 메시지를 1회 보낸다. native 응답은 plannerResponse.response를 bootstrap의 고정 답변과 대조해 식별한다. 종료된 자체 대화 DB와 설치본 descriptor에서 response(필드 1)와 modifiedResponse(필드 8)가 같은 답변을 중복 저장함을 확인했다. bootstrap의 modifiedResponse가 있으면 같은 값인지 검사하고 thinking/metadata는 답변 결합에 쓰지 않는다. 원래 답변의 전체 숫자/종료 표식·peer 답변 순서·초안 보존/원문 제출을 확인하며, 상태가 먼저 바뀌면 전송 전에 멈춘다. 총 fixture 입력은 4개이며 이 결과를 도구/권한/질문 대기 조합의 통과로 확대하지 않는다.
+
 Codex 추가 진단에서 native error item의 정확한 원인은 의도적으로 `code_mode_host`를 끈 상태의 Code Mode 비활성 알림이었다. 이 기능을 다시 켜서 오류를 감추지 않는다. 설치본의 정확한 고정 알림·실제 비활성 구성·도구 사용 0·유효한 계획/종료 결과를 모두 대조한 경우에만 예상된 제한 알림으로 분류한다. 다른 문장·다른 구성·알 수 없는 native 오류는 계속 미검증/실패로 둔다. 기존 오류 원문은 저장하지 않고 해시와 분류 근거만 증거에 남긴다.
 
 Claude 추가 경계 실증은 API 실패와 백그라운드 작업을 분리한다. API 실패는 별도 CLAUDE_CONFIG_DIR·더미 API key·자체 loopback HTTP 실패 fixture만 사용해 StopFailure와 Stop 부재를 확인한다. 실제 계정 인증값은 읽거나 이 endpoint에 보내지 않으며 이 구성을 제품 인증 경로로 채택하지 않는다. 백그라운드 fixture는 기존 CLI 인증으로 입력 1개를 제출한다. 자체 대기용 child 명령 하나와 run_in_background=true만 hook에서 허용하고, Stop의 배경 작업 ID/종류/상태와 종료 답변을 함께 관측한다. TUI를 먼저 정리한 뒤 명시적으로 소유한 child만 종료해 자동 후속 turn을 막는다. 종료 답변·idle만으로 업무 완료를 확정하지 않는다.
 
-추가 관측 결과: 배경 fixture의 Stop은 shell task 1개/running을 포함했고 native backgroundTaskId·입력·종료 답변에 결합됐다. Stop 직후 transcript의 최종 답변이 아직 보이지 않을 수 있어 한 번 읽고 실패시키지 않고 제한 시간 동안 재검사한다. 로컬 HTTP 400 fixture의 print 모드는 StopFailure 없이 `subtype=success, is_error=true`와 종료 코드 1을 반환했다. 따라서 headless 결과는 is_error가 우선이며 StopFailure hook을 전제로 삼지 않는다. TUI의 API 오류 hook 및 배경 종료 이후 재개/cron 조합은 별도 미실증이다.
+이전 관측 결과: 배경 fixture의 Stop은 shell task 1개/running을 포함했고 native backgroundTaskId·입력·종료 답변에 결합됐다. Stop 직후 최종 transcript가 아직 보이지 않을 수 있어 제한 시간 동안 재검사한다. 로컬 HTTP 400의 print 모드는 StopFailure 없이 `subtype=success, is_error=true`·종료 코드 1이었다. headless는 is_error가 우선이며 StopFailure를 전제로 삼지 않는다. 이후 TUI API 오류·배경 종료/재개는 아래 실증과 RESULTS의 후속 결과를 따른다. cron은 여전히 미실증이다.
+
+다음 경계 실증은 동일한 자체 loopback HTTP 400을 별도 TUI에서 사용한다. 새 CLAUDE_CONFIG_DIR·더미 API key·사용자/프로젝트 설정 제외·도구/MCP 제한을 유지하고, CLI의 auth status가 api_key인지 먼저 확인한다. 신규 설정의 초기 화면 처리는 자체 설정 안에 한정하고, 폴더 신뢰는 앞서 허용한 정확한 테스트 경로만 다룬다. 수집 근거는 자체 요청 수·원본 입력 UUID·native API 오류 표식·hook 종류·registry 상태이며 계정값과 원문 화면은 저장하지 않는다. StopFailure가 없더라도 관측 사실을 보존하고 오류를 완료로 표시하지 않는다.
+
+배경 종료 후 재개 실증은 자체 child를 파일 신호로 제어한다. 첫 Stop에서 running·child 생존을 확인한 뒤에만 종료 신호 파일을 작성하고, 완료 알림의 task ID·native 후속 입력/답변·추가 Stop을 대조한다. 자동 후속 추론이 생길 수 있음을 모델 호출 허용 범위에 포함하고, 수동 입력 수와 자동 후속 turn 수를 구분해 기록한다. 테스트가 끝나면 TUI를 먼저 종료한 후 자체 child만 정리한다. 이 실증의 통과는 일반 업무 성공이나 cron 전체 지원을 뜻하지 않는다.
+
+Claude 질문 대기 중 전달 실증은 AskUserQuestion만 허용한 자체 세션에서 수행한다. 정확한 PID·시작 시각·sessionId·cwd·peerProtocol 1과 소켓/키 소유권을 확인해 next 메시지 1개만 전송한다. 전송 후에도 질문·waiting이 유지되는지 확인하고 테스트 선택지 Alpha에만 답한다. 원래 질문 답변과 peer 답변은 각각 원본 입력 UUID·native turn·Stop으로 결합해 순서를 대조한다. 접수 기록이 질문 해소 뒤에 생길 수 있으므로 소켓 EOF나 즉시 transcript 부재를 접수 성공/실패로 확정하지 않고 자동 재전송하지 않는다.
+
+최초 질문 fixture의 restricted 구성에는 peer 인터페이스가 없어 전송 0회로 중단했다. 사용자/프로젝트 설정 소스 제외·명시적 hooks·도구 목록·MCP 제한을 유지한 일반 native 구성에서 hooks와 peerProtocol 1의 동시 제공을 모델 0회로 확인했다. 이후 질문 입력 전에도 해당 메타데이터를 먼저 확인해 불필요한 모델 호출을 막는다. 이 구성 차이를 모든 CLI 모드의 공통 지원으로 확대하지 않는다.
+
+질문 대기 상태에서 보낸 next 메시지는 질문 해소 뒤 `queue-operation.remove/reason=absorbed_mid_turn`과 `attachment.type=queued_command`로 현재 turn에 흡수됐다. 원래 질문의 답변/Stop은 있지만 별도 native peer user·turn·답변은 없었다. 첨부의 인증된 origin/msg_id/source_uuid/delivery_id를 별도로 인식하되 독립된 접수·업무 시작으로 승격하지 않는다. 해당 버전/구성의 waiting 상태에는 자동 전송 자격을 주지 않고 관제의 로컬 대기열에 보류하는 안을 적용한다. 상태 경합 중 이미 전달된 경우에는 결과 불명으로 보존하며 자동 재전송하지 않는다. idle/working에서의 기존 실증을 이 조합의 성공으로 확대하지 않는다.
 
 ### 5.1. 어댑터의 공통 계약
 
@@ -353,7 +377,10 @@ wmux doctor
 - 선택 계약: 행은 인덱스나 별칭 대신 `controller_id`와 불변 `session_id`로 고정한다. 이동 직전에 가입 세대와 pane 결합을 다시 검사한다. 갱신으로 대상이 사라지면 다른 행을 자동 선택·실행하지 않고 갱신을 안내한다.
 - 편집 상태: 레이어의 이동 키·검색·Enter를 기존 메시지 입력창에 전달하지 않는다. 취소하면 초안·커서·스크롤·포커스를 복원한다. 관제탑 전환 시 편집 상태는 원래 `controller_id`에 보존하고 새 탑에는 그 탑의 상태를 연다. 이전 초안을 새 대상에 제출하지 않는다. 구체적 저장 수명은 DC-46에서 정한다.
 - tmux 이동: 호출한 클라이언트를 식별해 그 클라이언트만 선택한 pane으로 이동시킨다. 관제 UI의 대상 선택과 원래 CLI 이동은 별도 동작이며, 목록 선택으로 지시·승인·가입·공유 설정을 바꾸지 않는다.
-- Phase 0 경계: 합성 관제탑 두 개와 세션으로 열기·접기·검색·선택 의도·취소를 실증한다. Enter는 이동할 대상의 미리보기만 남기고 실제 탑·pane·전송 대상은 바꾸지 않는다. 실서비스 조회·상태 집계·편집 상태의 탑별 복원은 Phase 1·3의 제품 구현에서 검증한다.
+- 추가 실증은 별도 tmux 서버·합성 입력 pane·두 PTY 클라이언트에서 수행한다. 임시 prefix+p 바인딩으로 실제 display-popup을 열고, 일회성 picker의 선택/취소 결과를 0600 전용 파일로 받는다. 호출 client PID/TTY/생성 시각과 대상 pane ID/PID/시작 시각을 이동 직전에 재검사한다. 3.5a의 active-pane 클라이언트 flag를 임시 client에서 검증하며, 같은 session의 다른 client가 함께 이동하는 경우 성공으로 처리하지 않는다. 전역 키·사용자 tmux 설정은 변경하지 않는다. 선택 결과 출력은 실증 전용이며 기존 F3 미리보기는 유지한다.
+- 첫 두 client 실증에서 switch-client -c는 active-pane flag가 있어도 window의 공통 활성 pane을 바꿨다. 이 경로는 client 한정 이동으로 채택하지 않는다. 팝업은 원래 키 바인딩의 명령 대기열을 유지하고, 검증한 ID만 담은 전용 명령 파일을 같은 client 문맥에서 source-file → select-pane으로 실행하는 후보를 확인한다. native if 조건에서 client PID/생성 시각·active-pane flag·대상 pane PID/dead 상태를 다시 검사하고, 취소/불일치는 이동 명령을 만들지 않는다. 외부 helper가 임의 client를 선택해 대신 이동시키지 않는다.
+- 최종 별도 서버 실증은 같은 window의 두 client에서 위 callback 경로·세션 선택/탑 복귀·물리 입력의 대상 한정·취소/왕복/리사이즈의 한글 초안·편집 위치 보존을 통과했다. pane ID를 재사용한 새 PID는 거절했고 active-pane 부재와 caller 연결 종료도 다른 client로 전환하지 않았다. list-clients의 pane_id는 공통 window pane을 보고하므로, 새 물리 키 문맥의 pane_id와 대상에만 도착한 합성 입력으로 실제 client 선택을 대조했다. [근거](evidence/phase0/tmux-popup-scoped-home.json). tmux 3.5a의 [active-pane](https://raw.githubusercontent.com/tmux/tmux/3.5a/tmux.1), [select-pane 구현](https://raw.githubusercontent.com/tmux/tmux/3.5a/cmd-select-pane.c), [switch-client 구현](https://raw.githubusercontent.com/tmux/tmux/3.5a/cmd-switch-client.c)을 대조했으며 다른 버전·window/session 간 이동은 미실증이다.
+- Phase 0 경계: 합성 관제탑 두 개와 세션으로 열기·접기·검색·선택 의도·취소를 실증한다. 일반 F3/--picker의 Enter는 미리보기만 남긴다. --picker-result 전용 모드는 새 0600 파일에 불변 ID/취소를 출력하고 끝나며, 별도 tmux fixture가 검증한 합성 pane으로 이동한다. 실서비스 조회·상태 집계·편집 상태의 탑별 복원은 Phase 1·3의 제품 구현에서 검증한다.
 
 ccmux의 팝업 호출, 그룹 접기·펼치기와 Enter 선택을 참고했다. wmux의 관제탑 그룹 계약과 권한 정책은 위에서 정의한다. [팝업 호출](https://ccmux.dev/docs/getting-started/), [키보드 조작](https://ccmux.dev/docs/keyboard-controls/). 검증: M-13, M-34.
 

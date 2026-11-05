@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "status": "sqlite_driver_candidate_verified",
+  "driver": "modernc.org/sqlite",
+  "driver_version": "v1.61.1",
+  "libc_version": "v1.79.0",
+  "sqlite_version": "3.54.1",
+  "go_version": "go1.27.3",
+  "runtime_platform": "darwin/arm64",
+  "cgo_disabled_test_command": "GOCACHE=/tmp/wmux-go-build GOPROXY=off CGO_ENABLED=0 go -C spikes/store test -json ./...",
+  "tests_passed": [
+    "TestTransactionRollbackAndReopen",
+    "TestForeignKeysAndUniqueDispatchIDs",
+    "TestWALReaderSnapshotDoesNotBlockWriter",
+    "TestConcurrentClaimHasSingleWinner",
+    "TestWALCommittedStateSurvivesProcessExit"
+  ],
+  "process_exit_fixture": {
+    "exit_code": 17,
+    "database_close_called": false,
+    "committed_dispatching_preserved": true,
+    "uncommitted_acceptance_absent": true,
+    "integrity_check": "ok",
+    "wal_checkpoint_busy": 0,
+    "power_loss_tested": false,
+    "provider_calls": 0
+  },
+  "full_checks": {
+    "command": "GOCACHE=/tmp/wmux-go-build GOPROXY=off make build test vet",
+    "exit_code": 0,
+    "modules": [
+      "root",
+      "spikes/tui",
+      "spikes/store"
+    ],
+    "sandbox_module_stat_cache_warning": true
+  },
+  "cross_compiles": [
+    {
+      "goos": "darwin",
+      "goarch": "amd64",
+      "cgo_enabled": 0,
+      "exit_code": 0,
+      "runtime_executed": false
+    },
+    {
+      "goos": "linux",
+      "goarch": "amd64",
+      "cgo_enabled": 0,
+      "exit_code": 0,
+      "runtime_executed": false
+    }
+  ],
+  "scope": "temporary synthetic schema only; product storage and migrations are Phase 1",
+  "sources": [
+    "https://pkg.go.dev/modernc.org/sqlite",
+    "https://www.sqlite.org/wal.html"
+  ]
+}

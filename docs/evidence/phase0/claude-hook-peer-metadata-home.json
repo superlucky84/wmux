@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "provider": "claude",
+  "fixture_session_id": "331b704a-8a63-4445-bfa7-0366b20144aa",
+  "model_calls": 0,
+  "status": "peer_metadata_verified",
+  "automatic_delivery": "unverified",
+  "settings_sources": "explicit settings; native peer mode; tools restricted by --tools",
+  "checks": {
+    "startup_hook": true,
+    "peer_preflight": {
+      "peer_protocol": 1,
+      "messaging_socket_present": true,
+      "registry_keys": [
+        "cwd",
+        "entrypoint",
+        "kind",
+        "messagingSocketPath",
+        "name",
+        "nameSince",
+        "nameSource",
+        "peerFeatures",
+        "peerProtocol",
+        "pid",
+        "pidDomain",
+        "procStart",
+        "sessionId",
+        "startedAt",
+        "status",
+        "statusUpdatedAt",
+        "tmux",
+        "updatedAt",
+        "version"
+      ]
+    }
+  },
+  "claude_version": "2.1.311 (Claude Code)",
+  "fixture_pid": 62667,
+  "fixture_stopped": true,
+  "events": [
+    {
+      "event": "SessionStart",
+      "session_id": "331b704a-8a63-4445-bfa7-0366b20144aa",
+      "revision": "startup",
+      "observed_ns": 1793874477169098000,
+      "source": "startup"
+    }
+  ]
+}

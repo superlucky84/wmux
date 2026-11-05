@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "provider": "claude",
+  "case": "background",
+  "fixture_session_id": "1de0ae33-6f8f-41c3-a619-59eda6de7dfa",
+  "fixture_only": true,
+  "model_submissions": 1,
+  "model_calls": 1,
+  "status": "background_completion_resume_verified",
+  "automatic_delivery": "unverified",
+  "claude_version": "2.1.311 (Claude Code)",
+  "fixture_pid": 83406,
+  "input_uuid": "6e787b4d-bd0c-41dc-ab68-9e959b0612ca",
+  "assistant_message_id": "msg_011Cgjc4FK95HJnTcUDScuc4",
+  "background_tasks_count": 1,
+  "background_tasks": [
+    {
+      "id": "bft7rz2rg",
+      "type": "shell",
+      "status": "running"
+    }
+  ],
+  "session_crons_count": 0,
+  "owned_child_alive_at_stop": true,
+  "logical_work_completion": "fixture_background_finished_and_followup_bound",
+  "background_task_id": "bft7rz2rg",
+  "manual_prompt_submissions": 1,
+  "automatic_notification_turns": 1,
+  "expected_automatic_followups": 1,
+  "completed_notification_uuid": "78cf0a8f-ffea-427a-ae50-9938d2293411",
+  "resumed_assistant_message_id": "msg_011Cgjc4McAEsGdxy2NAv4Fh",
+  "resumed_background_tasks_count": 0,
+  "resumed_session_crons_count": 0,
+  "owned_child_stopped_after_release": true,
+  "fixture_stopped": true,
+  "owned_child_cleanup_checked": true,
+  "events": [
+    {
+      "event": "SessionStart",
+      "session_id": "1de0ae33-6f8f-41c3-a619-59eda6de7dfa",
+      "revision": "background",
+      "observed_ns": 1793873669253748000,
+      "source": "startup"
+    },
+    {
+      "event": "UserPromptSubmit",
+      "session_id": "1de0ae33-6f8f-41c3-a619-59eda6de7dfa",
+      "revision": "background",
+      "observed_ns": 1793873669520699000,
+      "prompt_sha256": "ce0258a0911c07af2a642903bc2a8b5723ccad58a9c74f2268034e8cd9288daf"
+    },
+    {
+      "event": "PreToolUse",
+      "session_id": "1de0ae33-6f8f-41c3-a619-59eda6de7dfa",
+      "revision": "background",
+      "observed_ns": 1793873672321010000,
+      "tool_name": "Bash",
+      "tool_use_id": "toolu_0196J8QsXDmTqjf4V7haZz7p"
+    },
+    {
+      "event": "PostToolUse",
+      "session_id": "1de0ae33-6f8f-41c3-a619-59eda6de7dfa",
+      "revision": "background",
+      "observed_ns": 1793873672560947000,
+      "tool_name": "Bash",
+      "tool_use_id": "toolu_0196J8QsXDmTqjf4V7haZz7p"
+    },
+    {
+      "event": "Stop",
+      "session_id": "1de0ae33-6f8f-41c3-a619-59eda6de7dfa",
+      "revision": "background",
+      "observed_ns": 1793873674075362000,
+      "last_assistant_message_sha256": "14f1962de4869ddb68420003d81d55aa40bfc59892a77c7215279c3a1e512157",
+      "background_tasks_count": 1,
+      "session_crons_count": 0,
+      "background_tasks": [
+        {
+          "id": "bft7rz2rg",
+          "type": "shell",
+          "status": "running"
+        }
+      ],
+      "stop_hook_active": false
+    },
+    {
+      "event": "UserPromptSubmit",
+      "session_id": "1de0ae33-6f8f-41c3-a619-59eda6de7dfa",
+      "revision": "background",
+      "observed_ns": 1793873674388913000,
+      "prompt_sha256": "862d0dc7878e1c88f36f1119aa7ab8f932c78d6f979b1c6b5f6e05af80686588"
+    },
+    {
+      "event": "Stop",
+      "session_id": "1de0ae33-6f8f-41c3-a619-59eda6de7dfa",
+      "revision": "background",
+      "observed_ns": 1793873675647046000,
+      "last_assistant_message_sha256": "9ff5a0f7f2ba2d09b4e4c76a87127430e5f6d73d3105e7d02e698ab9a466a0e2",
+      "background_tasks_count": 0,
+      "session_crons_count": 0,
+      "background_tasks": [],
+      "stop_hook_active": false
+    }
+  ]
+}

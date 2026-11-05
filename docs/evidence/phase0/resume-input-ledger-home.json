@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "baseline_commit": "67dce12654a71917f72cf6d388654270d2f7aece",
+  "baseline_provider_inputs": 26,
+  "baseline_ended_replies": 24,
+  "resumed_cases": [
+    {
+      "report": "claude-background-resume-home.json",
+      "confirmed_provider_fixture_inputs": 1,
+      "ended_replies": 2,
+      "reported_counter": 1
+    },
+    {
+      "report": "claude-question-peer-home.json",
+      "confirmed_provider_fixture_inputs": 1,
+      "ended_replies": 0,
+      "reported_counter": 1
+    },
+    {
+      "report": "claude-question-peer-native-home.json",
+      "confirmed_provider_fixture_inputs": 2,
+      "ended_replies": 1,
+      "reported_counter": 2
+    },
+    {
+      "report": "antigravity-command-child-home.json",
+      "confirmed_provider_fixture_inputs": 1,
+      "ended_replies": 0,
+      "reported_counter": 1
+    },
+    {
+      "report": "antigravity-command-child-gated-home.json",
+      "confirmed_provider_fixture_inputs": 1,
+      "ended_replies": 1,
+      "reported_counter": 1
+    },
+    {
+      "report": "antigravity-command-child-scoped-home.json",
+      "confirmed_provider_fixture_inputs": 1,
+      "ended_replies": 0,
+      "reported_counter": 1
+    },
+    {
+      "report": "antigravity-command-child-permission-home.json",
+      "confirmed_provider_fixture_inputs": 1,
+      "ended_replies": 1,
+      "reported_counter": 1
+    },
+    {
+      "report": "antigravity-native-bridge-home.json",
+      "confirmed_provider_fixture_inputs": 1,
+      "ended_replies": 1,
+      "reported_counter": 1
+    },
+    {
+      "report": "antigravity-native-bridge-draft-home.json",
+      "confirmed_provider_fixture_inputs": 1,
+      "ended_replies": 1,
+      "reported_counter": 2
+    },
+    {
+      "report": "antigravity-native-agentapi-home.json",
+      "confirmed_provider_fixture_inputs": 3,
+      "ended_replies": 3,
+      "reported_counter": 3
+    },
+    {
+      "report": "antigravity-working-home.json",
+      "confirmed_provider_fixture_inputs": 1,
+      "ended_replies": 1,
+      "reported_counter": 1
+    },
+    {
+      "report": "antigravity-working-bound-home.json",
+      "confirmed_provider_fixture_inputs": 4,
+      "ended_replies": 4,
+      "reported_counter": 4
+    }
+  ],
+  "additional_confirmed_provider_inputs": 18,
+  "additional_ended_replies": 15,
+  "automatic_followup_turns_included_in_replies": 1,
+  "cumulative_confirmed_provider_fixture_inputs": 44,
+  "cumulative_ended_replies": 39,
+  "additional_uncertain_send_attempts": [
+    {
+      "report": "antigravity-native-bridge-draft-home.json",
+      "exit_code": 2,
+      "native_peer_receipt_observed": false,
+      "included_in_confirmed_inputs": false,
+      "automatic_retry": false
+    }
+  ],
+  "synthetic_tui_prompt_inputs": 3,
+  "previous_synthetic_headless_prompt_inputs": 2,
+  "antigravity_preinvocation_blocked_prompt_inputs": 1,
+  "http_model_request_count": "not_measured",
+  "counters_are_inference_request_counts": false
+}

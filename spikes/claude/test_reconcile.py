@@ -1,7 +1,7 @@
 import copy
 import unittest
 
-from reconcile import ProbeFailure, peer_receipt, terminal_reply
+from reconcile import ProbeFailure, peer_queued_attachment, peer_receipt, terminal_reply
 
 
 SID = "11111111-1111-4111-8111-111111111111"
@@ -18,6 +18,21 @@ def receipt():
 
 
 class ReconciliationTests(unittest.TestCase):
+    def test_queued_peer_attachment_does_not_become_a_separate_user_receipt(self):
+        item = {"sessionId": SID, "type": "attachment", "uuid": INPUT,
+                "attachment": {"type": "queued_command", "source_uuid": INPUT, "delivery_id": DISPATCH,
+                               "origin": receipt()["origin"]}}
+        self.assertEqual(item, peer_queued_attachment([item], SID, DISPATCH, 42))
+        self.assertIsNone(peer_receipt([item], SID, DISPATCH, 42))
+        self.assertIsNone(peer_queued_attachment([item], "other", DISPATCH, 42))
+        self.assertIsNone(peer_queued_attachment([item], SID, DISPATCH, 99))
+        with self.assertRaisesRegex(ProbeFailure, "peer_attachment_ambiguous"):
+            peer_queued_attachment([item, item], SID, DISPATCH, 42)
+        broken = copy.deepcopy(item)
+        broken["attachment"]["source_uuid"] = "invalid"
+        with self.assertRaisesRegex(ProbeFailure, "peer_attachment_identity_invalid"):
+            peer_queued_attachment([broken], SID, DISPATCH, 42)
+
     def test_native_receipt_uses_authenticated_origin_not_body_or_flat_id(self):
         original = receipt()
         self.assertEqual(peer_receipt([original], SID, DISPATCH, 42)["uuid"], INPUT)

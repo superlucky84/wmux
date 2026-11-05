@@ -1,7 +1,7 @@
 # wmux 수동 검증 체크리스트
 
 - 상태: 제품 수동 검증 미완료. Phase 0 부분 실증과 자동 검사 근거를 별도 기록하며, 아래 항목을 전체 합격으로 체크하지 않는다.
-- 갱신: 2026-11-05
+- 갱신: 2026-11-06
 - 연결 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [구현 계획](IMPLEMENT.md)
 - 첫 버전 항목은 출시 전 필수이며, 다음 단계·이후 확장은 해당 기능의 출시 전에 적용한다.
 
@@ -35,6 +35,14 @@
 - M-01, M-30 관련(Codex 정정): 추가 입력 1개의 [오류 진단](evidence/phase0/codex-planner-error-audit-home.json)에서 의도적으로 끈 Code Mode 실행기의 고정 알림을 확인했다. [정확한 해시/구성 재생](evidence/phase0/codex-planner-reconciled-home.json)으로 계획 반환을 통과로 판정했고 모델을 다시 호출하지 않았다. 다른 오류는 계속 실패/미검증이다.
 - M-07 관련(배경/실패): [배경 작업 재생](evidence/phase0/claude-background-replay-home.json)은 Stop 뒤 running인 native shell task ID와 원본 도구 결과·종료 답변을 결합했다. [로컬 API 실패 판정](evidence/phase0/claude-api-failure-reconciled-home.json)은 실제 추론 없이 headless의 is_error=true·종료 코드 1·Stop/StopFailure 부재를 확인했다. TUI API 오류와 배경 종료 후 재개는 별도다.
 - M-33 관련: [로그인 상태 실증](evidence/phase0/auth-states-home.json)에서 Codex·Claude의 호스트 로그인/격리 미로그인과 종료 코드 0/1을 모델 0회로 확인했다. 현재 계정은 로그아웃하지 않았다. [환경 차이](evidence/phase0/claude-auth-states-home.json)처럼 sandbox의 자격 접근 실패를 실제 계정 로그아웃과 혼동하지 않는다. Antigravity의 모델 0회 로그인 전용 확인은 여전히 불명이다.
+- M-07 후속 결과: [TUI API 실패](evidence/phase0/claude-tui-api-failure-bound-home.json)는 native API 오류/400·원본 입력/첨부 연결·StopFailure 해시·idle과 Stop 부재를 확인했다. 실제 모델 추론 0이다. [배경 완료/재개](evidence/phase0/claude-background-resume-home.json)는 같은 task ID의 완료 알림·자동 후속 입력/답변·Stop과 배경 목록 0을 결합했다. cron·일반 업무 완료는 별도다.
+- M-04, M-07 제한: [질문 중 전달 재생](evidence/phase0/claude-question-peer-replay-home.json)은 next 메시지가 absorbed_mid_turn/queued_command 첨부로 들어간 것을 확인했다. 원래 질문의 답변은 있었으나 별도 peer 입력/답변은 없었다. waiting 조합을 통과 처리하지 않으며 자동 재전송하지 않는다. [hooks/peer 사전 메타데이터](evidence/phase0/claude-hook-peer-metadata-home.json)는 모델 0회다.
+- M-02, M-31 관련(Antigravity 로컬 연결): [hook gate](evidence/phase0/antigravity-hook-interface-gate-home.json)는 같은 TUI의 대화 ID·호출 전 차단·Stop을 모델 0회로 확인했다. [명령 자식](evidence/phase0/antigravity-command-child-permission-home.json)은 연결 필드·자체 포트·대화 조회 HTTP 200을 확인했다. 인증값은 기록하지 않았으며 전달/초안 검증과 임의 세션 참여는 별도다.
+- M-02, M-04 관련(Antigravity 전달): [같은 TUI 실증](evidence/phase0/antigravity-native-agentapi-home.json)은 입력 3개로 native system message/답변·초안 보존/비병합·원문 Enter 제출을 확인했다. 0600 socket·고정 대화/메시지·worker/TUI 정리·hooks 원복도 대조했다. 임의 pane 참여·일반 상태 조합·구조화 dispatch ID/idempotency는 전체 합격에서 제외한다.
+- M-10 관련(저장 후보): [SQLite driver](evidence/phase0/sqlite-driver-home.json)는 CGo 비활성 상태의 합성 DB에서 트랜잭션/제약·WAL 읽기/쓰기·단일 claim·프로세스 종료 복구 5개 검사를 통과했다. 제품 저장·외부 전송 결과 불명 복구와 다른 OS 런타임 검증은 별도다.
+- M-13, M-34 후속 결과: [tmux 팝업](evidence/phase0/tmux-popup-scoped-home.json)은 별도 3.5a 서버·같은 window·두 PTY client에서 호출 client만 이동/복귀하고 입력을 해당 대상에만 보내는 것을 확인했다. 취소/왕복/리사이즈의 한글 초안·커서 보존·동일 pane ID의 새 PID 거절·필수 flag 부재 차단·caller 연결 종료 시 다른 client 무전환도 통과했다(모델 0회). 제품 키 설치·실제 소속/탑별 편집 상태·다른 버전/window/session과 실제 입력기 조합은 별도다.
+- M-02, M-04, M-07 후속 결과: [Antigravity 작업 중 전달](evidence/phase0/antigravity-working-bound-home.json)은 전송 직전 RUNNING·원래 1~400 전체 응답 뒤 별도 peer 답변·한글 초안 보존/비병합/원문 제출을 입력 4개로 통과했다. [첫 중단](evidence/phase0/antigravity-working-home.json)은 bootstrap 답변의 중복 필드를 원인으로 후속 전송 0회였고, [자체 기록 재생](evidence/phase0/antigravity-response-field-replay-home.json)으로 추가 모델 호출 없이 원인/필드를 대조했다. 도구/질문/권한/배경/실패 중 전달과 일반 업무 완료는 별도다.
+- M-34 남은 실증: 다른 tmux 버전·window/session 간 이동·제품의 소속/가입 세대·탑별 편집 상태 수명·사용자 단축키의 확정/설치를 확인한다. 위 별도 서버의 합성 pane 통과와 구분한다.
 - 세부 근거: [실증 기록](evidence/phase0/RESULTS.md).
 
 ## 첫 대체 버전

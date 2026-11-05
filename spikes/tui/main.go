@@ -28,6 +28,8 @@ type model struct {
 	agents                      []agent
 	entries                     []string
 	picker                      sessionPicker
+	pickerOnce                  bool
+	pickerIntent                *pickerIntent
 }
 
 var (
@@ -44,9 +46,15 @@ func main() {
 	width := flag.Int("width", 110, "스냅샷 너비")
 	height := flag.Int("height", 34, "스냅샷 높이")
 	picker := flag.Bool("picker", false, "관제탑별 목록 레이어에서 시작합니다 (데모)")
+	pickerResult := flag.String("picker-result", "", "팝업 실증: 선택/취소 결과를 새 전용 파일에 기록하고 종료합니다")
 	flag.Parse()
+	if *pickerResult != "" && *snapshot {
+		fmt.Fprintln(os.Stderr, "picker-result는 snapshot과 함께 사용할 수 없습니다")
+		os.Exit(2)
+	}
 	m := newModel(*width, *height)
-	if *picker {
+	m.pickerOnce = *pickerResult != ""
+	if *picker || m.pickerOnce {
 		m.openPicker()
 	}
 	if *snapshot {
@@ -56,6 +64,12 @@ func main() {
 	if _, err := tea.NewProgram(m).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
+	}
+	if m.pickerOnce {
+		if err := writePickerIntent(*pickerResult, m.pickerIntent); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	}
 }
 
@@ -108,6 +122,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nextTick()
 	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
+			if m.pickerOnce {
+				m.pickerIntent = &pickerIntent{Version: 1, Kind: "cancel"}
+			}
 			return m, tea.Quit
 		}
 		if m.picker.open {

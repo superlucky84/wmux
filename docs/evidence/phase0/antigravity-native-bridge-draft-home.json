@@ -1,0 +1,188 @@
+{
+  "schema_version": 1,
+  "provider": "antigravity",
+  "case": "owned-hook-local-interface",
+  "status": "unverified",
+  "fixture_only": true,
+  "fixture_prompt_submissions": 1,
+  "model_inference": "allowed_for_owned_command_diagnostic",
+  "automatic_delivery": "unverified",
+  "fixture_pid": 42887,
+  "native_tui_version": "1.5.1",
+  "hook_visible_in_native_tui": true,
+  "model_submissions": 2,
+  "single_owned_command_permission_approved": true,
+  "bridge_socket_mode": "0o600",
+  "native_snapshot_shape": {
+    "keys": [
+      "numTotalExecutorMetadata",
+      "numTotalGeneratorMetadata",
+      "numTotalSteps",
+      "status",
+      "trajectory"
+    ],
+    "status": "CASCADE_RUN_STATUS_IDLE",
+    "trajectory_keys": [
+      "cascadeId",
+      "executorMetadatas",
+      "generatorMetadata",
+      "metadata",
+      "source",
+      "steps",
+      "trajectoryId",
+      "trajectoryType"
+    ],
+    "step_types": [
+      "CORTEX_STEP_TYPE_PLANNER_RESPONSE",
+      "CORTEX_STEP_TYPE_RUN_COMMAND",
+      "CORTEX_STEP_TYPE_USER_INPUT"
+    ]
+  },
+  "bootstrap_binding": {
+    "input_step": 0,
+    "reply_step": 3,
+    "input_step_type": "CORTEX_STEP_TYPE_USER_INPUT",
+    "reply_step_type": "CORTEX_STEP_TYPE_PLANNER_RESPONSE"
+  },
+  "dispatch_id": "402caf97-1b1a-4d44-89ea-50a1be87ce3a",
+  "delivery": "delivery_unknown",
+  "automatic_retry": false,
+  "agentapi_send_result": {
+    "attempted": true,
+    "exit_code": 2,
+    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stderr_sha256": "ef9133eb55f58d22a57ec583254f25f0df8d1180f197c874c36d290e26a989c2"
+  },
+  "reason": "agentapi_send_not_confirmed",
+  "events": [
+    {
+      "event": "SessionStart",
+      "conversation_id": "b1ad8b21-146b-4051-89b4-38249acacdf6",
+      "owned_process_chain": true,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "6600e541bb58ce434359f1d7c641855717c620ab5462dfa28d76c8804864a1e6"
+    },
+    {
+      "event": "PreInvocation",
+      "conversation_id": "b1ad8b21-146b-4051-89b4-38249acacdf6",
+      "owned_process_chain": true,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "6600e541bb58ce434359f1d7c641855717c620ab5462dfa28d76c8804864a1e6",
+      "invocationNum": 0
+    },
+    {
+      "event": "PreToolUse",
+      "conversation_id": "b1ad8b21-146b-4051-89b4-38249acacdf6",
+      "owned_process_chain": true,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "6600e541bb58ce434359f1d7c641855717c620ab5462dfa28d76c8804864a1e6",
+      "exact_command_allowed": true,
+      "tool_argument_keys": [
+        "CommandLine",
+        "WaitMsBeforeAsync",
+        "toolSummary"
+      ]
+    },
+    {
+      "event": "CommandChild",
+      "conversation_id": "b1ad8b21-146b-4051-89b4-38249acacdf6",
+      "owned_process_chain": true,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": true,
+        "ANTIGRAVITY_CSRF_TOKEN": true,
+        "ANTIGRAVITY_AGENTAPI_EXE": true,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "local_port_owned": true,
+      "rpc_http_status": 200,
+      "rpc_response_keys": [
+        "numTotalGeneratorMetadata",
+        "numTotalSteps",
+        "status",
+        "trajectory"
+      ],
+      "bridge_pid": 43906
+    },
+    {
+      "event": "PostInvocation",
+      "conversation_id": "b1ad8b21-146b-4051-89b4-38249acacdf6",
+      "owned_process_chain": true,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "6600e541bb58ce434359f1d7c641855717c620ab5462dfa28d76c8804864a1e6",
+      "invocationNum": 0
+    },
+    {
+      "event": "PreInvocation",
+      "conversation_id": "b1ad8b21-146b-4051-89b4-38249acacdf6",
+      "owned_process_chain": true,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "6600e541bb58ce434359f1d7c641855717c620ab5462dfa28d76c8804864a1e6",
+      "invocationNum": 1
+    },
+    {
+      "event": "PostInvocation",
+      "conversation_id": "b1ad8b21-146b-4051-89b4-38249acacdf6",
+      "owned_process_chain": true,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "6600e541bb58ce434359f1d7c641855717c620ab5462dfa28d76c8804864a1e6",
+      "invocationNum": 1
+    },
+    {
+      "event": "Stop",
+      "conversation_id": "b1ad8b21-146b-4051-89b4-38249acacdf6",
+      "owned_process_chain": true,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "6600e541bb58ce434359f1d7c641855717c620ab5462dfa28d76c8804864a1e6",
+      "executionNum": 0,
+      "fullyIdle": true,
+      "terminationReason": "NO_TOOL_CALL"
+    }
+  ],
+  "bridge_stopped": true,
+  "owned_bridge_process_stopped": true,
+  "fixture_stopped": true,
+  "fixture_hooks_restored": true
+}

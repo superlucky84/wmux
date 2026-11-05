@@ -1,8 +1,8 @@
 # Phase 0 실증 기록
 
-- 일자: 2026-11-04~05
+- 일자: 2026-11-04~06
 - 상태: 진행 중. 자동 전달·기존 네이티브 대화 연결·업무 완료 판정의 제품 합격은 아직 없다.
-- 범위: 표준 라이브러리 기반 Go 진단 CLI와 별도 Bubble Tea TUI 실증 모듈, 격리 app-server를 사용하는 Codex 실시간 실증 도구.
+- 범위: Go 진단 CLI·Bubble Tea TUI, 세 provider의 격리 fixture·상태/전달 관측, 별도 tmux popup·SQLite driver 실증. 제품 자동화 구현은 포함하지 않는다.
 - 이전 완료 입력: 격리 Codex 5개 + 공유 daemon 3개 + Claude peer 2개 + Claude 확장 5개 = 15개. 이번 재개 후 hooks 2개 + 권한/Read 실패/질문 각 1개 + Claude/Antigravity 계획 각 1개 + Codex 계획 2개 = 9개 fixture 입력을 추가했다. 총 24개 중 이번 권한 취소·질문 대기는 최종 답변 종료 없이 정리했고, 나머지 22개는 답변 종료를 관측했다. 이는 CLI 입력/turn 기준이며 내부 HTTP 모델 요청 수는 아니다. 초기 다른 PC와 paste 보강 전의 미제출 시도, 모델 0회 검사는 별도다. 사용 중인 대화에는 지시·중단하지 않았고 공유 daemon을 재시작·종료하지 않았다.
 - 사용자 설정 변경: 다른 PC에 이어, 집 PC에서도 사용자 확인·승인 아래 `~/.codex/config.toml`에 테스트 폴더 `/Users/superlucky84/project/wmux/.cache/phase0-codex/proj`의 신뢰 항목 1개만 추가했다. 이 PC에 없던 Go 1.27.3을 Homebrew로 설치하고 고정된 TUI 모듈 의존성을 받았다.
 
@@ -28,7 +28,7 @@ Go 1.27.3 darwin/arm64, tmux 3.5a, Codex CLI 0.166.0, Claude Code 2.1.311, Antig
 | Unix socket WebSocket 클라이언트 | 표준 라이브러리 기반 RFC 6455 최소 구현. 핸드셰이크 검증·조각난 메시지·ping/pong·마스킹·크기 제한 자동 검사 통과 | 실증 도구의 연결 수단. 공유 daemon 연결의 합격 아님 |
 | 실시간 RPC 관측 클라이언트 | 허용 목록 밖 메서드 차단, 승인 등 서버 요청 자동 거절, 순서가 바뀐 응답 연결, 스트림 종료 시 대기 호출 실패 자동 검사 통과 | 관측·대기열 실증용. turn/start·승인 허용은 하지 않으며 대기열 접수·시작 경로만 허용 |
 | PTY 실행 | 80×24 PTY에 한글·영문 두 줄을 bracketed paste로 입력, 상태 갱신 #1·#2 후 보존, Ctrl+C 종료 코드 0 | PTY 입력·렌더링 확인. macOS 입력기의 실제 조합 과정·사용자 tmux UI 판정은 미완료 |
-| 관제탑별 목록 레이어 | F3/--picker, 관제탑별 소속·검색·접기·선택 미리보기·빈 탑·대상 소실·입력 상태 보존 검사. 36×17 이상 크기 제한, 그 미만에서는 선택 차단. 80×24 PTY에서 세션 선택 미리보기·정상 종료 | 합성 자료 기반 UI 실증. 실제 관제탑 조회·pane 이동·전역 tmux 호출은 미실증. [스냅샷](tower-picker-demo.txt) |
+| 관제탑별 목록 레이어 | F3/--picker, 관제탑별 소속·검색·접기·선택 미리보기·빈 탑·대상 소실·입력 상태 보존 검사. 36×17 이상 크기 제한, 그 미만에서는 선택 차단. 80×24 PTY에서 세션 선택 미리보기·정상 종료 | 합성 자료 기반 UI 실증. 후속 별도 tmux 서버의 실제 팝업/합성 pane 이동은 아래 기록을 따른다. 제품 탑 조회·전역 키 설치는 미구현. [스냅샷](tower-picker-demo.txt) |
 
 ## 자동 검사
 
@@ -222,6 +222,94 @@ CLI 자체의 `claude auth status --json`은 종료 코드 0·`loggedIn=true`였
 
 이 추가 재개에서 실제 provider fixture 입력은 Codex 1개·Claude background 1개로 2개다. 누적 실제 provider 입력은 26개이며 최종 답변 종료는 24개(이전 권한 취소·질문 대기 2개 제외)다. 로컬 HTTP 실패용 synthetic CLI 입력 2개는 별도이며 실제 모델 추론이 아니다. 실제 HTTP 모델 요청 수는 집계하지 않았다.
 
+## 67dce12 이후 재개 — 오류·배경 완료·질문 대기·로컬 연결
+
+2026-11-05 사용자의 계속 진행 요청으로 `67dce12654a71917f72cf6d388654270d2f7aece`의 clean 상태에서 재개했다. Phase 0을 유지하며 임의 사용 세션은 건드리지 않았다.
+
+### Claude TUI API 오류와 배경 완료
+
+[TUI API 실패 최종](claude-tui-api-failure-bound-home.json)은 새 CLAUDE_CONFIG_DIR·더미 API key·자체 HTTP 400·도구 없음·MCP 제한으로 실행했다. 자체 요청 5개 모두 더미 키였고 실제 모델 추론은 0이다. native `isApiErrorMessage=true, apiErrorStatus=400`을 원본 입력에서 첨부 parent들을 거쳐 결합했다. StopFailure의 마지막 답변 해시도 같은 native 오류와 일치했고 Stop은 없었다. registry는 idle이었다. 따라서 idle은 API 성공/업무 완료의 충분 조건이 아니다. 앞선 print 경로에는 StopFailure가 없었던 결과와 구분한다.
+
+이 과정의 [첫 초기화](claude-tui-api-failure-home.json)·[초기 화면 진단](claude-tui-api-failure-diagnostic-home.json)·[선택 재시도](claude-tui-api-failure-retry-home.json)·[선택 반영 확인](claude-tui-api-failure-selection-home.json)은 입력 0개였다. [격리 설정](claude-tui-api-failure-isolated-home.json)에서는 더미 API 키의 TUI 허용 전이라 로컬에서 Not logged in으로 거절됐다. [더미 키 허용 후](claude-tui-api-failure-approved-dummy-home.json)는 HTTP 400을 관측했지만 입력과 오류 사이의 첨부 parent를 무시한 초기 검사 때문에 unverified였다. `bound_api_errors`와 회귀 검사로 다른 입력·세션·순환/중복 UUID를 거절하며 첨부 연결을 확인하도록 보강했다. 실제 계정 설정·로그인은 바꾸지 않았다.
+
+[배경 완료/재개](claude-background-resume-home.json)는 수동 fixture 입력 1개와 자동 알림 turn 1개를 사용했다. 첫 Stop에 running인 task `bft7rz2rg`와 자체 child 생존을 확인한 뒤 파일 신호로 종료했다. 같은 task ID의 completed 알림 UUID → 후속 답변 ID → 두 번째 Stop을 결합했고 배경 목록 0·child 종료를 확인했다. 첫 응답 종료와 배경 업무 완료 시점이 다르다는 실제 근거다. cron·일반 업무 완료 전체의 통과는 아니다.
+
+### Claude 질문 대기 중 next 메시지의 흡수
+
+[최초 질문 fixture](claude-question-peer-home.json)는 restricted 구성의 peer 인터페이스가 없어 질문 입력 1개 뒤 전송 0회로 끝났다. [일반 native 사전 검사](claude-hook-peer-metadata-home.json)는 도구/설정 소스/MCP 제한을 유지하면서 hooks·peerProtocol 1·자체 소켓을 모델 0회로 확인했다. 이후 질문 입력 전에도 이 사전 검사를 실행한다.
+
+[native 대기 중 전달](claude-question-peer-native-home.json)은 질문과 next 전달의 입력 2개를 사용했다. 전송 뒤 질문/waiting은 유지됐다. Alpha를 선택한 뒤 메시지는 별도 peer user/turn이 아니라 `attachment.type=queued_command`로 들어갔고 queue 제거 이유는 `absorbed_mid_turn`이었다. 원래 질문 답변은 종료됐으나 별도 peer 답변은 없었다.
+
+[기록 재생](claude-question-peer-replay-home.json)은 추가 모델 0회로 인증된 origin.msg_id·sender PID·source_uuid·delivery_id와 enqueue/remove·첨부 parent·원래 답변/Stop 해시를 대조했다. 최초 harness는 송신 PID를 보고서에 남기지 않아 재생의 PID는 native 인증된 origin 관측이며, 별도로 기록한 기대 PID와의 비교로 표현하지 않는다. 이후 harness는 송신 PID를 기록한다. `peer_queued_attachment`는 이 상태를 인식하지만 `peer_receipt`의 독립된 접수로 승격하지 않는다. 질문/권한 대기 상태의 자동 전달은 로컬 보류 대상으로 두고, 전송 후 불명은 자동 재전송하지 않는다. 기존 idle/working 실증의 통과를 이 조합에 확대하지 않는다.
+
+### Antigravity 동일 TUI의 로컬 연결 발견
+
+[hook 첫 조회](antigravity-hook-interface-home.json)·[상세 화면](antigravity-hook-interface-detail-home.json)은 입력 0개로 hook UI 탐색을 확인했다. [호출 전 차단](antigravity-hook-interface-gate-home.json)은 자체 TUI의 부모 PID·workspace·대화 ID와 SessionStart/PreInvocation/Stop을 결합했다. invocation 0을 terminate로 차단했고 PostInvocation은 없었다. Stop은 fullyIdle=true, terminationReason=TERMINAL_CUSTOM_HOOK였다. fullyIdle만 보고 작업 성공으로 처리할 수 없다. hook에는 로컬 주소/CSRF/agentapi가 없었다.
+
+캐시 archive/CLI 메타데이터는 1.5.0이고 이번 TUI 표시 버전은 1.5.1이었다. 캐시 실행 파일 SHA256 `5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f`는 이전 정적 조사 때와 같다. 표시 차이의 원인을 확인하지 않았으므로 자동 업데이트나 임의의 다른 버전에서도 같은 계약이 된다고 단정하지 않는다.
+
+[명령 최초](antigravity-command-child-home.json)는 PreToolUse의 잘못된 직접 handler 구조 때문에 gate가 실행되지 않고 strict 권한 화면에서 중단됐다. [matcher 보강](antigravity-command-child-gated-home.json)은 실제 run_command가 Cwd를 생략해 정확한 gate가 거절했다. [Cwd 기본값 확인](antigravity-command-child-scoped-home.json)은 workspace/명령 토큰 검사를 통과했으나 strict 권한 화면에서 멈췄다. 이 세 결과를 명령 실행이나 필드 부재의 근거로 쓰지 않는다.
+
+[단일 명령 허용 실증](antigravity-command-child-permission-home.json)은 정확한 gate·전체 명령·TUI PID/시작 시각·Yes 선택을 대조해 자체 진단 명령 1개만 허용했다. 명령 자식에는 ANTIGRAVITY_LS_ADDRESS·ANTIGRAVITY_CSRF_TOKEN·ANTIGRAVITY_AGENTAPI_EXE가 있었고, 실제 cwd/대화 ID·자체 TUI 포트 소유권을 대조한 GetCascadeTrajectory가 HTTP 200이었다. 계정 키나 다른 프로세스의 값을 가져오지 않았고 로컬 CSRF는 메모리에서만 사용했다. 프로젝트 hooks는 원복했다.
+
+공식 [hooks](https://antigravity.google/docs/hooks/)의 matcher/handlers 구조와 [sidecars의 agentapi](https://antigravity.google/docs/sidecars/) 명령 형식을 참고했다. sidecars 문서는 App 범위이며 CLI 런타임의 제공 여부는 위 실증 근거로만 판정한다. [ACP](https://antigravity.google/docs/cli/acp/)는 새 subprocess 흐름이고, [Remote Control](https://antigravity.google/docs/remote-control/)은 같은 TUI와 동기화하지만 역방향 터널/웹 대시보드를 사용한다. 이번 실증은 두 방식을 활성화하거나 기존 CLI 요구를 바꾸지 않았다.
+
+### Antigravity 같은 대화의 native 전달과 초안
+
+[bridge 최초](antigravity-native-bridge-home.json)는 0600 Unix socket·자체 대화 조회·bootstrap 입력 step 0/답변 step 3을 확인했으나 인라인 입력창이 마지막 20줄 밖에 있어 초안 검사에서 멈췄다. [입력창 보강](antigravity-native-bridge-draft-home.json)에서는 초안을 확인했지만 helper 실행 파일에 agentapi subcommand를 붙이지 않아 종료 코드 2였다. native peer 접수는 확인되지 않았고 재시도하지 않았다. 이 보고서의 model_submissions=2는 bootstrap과 전송 시도이며 두 모델 입력이 확인됐다는 뜻이 아니다.
+
+[최종 native 전달](antigravity-native-agentapi-home.json)은 제공된 helper의 send-message 도움말을 먼저 대조해 main 실행 파일의 `agentapi` prefix를 확인했다. 같은 TUI의 메모리 전용 bridge에서 메시지 1회를 전달하고 아래 native trajectory/idle을 결합했다.
+
+| 입력 | 입력 step | 종료 답변 step | 입력 형태 |
+| --- | --- | --- | --- |
+| 자체 bridge bootstrap | 0 | 3 | USER_INPUT |
+| agentapi 고정 메시지 | 4 | 5 | SYSTEM_MESSAGE |
+| 한글 초안의 Enter 제출 | 6 | 7 | USER_INPUT |
+
+한글 초안은 전달 전후 입력창에 그대로 있었고 대화에 병합되지 않았으며, Enter 제출 뒤 원문/답변도 결합됐다. Unix socket 0600·고정 대화/메시지·전송 1회 제한·TUI PID/시작 시각·리스너 소유권을 검사했다. worker/TUI 종료와 hooks 원복도 확인했다. 로컬 CSRF는 메모리에서만 사용했다.
+
+이는 idle의 기존 TUI 전달·초안 보존 fixture 후보 경로다. 후속 작업 중 전달은 아래 실증을 따른다. 임의 pane 참여·bootstrap UX·질문/권한/실패 조합·재시작 복구는 별도다. dispatch UUID는 fixture 텍스트 표식이며 native 구조화 client ID/idempotency 보장은 확인하지 않았다. 제품 전체 자동 전달의 합격으로 승격하지 않는다.
+
+### Antigravity 작업 중 전달 — 2026-11-06
+
+[첫 실행](antigravity-working-home.json)은 bootstrap 입력/답변 1개 뒤 응답 필드 중복 때문에 멈췄다. 작업 입력·peer 전달은 없었다. 종료된 자체 CID의 DB를 읽기 전용 immutable 모드로 열고 설치본 protobuf descriptor를 대조한 [재생](antigravity-response-field-replay-home.json)에서 plannerResponse.response(필드 1)와 modifiedResponse(필드 8)가 같은 고정 답변을 담고 있음을 확인했다. 원문 payload를 보존하거나 모델을 추가 호출하지 않았다. primary response로 결합하고 bootstrap의 수정본이 다르면 거절하도록 보강했다.
+
+[최종 실행](antigravity-working-bound-home.json)은 bridge가 peer 전송 직전에 같은 대화의 CASCADE_RUN_STATUS_RUNNING을 읽었다. native helper는 종료 코드 0이었고 원래 응답·후속 답변·한글 초안 제출을 같은 trajectory ID로 결합했다.
+
+| 입력 | 입력 step | 종료 답변 step | 검증 |
+| --- | --- | --- | --- |
+| 자체 bridge bootstrap | 0 | 3 | 정확한 응답 필드 식별 |
+| 응답 생성 작업 | 4 | 5 | 숫자 1~400 전체와 종료 표식 보존 |
+| 작업 중 agentapi 메시지 | 6 | 7 | SYSTEM_MESSAGE·별도 답변, 원래 답변 이후 |
+| 보존한 한글 초안 Enter 제출 | 8 | 9 | peer 전달 전후 미제출/비병합·원문 제출 |
+
+최종 입력은 4개이고 첫 중단의 bootstrap 1개를 별도 집계한다. 두 실행 모두 worker/TUI 종료·hooks 원복을 확인했다. RUNNING은 전송 직전 관측이며 외부 helper의 실제 접수와 원자적 상태 잠금을 보장하지 않는다. 도구 없는 응답 생성 중 전달의 fixture 후보이며 권한/질문/배경/실패·native 구조화 dispatch ID/idempotency·임의 pane 참여 UX는 미실증이다.
+
+### tmux 팝업과 호출 client 한정 이동 — 2026-11-06
+
+spikes/tmux/popup_probe.py는 별도 tmux 3.5a 서버·같은 window의 합성 pane 다섯 개·실제 PTY client 두 개를 만든다. 사용자 서버/설정은 변경하지 않고 모델 입력은 0개다. --picker-result는 선택/취소 의도만 새 0600 파일에 쓴다.
+
+[초기 실행](tmux-popup-diagnostic-home.json)은 취소의 초안/커서 보존을 통과했지만 switch-client -c가 다른 기본 client까지 움직여 실패했다. 원래 키 바인딩의 명령 대기열을 유지하고 source-file/select-pane을 같은 client 문맥에서 실행하는 [callback 실증](tmux-popup-callback-home.json)으로 보강했다. [최종 결과](tmux-popup-scoped-home.json)는 다음을 통과했다.
+
+- 호출 client만 세션으로 이동하고 합성 물리 입력도 그 pane에만 도착했다. 다른 client는 원래 pane을 유지했다.
+- 취소·탑으로 왕복·팝업 리사이즈 후 한글 초안과 논리적 편집 위치를 유지했다.
+- pane ID가 같아도 새 PID로 respawn된 대상은 거절했다.
+- active-pane flag가 없으면 이동 전에 막았고 caller가 연결을 끊어도 다른 client로 전환하지 않았다.
+
+list-clients의 pane_id는 공통 window의 선택을 표시해 independent client 판정에 충분하지 않았다. 새 물리 키 문맥에서 pane_id를 읽고 합성 입력의 실제 수신 pane을 대조했다. caller PID/TTY/생성 시각과 대상 pane ID/PID/시작 시각을 검사하고, native callback에서도 PID/생성 시각/flag/pane PID/dead를 다시 확인한다. 모든 최종 fixture server/client 종료를 확인했다.
+
+tmux 3.5a의 [active-pane 설명](https://raw.githubusercontent.com/tmux/tmux/3.5a/tmux.1), [select-pane](https://raw.githubusercontent.com/tmux/tmux/3.5a/cmd-select-pane.c), [switch-client](https://raw.githubusercontent.com/tmux/tmux/3.5a/cmd-switch-client.c) 구현과 일치했다. 다른 버전·window/session 간 이동·실제 소속/가입 세대·탑별 편집 상태 수명·제품 전역 키 설치는 미실증이다. 일반 F3/--picker는 계속 미리보기 데모다.
+
+### SQLite 저장 드라이버 후보
+
+[저장 실증](sqlite-driver-home.json)은 별도 spikes/store 모듈의 modernc.org/sqlite v1.61.1/libc v1.79.0/SQLite 3.54.1을 사용했다. CGo 비활성 상태에서 트랜잭션 rollback/재열기·한글/여러 줄 원문·foreign key/중복 ID·WAL reader snapshot과 동시 writer·두 연결의 단일 claim·Close 없이 exit 17한 자식의 복구를 5개 검사로 확인했다. commit된 dispatching은 남았고 uncommitted accepted는 반영되지 않았다. integrity_check=ok와 checkpoint busy=0이었다.
+
+Go 1.27.3 macOS arm64에서 실행했고, CGo 없이 darwin/amd64·linux/amd64 테스트 바이너리의 cross compile도 통과했다. 다른 플랫폼의 런타임 합격은 아니다. 실행 파일/저장 driver 기본 후보로 채택하되 실제 TUI UX와 전체 지원 환경은 IC-03에 남긴다. [driver 문서](https://pkg.go.dev/modernc.org/sqlite)의 CGo 없는 구현과 의존 버전 주의를 반영했다. 합성 테이블만 사용하며 제품 스키마/migration·외부 전송과 DB 원자성·자동 재전송 구현은 Phase 1이다.
+
+### 입력 집계
+
+[재개 집계](resume-input-ledger-home.json)는 새로 확인한 provider fixture 입력 18개·종료 답변 15개를 기록한다. 누적 입력 44개·종료 답변 39개이며 답변 수에는 이번 자동 배경 알림 후속 turn 1개가 포함된다. helper의 종료 코드 2 전송 시도 1개는 접수를 확인하지 못해 확인 입력 수에서 제외했다. 합성 TUI 오류용 CLI 입력 3개와 이전 headless 합성 입력 2개, Antigravity 호출 전 차단 입력 1개는 실제 모델 추론과 분리한다. HTTP 모델 요청 수를 측정한 집계가 아니다.
+
 ## 서비스 지원 판정
 
 | 기능 | Codex | Claude Code | Antigravity |
@@ -229,19 +317,27 @@ CLI 자체의 `claude auth status --json`은 종료 코드 0·`loggedIn=true`였
 | 설치 버전·CLI 플래그 | 확인 | 확인 | 확인 |
 | 설치본의 프로토콜 스키마 출력 | 확인 | 대상 아님 | 대상 아님 |
 | 메타데이터 초기화·모델 목록 | stdio·호스트 로그인/격리 미로그인 확인 | 호스트 로그인/격리 미로그인 확인 | 1.5.0 캐시 바이너리·모델 6개·빈 스트림·usage 조회 확인 |
-| 네이티브 대기열·상태 인터페이스 | 격리 서버에서 대기열 접수·자동 시작·순서 확인 | peerProtocol 1·origin.msg_id/수신 UUID·busy/idle·응답 순서 확인 | 미실증 |
-| 기존 대화·pane과의 결합 | 격리 서버와 기존 공유 daemon의 테스트 pane 두 개에서 확인. 임의 사용 pane의 자동 결합은 미구현 | 자체 fixture의 명시적 sessionId·pane PID·cwd·원본 입력 대조 확인 | 미실증 |
-| 직접 입력과 충돌 없는 자동 전달 | 격리 서버의 한글 초안·작업 중 대기열, 공유 daemon의 A/B 대상 구분·초안 유지 확인 | fixture의 초안 보존·비병합·원문 제출·busy 중 전달 순서 확인 | 미실증 |
-| 업무 완료·마지막 답변 결합 | 격리 turn·답변 결합 확인. 논리적 업무 완료와 대기·실패 조합은 미실증 | native 입력/답변·tool_result·Stop 결합·권한/질문 waiting·Stop 뒤 running 배경 task·headless API 실패 확인. TUI API 오류·cron·일반 업무 완료는 미실증 | 기존 TUI는 미실증 |
+| 네이티브 대기열·상태 인터페이스 | 격리 서버에서 대기열 접수·자동 시작·순서 확인 | peerProtocol 1·origin.msg_id/수신 UUID·busy/idle·응답 순서 확인 | 같은 대화의 인증된 trajectory/idle/RUNNING 조회·응답 생성 중 전달/후속 답변 확인 |
+| 기존 대화·pane과의 결합 | 격리 서버와 기존 공유 daemon의 테스트 pane 두 개에서 확인. 임의 사용 pane의 자동 결합은 미구현 | 자체 fixture의 명시적 sessionId·pane PID·cwd·원본 입력 대조 확인 | 자체 TUI의 부모 PID/workspace/대화 ID·자체 포트 인증 조회·메모리 bridge 확인. 임의 pane 참여는 미구현 |
+| 직접 입력과 충돌 없는 자동 전달 | 격리 서버의 한글 초안·작업 중 대기열, 공유 daemon의 A/B 대상 구분·초안 유지 확인 | 초안 보존·비병합·원문 제출·busy 전달 순서 확인. 질문 waiting은 현재 turn으로 흡수돼 보류 대상 | 같은 TUI에 native system message 전달·한글 초안 보존/비병합·원문 Enter 제출·step/답변 결합 확인. idle 및 도구 없는 RUNNING fixture 후보 |
+| 업무 완료·마지막 답변 결합 | 격리 turn·답변 결합 확인. 논리적 업무 완료와 대기·실패 조합은 미실증 | 입력/답변·tool_result·Stop, 권한/질문 waiting, 배경 완료 알림/후속 답변, headless/TUI API 오류 확인. cron·일반 업무 완료는 미실증 | 입력 step/종료 답변/idle·hook Stop 이유 확인. 일반 업무 완료·배경/오류/권한 조합은 미실증 |
 | 메인 에이전트의 구조화 명령 | 고정 계획 반환·도구 0 확인. 비활성 Code Mode 고정 알림만 정확히 분류. 실제 등록/위임은 미실증 | 고정 계획·일반 도구 0 확인. 실제 등록/위임은 미실증 | headless 고정 계획·도구 step 0 확인. 실제 등록/위임·강제 도구 차단은 미실증 |
+
+자동 전송 후보는 확인한 fixture/버전/상태에 한정한다. 실제 제품의 초대·복구·상태 경합 검증을 대신하지 않는다.
+
+| 경로 | 확인한 상태/전달 | 보류·미검증 |
+| --- | --- | --- |
+| Codex native queue | idle·working 대기열/순서 | 승인/질문·실패·재연결 경합 조합 |
+| Claude peerProtocol 1 | idle·도구 없는 응답 생성 중 전달 | 질문 waiting은 현재 turn 흡수로 부적격. 일반 도구/권한·상태 경합은 보류 |
+| Antigravity 명령 자식 bridge | idle·도구 없는 RUNNING·원래 전체 응답 뒤 후속 답변·초안 보존 | bootstrap 참여 UX·질문/권한/배경/실패·구조화 dispatch ID/복구 |
 
 ## 남은 통과 조건
 
 - 실제 사용 터미널·tmux에서 한글 입력기의 조합, 포커스·복사·크기 변경의 세부 판정: M-13. 사용자 초기 확인은 이상 없음이다.
-- 세 서비스의 테스트용 기존 세션 결합·안전한 전달·직접 입력 병행: M-02, M-04. Codex의 격리·공유 daemon과 Claude 확장 fixture는 확인했다. 일반 사용 pane 참여 UX·논리적 완료·백그라운드/API 실패·대기 중 전달 조합과 Antigravity의 인증된 동일 TUI 연결이 남았다.
+- 세 서비스의 테스트용 기존 세션 결합·안전한 전달·직접 입력 병행: M-02, M-04. Codex 격리/공유, Claude 확장, Antigravity 동일 TUI bridge를 확인했다. 일반 pane 참여 UX·일반 업무 완료·미실증 배경/API/권한 조합과 상태 경합은 남았다. Claude 질문 waiting의 흡수는 보류 정책을 적용할 제한이다.
 - 업무 완료·질문·권한 대기·실패와 고정한 마지막 답변의 결합: M-07.
 - 메인 provider·모델 선택과 구조화 명령 반환: M-01, M-30.
-- 관제탑별 목록의 실제 조회·탑별 편집 상태 복원·호출 클라이언트의 pane 이동·tmux 전역 호출: M-34. 합성 자료의 선택 미리보기와 구분한다.
+- 관제탑별 목록의 실제 조회·탑별 편집 상태 복원·제품 tmux 전역 호출: M-34. 별도 3.5a 서버/같은 window의 호출 client 한정 이동은 통과했고 다른 버전·window/session 및 실제 소속 데이터는 남았다.
 
 Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코드의 통과 결과를 제품 자동화 기능의 완료로 승격하지 않는다.
 
@@ -252,8 +348,21 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - 같은 명령의 `-s spikes/planner`: 2개 통과.
 - 실증 Python 전체 구문, 증거 JSON, Markdown 로컬 링크·문서 ID, 모델 입력 승인 flag 누락 시 실행 전 차단, whitespace 검사 통과. 모델을 부르는 검사는 위 실행 근거와 구분하며 이미 통과한 실증을 이유 없이 반복하지 않았다.
 
-## 추가 재개 변경 검증
+## 67dce12 저장 전 추가 재개 변경 검증
 
 - Python 자동 검사: Claude 9개, planner 5개, auth 2개(총 16개) 통과. 실제 관측에서 드러난 제한 알림/오류 구분, is_error 우선, 배경 명령 범위와 메타데이터 원문 배제를 검사한다.
 - Python 구문 13개·증거 JSON 31개·로컬 Markdown 링크 99개·문서 ID·모델 승인 flag 차단 2개·whitespace 검사 통과.
 - Go 소스/모듈과 TUI 코드는 이번에 바꾸지 않았다. 기존 두 모듈 build/race/vet 통과 근거를 유지하고 반복 실행하지 않았다.
+
+## 67dce12 이후 변경 검증
+
+- Python 자동 검사: Claude 14개·Antigravity 4개·planner 5개·auth 2개, 총 25개 통과.
+- CGo 비활성 SQLite 5개 검사·macOS amd64/Linux amd64 cross compile 통과. 다른 OS/CPU의 런타임 검증은 아니다.
+- `GOCACHE=/tmp/wmux-go-build GOPROXY=off make build test vet`: 루트/TUI 빌드와 루트/TUI/store race test/vet 통과(exit 0). 모듈 stat cache의 sandbox 쓰기 경고는 있었지만 빌드/검사 실패는 없었다.
+- 변경 Python 구문 11개·증거 JSON 24개·로컬 Markdown 링크 132개·문서 ID 170개·모델 호출 허용 flag 누락 차단 4개·Go format/whitespace·fixture 정리 표시 검사 통과. 실제 모델 fixture 입력과 위 자동 검사는 구분한다.
+
+### 2026-11-06 팝업·작업 중 전달 추가 검증
+
+- Python 자동 검사: Claude 14개·Antigravity 6개·planner 5개·auth 2개·tmux 2개, 총 29개 통과. 응답 원본/수정본 충돌·다른 CID·고정 native callback ID/입력 의도 범위도 검사한다.
+- `GOCACHE=/tmp/wmux-go-build GOPROXY=off make build test vet`: 루트/TUI 빌드와 루트/TUI/store race test/vet 통과(exit 0). 홈 module stat cache 쓰기 경고가 있었지만 최종 빌드/검사는 통과했다. 기존 CGo 비활성/cross compile 근거는 유지하고 변경 없는 해당 검사를 반복하지 않았다.
+- 변경 Python 구문 13개·증거 JSON 30개·로컬 Markdown 링크 143개·문서 ID 170개·모델 호출 opt-in 차단 4개·Go format·whitespace 검사 통과. 새 tmux/Antigravity fixture의 정리 표시와 민감 필드 부재도 확인했다.

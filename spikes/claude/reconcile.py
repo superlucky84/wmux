@@ -37,6 +37,29 @@ def peer_receipt(entries, session_id, dispatch_id, sender_pid):
     return matches[0]
 
 
+def peer_queued_attachment(entries, session_id, dispatch_id, sender_pid):
+    """Observe a peer message absorbed into a turn; this is not a separate receipt."""
+    matches = []
+    for entry in entries:
+        attachment = entry.get("attachment", {})
+        origin = attachment.get("origin", {}) if isinstance(attachment, dict) else {}
+        if (entry.get("sessionId") == session_id and entry.get("type") == "attachment" and isinstance(attachment, dict)
+                and attachment.get("type") == "queued_command" and isinstance(origin, dict)
+                and origin.get("kind") == "peer" and origin.get("from") == "wmux-phase0"
+                and origin.get("msg_id") == dispatch_id and origin.get("verifiedPeerPid") == sender_pid):
+            matches.append(entry)
+    if len(matches) > 1:
+        raise ProbeFailure("peer_attachment_ambiguous")
+    if not matches:
+        return None
+    try:
+        for value in (matches[0]["uuid"], matches[0]["attachment"]["source_uuid"], matches[0]["attachment"]["delivery_id"]):
+            uuid.UUID(value)
+    except (KeyError, ValueError, TypeError, AttributeError):
+        raise ProbeFailure("peer_attachment_identity_invalid")
+    return matches[0]
+
+
 def terminal_reply(entries, session_id, input_uuid, token, suffix=False):
     scoped = [e for e in entries if e.get("sessionId") == session_id]
     by_uuid = {}

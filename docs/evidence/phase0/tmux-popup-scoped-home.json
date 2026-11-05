@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "status": "tmux_popup_navigation_verified",
+  "model_submissions": 0,
+  "isolated_server": true,
+  "global_configuration_changed": false,
+  "checks": {
+    "cancel_preserves_cursor_and_draft": true,
+    "session_selection": {
+      "launch_id": "b0bb93f19113463c98ca2078c761135f",
+      "phase": "finished",
+      "caller_pid": 49851,
+      "before": {
+        "49851": {
+          "pid": 49851,
+          "name": "/dev/ttys045",
+          "created": "1793911621",
+          "session": "$0",
+          "pane": "%0",
+          "flags": "attached,focused,active-pane,UTF-8"
+        },
+        "49852": {
+          "pid": 49852,
+          "name": "/dev/ttys046",
+          "created": "1793911621",
+          "session": "$0",
+          "pane": "%0",
+          "flags": "attached,focused,ignore-size,UTF-8"
+        }
+      },
+      "intent": {
+        "schema_version": 1,
+        "kind": "session",
+        "tower_id": "auth",
+        "session_id": "auth-claude"
+      },
+      "outcome": "moved",
+      "target_pane": "%1",
+      "after": {
+        "49851": {
+          "pid": 49851,
+          "name": "/dev/ttys045",
+          "created": "1793911621",
+          "session": "$0",
+          "pane": "%0",
+          "flags": "attached,focused,active-pane,UTF-8"
+        },
+        "49852": {
+          "pid": 49852,
+          "name": "/dev/ttys046",
+          "created": "1793911621",
+          "session": "$0",
+          "pane": "%0",
+          "flags": "attached,focused,ignore-size,UTF-8"
+        }
+      },
+      "native_context_panes": {
+        "caller": "%1",
+        "other": "%0"
+      },
+      "physical_input_reached_target_only": true
+    },
+    "tower_return_preserves_original_edit_position": true,
+    "same_pane_new_pid_rejected": true,
+    "popup_resize_preserves_underlying_edit": true,
+    "missing_client_flag_blocks_navigation": true,
+    "disconnected_caller_never_retargets_other_client": true
+  },
+  "tmux_version": "tmux 3.5a",
+  "native_commands_available": {
+    "display-popup": true,
+    "switch-client": true
+  },
+  "fixture_stopped": true,
+  "owned_clients_stopped": true
+}

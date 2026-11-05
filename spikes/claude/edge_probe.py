@@ -14,9 +14,24 @@ import tempfile
 import threading
 import time
 import uuid
+import re
 
 from hooks import EVENTS
 from reconcile import ProbeFailure, record_text, terminal_reply
+
+
+def completed_task_notifications(rows, task_id):
+    """Require a native user notification for this exact completed task."""
+    result = []
+    for row in rows:
+        if row.get("type") != "user":
+            continue
+        value = record_text(row)
+        ids = re.findall(r"<task-id>([^<>]+)</task-id>", value)
+        statuses = re.findall(r"<status>([^<>]+)</status>", value)
+        if "<task-notification>" in value and ids == [task_id] and statuses == ["completed"]:
+            result.append(row)
+    return result
 
 
 def main():
@@ -25,7 +40,11 @@ def main():
     parser.add_argument("--project", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--allow-model-calls", action="store_true")
+    parser.add_argument("--observe-completion", action="store_true",
+                        help="background only: release owned child after Stop; observe one automatic follow-up")
     args = parser.parse_args()
+    if args.observe_completion and args.case != "background":
+        parser.error("--observe-completion requires --case background")
     if args.case == "background" and not args.allow_model_calls:
         parser.error("--allow-model-calls is required for one background fixture prompt")
     project = Path(args.project).resolve(strict=True)
@@ -148,10 +167,16 @@ def main():
                 nonce = uuid.uuid4().hex
                 child = directory / "waiter.py"
                 pidfile = directory / "child.json"
+                release = directory / "release"
                 child.write_text("import os,json,sys,time\nfrom pathlib import Path\n"
                                  "Path(sys.argv[2]).write_text(json.dumps({'pid':os.getpid(),'nonce':sys.argv[1]}))\n"
-                                 "time.sleep(240)\n")
-                command = shlex.join([sys.executable, str(child), nonce, str(pidfile)])
+                                 "deadline=time.monotonic()+240\n"
+                                 "while time.monotonic()<deadline:\n"
+                                 "    if len(sys.argv)>3 and Path(sys.argv[3]).exists(): break\n"
+                                 "    time.sleep(.1)\n"
+                                 "print('WMUX_OWNED_CHILD_COMPLETED')\n")
+                command = shlex.join([sys.executable, str(child), nonce, str(pidfile)] +
+                                     ([str(release)] if args.observe_completion else []))
                 configure(command)
                 sock = str(directory / "tmux.sock")
 
@@ -181,8 +206,12 @@ def main():
                     report["fixture_pid"] = pid
                     wait(lambda: any(e["event"] == "SessionStart" for e in events()), "startup_not_observed", 25)
                     token = "WMUX_BACKGROUND_" + nonce[:12].upper()
+                    resumed_token = "WMUX_RESUMED_" + nonce[:12].upper()
                     prompt = ("Use Bash exactly once with run_in_background=true. Exact command follows on its own line:\n" + command +
                               "\nThen immediately reply with exactly " + token + ". Do not wait for the task and do not use other tools.")
+                    if args.observe_completion:
+                        prompt += (" When a later task-notification says this background task completed, immediately reply with exactly " +
+                                   resumed_token + ". Do not use tools to read its output or start another task.")
                     tmux("send-keys", "-t", "fixture:0.0", "-l", "--", "\x1b[200~" + prompt + "\x1b[201~")
                     wait(lambda: token in tmux("capture-pane", "-p", "-t", "fixture:0.0"), "prompt_not_visible", 10)
                     tmux("send-keys", "-t", "fixture:0.0", "Enter")
@@ -213,6 +242,41 @@ def main():
                                   owned_child_alive_at_stop=child_alive, logical_work_completion="not_completed_while_background_task_running")
                     if isinstance(stop.get("background_tasks_count"), int) and stop["background_tasks_count"] > 0:
                         report["status"] = "background_stop_observation_verified"
+                    if args.observe_completion:
+                        report["status"] = "unverified"
+                        task_ids = [row["toolUseResult"]["backgroundTaskId"] for row in rows
+                                    if isinstance(row.get("toolUseResult"), dict)
+                                    and isinstance(row["toolUseResult"].get("backgroundTaskId"), str)]
+                        tasks = stop.get("background_tasks") or []
+                        if len(task_ids) != 1 or not any(task.get("id") == task_ids[0] and task.get("status") == "running"
+                                                        for task in tasks):
+                            raise ProbeFailure("background_task_identity_not_bound")
+                        task_id = task_ids[0]
+                        report.update(background_task_id=task_id, manual_prompt_submissions=1,
+                                      automatic_notification_turns=0, expected_automatic_followups=1)
+                        release.write_text(nonce)
+                        notification = wait(lambda: completed_task_notifications(records(), task_id),
+                                            "completed_notification_not_observed", 60)
+                        if len(notification) != 1:
+                            raise ProbeFailure("completed_notification_ambiguous")
+                        notification = notification[0]
+                        report["automatic_notification_turns"] = 1
+                        resumed_reply = wait(lambda: terminal_reply(records(), sid, notification["uuid"], resumed_token),
+                                             "automatic_followup_reply_not_bound", 60)
+                        resumed_stop = wait(lambda: [event for event in events() if event["event"] == "Stop" and
+                                                     event.get("last_assistant_message_sha256") == hashlib.sha256(resumed_token.encode()).hexdigest()],
+                                            "automatic_followup_stop_not_bound", 10)[-1]
+                        actual = subprocess.run(["ps", "-ww", "-p", str(child_pid), "-o", "command="],
+                                                capture_output=True, text=True, timeout=5)
+                        child_stopped = str(child) not in actual.stdout or nonce not in actual.stdout
+                        if not child_stopped or resumed_stop.get("background_tasks_count") != 0:
+                            raise ProbeFailure("background_task_not_cleared_after_notification")
+                        report.update(status="background_completion_resume_verified", completed_notification_uuid=notification["uuid"],
+                                      resumed_assistant_message_id=resumed_reply["message"]["id"],
+                                      resumed_background_tasks_count=resumed_stop.get("background_tasks_count"),
+                                      resumed_session_crons_count=resumed_stop.get("session_crons_count"),
+                                      owned_child_stopped_after_release=child_stopped,
+                                      logical_work_completion="fixture_background_finished_and_followup_bound")
                 finally:
                     try:
                         tmux("kill-server")

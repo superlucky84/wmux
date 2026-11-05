@@ -1,7 +1,10 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +12,63 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
+
+func TestPopupPickerReturnsStableIntentWithoutSubmittingDraft(t *testing.T) {
+	m := newModel(110, 34)
+	m.pickerOnce = true
+	m.input.SetValue("작성 중인 초안")
+	count := len(m.entries)
+	m.openPicker()
+	press(m, tea.KeyDown)
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd == nil || m.pickerIntent == nil || m.pickerIntent.Kind != "session" || m.pickerIntent.TowerID != "auth" || m.pickerIntent.SessionID != "auth-claude" {
+		t.Fatal("popup selection did not produce an exact session intent")
+	}
+	if m.input.Value() != "작성 중인 초안" || len(m.entries) != count {
+		t.Fatal("popup selection submitted or previewed the draft")
+	}
+	path := filepath.Join(t.TempDir(), "intent.json")
+	if err := writePickerIntent(path, m.pickerIntent); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatal("selection file is not private")
+	}
+	var intent pickerIntent
+	body, _ := os.ReadFile(path)
+	if err := json.Unmarshal(body, &intent); err != nil || intent != *m.pickerIntent {
+		t.Fatal("selection file changed the stable target")
+	}
+	if err := writePickerIntent(path, &pickerIntent{Version: 1, Kind: "cancel"}); err == nil {
+		t.Fatal("existing selection file was overwritten")
+	}
+	after, _ := os.ReadFile(path)
+	if string(after) != string(body) {
+		t.Fatal("failed output changed the original selection")
+	}
+}
+
+func TestPopupCancelAndMissingTargetDoNotRetarget(t *testing.T) {
+	m := newModel(110, 34)
+	m.pickerOnce = true
+	m.openPicker()
+	press(m, tea.KeyDown)
+	m.agents = m.agents[1:]
+	press(m, tea.KeyEnter)
+	if m.pickerIntent != nil {
+		t.Fatal("removed selection produced another target")
+	}
+	typeText(m, "/검색")
+	press(m, tea.KeyEscape)
+	if m.pickerIntent != nil {
+		t.Fatal("leaving search cancelled the popup")
+	}
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if cmd == nil || m.pickerIntent == nil || m.pickerIntent.Kind != "cancel" {
+		t.Fatal("popup cancellation was not explicit")
+	}
+}
 
 func press(m *model, code rune) { m.Update(tea.KeyPressMsg{Code: code}) }
 func typeText(m *model, text string) {

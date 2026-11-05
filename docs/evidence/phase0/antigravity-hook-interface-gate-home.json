@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "provider": "antigravity",
+  "case": "owned-hook-local-interface",
+  "status": "owned_hook_gate_verified",
+  "fixture_only": true,
+  "fixture_prompt_submissions": 1,
+  "model_inference": "blocked_before_first_invocation",
+  "automatic_delivery": "unverified",
+  "fixture_pid": 35177,
+  "native_tui_version": "1.5.1",
+  "hook_visible_in_native_tui": true,
+  "model_submissions": 0,
+  "events": [
+    {
+      "event": "SessionStart",
+      "conversation_id": "189508e1-01c9-4c7a-9d3d-b3c3e86d0044",
+      "owned_process_chain": true,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true
+    },
+    {
+      "event": "PreInvocation",
+      "conversation_id": "189508e1-01c9-4c7a-9d3d-b3c3e86d0044",
+      "owned_process_chain": true,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "invocationNum": 0
+    },
+    {
+      "event": "Stop",
+      "conversation_id": "189508e1-01c9-4c7a-9d3d-b3c3e86d0044",
+      "owned_process_chain": true,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "executionNum": 0,
+      "fullyIdle": true,
+      "terminationReason": "TERMINAL_CUSTOM_HOOK"
+    }
+  ],
+  "fixture_stopped": true,
+  "fixture_hooks_restored": true
+}

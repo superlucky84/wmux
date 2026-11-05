@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "status": "owned_native_response_alias_verified",
+  "source_report": "antigravity-working-home.json",
+  "conversation_id": "f0269a3f-eec6-42fc-a09a-2c32d55bca2d",
+  "step": 3,
+  "own_db_cascade_matches": true,
+  "read_only_immutable": true,
+  "exact_reply_wire_paths": [
+    [
+      20,
+      1
+    ],
+    [
+      20,
+      8
+    ]
+  ],
+  "installed_descriptor_fields": {
+    "response": 1,
+    "modified_response": 8
+  },
+  "binary_sha256": "5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f",
+  "additional_model_submissions": 0,
+  "raw_payload_persisted": false
+}

@@ -1,0 +1,351 @@
+{
+  "schema_version": 1,
+  "provider": "claude",
+  "case": "tui-api-failure",
+  "fixture_session_id": "4cd07baf-70e0-462b-b790-3cbd66f200ab",
+  "fixture_only": true,
+  "model_submissions": 0,
+  "real_model_inference": false,
+  "real_account_credentials_used": false,
+  "fixture_prompt_submissions": 1,
+  "status": "unverified",
+  "automatic_delivery": "unverified",
+  "fixture_trust_scope": "explicit project in isolated settings only",
+  "claude_version": "2.1.311 (Claude Code)",
+  "dummy_api_auth_selected": true,
+  "fixture_pid": 20355,
+  "reason": "api_error_not_bound_to_fixture_input",
+  "local_api_requests": 5,
+  "dummy_key_only": true,
+  "events": [
+    {
+      "event": "SessionStart",
+      "session_id": "4cd07baf-70e0-462b-b790-3cbd66f200ab",
+      "revision": "tui-api-failure",
+      "observed_ns": 1793874036854756000,
+      "source": "startup"
+    },
+    {
+      "event": "UserPromptSubmit",
+      "session_id": "4cd07baf-70e0-462b-b790-3cbd66f200ab",
+      "revision": "tui-api-failure",
+      "observed_ns": 1793874037107184000,
+      "prompt_sha256": "b2a3ceb1840e6b405055a400bfd99d6788bb8b4182f507d6e484bf9b3fd2d86c"
+    },
+    {
+      "event": "StopFailure",
+      "session_id": "4cd07baf-70e0-462b-b790-3cbd66f200ab",
+      "revision": "tui-api-failure",
+      "observed_ns": 1793874037178015000,
+      "last_assistant_message_sha256": "fae8269bcb4d40eb1760b437085903e4316cf8e5c0d8e91b89897b0840a09748",
+      "error_present": true,
+      "error_type": "unknown"
+    }
+  ],
+  "native_record_shapes": [
+    {
+      "type": "mode",
+      "keys": [
+        "mode",
+        "sessionId",
+        "type"
+      ],
+      "is_api_error": null
+    },
+    {
+      "type": "permission-mode",
+      "keys": [
+        "permissionMode",
+        "sessionId",
+        "type"
+      ],
+      "is_api_error": null
+    },
+    {
+      "type": "atis-latch",
+      "keys": [
+        "atis",
+        "sessionId",
+        "type"
+      ],
+      "is_api_error": null
+    },
+    {
+      "type": "user",
+      "keys": [
+        "cwd",
+        "entrypoint",
+        "gitBranch",
+        "isSidechain",
+        "message",
+        "origin",
+        "parentUuid",
+        "permissionMode",
+        "promptId",
+        "promptSource",
+        "sessionId",
+        "timestamp",
+        "turnOrigin",
+        "turnPosition",
+        "type",
+        "userType",
+        "uuid",
+        "version"
+      ],
+      "is_api_error": null
+    },
+    {
+      "type": "attachment",
+      "keys": [
+        "attachment",
+        "cwd",
+        "entrypoint",
+        "gitBranch",
+        "isSidechain",
+        "parentUuid",
+        "rendered",
+        "renderedRole",
+        "sessionId",
+        "timestamp",
+        "type",
+        "userType",
+        "uuid",
+        "version"
+      ],
+      "is_api_error": null
+    },
+    {
+      "type": "attachment",
+      "keys": [
+        "attachment",
+        "cwd",
+        "entrypoint",
+        "gitBranch",
+        "isSidechain",
+        "parentUuid",
+        "rendered",
+        "renderedRole",
+        "sessionId",
+        "timestamp",
+        "type",
+        "userType",
+        "uuid",
+        "version"
+      ],
+      "is_api_error": null
+    },
+    {
+      "type": "attachment",
+      "keys": [
+        "attachment",
+        "cwd",
+        "entrypoint",
+        "gitBranch",
+        "isSidechain",
+        "parentUuid",
+        "rendered",
+        "renderedRole",
+        "sessionId",
+        "timestamp",
+        "type",
+        "userType",
+        "uuid",
+        "version"
+      ],
+      "is_api_error": null
+    },
+    {
+      "type": "attachment",
+      "keys": [
+        "attachment",
+        "cwd",
+        "entrypoint",
+        "gitBranch",
+        "isSidechain",
+        "parentUuid",
+        "rendered",
+        "renderedRole",
+        "sessionId",
+        "session_id",
+        "timestamp",
+        "type",
+        "userType",
+        "uuid",
+        "version"
+      ],
+      "is_api_error": null
+    },
+    {
+      "type": "attachment",
+      "keys": [
+        "attachment",
+        "cwd",
+        "entrypoint",
+        "gitBranch",
+        "isSidechain",
+        "parentUuid",
+        "rendered",
+        "renderedRole",
+        "sessionId",
+        "session_id",
+        "timestamp",
+        "type",
+        "userType",
+        "uuid",
+        "version"
+      ],
+      "is_api_error": null
+    },
+    {
+      "type": "attachment",
+      "keys": [
+        "attachment",
+        "cwd",
+        "entrypoint",
+        "gitBranch",
+        "isSidechain",
+        "parentUuid",
+        "sessionId",
+        "session_id",
+        "timestamp",
+        "type",
+        "userType",
+        "uuid",
+        "version"
+      ],
+      "is_api_error": null
+    },
+    {
+      "type": "api-request-shape",
+      "keys": [
+        "sessionId",
+        "shape",
+        "shapeHash",
+        "timestamp",
+        "type",
+        "version"
+      ],
+      "is_api_error": null
+    },
+    {
+      "type": "api-request-blob",
+      "keys": [
+        "hash",
+        "message",
+        "sessionId",
+        "type"
+      ],
+      "is_api_error": null
+    },
+    {
+      "type": "api-request-blob",
+      "keys": [
+        "hash",
+        "message",
+        "sessionId",
+        "type"
+      ],
+      "is_api_error": null
+    },
+    {
+      "type": "api-request",
+      "keys": [
+        "cacheControl",
+        "id",
+        "keep",
+        "params",
+        "querySource",
+        "requestDigest",
+        "sessionId",
+        "shapeHash",
+        "tail",
+        "timestamp",
+        "type",
+        "version"
+      ],
+      "is_api_error": null
+    },
+    {
+      "type": "api-request",
+      "keys": [
+        "cacheControl",
+        "id",
+        "keep",
+        "params",
+        "querySource",
+        "requestDigest",
+        "sessionId",
+        "shapeHash",
+        "tail",
+        "timestamp",
+        "type",
+        "version"
+      ],
+      "is_api_error": null
+    },
+    {
+      "type": "api-request",
+      "keys": [
+        "cacheControl",
+        "id",
+        "keep",
+        "params",
+        "querySource",
+        "requestDigest",
+        "sessionId",
+        "shapeHash",
+        "tail",
+        "timestamp",
+        "type",
+        "version"
+      ],
+      "is_api_error": null
+    },
+    {
+      "type": "assistant",
+      "keys": [
+        "apiErrorStatus",
+        "cwd",
+        "entrypoint",
+        "error",
+        "gitBranch",
+        "isApiErrorMessage",
+        "isSidechain",
+        "message",
+        "parentUuid",
+        "perTurnEffort",
+        "sessionId",
+        "session_id",
+        "timestamp",
+        "type",
+        "userType",
+        "uuid",
+        "version"
+      ],
+      "is_api_error": true
+    },
+    {
+      "type": "system",
+      "keys": [
+        "cwd",
+        "durationMs",
+        "entrypoint",
+        "gitBranch",
+        "isMeta",
+        "isSidechain",
+        "messageCount",
+        "parentUuid",
+        "sessionId",
+        "subtype",
+        "timestamp",
+        "type",
+        "userType",
+        "uuid",
+        "version"
+      ],
+      "is_api_error": null
+    }
+  ],
+  "fixture_stopped": true,
+  "local_server_stopped": true
+}
