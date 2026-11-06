@@ -358,6 +358,30 @@ callback을 준비한 뒤 대상 window 변경·window link·pane PID 교체를 
 
 새 입력 2개/종료 답변 1개를 포함해 현재 누적 확인 provider 입력은 **48개**, 종료 답변은 **41개**다. 이는 실제 HTTP 추론 요청 수가 아니며 내부 요청 횟수는 측정하지 않았다. 도구 자체 성공을 제외한 일반 원래 업무 유지나 권한 waiting의 자동 전달은 합격하지 않았다. waiting 기본 로컬 보류·전송 후 결과 불명 보존·자동 재전송 금지를 유지한다. 일반 도구/cron/상태 경합 복구는 별도다.
 
+### 5e64cb6 이후 — 상태 재검사와 peer 쓰기 사이 경합
+
+사용자 요청으로 앞선 Claude 승인/흡수 제한 15개 파일을 `5e64cb6ca7e0c56b4affefe7f649c1f2860eed29`에 커밋하고 clean 상태에서 계속했다. origin/main보다 4개 앞서며 push하지 않았다. 이번 작업은 실제 Claude·계정·모델을 실행하지 않고 자체 Unix socket과 합성 상태만 사용했다.
+
+`peer_transport.py`가 기존 idle/working `probe.py`의 auth/user NDJSON 쓰기를 담당한다. 원본 probe의 callback은 처음/연결 뒤 registry의 고정 PID/session/cwd·endpoint/protocol·실제 pane PID/시작 시각과 해당 fixture에 요구한 idle/working 상태를 검사한다. 쓰기 호출 전에 write_started를 표시해 sendall의 일부 진행 후 오류도 결과 불명으로 남긴다. EOF 뒤 native transcript의 origin/msg_id/송신 PID 접수·답변을 확인하는 기존 단계는 유지했다. 새 helper의 EOF 자체는 접수가 아니다.
+
+`peer_race_probe.py`는 이 helper를 실제 자체 Unix socket listener와 함께 사용한다. 연결·마지막 상태 읽기·수신 시점을 장벽으로 제어하며 frame 내용은 합성 auth/user 두 줄로 고정한다. 실제 자격 파일을 읽거나 native peer endpoint에 연결하지 않는다. [7개 관측](claude-peer-write-races-current.json)은 다음과 같다.
+
+| 합성 경계 | 수신 user frame | 쓰기 시작 | 판정 |
+| --- | --- | --- | --- |
+| 첫 확인부터 waiting | 0 | false | 이번 새 시도 not_sent |
+| 연결 뒤 waiting 전환 | 0 | false | 이번 새 시도 not_sent |
+| 연결 뒤 대상 세대 변경 | 0 | false | 이번 새 시도 not_sent |
+| 최종 idle 읽기 뒤 waiting 전환 | 1, 수신 상태 waiting | true | delivery_unknown |
+| native 접수 근거 없는 EOF | 1 | true | delivery_unknown |
+| 쓰기 뒤 응답 시간 초과 | 1 | true | delivery_unknown |
+| 쓰기 뒤 예상 밖 응답 | 1 | true | delivery_unknown |
+
+처음/연결 뒤 확인이 모두 idle이어도 마지막 읽기 뒤 대상이 바뀌면 frame이 waiting 수신측에 도착했다. 따라서 관측값 재검사만으로 상태 확인과 전송을 원자적으로 묶었다고 보장하지 않는다. 이 결과는 현재 공통 쓰기 경로의 한계이며 native 조건부 접수 기능이 존재하지 않는다는 증거는 아니다. 실제 waiting 흡수 제한과 함께 IC-15/M-04 전체를 미완료로 유지한다.
+
+단위 검사에는 처음 보류 시 socket 미생성·연결 실패 시 새 시도의 쓰기 없음·모의 부분 쓰기 뒤 오류의 unknown/자동 재시도 없음도 추가했다. 기존 실제 provider 모델 실증은 반복하지 않았고 변경된 probe 전체를 native 통과로 갱신하지 않는다. 관측 전 상태 변경을 확인한 not_sent는 **이번 새 시도**에 한정하며 이전 dispatch의 전달 이력을 지우거나 자동 재전송 근거로 쓰지 않는다. 제품의 영속 dispatch/재시작 일시정지 구현은 Phase 1에 남긴다.
+
+추가 provider/model 제출은 0회이고 누적 확인 입력 48개/종료 답변 41개를 유지한다. 자체 thread/socket/directory 정리 true를 확인했다.
+
 ## b57b772 이후 — bridge 실패 경계와 바이너리 근거
 
 사용자 요청으로 이전 변경 23개 파일을 `b57b772e56b1f0534611136a14eb4f0d4177f486`에 커밋하고 작업 트리 clean에서 계속했다. 원격 푸시는 하지 않았다. 이번 추가 작업은 모델/provider 제출 0회이며 누적 확인 입력/종료 답변은 46개/40개를 유지한다.
@@ -514,3 +538,10 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - 실제 자체 승인 fixture는 입력 2개·종료 답변 1개·peer 현재 turn 흡수·독립 peer turn 없음·재전송 0이다. 종료 true와 정확한 PID 소멸을 확인했다. 추가 모델 재호출은 하지 않았다.
 - 실제 기록의 모델 0회 재생이 저장한 근거와 일치했다. 명령 변경·성공 결과 부모 변경·송신 PID 변경·Stop 중복의 실제 기록 변조 4개를 거절했고, 기존 Esc 취소 기록의 원본 결합 false/peer 결합 true도 유지했다.
 - 변경 Python 6개 AST·JSON 3개 파싱, 로컬 Markdown 링크 189개·문서 ID 170개·whitespace 검사 통과. 새 JSON의 credential-value 필드는 없다. 집계의 새 입력/답변 2개/1개와 누적 48개/41개를 대조했다. Go/TUI·tmux·Antigravity 소스를 바꾸지 않아 기존 통과 근거를 유지한다.
+
+## 5e64cb6 이후 전송 경합 변경 검증
+
+- `python3 -B -m unittest discover -s spikes/claude -p 'test_*.py'`: 23개 통과. 새 helper의 처음 보류·연결 실패·모의 부분 쓰기 실패를 포함한다.
+- `python3 -B spikes/claude/peer_race_probe.py --output FILE`: `peer_write_race_boundary_verified`, 실제 자체 socket 7개 관측·모델/provider 제출 0·thread/socket/directory 정리 true. 최종 재실행도 저장한 JSON과 일치했다.
+- 변경된 native idle/working probe는 모델 호출 없이 시작하는 경로가 없어 전체 provider 실증을 반복하지 않았다. 모델 허용 flag 부재와 timeout 0/181의 잘못된 호출 3개는 CLI 시작 전에 종료 코드 2로 차단했다. 전송 wire의 auth/user 두 줄·재검사/쓰기 경계는 공통 helper와 합성 수신측에서 검증했다. 이를 변경된 probe 전체의 native 통과로 표시하지 않는다.
+- 변경 Python 4개 AST·JSON 2개 파싱, 로컬 Markdown 링크 194개·문서 ID 170개·whitespace 검사 통과. 새 JSON의 credential-value 필드가 없고 누적 입력/답변 48개/41개도 유지했다. Go/TUI·tmux·Antigravity는 바꾸지 않아 기존 통과 근거를 유지한다. 제품 대기열/전송 이력/복구와 native 원자적 조건부 접수는 미구현·미검증이다.

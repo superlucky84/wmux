@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 import re
-import socket
 import stat
 import subprocess
 import sys
@@ -15,6 +14,7 @@ import time
 import uuid
 
 from reconcile import ProbeFailure, peer_receipt, record_text, terminal_reply
+from peer_transport import PeerSendFailure, send_peer_bytes
 
 
 def main():
@@ -106,6 +106,7 @@ def main():
                      "claude", "--session-id", sid, "--name", "wmux-phase0-" + sid[:8],
                      "--safe-mode", "--tools", "", "--effort", "low", "--strict-mcp-config")
                 pid = int(tmux("display-message", "-p", "-t", "fixture:0.0", "#{pane_pid}").strip())
+                process_start = subprocess.check_output(["ps", "-p", str(pid), "-o", "lstart="], text=True, timeout=5).strip()
                 registry = root / "sessions" / (str(pid) + ".json")
                 data = wait(read_registry, "fixture_registry_not_ready", 25)
                 if data.get("peerProtocol") != 1:
@@ -169,21 +170,32 @@ def main():
                     if not isinstance(local_key, str) or not re.fullmatch("[0-9a-f]{32}", local_key):
                         raise ProbeFailure("peer_key_invalid")
                     payload = (json.dumps({"type": "auth", "token": local_key}) + "\n" + json.dumps(frame, ensure_ascii=False) + "\n").encode()
-                    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
-                        peer.settimeout(5)
-                        peer.connect(endpoint)
-                        if require_working:
-                            current = read_registry()
-                            if not current or current.get("status") not in ("working", "busy", "running"):
-                                raise ProbeFailure("active_turn_finished_before_send")
-                            report["native_working_at_send"] = current["status"]
-                        report["delivery"] = "delivery_unknown"
-                        peer.sendall(payload)
+                    def recheck():
+                        current = read_registry()
+                        if not current or current.get("messagingSocketPath") != endpoint or current.get("peerProtocol") != 1:
+                            raise ProbeFailure("fixture_binding_changed")
+                        start = subprocess.check_output(["ps", "-p", str(pid), "-o", "lstart="], text=True, timeout=5).strip()
+                        if start != process_start or tmux("display-message", "-p", "-t", "fixture:0.0", "#{pane_pid}").strip() != str(pid):
+                            raise ProbeFailure("fixture_process_changed_before_send")
+                        allowed = ("working", "busy", "running") if require_working else ("idle",)
+                        if current.get("status") not in allowed:
+                            raise ProbeFailure("fixture_state_ineligible_before_send")
+                        report["last_native_status_before_write"] = current["status"]
+
+                    try:
+                        outcome = send_peer_bytes(endpoint, payload, recheck)
+                    except PeerSendFailure as error:
+                        report["delivery"] = error.delivery
+                        report.setdefault("transport_attempts", []).append(error.observation())
+                        if error.write_started:
+                            report["model_calls"] += 1
+                        raise
+                    else:
+                        report["delivery"] = outcome["delivery"]
+                        report.setdefault("transport_attempts", []).append(outcome)
                         report["model_calls"] += 1
+                    finally:
                         payload, local_key = None, None
-                        peer.shutdown(socket.SHUT_WR)
-                        if peer.recv(4096):
-                            raise ProbeFailure("unexpected_peer_response")
                     step("peer_socket_eof")
                     receipt = wait(lambda: peer_receipt(records(), sid, message_id, os.getpid()),
                                    "peer_native_receipt_not_observed")

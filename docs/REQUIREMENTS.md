@@ -736,6 +736,10 @@ Phase 0에서 Go·Bubble Tea 실증 화면을 구현하고 자동 편집 상태 
 
 2026-11-06 후속 관측: 일회 승인한 `/usr/bin/true`는 성공했지만 waiting 중 보낸 peer가 현재 turn에 흡수됐고, 원본의 예상 답변과 독립 peer turn은 없었다. 원본 부모 관계에 연결된 peer 응답/Stop을 두 작업의 완료로 확대하지 않는다. [재생 근거](evidence/phase0/claude-permission-approval-bound-current.json)에 따라 waiting 기본 보류·재전송 금지를 유지한다. M-04, M-07, M-31.
 
+2026-11-06 상태 경합 실증 범위: 이미 확인한 Claude waiting 흡수를 근거로, 전송 직전의 재검사가 상태 확인과 실제 쓰기를 원자적으로 묶는지 모델 없이 검증한다. 자체 Unix socket과 합성 상태만 사용하고, 쓰기 전 차단과 쓰기 시작 뒤 결과 불명을 구분한다. 마지막 관측 뒤 상태 변경을 완전히 막을 수 있다고 가정하지 않으며, 제품 로컬 보류/영속 dispatch·재시작 복구 구현은 Phase 1 범위에 남긴다. RQ-14, RQ-34, RQ-35, M-04, M-09, M-31.
+
+2026-11-06 경합 관측: [공통 쓰기 경로의 합성 socket 실증](evidence/phase0/claude-peer-write-races-current.json)에서 마지막 상태 읽기가 idle이어도 쓰기 직전 waiting으로 바뀌면 frame이 도착했다. 관측 재검사만으로 상태 확인과 전송을 원자적으로 묶었다고 보장하지 않는다. 쓰기 전 확정 차단과 쓰기 시작 뒤 결과 불명을 구분하며, 이 한계를 해결한 native 조건부 접수나 제품 지원 전체를 입증한 것은 아니다. RQ-14/RQ-34/RQ-35와 IC-15의 미완료 범위를 유지한다. 모델/provider 제출은 0회다.
+
 2026-11-06 추가 근거: RQ-34/RQ-35의 전송·재시작 계약을 검증하려고 Antigravity bridge에 자체 HTTP/helper/socket 장애 8개를 모델 0회로 주입했다. helper 시작 전 차단과 시작 뒤 결과 불명을 구분했고 같은 worker에서 재요청을 막았다. worker 재시작은 메모리 장벽을 잃어 같은 합성 dispatch를 다시 실행했으므로 영속 복구 합격은 아니다. 제품 구현은 IC-09/IC-14에 남긴다. Antigravity 캐시의 조회 전후 바이너리 변경도 확인해 버전 근거를 해시에 결합했으며 로그인 전용 판정은 여전히 불명이다. 관련: IC-15, M-10, M-31, M-33.
 
 

@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "status": "peer_write_race_boundary_verified",
+  "model_calls": 0,
+  "provider_submissions": 0,
+  "scope": "shared Claude Phase 0 transport; synthetic Unix socket endpoints only",
+  "actual_claude_started": false,
+  "native_atomic_send_verified": false,
+  "product_dispatch_or_recovery_implemented": false,
+  "cases": {
+    "waiting_before_connect": {
+      "reason": "fixture_state_ineligible_before_send",
+      "write_started": false,
+      "delivery": "not_sent",
+      "native_acceptance_confirmed": false,
+      "automatic_retry": false,
+      "passed": true,
+      "state_reads": [
+        "waiting"
+      ],
+      "user_frames_received": 0,
+      "state_at_receive": null,
+      "fixture_thread_stopped": true,
+      "fixture_socket_removed": true
+    },
+    "waiting_after_connect": {
+      "reason": "fixture_state_ineligible_before_send",
+      "write_started": false,
+      "delivery": "not_sent",
+      "native_acceptance_confirmed": false,
+      "automatic_retry": false,
+      "passed": true,
+      "state_reads": [
+        "idle",
+        "waiting"
+      ],
+      "user_frames_received": 0,
+      "state_at_receive": null,
+      "fixture_thread_stopped": true,
+      "fixture_socket_removed": true
+    },
+    "identity_after_connect": {
+      "reason": "fixture_binding_changed",
+      "write_started": false,
+      "delivery": "not_sent",
+      "native_acceptance_confirmed": false,
+      "automatic_retry": false,
+      "passed": true,
+      "state_reads": [
+        "idle",
+        "idle"
+      ],
+      "user_frames_received": 0,
+      "state_at_receive": null,
+      "fixture_thread_stopped": true,
+      "fixture_socket_removed": true
+    },
+    "waiting_after_final_read": {
+      "write_started": true,
+      "delivery": "delivery_unknown",
+      "socket_eof_observed": true,
+      "native_acceptance_confirmed": false,
+      "automatic_retry": false,
+      "passed": true,
+      "state_reads": [
+        "idle",
+        "idle"
+      ],
+      "user_frames_received": 1,
+      "state_at_receive": "waiting",
+      "fixture_thread_stopped": true,
+      "fixture_socket_removed": true
+    },
+    "eof_without_receipt": {
+      "write_started": true,
+      "delivery": "delivery_unknown",
+      "socket_eof_observed": true,
+      "native_acceptance_confirmed": false,
+      "automatic_retry": false,
+      "passed": true,
+      "state_reads": [
+        "idle",
+        "idle"
+      ],
+      "user_frames_received": 1,
+      "state_at_receive": "idle",
+      "fixture_thread_stopped": true,
+      "fixture_socket_removed": true
+    },
+    "response_timeout_after_write": {
+      "reason": "TimeoutError",
+      "write_started": true,
+      "delivery": "delivery_unknown",
+      "native_acceptance_confirmed": false,
+      "automatic_retry": false,
+      "passed": true,
+      "state_reads": [
+        "idle",
+        "idle"
+      ],
+      "user_frames_received": 1,
+      "state_at_receive": "idle",
+      "fixture_thread_stopped": true,
+      "fixture_socket_removed": true
+    },
+    "unexpected_response_after_write": {
+      "reason": "unexpected_peer_response",
+      "write_started": true,
+      "delivery": "delivery_unknown",
+      "native_acceptance_confirmed": false,
+      "automatic_retry": false,
+      "passed": true,
+      "state_reads": [
+        "idle",
+        "idle"
+      ],
+      "user_frames_received": 1,
+      "state_at_receive": "idle",
+      "fixture_thread_stopped": true,
+      "fixture_socket_removed": true
+    }
+  },
+  "fixture_directory_removed": true
+}

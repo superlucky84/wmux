@@ -35,7 +35,8 @@
     "tui-key-tests-and-user-retest",
     "tmux-conditional-navigation",
     "permission-approval-transcript-replay",
-    "one-time-permission-gate-tests"
+    "one-time-permission-gate-tests",
+    "claude-peer-write-race-7-cases"
   ],
   "http_model_request_count": "not_measured",
   "counters_are_inference_request_counts": false

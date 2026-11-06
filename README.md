@@ -63,6 +63,14 @@ background는 입력 1개로 Stop 뒤에도 남은 자체 shell 작업을 확인
 
 `--approve-permission-once`는 별도 실증으로 정확한 foreground `/usr/bin/true` 첫 요청의 일회 Yes만 승인합니다. 다른 명령/반복 요청은 hook에서 거절하며 영구 권한을 추가하지 않습니다. 실제 2.1.311에서 명령은 성공했지만 peer가 `queued_command`로 현재 turn에 흡수됐고 마지막 답변도 원래 입력의 부모 관계에 연결된 peer 응답이었습니다. 원본의 예상 답변과 독립 peer turn은 없었습니다. [재생 근거](docs/evidence/phase0/claude-permission-approval-bound-current.json)를 남겼으며 waiting 자동 전달은 계속 보류합니다. `permission_replay.py`는 승인/취소 보고서를 각각 구분해 재생합니다.
 
+전송 직전 상태 경합은 실제 Claude 없이 자체 Unix socket으로 확인합니다.
+
+```sh
+python3 -B spikes/claude/peer_race_probe.py --output /tmp/wmux-peer-races.json
+```
+
+idle/working 실증의 공통 쓰기 helper에서 처음/연결 뒤 재검사·상태/대상 변경의 쓰기 전 차단·최종 관측 뒤 waiting 전환·EOF/응답 유실을 검증했습니다. [7개 결과](docs/evidence/phase0/claude-peer-write-races-current.json)에서 마지막 관측은 idle이어도 수신 시 waiting일 수 있었습니다. 재검사와 전송은 별도 작업이므로 이를 원자적 상태 보장으로 표시하지 않습니다. 쓰기 시작 뒤에는 native 접수 근거 없이 결과 불명으로 남기고 자동 재전송하지 않습니다. 합성 endpoint의 수신은 native CLI 접수가 아니며 제품의 영속 전송/복구 구현은 후속 단계입니다.
+
 `spikes/planner/probe.py`는 `--provider claude|codex|antigravity`, `--binary PATH`, `--project DIR`, `--output FILE`, `--allow-model-calls`로 고정한 가상 계획만 반환하는 fixture입니다. provider당 입력 1개이며 실제 등록·전송은 없습니다. native 오류·알 수 없는 이벤트가 있으면 계획 JSON이 유효해도 전체 경로 합격으로 기록하지 않습니다.
 
 Codex의 의도적인 code_mode_host 비활성 알림은 정확한 고정 문장과 실제 비활성 구성이 일치할 때만 예상된 제한으로 분류합니다. 다른 native 오류는 계속 실패/미검증입니다. `--inspect-errors`는 정제한 진단을 일시 출력하고 증거에는 오류 해시만 남깁니다.

@@ -53,6 +53,8 @@
 - M-13, M-18, M-34 확정 정책 결과: [조건부 이동 16개 관측](evidence/phase0/tmux-conditional-navigation-current.json)을 통과했다. 같은 window/단독 client는 view 무생성, 다른 client가 있는 window 이동만 생성, 단독 이동 준비 뒤 부착 경합은 보류, 사용 중 기존 view 재사용, caller 원본 복귀 뒤 빈 view 정리/필요 시 재생성을 확인했다. 기존 한글 초안/커서·타 client 물리 입력·대상/소유/flag 보호·원본 소실 보존도 유지했다. tmux 3.5a 별도 서버/자체 client를 정리했고 모델 호출은 0회다. 실제 daemon·다중 session group·사용자 설정·다른 버전·탑 편집 상태는 미검증이다.
 - M-04, M-07, M-31 승인 후 제한: [일회 승인 실증](evidence/phase0/claude-permission-approval-current.json)에서 정확한 foreground `/usr/bin/true` 첫 요청만 승인했고 tool_result/PostToolUse의 성공을 확인했다. peer는 현재 turn에 흡수돼 원본의 예상 답변과 독립 peer turn이 없었다. [재생](evidence/phase0/claude-permission-approval-bound-current.json)은 peer 토큰의 마지막 답변/Stop이 원본 입력의 부모 관계에 연결됨을 확인했다. 원본/peer 각각의 완료로 처리하지 않으며 waiting은 계속 보류한다. 입력 2개·종료 답변 1개·재전송 0·TUI/서버 종료/PID 소멸을 확인했다. 일반 권한/cron/경합 복구는 별도다.
 
+- M-04, M-09, M-31 경합 경계: [합성 socket 7개](evidence/phase0/claude-peer-write-races-current.json)에서 처음/연결 뒤 보인 waiting·대상 교체는 쓰기 전 차단했고, 최종 idle 관측 뒤 waiting 전환은 실제 합성 frame이 도착했다. EOF/시간 초과/예상 밖 응답도 native 접수 없이 unknown으로 남겼다. 추가 모델/provider 제출 0이며 자체 thread/socket/directory를 정리했다. 재검사만으로 원자적 상태 보장을 달성한 것이 아니며 native 조건부 전송 지원과 제품 보류/영속 복구의 합격으로 확대하지 않는다.
+
 - 세부 근거: [실증 기록](evidence/phase0/RESULTS.md).
 
 ## 첫 대체 버전
