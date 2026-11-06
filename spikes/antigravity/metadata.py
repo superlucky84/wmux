@@ -3,10 +3,17 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+
+
+def metadata_environment(base=None):
+    env = dict(os.environ if base is None else base)
+    env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"
+    return env
 
 
 def binary_digest(path):
@@ -17,17 +24,46 @@ def binary_digest(path):
     return digest.hexdigest()
 
 
+def run_metadata_command(binary, verified_digest, arguments, timeout=15):
+    arguments = tuple(arguments)
+    safe = arguments in (("--version",), ("--help",), ("models",))
+    safe = safe or (len(arguments) == 2 and arguments[0] == "help"
+                    and re.fullmatch(r"[a-z][a-z0-9-]{0,40}", arguments[1]) is not None)
+    if not safe:
+        raise ValueError("metadata_command_not_allowed")
+    if binary_digest(binary) != verified_digest:
+        raise ValueError("metadata_artifact_changed")
+    result = subprocess.run([str(binary), *arguments], capture_output=True, text=True, timeout=timeout,
+                            stdin=subprocess.DEVNULL, env=metadata_environment())
+    if binary_digest(binary) != verified_digest:
+        raise ValueError("metadata_artifact_changed")
+    return result
+
+
+def verify_archive_binary(binary, archive, manifest):
+    expected = manifest.get("sha512", "")
+    if not re.fullmatch(r"[a-f0-9]{128}", expected):
+        raise ValueError("invalid_manifest_sha512")
+    if hashlib.sha512(archive.read_bytes()).hexdigest() != expected:
+        raise ValueError("archive_sha512_mismatch")
+    import tarfile
+    with tarfile.open(archive, "r:gz") as bundle:
+        member = bundle.getmember("antigravity")
+        if not member.isfile():
+            raise ValueError("archive_binary_not_regular")
+        with bundle.extractfile(member) as stream:
+            verified_digest = hashlib.sha256(stream.read()).hexdigest()
+    if binary_digest(binary) != verified_digest:
+        raise ValueError("binary_differs_from_verified_archive")
+    return verified_digest
+
+
 def observe_commands(binary, expected_version, verified_digest):
-    report = {"binary_sha256_before_commands": verified_digest}
+    report = {"binary_sha256_before_commands": verified_digest,
+              "metadata_auto_update_optout": "process_only_true"}
 
     def run(arguments, timeout):
-        if binary_digest(binary) != verified_digest:
-            raise ValueError("metadata_artifact_changed")
-        result = subprocess.run([str(binary), *arguments], capture_output=True, text=True,
-                                timeout=timeout, stdin=subprocess.DEVNULL)
-        if binary_digest(binary) != verified_digest:
-            raise ValueError("metadata_artifact_changed")
-        return result
+        return run_metadata_command(binary, verified_digest, arguments, timeout)
 
     try:
         version = run(["--version"], 15)
@@ -78,26 +114,13 @@ def main():
     binary = Path(args.binary).resolve(strict=True)
     archive = Path(args.archive).resolve(strict=True)
     manifest = json.loads(Path(args.manifest).read_text())
-    expected = manifest.get("sha512", "")
-    if not re.fullmatch(r"[a-f0-9]{128}", expected):
-        parser.error("invalid manifest SHA512")
-    if hashlib.sha512(archive.read_bytes()).hexdigest() != expected:
-        parser.error("archive SHA512 mismatch")
-    # Verify the executable too, so an old/replaced extraction is not trusted.
-    import tarfile
-    with tarfile.open(archive, "r:gz") as bundle:
-        member = bundle.getmember("antigravity")
-        if not member.isfile():
-            parser.error("archive binary is not a regular file")
-        with bundle.extractfile(member) as stream:
-            expected_binary = stream.read()
-            verified_digest = hashlib.sha256(expected_binary).hexdigest()
-            if hashlib.sha512(expected_binary).digest() != hashlib.sha512(binary.read_bytes()).digest():
-                parser.error("binary differs from verified archive")
-            del expected_binary
+    try:
+        verified_digest = verify_archive_binary(binary, archive, manifest)
+    except ValueError as error:
+        parser.error(str(error))
     report = {
         "schema_version": 1, "provider": "antigravity", "model_calls": 0,
-        "automatic_delivery": "unverified", "archive_sha512": expected,
+        "automatic_delivery": "unverified", "archive_sha512": manifest["sha512"],
         "archive_verified": True, "binary_matches_archive_before_commands": True,
         "source_url": manifest["url"], "shell_install_run": False,
         "cli_authentication_only": True, "account_data_recorded": False,

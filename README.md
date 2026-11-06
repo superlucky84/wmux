@@ -101,6 +101,14 @@ python3 -B spikes/antigravity/bridge_fault_probe.py --output /tmp/wmux-agy-bridg
 
 `metadata.py`는 명령 전후 실행 파일 해시도 대조합니다. 실제 조회 과정에서 1.5.0 캐시가 공식 1.5.1 archive와 같은 바이너리로 바뀐 것을 관측했습니다. 바뀐 파일을 같은 버전의 성공 근거로 사용하지 않으며 `metadata_artifact_changed`로 분류합니다. 현재 캐시 1.5.1은 별도 공식 archive 검증과 조회 전후 해시 대조를 통과했습니다. PATH의 설치 CLI는 1.4.5 그대로이며, 모델 목록 성공으로 로그인 준비를 확정하지 않습니다.
 
+메타데이터 자식에는 `AGY_CLI_DISABLE_AUTO_UPDATE=true`를 적용하고 명령 allowlist·archive/전후 바이너리 해시 검사도 유지합니다. shell 설정을 바꾸는 작업은 아닙니다. 인증 경로 감사는 공개 도움말에 실제 광고된 명령만 확인합니다.
+
+```sh
+python3 -B spikes/antigravity/auth_interface_probe.py --binary PATH --manifest MANIFEST.json --archive ARCHIVE.tar.gz --output /tmp/wmux-agy-auth-interface.json
+```
+
+[캐시 1.5.1 감사](docs/evidence/phase0/antigravity-auth-interface-current.json)의 공개 명령 13개에는 인증 상태 전용 경로가 없었습니다. 임의의 `auth status`나 로그인/로그아웃 명령은 실행하지 않고 인증은 `unknown`으로 남깁니다. 숨은 인터페이스의 존재/부재를 판정한 것은 아닙니다. [호스트 메타데이터 조회](docs/evidence/phase0/antigravity-metadata-optout-current.json)는 모델 목록 6개와 해시 유지를 확인했으며 실제 추론은 0회입니다. sandbox의 목록 조회 실패는 별도 진단으로 남겼고 계정 로그아웃으로 해석하지 않습니다.
+
 명령 자식의 로컬 RPC·agentapi와 hook 자식의 환경은 다릅니다. CSRF·환경 전체는 저장하지 않으며, bridge는 자체 대화 조회와 고정 메시지 1회만 허용합니다. CLI 버전·실증 결과·제한은 [실증 기록](docs/evidence/phase0/RESULTS.md)에 있습니다.
 
 `--during-work`는 총 fixture 입력 4개로 전송 직전 native RUNNING·원래 전체 응답/후속 답변의 순서·한글 초안 보존/원문 제출을 확인합니다. 상태가 먼저 바뀌면 전송 전에 멈추며 재시도하지 않습니다. 통과 범위는 도구 없는 응답 생성 중 전달이며, 권한·질문·배경 작업과 임의 사용자 pane 참여는 별도입니다.

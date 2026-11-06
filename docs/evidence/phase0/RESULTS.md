@@ -405,6 +405,20 @@ native job ID는 구조화된 자체 tool result에서 하나만 식별했다. �
 
 새 provider 입력/종료 답변은 **2개씩**이며 누적 확인 입력은 **50개**, 종료 답변은 **43개**다. HTTP 추론 요청 수는 측정하지 않았다. 기록 재생과 Ghostty 사용자 확인은 provider 입력을 추가하지 않는다. Phase 0 진행 중·Phase 1 미착수를 유지한다.
 
+### 44945bf 이후 — Antigravity 인증 도움말과 메타데이터 고정
+
+사용자 요청으로 cron/Ghostty 15개 파일을 `44945bfca0db8920466e2ed4d7b4b6678f557be3`에 커밋하고 clean 상태에서 계속했다. origin/main보다 6개 앞서며 push하지 않았다. 이번 실증은 모델/provider 입력 0회다.
+
+[공식 CLI 명령](https://antigravity.google/docs/cli/reference)과 [인증 안내](https://antigravity.google/docs/install/)를 확인했으며, 현재 로그인 상태 판정용 명령을 추측해 실행하지 않는다. CLI의 일반 인자가 프롬프트로 처리될 수 있으므로 `auth status`를 무작정 실행하는 방식은 쓰지 않는다. `auth_interface_probe.py`는 archive SHA512/실행 파일 SHA256을 대조하고 version/help 및 실제 광고된 인증 관련 root의 help만 허용한다. 실제 상태 조회·로그인/로그아웃·키 파일 읽기는 없다.
+
+[1.5.1 실제 감사](antigravity-auth-interface-current.json)는 공개 하위 명령 **13개**를 확인했다. auth/login/account/whoami/status root는 없었고 인증 상태 조회는 **0회**다. 명령 설명이나 예시에 등장한 단어와 실제 명령 행을 구별한다. 향후 root가 광고돼도 help 정보까지만 읽으며 별도 상태/출력 계약 확인 없이 로그인 성공으로 올리지 않는다. 숨은/비공개 인터페이스의 존재/부재를 판정한 결과는 아니다. authentication=unknown·자동 전달 미확정을 유지한다.
+
+[공식 troubleshooting](https://antigravity.google/docs/cli/troubleshooting)의 update opt-out을 메타데이터 자식 환경의 `AGY_CLI_DISABLE_AUTO_UPDATE=true`로 적용했다. shell 프로필/PATH 설정은 바꾸지 않는다. `metadata.py`와 감사 코드의 공통 runner는 version/help/models/help-topic만 허용하고, 모든 명령 전후 실행 파일 해시도 유지한다. 이전 1.5.0→1.5.1 교체의 정확한 시점/주체를 이번 근거만으로 self-updater로 확정하지 않는다. opt-out이 전후 해시 검사를 대체하는 것도 아니다.
+
+[sandbox 재검증](antigravity-metadata-optout-sandbox-current.json)은 버전/도움말과 해시 유지는 확인했으나 models가 종료 코드 1이었다. 같은 코드를 호스트 접근 권한으로 다시 실행한 [최종 메타데이터](antigravity-metadata-optout-current.json)는 models 종료 코드 0·모델 **6개**·archive/전후 해시 일치를 확인했다. 이 환경 차이를 실제 계정 로그아웃으로 해석하지 않는다. 원시 계정 정보/오류 출력은 저장하지 않았고 모델 목록 성공도 인증 준비를 의미하지 않는다.
+
+실행 파일 SHA256은 세 보고서 모두 `5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f`로 유지됐다. 현재 설치 CLI나 shell에 install/update를 요청하지 않았으며 추가 로그인·브라우저 실행·추론도 요청하지 않았다. 누적 확인 입력/답변 **50개/43개**를 유지한다. 인증 전용 인터페이스와 일반 참여 UX·제품 지원 전체는 아직 미검증이다.
+
 ## b57b772 이후 — bridge 실패 경계와 바이너리 근거
 
 사용자 요청으로 이전 변경 23개 파일을 `b57b772e56b1f0534611136a14eb4f0d4177f486`에 커밋하고 작업 트리 clean에서 계속했다. 원격 푸시는 하지 않았다. 이번 추가 작업은 모델/provider 제출 0회이며 누적 확인 입력/종료 답변은 46개/40개를 유지한다.
@@ -576,3 +590,10 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - 실제 transcript의 모델 0회 재생과 저장 근거가 일치한다. native ID·cron 개수 누락·Stop 중복·삭제 결과 부모의 실제 기록 변조 4개를 거절했다. 생성한 예약 삭제와 자체 서버/TUI 종료도 대조했다. 실제 발화/복구·제품 예약 엔진은 미검증이다.
 - Ghostty의 한글 조합/F3 왕복·여러 줄 붙여넣기·창 크기 변경 후 초안/커서/포커스 이상 없음은 사용자 확인이다. 자동 IME 이벤트 계측·복사/스크롤·제품 통합·다른 환경 전체의 통과로 표시하지 않는다. Go/TUI 소스는 바꾸지 않아 기존 race/vet/빌드 근거를 유지했다.
 - 변경 Python 5개 AST·JSON 4개 파싱, 로컬 Markdown 링크 202개·문서 ID 170개·whitespace 검사 통과. 새 JSON의 credential-value 필드가 없고 누적 입력/답변 50개/43개를 대조했다. tmux·Antigravity·Go/TUI의 기존 검증은 유지한다.
+
+## 44945bf 이후 인증 감사·메타데이터 변경 검증
+
+- `python3 -B -m unittest discover -s spikes/antigravity -p 'test_*.py'`: 15개 통과. 프로세스 환경만 바꾸는 update opt-out·archive/실행 파일 동시 검증·조회 중 교체 거절·카탈로그 성공과 인증 구분·공개 명령 파싱·광고된 root의 help까지만 실행·알 수 없는 도움말 형식 보류를 포함한다.
+- auth/status·login·print·update·install·잘못된 help topic의 6개 모의 호출이 allowlist에서 subprocess 시작 전에 차단됐다. 설명/예시의 auth/status를 명령으로 취급하지 않는 회귀도 통과했다.
+- 실제 캐시 1.5.1 공개 root 13개·인증 상태 조회 0·model/provider 입력 0. 호스트 목록 6개와 sandbox 실패를 구분했다. 세 보고서의 archive/전후 바이너리 해시와 child update opt-out을 대조했다. 최종 parser로 보존한 실제 공개 도움말을 재생한 목록/해시도 저장 근거와 일치했다.
+- 변경 Python 4개 AST·JSON 4개 파싱, 로컬 Markdown 링크 214개·문서 ID 170개·whitespace 검사 통과. 인증값 필드는 기록하지 않았으며 credential_files_read_directly=false 같은 정책 표식과 구분했다. 누적 입력/답변 50개/43개를 유지하고 Claude 29개·cron/Ghostty·기존 tmux/Go/TUI 검증도 유지한다. 전용 인증 경로/제품 준비 전체가 검증된 것은 아니다.

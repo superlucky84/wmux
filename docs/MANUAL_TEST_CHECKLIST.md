@@ -57,6 +57,8 @@
 
 - M-07, M-31 cron 결과: [생성/삭제](evidence/phase0/claude-cron-stop-initial-current.json)와 [모델 0회 재생](evidence/phase0/claude-cron-stop-bound-current.json)에서 첫 답변/Stop의 예약 1개·같은 native ID 삭제 뒤 답변/Stop의 0개를 대조했다. 입력/답변 2개씩이며 예약 발화 전에 삭제했다. 초기 종료 직후 검사 false는 후속 PID 소멸 확인과 구분한다. 예약이 남은 Stop과 일반 업무 완료를 동일시하지 않으며 실제 발화·복구·제품 예약 엔진은 별도다.
 
+- M-31, M-33 후속 결과: [캐시 1.5.1 감사](evidence/phase0/antigravity-auth-interface-current.json)의 공개 root 13개에 인증 상태 전용 경로가 없어 인증 조회/추측 명령을 실행하지 않고 unknown을 유지했다. 자식 환경의 auto-update opt-out·메타데이터 allowlist·archive/전후 해시도 확인했다. [호스트 목록 6개](evidence/phase0/antigravity-metadata-optout-current.json)와 [sandbox 목록 실패](evidence/phase0/antigravity-metadata-optout-sandbox-current.json)는 구분하며 실패를 계정 로그아웃으로 보지 않는다. 모델/provider 입력·로그인/로그아웃·전역 설정 변경은 없다. 숨은 인터페이스와 제품 인증 지원 전체는 미검증이다.
+
 - 세부 근거: [실증 기록](evidence/phase0/RESULTS.md).
 
 ## 첫 대체 버전

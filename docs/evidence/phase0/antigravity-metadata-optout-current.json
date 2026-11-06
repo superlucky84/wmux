@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "provider": "antigravity",
+  "model_calls": 0,
+  "automatic_delivery": "unverified",
+  "archive_sha512": "078399b392c3bfce70bc5d9fb1a447a4b0a2a26bd40c36148f4944028b8f21e358890d5b9bedcde69296677b1da2c026b4e283ae918823429c13b91ddcb913ce",
+  "archive_verified": true,
+  "binary_matches_archive_before_commands": true,
+  "source_url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.1-4523430503120896/darwin-arm/cli_mac_arm64.tar.gz",
+  "shell_install_run": false,
+  "cli_authentication_only": true,
+  "account_data_recorded": false,
+  "binary_sha256_before_commands": "5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f",
+  "metadata_auto_update_optout": "process_only_true",
+  "version": "1.5.1",
+  "help_features": {
+    "--conversation": true,
+    "--input-format": true,
+    "--output-format": true,
+    "--json-schema": true,
+    "--model": true,
+    "--settings": true,
+    "--hub": false
+  },
+  "models_exit_code": 0,
+  "status": "metadata_verified",
+  "authentication": "unknown",
+  "catalog_access": "verified_authentication_not_implied",
+  "model_ids": [
+    "gemini-3.8-flash-high",
+    "gemini-3.8-flash-medium",
+    "gemini-3.8-flash-low",
+    "claude-sonnet-4-6",
+    "claude-opus-4-6-thinking",
+    "gpt-oss-120b-medium"
+  ],
+  "model_count": 6,
+  "binary_sha256_after_commands": "5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f",
+  "artifact_changed_during_commands": false,
+  "binary_matches_archive": true
+}

@@ -47,7 +47,9 @@
     "one-time-permission-gate-tests",
     "claude-peer-write-race-7-cases",
     "cron-transcript-replay",
-    "ghostty-user-ime-retest"
+    "ghostty-user-ime-retest",
+    "antigravity-auth-help-audit",
+    "antigravity-metadata-process-update-optout"
   ],
   "http_model_request_count": "not_measured",
   "counters_are_inference_request_counts": false

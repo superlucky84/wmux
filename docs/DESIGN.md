@@ -201,6 +201,10 @@ bridge 장애 결과: [합성 8개](evidence/phase0/antigravity-bridge-faults-cu
 
 Antigravity 메타데이터 근거: [바이너리 이력](evidence/phase0/antigravity-binary-provenance-current.json)에서 1.5.0 archive의 SHA256 `e61679b8ba54abae9a56534208e21f65e1dede6e4eb0144dbd64535f42d07724`가 조회 전후에 1.5.1 archive의 `5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f`로 바뀐 것을 확인했다. 교체 주체/정확한 명령 시점은 원자적으로 관측하지 않았다. [현재 1.5.1 검증](evidence/phase0/antigravity-metadata-stable-current.json)은 archive SHA512·추출 바이너리 일치·명령 전후 해시를 모두 통과했다. metadata.py는 검증한 archive의 원본 digest를 기준으로 각 명령 전후를 검사하고 변경/소실이면 metadata_artifact_changed/인증 unknown으로 내린다. native helper 도움말에는 recipient/content와 title만 확인했으며 구조화 dispatch/idempotency 옵션은 문서화된 것으로 확인하지 못했다. 도움말 부재를 backend 전체의 불가능 판정으로 쓰지 않는다. 설치 CLI 1.4.5와 이 캐시는 별도다.
 
+2026-11-06 Antigravity 인증 인터페이스 계획(44945bf 이후): [공식 CLI 명령](https://antigravity.google/docs/cli/reference)과 [인증 문서](https://antigravity.google/docs/install/) 및 검증한 캐시 1.5.1의 공개 --help에서 실제 하위 명령을 추출한다. 상태 전용 경로를 광고하지 않으면 임의 auth/status를 실행하지 않는다. 새 감사는 version/help 및 광고된 인증 관련 root의 help만 허용하고 실제 인증 조회/로그인/로그아웃·프롬프트는 실행하지 않는다. [공식 업데이트 opt-out](https://antigravity.google/docs/cli/troubleshooting)의 AGY_CLI_DISABLE_AUTO_UPDATE=true를 메타데이터 자식 프로세스 환경에만 적용하고 전후 바이너리 해시 검사도 유지한다. 이전 cache 교체의 정확한 원인/주체는 확정하지 않는다. 환경 설정이나 shell/PATH·설치본을 바꾸지 않으며 전체 인증/모델 준비는 계속 별도 판정한다. M-31, M-33.
+
+인증 인터페이스 결과: [1.5.1 공개 도움말 감사](evidence/phase0/antigravity-auth-interface-current.json)는 archive SHA512와 바이너리 SHA256을 확인하고 version/help만 실행했다. 공개 root 13개에 auth/login/account/whoami/status가 없었고 인증 상태 조회는 0회다. 설명/예시의 단어를 실제 명령으로 해석하지 않으며, 광고되지 않은 명령을 시도하지 않는다. authentication=unknown을 유지하고 숨은/비공개 인터페이스의 부재로 확대하지 않는다. 공유 메타데이터 runner는 version/help/models/help-topic만 허용하고 자식에 update opt-out을 전달한다. [호스트 조회](evidence/phase0/antigravity-metadata-optout-current.json)는 모델 6개와 전후 해시 일치를 통과했지만 [sandbox 조회](evidence/phase0/antigravity-metadata-optout-sandbox-current.json)는 models 종료 코드 1이었다. 환경 차이를 계정 로그아웃으로 취급하지 않는다. 모델/provider 입력·추가 로그인·shell 설정 변경은 0회이며, 이전 바이너리 교체의 원인은 여전히 미확정이다. M-31, M-33.
+
 ### 5.1. 어댑터의 공통 계약
 
 `probe`, `bind`, `observe`, `readReplies`, `submit`, `interrupt`, `resume`, `restart`, `listModels`를 책임별 인터페이스로 분리한다. 지원 기능별 결과는 `verified`, `limited`, `unsupported`, `unknown`으로 반환하고 근거 버전·검증 일자와 이유를 기록한다.
@@ -330,11 +334,11 @@ hooks·네이티브 연결 설정의 추가는 별도 setup 흐름으로 안내�
 
 RQ-43에 따라 서비스별 인증 상태를 `not_installed`, `logged_out`, `usage_limited`, `ready`, `unknown`으로 구분한다. 확인은 모델 호출 없이 한다. 명령의 종료 코드와 구조화 출력의 상태 필드만 사용하고, 계정 식별 정보는 화면·로그·DB에 남기지 않는다.
 
-| 서비스 | 확인 후보 (2026-11-04 설치본) | 상태 |
+| 서비스 | 확인 후보 (최초 2026-11-04, 후속 확인 2026-11-06) | 상태 |
 | --- | --- | --- |
 | Codex | `codex login status`, app-server `account/read`, 사용 한도는 `account/rateLimits/read` | 호스트 현재 로그인은 종료 코드 0. 프로세스 전용 `cli_auth_credentials_store=ephemeral`·자격 환경변수 제외 시 Not logged in/종료 코드 1 확인. CODEX_HOME·실제 계정 상태는 바꾸지 않았다 |
 | Claude Code | `claude auth status --json` | 호스트 현재 로그인은 loggedIn=true/종료 코드 0. 빈 CLAUDE_CONFIG_DIR·자격 환경변수 제외 시 loggedIn=false/종료 코드 1 확인 |
-| Antigravity | 로그인 상태 전용 명령은 도움말에 없음. 1.5.0에서 models·/usage·빈 stream-json 초기화와 headless 계획 실행을 확인 | 모델 목록만으로 `ready`로 만들지 않는다. 모델 0회 로그인/미로그인 구분은 여전히 `unknown` |
+| Antigravity | 검증한 캐시 1.5.1의 공개 root 13개에 인증 상태 전용 경로 없음. version/help 감사와 모델 목록 6개/전후 해시 일치 확인. 이전 1.5.0 모델 실행과 구분 | 모델 목록만으로 `ready`로 만들지 않는다. 모델 0회 로그인/미로그인 구분은 여전히 `unknown`이며 sandbox 목록 실패도 로그아웃 근거가 아님 |
 
 - 확인 시점: `doctor`·setup, 메인 provider 선택, 새 세션 실행 전, 세션 초대 시. 실행 중에는 전송 실패의 인증 오류를 관측해 상태를 갱신한다.
 - 안내: 상태별로 사용자가 실행할 조치를 보여준다. 예: `codex login`, `claude auth login`, Antigravity는 `agy`를 실행해 로그인. 브라우저 인증 같은 대화형 로그인을 wmux가 대신 실행하지 않는다.
