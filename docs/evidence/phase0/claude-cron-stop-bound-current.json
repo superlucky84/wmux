@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "status": "cron_stop_replay_verified",
+  "model_calls": 0,
+  "fixture_session_id": "e0744299-ed89-4e30-89ad-2c00fe7086fc",
+  "native_job_id": "3641cb90",
+  "native_job_id_source": "structured_owned_tool_result",
+  "created_input_uuid": "d1727180-2874-41aa-be17-5c625c6a3583",
+  "deleted_input_uuid": "f49ec6af-c3b1-48a7-97b0-d1169568eed1",
+  "created_reply_id": "msg_011CgmH8ZhpgyKC4GYCZ7Lxf",
+  "deleted_reply_id": "msg_011CgmH8oQLxToJYZZKtDcx7",
+  "first_stop_crons": 1,
+  "second_stop_crons": 0,
+  "first_response_ended_with_pending_cron": true,
+  "owned_cron_removed": true,
+  "logical_business_completion_inferred": false,
+  "scheduled_fire_or_resume_verified": false,
+  "confirmed_provider_fixture_inputs": 2,
+  "ended_replies": 2,
+  "native_order": "create_input < create_call < create_result < first_reply < delete_input < delete_call < delete_result < second_reply",
+  "fixture_process_stopped_after_wait": true
+}

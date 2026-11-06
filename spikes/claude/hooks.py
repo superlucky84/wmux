@@ -8,6 +8,8 @@ import re
 import sys
 import time
 
+from cron_fixture import cron_gate
+
 EVENTS = {"SessionStart", "SessionEnd", "UserPromptSubmit", "Stop", "StopFailure",
           "PreToolUse", "PermissionRequest", "PostToolUse", "PostToolUseFailure",
           "Notification", "ConfigChange"}
@@ -87,6 +89,7 @@ def main():
                         help="fixture-only: ask for the first exact foreground /usr/bin/true; deny other tools/requests")
     parser.add_argument("--allow-background-command",
                         help="fixture-only exact Bash command and run_in_background=true gate")
+    parser.add_argument("--cron-fixture-policy", help="fixture-only exact future cron creation/deletion policy")
     args = parser.parse_args()
     try:
         raw = sys.stdin.buffer.read((1 << 20) + 1)
@@ -116,6 +119,11 @@ def main():
             decision = background_gate(json.loads(raw), args.allow_background_command)
             if decision:
                 print(json.dumps(decision))
+        if args.cron_fixture_policy and entry["event"] == "PreToolUse":
+            policy = json.loads(Path(args.cron_fixture_policy).read_text())
+            previous = [json.loads(line) for line in Path(args.output).read_text().splitlines()]
+            first = sum(row.get("event") == "PreToolUse" and row.get("tool_name") == entry.get("tool_name") for row in previous) == 1
+            print(json.dumps(cron_gate(json.loads(raw), policy, first)))
     except (OSError, ValueError, TypeError):
         return  # A passive observation failure must not change the fixture turn.
 

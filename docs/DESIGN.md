@@ -23,7 +23,7 @@ worktree와 인계 묶음은 다음 단계, 합류 조건·템플릿·메인 교
 | --- | --- | --- |
 | [x] IC-01 | ccmux 없는 독립 제품을 현재 구현의 기본안으로 선택한다. | 사용자 구현 진행 요청 아래 권장안을 적용한 설계 선택. 배포·예약·공유 정책을 직접 소유한다. DC-30, M-01, M-20. |
 | [x] IC-02 | 기존 CLI·인증을 기본 경로로 사용하고 별도 API는 확장 후보로 둔다. 미로그인·확인 불가는 상태와 조치를 안내한다(10.1절). | 2026-11-04 사용자 확정(RQ-43, DC-44). 사용자 환경의 CLI 인증으로 Codex stdio 메타데이터 조회를 확인했다. 모델 작업 실행 검증은 별도다. DC-23, DC-26, M-01, M-02, M-33. |
-| [ ] IC-03 | Go + Bubble Tea/Bubbles/Lip Gloss + SQLite를 기본 후보로 둔다. modernc.org/sqlite v1.61.1의 CGo 비활성 실행·복구/동시성·두 대상 cross compile을 확인했다. 실제 입력기/tmux UX와 전체 배포 환경 판정은 남았다. | 전체 기술 선정 완료로 표시하지 않는다. DC-16, M-13, M-20. |
+| [ ] IC-03 | Go + Bubble Tea/Bubbles/Lip Gloss + SQLite를 기본 후보로 둔다. modernc.org/sqlite v1.61.1의 CGo 비활성 실행·복구/동시성·두 대상 cross compile과 Ghostty의 한글 조합/F3/붙여넣기/크기 변경 사용자 확인을 기록했다. 복사/스크롤·실제 제품 UX·전체 배포 환경 판정은 남았다. | 전체 기술 선정 완료로 표시하지 않는다. DC-16, M-13, M-20. |
 | [x] IC-04 | TUI·명령 클라이언트, 로컬 관제 데몬, 서비스 어댑터, 메인 에이전트 실행부를 분리한다. | 메인 AI 장애와 화면 종료가 예약 실행부를 끊지 않게 한다. DC-23, M-11, M-12. |
 | [x] IC-05 | tmux pane과 네이티브 대화 ID를 별도로 식별하고 결합을 검증한다. | pane 번호 재사용을 다른 대화에 대한 지시로 오인하지 않는다. DC-05, M-02, M-18. |
 | [x] IC-06 | 응답 종료·대기·실패와 논리적 작업 완료를 구분한다. | 완료되지 않은 작업의 답변이 후속 작업으로 전달되는 일을 막는다. DC-07, DC-25, M-07. |
@@ -167,7 +167,7 @@ Codex 추가 진단에서 native error item의 정확한 원인은 의도적으�
 
 Claude 추가 경계 실증은 API 실패와 백그라운드 작업을 분리한다. API 실패는 별도 CLAUDE_CONFIG_DIR·더미 API key·자체 loopback HTTP 실패 fixture만 사용해 StopFailure와 Stop 부재를 확인한다. 실제 계정 인증값은 읽거나 이 endpoint에 보내지 않으며 이 구성을 제품 인증 경로로 채택하지 않는다. 백그라운드 fixture는 기존 CLI 인증으로 입력 1개를 제출한다. 자체 대기용 child 명령 하나와 run_in_background=true만 hook에서 허용하고, Stop의 배경 작업 ID/종류/상태와 종료 답변을 함께 관측한다. TUI를 먼저 정리한 뒤 명시적으로 소유한 child만 종료해 자동 후속 turn을 막는다. 종료 답변·idle만으로 업무 완료를 확정하지 않는다.
 
-이전 관측 결과: 배경 fixture의 Stop은 shell task 1개/running을 포함했고 native backgroundTaskId·입력·종료 답변에 결합됐다. Stop 직후 최종 transcript가 아직 보이지 않을 수 있어 제한 시간 동안 재검사한다. 로컬 HTTP 400의 print 모드는 StopFailure 없이 `subtype=success, is_error=true`·종료 코드 1이었다. headless는 is_error가 우선이며 StopFailure를 전제로 삼지 않는다. 이후 TUI API 오류·배경 종료/재개는 아래 실증과 RESULTS의 후속 결과를 따른다. cron은 여전히 미실증이다.
+이전 관측 결과: 배경 fixture의 Stop은 shell task 1개/running을 포함했고 native backgroundTaskId·입력·종료 답변에 결합됐다. Stop 직후 최종 transcript가 아직 보이지 않을 수 있어 제한 시간 동안 재검사한다. 로컬 HTTP 400의 print 모드는 StopFailure 없이 `subtype=success, is_error=true`·종료 코드 1이었다. headless는 is_error가 우선이며 StopFailure를 전제로 삼지 않는다. 이후 TUI API 오류·배경 종료/재개는 아래 실증과 RESULTS의 후속 결과를 따른다. cron 생성/삭제와 Stop의 후속 결과는 아래에 구분한다.
 
 다음 경계 실증은 동일한 자체 loopback HTTP 400을 별도 TUI에서 사용한다. 새 CLAUDE_CONFIG_DIR·더미 API key·사용자/프로젝트 설정 제외·도구/MCP 제한을 유지하고, CLI의 auth status가 api_key인지 먼저 확인한다. 신규 설정의 초기 화면 처리는 자체 설정 안에 한정하고, 폴더 신뢰는 앞서 허용한 정확한 테스트 경로만 다룬다. 수집 근거는 자체 요청 수·원본 입력 UUID·native API 오류 표식·hook 종류·registry 상태이며 계정값과 원문 화면은 저장하지 않는다. StopFailure가 없더라도 관측 사실을 보존하고 오류를 완료로 표시하지 않는다.
 
@@ -190,6 +190,10 @@ Claude 질문 대기 중 전달 실증은 AskUserQuestion만 허용한 자체 �
 2026-11-06 전송 직전 경합 계획(5e64cb6 이후): Claude Phase 0의 auth/user NDJSON 쓰기 경로를 공통 실증 helper로 분리하고 처음/연결 뒤 재검사와 쓰기 시작 여부를 기록한다. 원래 probe는 idle 또는 명시한 working 상태·고정 session/pane PID/시작 시각·endpoint를 재검사한다. 별도 합성 Unix socket에서 waiting/대상 교체가 마지막 관측 전에 보이면 쓰기를 차단하고, 마지막 관측 뒤 waiting으로 바뀌거나 쓰기 뒤 응답이 유실되면 unknown으로 남긴다. EOF는 native 접수로 올리지 않고 transcript origin/msg_id/PID 접수는 기존 결합기로 별도 확인한다. 합성 fixture는 native 원자적 조건부 전송 지원이나 제품 daemon/영속 복구를 입증하지 않는다. 추가 실제 provider/model 제출 없이 경계를 확인한다. M-04, M-09, M-31.
 
 경합 결과: `peer_transport.py`를 기존 idle/working probe와 [자체 Unix socket 실증](evidence/phase0/claude-peer-write-races-current.json)이 함께 사용한다. 처음/연결 뒤 보인 waiting과 합성 대상 세대 교체는 user frame 0개·write_started=false/not_sent로 차단됐다. 최종 상태 읽기 뒤 waiting으로 전환한 경우에는 idle 관측 두 번 뒤에도 frame 1개가 waiting 상태의 수신측에 도착했다. EOF·응답 시간 초과·예상 밖 응답은 모두 delivery_unknown이며 native 접수/독립 turn의 근거가 아니다. 모의 부분 쓰기 실패도 쓰기 시작으로 분류한다. 즉, 현재의 관측 재검사만으로 상태 확인과 전송 사이 경합을 없앴다고 보장할 수 없다. native 원자적 조건부 전송 인터페이스의 존재/부재는 이 합성 실증으로 판정하지 않는다. 실제 waiting 흡수 제한과 함께 IC-15의 지원 범위 미확정을 유지한다. 새로운 제품 전송 담당자/DB/재시작 복구는 구현하지 않았다. 실증 7개·모델/provider 제출 0·자체 thread/socket/directory 정리를 확인했다. M-04, M-09, M-31.
+
+2026-11-06 cron 실증 계획(828cf12 이후): [공식 세션 예약 문서](https://code.claude.com/docs/en/scheduled-tasks)의 CronCreate/CronDelete를 출발점으로 사용한다. 기존 신뢰 테스트 프로젝트의 새 TUI·명시 settings·CronCreate/CronDelete 도구 제한에서 이틀 뒤의 고정 cron/prompt·recurring=false·durable=false/default의 최초 요청만 허용하고 다른 도구/재요청은 거절한다. 입력 1개로 생성 tool ID/native job ID·답변/Stop·session_crons=1을 대조하고 입력 1개로 해당 ID만 삭제해 후속 답변/Stop·session_crons=0을 확인한다. Stop이 있어도 예약이 남으면 전체 업무 완료를 추론하지 않는다. 실제 발화/복구나 native cron을 wmux 예약 대기열과 동치로 보지 않는다. 소유 TUI/서버만 정리하며 사용자 전역 설정을 바꾸지 않는다. M-07, M-31.
+
+cron 실제 결과: 같은 Claude 2.1.311에서 [생성/삭제 관측](evidence/phase0/claude-cron-stop-initial-current.json)은 입력 2개·답변 2개·native job ID 하나와 두 tool_result/PostToolUse를 결합했다. 첫 답변/Stop에는 session_crons=1, 동일 ID 삭제 뒤에는 0이었다. [모델 0회 재생](evidence/phase0/claude-cron-stop-bound-current.json)은 입력→각 도구 호출/성공 결과→해당 답변/Stop의 순서와 소유권을 대조했다. 예약이 남은 Stop은 전체 업무 완료가 아니며 삭제 뒤 개수 0만으로도 일반 업무 성공을 추론하지 않는다. 예약은 실제 발화 전에 삭제했다. 초기 보고서의 종료 직후 PID 검사는 false였지만 재검사에서 프로세스 소멸을 확인했고, 후속 코드는 3초 한도 내에서 종료를 기다린다. 이 정리 보강은 추가 모델 호출 없이 검증했다. cron 발화·재시작 복구·wmux 제품 예약 엔진은 미검증이다. M-07, M-31.
 
 Antigravity bridge 결과 불명 실증 계획(b57b772 이후): helper 시작 전의 확정 차단은 `not_sent`, helper 프로세스를 시작한 뒤에는 종료 코드 0/오류/시간 초과만으로 접수를 확정하지 않고 `unknown`으로 반환한다. 동일 worker에서는 전송 시도 장벽을 유지하고 snapshot/quit만 계속 허용한다. 응답 유실 후 재요청도 자동 재전송하지 않는다. worker 재시작으로 메모리 장벽이 사라지는 한계는 합성 fixture로 재현하고, native dispatch ID/idempotency·영속 전송 기록을 검증한 것으로 확대하지 않는다. CLI/계정·실제 모델 없이 자체 loopback/helper/Unix socket만 사용한다. Phase 1의 영속 `dispatching` 기록과 재시작 일시정지 계약은 유지한다. M-04, M-10, M-31. 로컬 `quit`은 고정 CID/전용 socket 검증 뒤 worker 자체만 종료하므로 native 소유 프로세스가 사라져도 허용한다. snapshot/send는 계속 소유 PID/시작 시각/포트를 검사한다.
 
@@ -405,6 +409,8 @@ wmux doctor
 - Phase 0 경계: 합성 관제탑 두 개와 세션으로 열기·접기·검색·선택 의도·취소를 실증한다. 일반 F3/--picker의 Enter는 미리보기만 남긴다. --picker-result 전용 모드는 새 0600 파일에 불변 ID/취소를 출력하고 끝나며, 별도 tmux fixture가 검증한 합성 pane으로 이동한다. 실서비스 조회·상태 집계·편집 상태의 탑별 복원은 Phase 1·3의 제품 구현에서 검증한다.
 
 ccmux의 팝업 호출, 그룹 접기·펼치기와 Enter 선택을 참고했다. wmux의 관제탑 그룹 계약과 권한 정책은 위에서 정의한다. [팝업 호출](https://ccmux.dev/docs/getting-started/), [키보드 조작](https://ccmux.dev/docs/keyboard-controls/). 검증: M-13, M-34.
+
+2026-11-06 Ghostty 사용자 확인: 한글 조합 중 F3 목록 왕복·여러 줄 붙여넣기·크기 변경 후 초안/커서/포커스에 이상 없음을 확인했다. F5/Ctrl+S 제출 정상 확인도 유지한다. M-13의 해당 데모 조작 근거이며 실제 제품 탑 전환·복사/스크롤·다른 터미널/tmux 설정의 통과와 구분한다.
 
 ## 12. 데이터와 복구
 

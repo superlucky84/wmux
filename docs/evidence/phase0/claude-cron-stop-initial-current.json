@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "status": "cron_pending_stop_boundary_verified",
+  "provider": "claude",
+  "fixture_session_id": "e0744299-ed89-4e30-89ad-2c00fe7086fc",
+  "model_calls": 2,
+  "model_call_counter_scope": "fixture input submissions, not HTTP inference requests",
+  "automatic_delivery": "unverified",
+  "logical_work_completion": "not_inferred_from_stop",
+  "cron_removed": true,
+  "checks": {
+    "created": {
+      "input_uuid": "d1727180-2874-41aa-be17-5c625c6a3583",
+      "tool_use_id": "toolu_01HEwLnEzehPjs77XZ9NrET4",
+      "assistant_message_id": "msg_011CgmH8ZhpgyKC4GYCZ7Lxf",
+      "reply_bound_to_stop": true,
+      "session_crons_count": 1,
+      "pending_state": "pending",
+      "background_tasks_count": 0,
+      "business_completion_inferred": false
+    },
+    "deleted": {
+      "input_uuid": "f49ec6af-c3b1-48a7-97b0-d1169568eed1",
+      "tool_use_id": "toolu_01TEkNu51djdnrVQ3K1AAJiG",
+      "assistant_message_id": "msg_011CgmH8oQLxToJYZZKtDcx7",
+      "reply_bound_to_stop": true,
+      "session_crons_count": 0,
+      "pending_state": "empty",
+      "business_completion_inferred": false
+    }
+  },
+  "claude_version": "2.1.311 (Claude Code)",
+  "fixture_pid": 84630,
+  "cron": "7 3 8 11 *",
+  "fixture_target_local": "2026-11-08T03:07:00+09:00",
+  "native_job_id": "3641cb90",
+  "native_job_id_source": "structured_owned_tool_result",
+  "scheduled_fires_observed": 0,
+  "fixture_stopped": true,
+  "events": [
+    {
+      "event": "SessionStart",
+      "session_id": "e0744299-ed89-4e30-89ad-2c00fe7086fc",
+      "revision": "cron",
+      "observed_ns": 1793950048235380000,
+      "source": "startup"
+    },
+    {
+      "event": "UserPromptSubmit",
+      "session_id": "e0744299-ed89-4e30-89ad-2c00fe7086fc",
+      "revision": "cron",
+      "observed_ns": 1793950048332868000,
+      "prompt_sha256": "4106e30e80c1eb2a38f27da27bf9439c2f25e738fabb35ab142c3b5ca68ae77e"
+    },
+    {
+      "event": "PreToolUse",
+      "session_id": "e0744299-ed89-4e30-89ad-2c00fe7086fc",
+      "revision": "cron",
+      "observed_ns": 1793950050791622000,
+      "tool_name": "CronCreate",
+      "tool_use_id": "toolu_01HEwLnEzehPjs77XZ9NrET4"
+    },
+    {
+      "event": "PostToolUse",
+      "session_id": "e0744299-ed89-4e30-89ad-2c00fe7086fc",
+      "revision": "cron",
+      "observed_ns": 1793950050833099000,
+      "tool_name": "CronCreate",
+      "tool_use_id": "toolu_01HEwLnEzehPjs77XZ9NrET4"
+    },
+    {
+      "event": "Stop",
+      "session_id": "e0744299-ed89-4e30-89ad-2c00fe7086fc",
+      "revision": "cron",
+      "observed_ns": 1793950052196738000,
+      "last_assistant_message_sha256": "287bdeb0bea3ac25bdad254a9df9a7f263cc127eef88b39fdc3b99d88ec68256",
+      "background_tasks_count": 0,
+      "session_crons_count": 1,
+      "background_tasks": [],
+      "stop_hook_active": false
+    },
+    {
+      "event": "UserPromptSubmit",
+      "session_id": "e0744299-ed89-4e30-89ad-2c00fe7086fc",
+      "revision": "cron",
+      "observed_ns": 1793950052406311000,
+      "prompt_sha256": "1e570784060c37df576779c9c07314608fe6830d18e86f307d7fc3c1e004906a"
+    },
+    {
+      "event": "PreToolUse",
+      "session_id": "e0744299-ed89-4e30-89ad-2c00fe7086fc",
+      "revision": "cron",
+      "observed_ns": 1793950054091510000,
+      "tool_name": "CronDelete",
+      "tool_use_id": "toolu_01TEkNu51djdnrVQ3K1AAJiG"
+    },
+    {
+      "event": "PostToolUse",
+      "session_id": "e0744299-ed89-4e30-89ad-2c00fe7086fc",
+      "revision": "cron",
+      "observed_ns": 1793950054130796000,
+      "tool_name": "CronDelete",
+      "tool_use_id": "toolu_01TEkNu51djdnrVQ3K1AAJiG"
+    },
+    {
+      "event": "Stop",
+      "session_id": "e0744299-ed89-4e30-89ad-2c00fe7086fc",
+      "revision": "cron",
+      "observed_ns": 1793950055420393000,
+      "last_assistant_message_sha256": "9b07d5c6ab2b2a93742ded11f5c02a615f775fbfd9b7915d098eb54e23f8f6ae",
+      "background_tasks_count": 0,
+      "session_crons_count": 0,
+      "background_tasks": [],
+      "stop_hook_active": false
+    }
+  ],
+  "fixture_process_stopped": false
+}

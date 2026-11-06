@@ -6,7 +6,7 @@
   "model_submissions": 0,
   "user_report": "한글 상태에서 ctrl + s 하면 전송이 안되는데 불편하네..",
   "user_retest_result": "F5와 Ctrl+S 모두 정상",
-  "terminal_name": null,
+  "terminal_name": "Ghostty",
   "ime_event_capture_performed": false,
   "implemented_keys": [
     "F5",
@@ -31,5 +31,13 @@
     "vet_exit_code": 0,
     "binary_rebuilt": "bin/wmux-tui"
   },
-  "manual_test_M13_overall": "pending other IME composition, focus, copy and scroll details"
+  "manual_test_M13_overall": "partial: Ghostty user checks passed; copy/scroll, product routing and other environments remain unverified",
+  "user_manual_followup": {
+    "date": "2026-11-06",
+    "reported_result": "문제 없어보이네..",
+    "terminal_confirmation": "ghostty 에서 테스트 했음",
+    "scope": "Korean composition with F3 open/close, multiline paste, resize; draft/cursor/focus",
+    "issue_reported": false,
+    "observed_by": "user; not automated IME event capture"
+  }
 }

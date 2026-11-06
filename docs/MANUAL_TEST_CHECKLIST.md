@@ -55,6 +55,8 @@
 
 - M-04, M-09, M-31 경합 경계: [합성 socket 7개](evidence/phase0/claude-peer-write-races-current.json)에서 처음/연결 뒤 보인 waiting·대상 교체는 쓰기 전 차단했고, 최종 idle 관측 뒤 waiting 전환은 실제 합성 frame이 도착했다. EOF/시간 초과/예상 밖 응답도 native 접수 없이 unknown으로 남겼다. 추가 모델/provider 제출 0이며 자체 thread/socket/directory를 정리했다. 재검사만으로 원자적 상태 보장을 달성한 것이 아니며 native 조건부 전송 지원과 제품 보류/영속 복구의 합격으로 확대하지 않는다.
 
+- M-07, M-31 cron 결과: [생성/삭제](evidence/phase0/claude-cron-stop-initial-current.json)와 [모델 0회 재생](evidence/phase0/claude-cron-stop-bound-current.json)에서 첫 답변/Stop의 예약 1개·같은 native ID 삭제 뒤 답변/Stop의 0개를 대조했다. 입력/답변 2개씩이며 예약 발화 전에 삭제했다. 초기 종료 직후 검사 false는 후속 PID 소멸 확인과 구분한다. 예약이 남은 Stop과 일반 업무 완료를 동일시하지 않으며 실제 발화·복구·제품 예약 엔진은 별도다.
+
 - 세부 근거: [실증 기록](evidence/phase0/RESULTS.md).
 
 ## 첫 대체 버전
@@ -151,6 +153,7 @@ Refs: RQ-26, RQ-31, QG-01, QG-02, QG-03, QG-04, QG-05, UC-13, UC-16
 
 - [ ] 한글 조합·영문 혼합·여러 줄·긴 붙여넣기 중 이벤트를 발생시키고, 스크롤·포커스·pane 크기를 바꾼다.
 - [x] 2026-11-06 현재 PC에서 사용자가 한글 상태의 F5·Ctrl+S 제출을 확인했다. F5·Ctrl+S·Ctrl+Enter/한글 키 이벤트 자동 검사와 Enter/paste/목록의 비제출 회귀도 통과했다. 실제 provider 전송은 없는 데모 동작이다.
+- [x] 2026-11-06 사용자가 Ghostty에서 한글 조합 중 F3 열기/닫기·여러 줄 붙여넣기·크기 변경 후 초안/커서/포커스에 문제 없음을 확인했다. 자동 IME 계측이나 실제 제품/다른 터미널 검증과 구분한다. 복사/스크롤 세부는 계속 미검증이다.
 - 합격 기준: 작성 중인 내용·커서·포커스·읽던 위치가 보존되고 의도치 않게 제출되지 않는다. 좁은 화면에서도 대상과 공유·정지 상태를 식별한다.
 
 ### M-14. 검색·그룹·주의 목록·알림

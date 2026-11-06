@@ -22,12 +22,21 @@
       "ended_reply_scope": "peer token in original parent chain, not an independent peer turn",
       "independent_peer_turns": 0,
       "retry_count": 0
+    },
+    {
+      "report": "claude-cron-stop-initial-current.json",
+      "bound_report": "claude-cron-stop-bound-current.json",
+      "confirmed_provider_fixture_inputs": 2,
+      "ended_replies": 2,
+      "original_work": "owned future cron created then deleted; first Stop retains one cron; no business completion inferred",
+      "scheduled_fires_observed": 0,
+      "retry_count": 0
     }
   ],
-  "additional_confirmed_provider_fixture_inputs": 4,
-  "additional_ended_replies": 2,
-  "cumulative_confirmed_provider_fixture_inputs": 48,
-  "cumulative_ended_replies": 41,
+  "additional_confirmed_provider_fixture_inputs": 6,
+  "additional_ended_replies": 4,
+  "cumulative_confirmed_provider_fixture_inputs": 50,
+  "cumulative_ended_replies": 43,
   "model_free_cases": [
     "tmux-window-and-cross-session",
     "claude-peer-metadata",
@@ -36,7 +45,9 @@
     "tmux-conditional-navigation",
     "permission-approval-transcript-replay",
     "one-time-permission-gate-tests",
-    "claude-peer-write-race-7-cases"
+    "claude-peer-write-race-7-cases",
+    "cron-transcript-replay",
+    "ghostty-user-ime-retest"
   ],
   "http_model_request_count": "not_measured",
   "counters_are_inference_request_counts": false

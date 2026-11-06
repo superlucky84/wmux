@@ -51,6 +51,7 @@ python3 -B spikes/claude/hooks_probe.py --project DIR --peer-metadata-only --out
 python3 -B spikes/claude/hooks_probe.py --project DIR --allow-model-calls --interactions --question-only --peer-during-question --output /tmp/wmux-question-peer.json
 python3 -B spikes/claude/hooks_probe.py --project DIR --allow-model-calls --interactions --permission-only --peer-during-permission --output /tmp/wmux-permission-peer.json
 python3 -B spikes/claude/hooks_probe.py --project DIR --allow-model-calls --interactions --permission-only --peer-during-permission --approve-permission-once --output /tmp/wmux-permission-approval.json
+python3 -B spikes/claude/cron_probe.py --project DIR --allow-model-calls --output /tmp/wmux-cron.json
 ```
 
 background는 입력 1개로 Stop 뒤에도 남은 자체 shell 작업을 확인합니다. api-failure는 격리된 설정·더미 key·자체 loopback 실패 서버만 사용하며 실제 모델 추론은 없습니다. print 모드는 API 실패에도 StopFailure가 없을 수 있으므로 native result의 `is_error`와 종료 코드를 확인합니다.
@@ -70,6 +71,8 @@ python3 -B spikes/claude/peer_race_probe.py --output /tmp/wmux-peer-races.json
 ```
 
 idle/working 실증의 공통 쓰기 helper에서 처음/연결 뒤 재검사·상태/대상 변경의 쓰기 전 차단·최종 관측 뒤 waiting 전환·EOF/응답 유실을 검증했습니다. [7개 결과](docs/evidence/phase0/claude-peer-write-races-current.json)에서 마지막 관측은 idle이어도 수신 시 waiting일 수 있었습니다. 재검사와 전송은 별도 작업이므로 이를 원자적 상태 보장으로 표시하지 않습니다. 쓰기 시작 뒤에는 native 접수 근거 없이 결과 불명으로 남기고 자동 재전송하지 않습니다. 합성 endpoint의 수신은 native CLI 접수가 아니며 제품의 영속 전송/복구 구현은 후속 단계입니다.
+
+`cron_probe.py`는 자체 TUI의 이틀 뒤 예약 하나만 생성하고 그 native ID만 즉시 삭제하는 입력 두 개를 사용합니다. 실제 2.1.311에서 첫 답변/Stop에는 예약 1개, 삭제 뒤 답변/Stop에는 0개가 있었습니다. [재생 근거](docs/evidence/phase0/claude-cron-stop-bound-current.json)는 Stop이 전체 업무 완료를 뜻하지 않는다는 경계를 확인합니다. 실제 예약 발화·재시작 복구는 검증하지 않았습니다. `cron_replay.py --report FILE --transcript OWNED_SESSION.jsonl --output FILE`는 모델 호출 없이 같은 기록을 대조합니다.
 
 `spikes/planner/probe.py`는 `--provider claude|codex|antigravity`, `--binary PATH`, `--project DIR`, `--output FILE`, `--allow-model-calls`로 고정한 가상 계획만 반환하는 fixture입니다. provider당 입력 1개이며 실제 등록·전송은 없습니다. native 오류·알 수 없는 이벤트가 있으면 계획 JSON이 유효해도 전체 경로 합격으로 기록하지 않습니다.
 
@@ -136,6 +139,8 @@ go -C spikes/tui run .
 ```
 
 목록은 ↑↓로 선택, ←→로 접기·펼치기, /로 검색합니다. 검색 중 Esc는 검색 편집을 끝내고, 다시 Esc를 누르면 목록을 닫습니다. Enter는 선택한 관제탑·세션으로 이동할 의도를 관제 대화에 미리보기로 남깁니다. 실제 pane이나 메시지 대상은 바뀌지 않습니다. F3로 열기 전의 초안·커서·포커스는 유지됩니다. 이 F3는 데모 내부 키이며 tmux 전역 호출 키는 아직 정하지 않았습니다.
+
+2026-11-06 사용자가 Ghostty에서 한글 조합 중 F3 왕복·여러 줄 붙여넣기·창 크기 변경 후 초안/커서/포커스에 이상 없음을 확인했습니다. F5·Ctrl+S 제출도 재확인됐습니다. 실제 IME 이벤트를 계측한 결과나 복사/스크롤·다른 환경 전체의 통과는 아닙니다.
 
 실제 tmux 팝업·이동 실증은 사용자 서버와 분리된 임시 서버에 합성 입력 pane과 두 PTY 클라이언트를 만듭니다. 모델 호출은 없습니다.
 

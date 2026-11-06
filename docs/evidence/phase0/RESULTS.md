@@ -320,6 +320,8 @@ Go 1.27.3 macOS arm64에서 실행했고, CGo 없이 darwin/amd64·linux/amd64 �
 
 race 검사·vet·재빌드 뒤 사용자가 **“F5와 Ctrl+S 모두 정상”**이라고 확인했다. [결과](tui-submit-korean-current.json)는 실제 키 이벤트를 수집한 진단이 아니며 최초 실패의 터미널/IME 원인은 확정하지 않는다. M-13의 다른 조합·스크롤·복사·포커스 항목 전체 합격도 아니다.
 
+2026-11-06 후속 질문에서 사용자는 한글 조합 중 F3 열기/닫기·여러 줄 붙여넣기·창 크기 변경 뒤 초안/커서/포커스에 문제 없어 보인다고 답했고, 터미널은 **Ghostty**라고 확인했다. 이를 같은 데모의 사용자 관측으로 추가했다. 자동 IME 이벤트 계측·복사/스크롤 세부·제품 탑/전송 통합·다른 환경 전체와 구분하며 M-13 전체는 미완료로 유지한다.
+
 ### tmux 다른 session 이동과 공유 window의 제한
 
 [같은 window](tmux-popup-window-current.json)는 두 PTY client, [다른 session](tmux-popup-cross-session-current.json)은 출발지 두 client와 목적지 한 client로 실행했다. 둘 다 취소·이동/복귀·한글 초안/편집 위치·리사이즈·대상 PID 교체·flag 부재·caller 연결 종료를 통과했다. 실제 합성 입력은 선택한 pane에만 도착했고 다른 client의 입력 대상은 유지됐다. 최종 server/client 정리도 true다.
@@ -356,7 +358,7 @@ callback을 준비한 뒤 대상 window 변경·window link·pane PID 교체를 
 
 원본 답변/Stop 부재·흡수된 peer 응답·잘못된 명령/배경 실행/결과 부모/오류 결과/송신 PID/turn 순서/중복 Stop을 구별하는 회귀를 추가했다. 실제 보고서의 최상위 automatic_delivery=unverified는 최초 실행 당시 표기이고 하위 waiting_state_automatic_delivery는 ineligible이었다. 후속 코드는 실패 경로에서도 최상위 보류 판정을 유지하며 추가 흡수 결합 필드도 기록한다. 이 표기 보강은 자동 검사/기록 재생으로 검증했고 모델을 다시 호출하지 않았다.
 
-새 입력 2개/종료 답변 1개를 포함해 현재 누적 확인 provider 입력은 **48개**, 종료 답변은 **41개**다. 이는 실제 HTTP 추론 요청 수가 아니며 내부 요청 횟수는 측정하지 않았다. 도구 자체 성공을 제외한 일반 원래 업무 유지나 권한 waiting의 자동 전달은 합격하지 않았다. waiting 기본 로컬 보류·전송 후 결과 불명 보존·자동 재전송 금지를 유지한다. 일반 도구/cron/상태 경합 복구는 별도다.
+당시 새 입력 2개/종료 답변 1개를 포함한 누적 확인 provider 입력은 **48개**, 종료 답변은 **41개**였다. 현재 집계는 아래 cron 실증을 포함한다. 이는 실제 HTTP 추론 요청 수가 아니며 내부 요청 횟수는 측정하지 않았다. 도구 자체 성공을 제외한 일반 원래 업무 유지나 권한 waiting의 자동 전달은 합격하지 않았다. waiting 기본 로컬 보류·전송 후 결과 불명 보존·자동 재전송 금지를 유지한다. 일반 도구/cron/상태 경합 복구는 별도다.
 
 ### 5e64cb6 이후 — 상태 재검사와 peer 쓰기 사이 경합
 
@@ -381,6 +383,27 @@ callback을 준비한 뒤 대상 window 변경·window link·pane PID 교체를 
 단위 검사에는 처음 보류 시 socket 미생성·연결 실패 시 새 시도의 쓰기 없음·모의 부분 쓰기 뒤 오류의 unknown/자동 재시도 없음도 추가했다. 기존 실제 provider 모델 실증은 반복하지 않았고 변경된 probe 전체를 native 통과로 갱신하지 않는다. 관측 전 상태 변경을 확인한 not_sent는 **이번 새 시도**에 한정하며 이전 dispatch의 전달 이력을 지우거나 자동 재전송 근거로 쓰지 않는다. 제품의 영속 dispatch/재시작 일시정지 구현은 Phase 1에 남긴다.
 
 추가 provider/model 제출은 0회이고 누적 확인 입력 48개/종료 답변 41개를 유지한다. 자체 thread/socket/directory 정리 true를 확인했다.
+
+### 828cf12 이후 — 예약이 남은 Stop과 Ghostty 사용자 확인
+
+사용자 요청으로 전송 경합 변경 12개 파일을 `828cf1249a23fa14d779e05c3d301730581d7aae`에 커밋하고 clean 상태에서 계속했다. origin/main보다 5개 앞서며 push하지 않았다. 사용자는 위의 Ghostty 입력기 검증 결과도 추가했다.
+
+[공식 세션 예약 문서](https://code.claude.com/docs/en/scheduled-tasks)의 도구 계약을 출발점으로 자체 Claude 2.1.311 TUI에서 `cron_probe.py`를 실행했다. 기존 신뢰 테스트 프로젝트·별도 tmux·명시 settings·CronCreate/CronDelete 제한을 사용했다. gate는 정확한 이틀 뒤 cron/prompt·recurring=false·durable=false/default의 첫 생성과 그 native ID의 첫 삭제만 허용한다. 다른 도구/명령·다른 예약·반복 요청은 거절한다.
+
+[초기 실제 보고서](claude-cron-stop-initial-current.json)와 [모델 0회 재생/정리 확인](claude-cron-stop-bound-current.json)에서 다음을 대조했다.
+
+| 단계 | 결합한 native 근거 | Stop의 예약 개수 |
+| --- | --- | --- |
+| 고정된 이틀 뒤 예약 생성 | 첫 입력 → CronCreate 호출 → 성공 결과/native ID → 첫 답변/Stop | 1 |
+| 동일 native ID 즉시 삭제 | 둘째 입력 → CronDelete 호출 → 성공 결과 → 둘째 답변/Stop | 0 |
+
+native job ID는 구조화된 자체 tool result에서 하나만 식별했다. 첫 응답은 종료됐지만 예약이 남아 있었으므로 전체 업무 완료로 처리하지 않는다. 둘째 Stop의 개수 0도 일반 업무 성공의 충분조건이 아니다. 실제 예약 발화는 0회이며 생성한 예약은 삭제됐다. 예약 재시작/복구·제품 예약 엔진은 검증하지 않았다.
+
+초기 프로그램은 기능 관측 후 서버를 종료했지만 PID를 즉시 검사해 `fixture_process_stopped=false`, 종료 코드 1이었다. 이 진단을 보존하고 정확한 PID가 이후 사라졌음을 따로 확인했다. `cron_replay.py --verify-process-exit`도 소멸 true를 확인했다. 후속 코드는 종료 후 3초 한도 내에서 확인을 반복한다. 이 정리 보강을 이유로 실제 모델 fixture를 재호출하지 않았다.
+
+재생은 원본 입력 UUID·tool ID/성공 결과·native job ID·원문에 고정한 cron/prompt·각 답변/Stop·순서를 대조한다. native ID 변경·Stop의 예약 목록 누락·Stop 중복·삭제 결과의 부모 변경을 실제 기록에서 변조한 4개도 거절했다. 사용자 작업/다른 예약을 조회·삭제하지 않았다.
+
+새 provider 입력/종료 답변은 **2개씩**이며 누적 확인 입력은 **50개**, 종료 답변은 **43개**다. HTTP 추론 요청 수는 측정하지 않았다. 기록 재생과 Ghostty 사용자 확인은 provider 입력을 추가하지 않는다. Phase 0 진행 중·Phase 1 미착수를 유지한다.
 
 ## b57b772 이후 — bridge 실패 경계와 바이너리 근거
 
@@ -459,7 +482,7 @@ harness의 팝업 준비 판정은 잘릴 수 있는 footer 전체 대신 상단
 | 네이티브 대기열·상태 인터페이스 | 격리 서버에서 대기열 접수·자동 시작·순서 확인 | peerProtocol 1·origin.msg_id/수신 UUID·busy/idle·응답 순서 확인 | 같은 대화의 인증된 trajectory/idle/RUNNING 조회·응답 생성 중 전달/후속 답변 확인 |
 | 기존 대화·pane과의 결합 | 격리 서버와 기존 공유 daemon의 테스트 pane 두 개에서 확인. 임의 사용 pane의 자동 결합은 미구현 | 자체 fixture의 명시적 sessionId·pane PID·cwd·원본 입력 대조 확인 | 자체 TUI의 부모 PID/workspace/대화 ID·자체 포트 인증 조회·메모리 bridge 확인. 임의 pane 참여는 미구현 |
 | 직접 입력과 충돌 없는 자동 전달 | 격리 서버의 한글 초안·작업 중 대기열, 공유 daemon의 A/B 대상 구분·초안 유지 확인 | 초안 보존·비병합·원문 제출·busy 전달 순서 확인. 질문 waiting은 현재 turn으로 흡수돼 보류 대상 | 같은 TUI에 native system message 전달·한글 초안 보존/비병합·원문 Enter 제출·step/답변 결합 확인. idle 및 도구 없는 RUNNING fixture 후보 |
-| 업무 완료·마지막 답변 결합 | 격리 turn·답변 결합 확인. 논리적 업무 완료와 대기·실패 조합은 미실증 | 입력/답변·tool_result·Stop, 권한/질문 waiting, 배경 완료 알림/후속 답변, headless/TUI API 오류 확인. 일회 승인 후 peer 응답이 원본 turn에 흡수되는 제한 확인. cron·일반 업무 완료는 미실증 | 입력 step/종료 답변/idle·hook Stop 이유 확인. 일반 업무 완료·배경/오류/권한 조합은 미실증 |
+| 업무 완료·마지막 답변 결합 | 격리 turn·답변 결합 확인. 논리적 업무 완료와 대기·실패 조합은 미실증 | 입력/답변·tool_result·Stop, 권한/질문 waiting, 배경 완료 알림/후속 답변, headless/TUI API 오류 확인. 일회 승인 후 peer 흡수와 예약 생성/삭제 시 Stop의 개수 1→0 확인. cron 발화/복구·일반 업무 완료는 미실증 | 입력 step/종료 답변/idle·hook Stop 이유 확인. 일반 업무 완료·배경/오류/권한 조합은 미실증 |
 | 메인 에이전트의 구조화 명령 | 고정 계획 반환·도구 0 확인. 비활성 Code Mode 고정 알림만 정확히 분류. 실제 등록/위임은 미실증 | 고정 계획·일반 도구 0 확인. 실제 등록/위임은 미실증 | headless 고정 계획·도구 step 0 확인. 실제 등록/위임·강제 도구 차단은 미실증 |
 
 자동 전송 후보는 확인한 fixture/버전/상태에 한정한다. 실제 제품의 초대·복구·상태 경합 검증을 대신하지 않는다.
@@ -472,7 +495,7 @@ harness의 팝업 준비 판정은 잘릴 수 있는 footer 전체 대신 상단
 
 ## 남은 통과 조건
 
-- 실제 사용 터미널·tmux에서 한글 입력기의 조합, 포커스·복사·크기 변경의 세부 판정: M-13. 최초 한글 Ctrl+S 실패는 수정 뒤 F5·Ctrl+S 모두 정상으로 사용자 재확인했다. 다른 조작 전체는 미완료다.
+- 실제 사용 터미널·tmux의 남은 복사/스크롤·제품 UX·다른 환경 판정: M-13. 한글 F5·Ctrl+S는 수정 뒤 정상으로 확인했고, 후속 Ghostty의 한글 조합/F3 왕복·붙여넣기·크기 변경과 초안/커서/포커스도 사용자 확인을 받았다. 자동 IME 계측과 전체 환경 합격은 별도다.
 - 세 서비스의 테스트용 기존 세션 결합·안전한 전달·직접 입력 병행: M-02, M-04. Codex 격리/공유, Claude 확장, Antigravity 동일 TUI bridge를 확인했다. 일반 pane 참여 UX·일반 업무 완료·미실증 배경/API/권한 조합과 상태 경합은 남았다. Claude 질문 waiting의 흡수는 보류 정책을 적용할 제한이다.
 - 업무 완료·질문·권한 대기·실패와 고정한 마지막 답변의 결합: M-07.
 - 메인 provider·모델 선택과 구조화 명령 반환: M-01, M-30.
@@ -545,3 +568,11 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - `python3 -B spikes/claude/peer_race_probe.py --output FILE`: `peer_write_race_boundary_verified`, 실제 자체 socket 7개 관측·모델/provider 제출 0·thread/socket/directory 정리 true. 최종 재실행도 저장한 JSON과 일치했다.
 - 변경된 native idle/working probe는 모델 호출 없이 시작하는 경로가 없어 전체 provider 실증을 반복하지 않았다. 모델 허용 flag 부재와 timeout 0/181의 잘못된 호출 3개는 CLI 시작 전에 종료 코드 2로 차단했다. 전송 wire의 auth/user 두 줄·재검사/쓰기 경계는 공통 helper와 합성 수신측에서 검증했다. 이를 변경된 probe 전체의 native 통과로 표시하지 않는다.
 - 변경 Python 4개 AST·JSON 2개 파싱, 로컬 Markdown 링크 194개·문서 ID 170개·whitespace 검사 통과. 새 JSON의 credential-value 필드가 없고 누적 입력/답변 48개/41개도 유지했다. Go/TUI·tmux·Antigravity는 바꾸지 않아 기존 통과 근거를 유지한다. 제품 대기열/전송 이력/복구와 native 원자적 조건부 접수는 미구현·미검증이다.
+
+## 828cf12 이후 cron·Ghostty 변경 검증
+
+- `python3 -B -m unittest discover -s spikes/claude -p 'test_*.py'`: 29개 통과. 정확한 첫 예약 생성/삭제 gate·재요청/다른 ID/지속 예약 차단·tool 결과/부모/실패 이벤트·누락된 cron 목록·원본/답변/Stop 결합 회귀를 포함한다.
+- 모델 허용 flag가 없는 cron 호출은 실제 CLI 시작 전에 종료 코드 2로 차단했다. 실제 cron fixture의 입력/답변은 2개씩이며 첫 Stop 예약 1개/삭제 뒤 0개를 확인했다. 초기 종료 직후 PID 진단 false는 원문 보고서에 보존했고 후속 소멸은 별도 재생에서 true로 확인했다. 종료 대기를 보강한 코드는 추가 모델 호출 없이 구문/자동 검사로 검증했다.
+- 실제 transcript의 모델 0회 재생과 저장 근거가 일치한다. native ID·cron 개수 누락·Stop 중복·삭제 결과 부모의 실제 기록 변조 4개를 거절했다. 생성한 예약 삭제와 자체 서버/TUI 종료도 대조했다. 실제 발화/복구·제품 예약 엔진은 미검증이다.
+- Ghostty의 한글 조합/F3 왕복·여러 줄 붙여넣기·창 크기 변경 후 초안/커서/포커스 이상 없음은 사용자 확인이다. 자동 IME 이벤트 계측·복사/스크롤·제품 통합·다른 환경 전체의 통과로 표시하지 않는다. Go/TUI 소스는 바꾸지 않아 기존 race/vet/빌드 근거를 유지했다.
+- 변경 Python 5개 AST·JSON 4개 파싱, 로컬 Markdown 링크 202개·문서 ID 170개·whitespace 검사 통과. 새 JSON의 credential-value 필드가 없고 누적 입력/답변 50개/43개를 대조했다. tmux·Antigravity·Go/TUI의 기존 검증은 유지한다.
