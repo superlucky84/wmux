@@ -601,3 +601,11 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 ## ae9e36b 이후 bootstrap WIP 중단 — 2026-11-06
 
 사용자가 집에서 재개하도록 현재 변경 저장/푸시·ctxbin 인계를 요청했다. private pipe readiness·PID/CID/socket identity·충돌 경로 보존·identity에 한정한 정리와 native hook fixture 연결을 구현 중이다. Antigravity 단위 검사 18개는 통과했다. 새 실제 IPC harness 13개와 기존 장애 harness 8개는 아직 실행하지 않았으며 새 성공 근거 JSON을 만들지 않았다. 실패 case별 예상 거절 이유 확인도 다음 작업이다. 모델/provider 입력은 추가하지 않았고 누적 50개/43개다. 이 WIP를 native 연동/제품 가입 전체의 통과로 취급하지 않는다. 재개 순서는 IMPLEMENT의 현재 인계 상태를 따른다.
+
+## 6d07304 이후 한글 조합 표시 관찰 — 2026-11-06
+
+사용자가 현재 데모 TUI에서 한글 자소를 조합하는 중의 표시가 Codex CLI·Claude CLI처럼 자연스럽지 않다고 보고했다. 앞선 Ghostty 확인(조합을 마친 뒤의 초안/커서/포커스 보존)과는 별개 항목이다.
+
+- 코드 확인: `spikes/tui/main.go`의 `newModel`이 `input.SetVirtualCursor(true)`를 설정하고, `View()`는 `tea.View.Cursor`를 설정하지 않는다. bubbles v2.2.1 `textarea.Model.Cursor()`는 가상 커서 모드에서 nil을 반환하며, bubbletea v2.1.1 `tea.View`에는 실제 커서를 지정하는 `Cursor *Cursor` 필드가 있다.
+- 추정 원인: 실제 터미널 커서가 입력 위치에 없어서, 입력기와 터미널이 조합 중 글자를 입력창이 아닌 다른 위치에 그린다. 코드와 라이브러리 소스의 정적 분석이며 IME 이벤트·화면 계측은 하지 않았다.
+- 개선 방향과 판정 기준은 DESIGN의 한글 조합 표시 분석과 M-13의 미통과 항목에 기록했다. 코드·바이너리 변경, 모델/provider 입력, 새 증거 JSON은 없다. 누적 50개/43개 유지.
