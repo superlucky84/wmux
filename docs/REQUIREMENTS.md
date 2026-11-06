@@ -752,6 +752,8 @@ Phase 0에서 Go·Bubble Tea 실증 화면을 구현하고 자동 편집 상태 
 
 2026-11-06 인증 인터페이스 관측: [검증한 캐시 1.5.1](evidence/phase0/antigravity-auth-interface-current.json)의 공개 명령 13개에 인증 상태 전용 경로가 없었다. 추측한 auth/status를 실행하지 않고 authentication=unknown을 유지한다. 메타데이터 자식에만 공식 update opt-out을 적용하고 allowlist/전후 해시를 검사했다. 호스트의 모델 6개 조회 성공과 sandbox 실패를 구분하며 어느 쪽도 계정 로그인/로그아웃 판정으로 승격하지 않는다. 실제 모델 입력은 0회이며 숨은 인터페이스/제품 인증 지원 전체는 미검증이다. RQ-43, M-31, M-33.
 
+2026-11-06 연결 준비 검증 범위: 자체 Antigravity bridge의 소켓 파일 존재만으로 현재 worker의 준비·대상 결합을 확정하지 않는다. 부모-자식 준비 확인과 소유 PID/시작 시각·로컬 포트·고정 대화·socket identity를 결합한다. 기존 파일/소켓/링크를 덮어쓰지 않고 정리 시에도 자신이 생성한 socket만 제거한다. 실제 provider 입력 없이 자체 IPC로 검증하며 제품 가입/복구 전체를 구현한 것으로 확대하지 않는다. RQ-02, RQ-14, RQ-35, M-02, M-18, M-31.
+
 2026-11-06 추가 근거: RQ-34/RQ-35의 전송·재시작 계약을 검증하려고 Antigravity bridge에 자체 HTTP/helper/socket 장애 8개를 모델 0회로 주입했다. helper 시작 전 차단과 시작 뒤 결과 불명을 구분했고 같은 worker에서 재요청을 막았다. worker 재시작은 메모리 장벽을 잃어 같은 합성 dispatch를 다시 실행했으므로 영속 복구 합격은 아니다. 제품 구현은 IC-09/IC-14에 남긴다. Antigravity 캐시의 조회 전후 바이너리 변경도 확인해 버전 근거를 해시에 결합했으며 로그인 전용 판정은 여전히 불명이다. 관련: IC-15, M-10, M-31, M-33.
 
 

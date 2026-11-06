@@ -4,10 +4,15 @@ import json
 import os
 from pathlib import Path
 import re
+import select
+import signal
 import socket
+import stat
 import subprocess
 import time
 import urllib.request
+import urllib.parse
+import uuid
 
 
 class BridgeCallError(ValueError):
@@ -17,6 +22,85 @@ class BridgeCallError(ValueError):
         self.delivery = response.get("delivery")
         self.attempted = response.get("attempted")
         super().__init__(response.get("error", "bridge_call_failed"))
+
+
+class BridgeBootstrapError(ValueError):
+    def __init__(self, reason, worker_pid, worker_reaped):
+        super().__init__(reason)
+        self.worker_pid = worker_pid
+        self.worker_reaped = worker_reaped
+
+
+def socket_identity(path):
+    info = Path(path).lstat()
+    if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid():
+        raise ValueError("bridge_path_not_owned_socket")
+    return info.st_dev, info.st_ino
+
+
+def unlink_owned_socket(path, identity):
+    if not matches_owned_socket(path, identity):
+        return False
+    try:
+        Path(path).unlink()
+        return True
+    except FileNotFoundError:
+        return False
+
+
+def matches_owned_socket(path, identity):
+    if (not isinstance(identity, (list, tuple)) or len(identity) != 2
+            or any(type(value) is not int for value in identity)):
+        return False
+    try:
+        return socket_identity(path) == tuple(identity)
+    except (OSError, ValueError):
+        return False
+
+
+def validate_bootstrap(owner, endpoint, port):
+    path = Path(owner["bridge_socket"])
+    if not path.is_absolute():
+        raise ValueError("bridge_socket_path_not_absolute")
+    parent = path.parent.lstat()
+    if (not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.getuid()
+            or stat.S_IMODE(parent.st_mode) != 0o700):
+        raise ValueError("bridge_directory_not_private")
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        raise ValueError("bridge_socket_path_occupied")
+    parsed = urllib.parse.urlsplit(endpoint)
+    if (type(port) is not int or not 0 < port <= 65535 or parsed.scheme != "http"
+            or parsed.hostname not in ("127.0.0.1", "localhost", "::1") or parsed.port != port
+            or parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path not in ("", "/")):
+        raise ValueError("bridge_endpoint_not_owned_loopback")
+    try:
+        cid_valid = str(uuid.UUID(owner["conversation_id"])) == owner["conversation_id"]
+    except (ValueError, TypeError, AttributeError):
+        cid_valid = False
+    if (type(owner.get("pid")) is not int or owner["pid"] <= 1 or not isinstance(owner.get("start"), str)
+            or not owner["start"] or not cid_valid):
+        raise ValueError("bridge_bootstrap_identity_invalid")
+    return path
+
+
+def reap_failed_worker(pid):
+    if os.waitpid(pid, os.WNOHANG)[0] == pid:
+        return True
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        if os.waitpid(pid, os.WNOHANG)[0] == pid:
+            return True
+        time.sleep(.02)
+    os.kill(pid, signal.SIGKILL)
+    return os.waitpid(pid, 0)[0] == pid
 
 
 def validate_request(value, owner):
@@ -65,38 +149,92 @@ def read_trajectory(endpoint, csrf, conversation_id):
     return checked_trajectory(json.loads(body), conversation_id)
 
 
-def start_bridge(owner, endpoint, port, csrf, agentapi):
-    """Fork an owned, bounded-lifetime fixture worker without writing credentials."""
+def start_bridge(owner, endpoint, port, csrf, agentapi, *, ready_timeout=5, ready_record=None):
+    """Return an owned worker PID only after its private readiness handshake."""
+    path = validate_bootstrap(owner, endpoint, port)
+    if ready_record is not None and not isinstance(ready_record, dict):
+        raise ValueError("bridge_ready_record_invalid")
+    if not 0 < ready_timeout <= 5:
+        raise ValueError("bridge_ready_timeout_invalid")
+    verify_owner(owner, port)
     if not Path(agentapi).is_absolute() or not os.access(agentapi, os.X_OK):
         raise ValueError("native_agentapi_executable_missing")
     prefix = None
     for candidate in (("agentapi",), ()):
-        help_result = subprocess.run([agentapi, *candidate, "send-message", "--help"],
-                                     capture_output=True, timeout=5)
+        help_result = subprocess.run([agentapi, *candidate, "send-message", "--help"], capture_output=True, timeout=5)
         if help_result.returncode == 0 and b"Usage: agentapi send-message" in help_result.stdout + help_result.stderr:
             prefix = candidate
             break
     if prefix is None:
         raise ValueError("native_agentapi_send_interface_unknown")
-    pid = os.fork()
+    read_fd, ready_fd = os.pipe()
+    try:
+        pid = os.fork()
+    except OSError:
+        os.close(read_fd)
+        os.close(ready_fd)
+        raise
     if pid:
-        return pid
+        os.close(ready_fd)
+        try:
+            data = b""
+            deadline = time.monotonic() + ready_timeout
+            while b"\n" not in data and len(data) < 4096:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not select.select([read_fd], [], [], remaining)[0]:
+                    raise ValueError("bridge_ready_timeout")
+                part = os.read(read_fd, 4096 - len(data))
+                if not part:
+                    raise ValueError("bridge_ready_pipe_closed")
+                data += part
+            packet = json.loads(data)
+            if (not isinstance(packet, dict) or packet.get("ready") is not True or packet.get("pid") != pid
+                    or packet.get("conversation_id") != owner["conversation_id"]
+                    or packet.get("socket_identity") != list(socket_identity(path))
+                    or stat.S_IMODE(path.lstat().st_mode) != 0o600):
+                raise ValueError("bridge_ready_identity_mismatch")
+            if ready_record is not None:
+                ready_record.update(packet)
+            return pid
+        except (OSError, ValueError) as error:
+            reaped = reap_failed_worker(pid)
+            reason = str(error) if isinstance(error, ValueError) else type(error).__name__
+            raise BridgeBootstrapError(reason, pid, reaped) from None
+        finally:
+            os.close(read_fd)
+    os.close(read_fd)
     try:
         os.setsid()
+        def terminate(unused_signal, unused_frame):
+            raise SystemExit()
+        signal.signal(signal.SIGTERM, terminate)
         descriptor = os.open(os.devnull, os.O_RDWR)
         for target in (0, 1, 2):
             os.dup2(descriptor, target)
         if descriptor > 2:
             os.close(descriptor)
         os.umask(0o077)
-        path = Path(owner["bridge_socket"])
-        reserved = False
-        delivery = "not_sent"
+        _serve_bridge(owner, endpoint, port, csrf, agentapi, prefix, ready_fd)
+    finally:
+        os._exit(0)
+
+
+def _serve_bridge(owner, endpoint, port, csrf, agentapi, prefix, ready_fd):
+    path = Path(owner["bridge_socket"])
+    identity = None
+    reserved, delivery = False, "not_sent"
+    try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
             server.bind(str(path))
+            identity = socket_identity(path)
             os.chmod(path, 0o600)
             server.listen(1)
             server.settimeout(1)
+            packet = {"ready": True, "pid": os.getpid(), "conversation_id": owner["conversation_id"],
+                      "socket_identity": list(identity)}
+            os.write(ready_fd, (json.dumps(packet) + "\n").encode())
+            os.close(ready_fd)
+            ready_fd = -1
             deadline = time.monotonic() + 180
             while time.monotonic() < deadline:
                 try:
@@ -160,12 +298,17 @@ def start_bridge(owner, endpoint, port, csrf, agentapi):
                             connection.sendall((json.dumps(result) + "\n").encode())
                         except OSError:
                             pass
-        try:
-            path.unlink()
-        except FileNotFoundError:
-            pass
+    except BaseException as error:
+        if ready_fd >= 0:
+            try:
+                os.write(ready_fd, (json.dumps({"ready": False, "error": type(error).__name__}) + "\n").encode())
+            except OSError:
+                pass
+        raise
     finally:
-        os._exit(0)
+        if ready_fd >= 0:
+            os.close(ready_fd)
+        unlink_owned_socket(path, identity)
 
 
 def call(path, conversation_id, operation, **fields):

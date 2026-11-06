@@ -205,6 +205,8 @@ Antigravity 메타데이터 근거: [바이너리 이력](evidence/phase0/antigr
 
 인증 인터페이스 결과: [1.5.1 공개 도움말 감사](evidence/phase0/antigravity-auth-interface-current.json)는 archive SHA512와 바이너리 SHA256을 확인하고 version/help만 실행했다. 공개 root 13개에 auth/login/account/whoami/status가 없었고 인증 상태 조회는 0회다. 설명/예시의 단어를 실제 명령으로 해석하지 않으며, 광고되지 않은 명령을 시도하지 않는다. authentication=unknown을 유지하고 숨은/비공개 인터페이스의 부재로 확대하지 않는다. 공유 메타데이터 runner는 version/help/models/help-topic만 허용하고 자식에 update opt-out을 전달한다. [호스트 조회](evidence/phase0/antigravity-metadata-optout-current.json)는 모델 6개와 전후 해시 일치를 통과했지만 [sandbox 조회](evidence/phase0/antigravity-metadata-optout-sandbox-current.json)는 models 종료 코드 1이었다. 환경 차이를 계정 로그아웃으로 취급하지 않는다. 모델/provider 입력·추가 로그인·shell 설정 변경은 0회이며, 이전 바이너리 교체의 원인은 여전히 미확정이다. M-31, M-33.
 
+2026-11-06 bridge bootstrap 계획(ae9e36b 이후): 별도 Phase 0 bridge의 부모는 fork PID 반환만으로 준비 완료를 선언하지 않는다. private parent/child pipe로 listen 완료·worker PID·고정 CID·소켓 dev/inode를 확인한 뒤 반환한다. bootstrap은 private directory/미사용 경로·loopback endpoint/포트·소유 PID/시작 시각을 확인한다. 기존 파일/소켓/symlink는 보존하고 준비 실패 worker는 자체 PID만 회수한다. 종료 시 현재 경로의 dev/inode/type이 처음 만든 소켓과 같을 때만 unlink한다. 새 registry/데몬/가입 DB는 구현하지 않고 자체 HTTP/helper/IPC로 정상 준비·충돌·잘못된 대상·소켓 교체/정리를 모델 0회로 검증한다. 기존 send의 상태/결과 불명/재전송 금지 계약은 유지한다. M-02, M-18, M-31.
+
 ### 5.1. 어댑터의 공통 계약
 
 `probe`, `bind`, `observe`, `readReplies`, `submit`, `interrupt`, `resume`, `restart`, `listModels`를 책임별 인터페이스로 분리한다. 지원 기능별 결과는 `verified`, `limited`, `unsupported`, `unknown`으로 반환하고 근거 버전·검증 일자와 이유를 기록한다.

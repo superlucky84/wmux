@@ -59,6 +59,8 @@
 
 - M-31, M-33 후속 결과: [캐시 1.5.1 감사](evidence/phase0/antigravity-auth-interface-current.json)의 공개 root 13개에 인증 상태 전용 경로가 없어 인증 조회/추측 명령을 실행하지 않고 unknown을 유지했다. 자식 환경의 auto-update opt-out·메타데이터 allowlist·archive/전후 해시도 확인했다. [호스트 목록 6개](evidence/phase0/antigravity-metadata-optout-current.json)와 [sandbox 목록 실패](evidence/phase0/antigravity-metadata-optout-sandbox-current.json)는 구분하며 실패를 계정 로그아웃으로 보지 않는다. 모델/provider 입력·로그인/로그아웃·전역 설정 변경은 없다. 숨은 인터페이스와 제품 인증 지원 전체는 미검증이다.
 
+- M-02, M-18, M-31 bootstrap 검증 계획: 자체 bridge의 listen 완료를 parent/child pipe·worker PID·고정 대화·socket identity로 확인한다. 기존 파일/소켓/링크·잘못된 endpoint/owner는 차단하고 정리는 자신이 만든 socket만 제거한다. 실패 worker/자체 fixture 회수도 확인한다. 실제 provider 입력·제품 임의 pane 가입/복구는 별도다.
+
 - 세부 근거: [실증 기록](evidence/phase0/RESULTS.md).
 
 ## 첫 대체 버전

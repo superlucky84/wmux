@@ -597,3 +597,7 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - auth/status·login·print·update·install·잘못된 help topic의 6개 모의 호출이 allowlist에서 subprocess 시작 전에 차단됐다. 설명/예시의 auth/status를 명령으로 취급하지 않는 회귀도 통과했다.
 - 실제 캐시 1.5.1 공개 root 13개·인증 상태 조회 0·model/provider 입력 0. 호스트 목록 6개와 sandbox 실패를 구분했다. 세 보고서의 archive/전후 바이너리 해시와 child update opt-out을 대조했다. 최종 parser로 보존한 실제 공개 도움말을 재생한 목록/해시도 저장 근거와 일치했다.
 - 변경 Python 4개 AST·JSON 4개 파싱, 로컬 Markdown 링크 214개·문서 ID 170개·whitespace 검사 통과. 인증값 필드는 기록하지 않았으며 credential_files_read_directly=false 같은 정책 표식과 구분했다. 누적 입력/답변 50개/43개를 유지하고 Claude 29개·cron/Ghostty·기존 tmux/Go/TUI 검증도 유지한다. 전용 인증 경로/제품 준비 전체가 검증된 것은 아니다.
+
+## ae9e36b 이후 bootstrap WIP 중단 — 2026-11-06
+
+사용자가 집에서 재개하도록 현재 변경 저장/푸시·ctxbin 인계를 요청했다. private pipe readiness·PID/CID/socket identity·충돌 경로 보존·identity에 한정한 정리와 native hook fixture 연결을 구현 중이다. Antigravity 단위 검사 18개는 통과했다. 새 실제 IPC harness 13개와 기존 장애 harness 8개는 아직 실행하지 않았으며 새 성공 근거 JSON을 만들지 않았다. 실패 case별 예상 거절 이유 확인도 다음 작업이다. 모델/provider 입력은 추가하지 않았고 누적 50개/43개다. 이 WIP를 native 연동/제품 가입 전체의 통과로 취급하지 않는다. 재개 순서는 IMPLEMENT의 현재 인계 상태를 따른다.

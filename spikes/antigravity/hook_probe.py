@@ -18,7 +18,7 @@ import urllib.parse
 import urllib.request
 import uuid
 
-from local_bridge import call as bridge_call, start_bridge
+from local_bridge import call as bridge_call, matches_owned_socket, start_bridge, unlink_owned_socket
 
 
 def loopback_endpoint(address):
@@ -114,7 +114,10 @@ def collect(args):
     if args.event == "CommandChild" and owner.get("bridge_socket"):
         if not local or result.get("rpc_http_status") != 200 or not result.get("local_port_owned"):
             raise ValueError("bridge_requires_owned_authenticated_local_rpc")
-        result["bridge_pid"] = start_bridge(owner, local[0], local[1], csrf, os.environ.get("ANTIGRAVITY_AGENTAPI_EXE", ""))
+        registration = {}
+        result["bridge_pid"] = start_bridge(owner, local[0], local[1], csrf, os.environ.get("ANTIGRAVITY_AGENTAPI_EXE", ""),
+                                             ready_record=registration)
+        result.update(bridge_ready_verified=True, bridge_socket_identity=registration["socket_identity"])
     descriptor = os.open(args.output, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
         os.write(descriptor, (json.dumps(result) + "\n").encode())
@@ -343,7 +346,11 @@ def main():
             if args.bridge_delivery:
                 report["status"] = "unverified"
                 cid = rows[0]["conversation_id"]
-                wait(lambda: bridge_socket.exists(), "owned_bridge_not_ready", 5)
+                registrations = [row for row in rows if row.get("event") == "CommandChild" and row.get("bridge_ready_verified") is True]
+                if len(registrations) != 1 or not matches_owned_socket(bridge_socket, registrations[0].get("bridge_socket_identity")):
+                    raise RuntimeError("owned_bridge_ready_identity_missing")
+                report["bridge_ready_verified"] = True
+                report["bridge_socket_identity"] = registrations[0]["bridge_socket_identity"]
                 report["bridge_socket_mode"] = oct(bridge_socket.stat().st_mode & 0o777)
                 if report["bridge_socket_mode"] != "0o600":
                     raise RuntimeError("owned_bridge_socket_permissions_invalid")
@@ -358,6 +365,8 @@ def main():
                             yield from strings(item)
 
                 def snapshot():
+                    if not matches_owned_socket(bridge_socket, report["bridge_socket_identity"]):
+                        raise RuntimeError("owned_bridge_socket_identity_changed")
                     raw = bridge_call(bridge_socket, cid, "snapshot")["trajectory"]
                     trajectory = raw.get("trajectory", raw)
                     steps = trajectory.get("steps") if isinstance(trajectory, dict) else None
@@ -419,6 +428,8 @@ def main():
                 tmux("send-keys", "-t", "fixture:0.0", "-l", "--", "\x1b[200~" + draft + "\x1b[201~")
                 wait(lambda: draft in composer(), "native_draft_not_visible", 5)
                 report.update(dispatch_id=dispatch_id, delivery="delivery_unknown", automatic_retry=False)
+                if not matches_owned_socket(bridge_socket, report["bridge_socket_identity"]):
+                    raise RuntimeError("owned_bridge_socket_identity_changed")
                 report["agentapi_send_result"] = bridge_call(bridge_socket, cid, "send", dispatch_id=dispatch_id, prompt=peer_prompt)
                 report["model_submissions"] += 1
                 if report["agentapi_send_result"].get("exit_code") != 0:
@@ -459,13 +470,15 @@ def main():
             report["events"] = events()
             if args.bridge_delivery:
                 cids = {row["conversation_id"] for row in report["events"]}
+                registrations = [row for row in report["events"] if row.get("bridge_ready_verified") is True]
+                identity = registrations[0].get("bridge_socket_identity") if len(registrations) == 1 else None
                 try:
-                    if bridge_socket.exists() and len(cids) == 1:
+                    if matches_owned_socket(bridge_socket, identity) and len(cids) == 1:
                         bridge_call(bridge_socket, next(iter(cids)), "quit")
                         deadline = time.monotonic() + 3
-                        while bridge_socket.exists() and time.monotonic() < deadline:
+                        while matches_owned_socket(bridge_socket, identity) and time.monotonic() < deadline:
                             time.sleep(.05)
-                    report["bridge_stopped"] = not bridge_socket.exists()
+                    report["bridge_stopped"] = not matches_owned_socket(bridge_socket, identity) if identity is not None else False
                 except (OSError, ValueError):
                     report["bridge_stopped"] = False
                 for row in report["events"]:
@@ -481,11 +494,9 @@ def main():
                                             capture_output=True, text=True, timeout=3)
                     stopped = str(state) not in actual.stdout or str(Path(__file__).resolve()) not in actual.stdout
                     report["owned_bridge_process_stopped"] = stopped
-                    if stopped and bridge_socket.exists():
-                        info = bridge_socket.lstat()
-                        if stat.S_ISSOCK(info.st_mode) and info.st_uid == os.getuid():
-                            bridge_socket.unlink()
-                    report["bridge_stopped"] = stopped and not bridge_socket.exists()
+                    if stopped:
+                        unlink_owned_socket(bridge_socket, identity)
+                    report["bridge_stopped"] = stopped and identity is not None and not matches_owned_socket(bridge_socket, identity)
             try:
                 tmux("kill-server")
                 report["fixture_stopped"] = True
