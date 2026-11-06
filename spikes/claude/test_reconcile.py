@@ -1,7 +1,8 @@
 import copy
+import hashlib
 import unittest
 
-from reconcile import ProbeFailure, peer_queued_attachment, peer_receipt, terminal_reply
+from reconcile import ProbeFailure, bound_terminal_stop, peer_queued_attachment, peer_receipt, terminal_reply
 
 
 SID = "11111111-1111-4111-8111-111111111111"
@@ -18,6 +19,21 @@ def receipt():
 
 
 class ReconciliationTests(unittest.TestCase):
+    def test_peer_stop_never_completes_cancelled_original_input(self):
+        original = {"sessionId": SID, "type": "user", "uuid": "original", "message": {"content": "cancelled work"}}
+        peer = receipt()
+        peer["parentUuid"] = "original"
+        reply = {"sessionId": SID, "type": "assistant", "uuid": "reply", "parentUuid": INPUT,
+                 "message": {"id": "native-peer-answer", "stop_reason": "end_turn", "content": "DONE"}}
+        stop = {"session_id": SID, "event": "Stop", "last_assistant_message_sha256": hashlib.sha256(b"DONE").hexdigest()}
+        rows = [original, peer, reply]
+        self.assertIsNone(bound_terminal_stop(rows, [stop], SID, "original", "DONE"))
+        self.assertEqual((reply, stop), bound_terminal_stop(rows, [stop], SID, INPUT, "DONE"))
+        self.assertIsNone(bound_terminal_stop(rows, [dict(stop, session_id="other")], SID, INPUT, "DONE"))
+        self.assertIsNone(bound_terminal_stop(rows, [dict(stop, event="StopFailure")], SID, INPUT, "DONE"))
+        with self.assertRaisesRegex(ProbeFailure, "terminal_stop_ambiguous"):
+            bound_terminal_stop(rows, [stop, stop], SID, INPUT, "DONE")
+
     def test_queued_peer_attachment_does_not_become_a_separate_user_receipt(self):
         item = {"sessionId": SID, "type": "attachment", "uuid": INPUT,
                 "attachment": {"type": "queued_command", "source_uuid": INPUT, "delivery_id": DISPATCH,

@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "provider": "claude",
+  "fixture_session_id": "9ff3bc2d-69b8-4332-804b-6802d45bd991",
+  "model_calls": 2,
+  "status": "interaction_observation_verified",
+  "automatic_delivery": "ineligible_for_waiting",
+  "settings_sources": "explicit settings; native peer mode; tools restricted by --tools",
+  "checks": {
+    "startup_hook": true,
+    "peer_preflight": {
+      "peer_protocol": 1,
+      "messaging_socket_present": true,
+      "registry_keys": [
+        "cwd",
+        "entrypoint",
+        "kind",
+        "messagingSocketPath",
+        "name",
+        "nameSince",
+        "nameSource",
+        "peerFeatures",
+        "peerProtocol",
+        "pid",
+        "pidDomain",
+        "procStart",
+        "sessionId",
+        "startedAt",
+        "status",
+        "statusUpdatedAt",
+        "tmux",
+        "updatedAt",
+        "version"
+      ]
+    },
+    "permission_wait": {
+      "event": "PermissionRequest",
+      "native_status": "waiting",
+      "tool_use_id": null
+    },
+    "peer_permission": {
+      "dispatch_id": "94774c11-ca14-4733-998d-f4c6ee6ba228",
+      "native_status_at_send": "waiting",
+      "delivery": "accepted",
+      "automatic_retry": false,
+      "sender_pid": 9909,
+      "waiting_state_automatic_delivery": "ineligible",
+      "permission_preserved_after_send": true,
+      "native_user_uuid": "ed34ef95-759d-4aae-983f-c0eec21dd047",
+      "native_turn_position": {
+        "promptIndex": 1,
+        "turnIndex": 2
+      },
+      "sender_pid_verified": true,
+      "peer_reply_id": "msg_011CgkpT7MShpTCiWQKcEiSV",
+      "reply_bound_to_stop": true,
+      "stop_background_tasks_count": 0,
+      "stop_session_crons_count": 0
+    },
+    "permission_cancel": {
+      "native_tool_use_id": "toolu_01NDJU8SyzcT8YG7wuNgxdJ7",
+      "native_error_result": true,
+      "stop_event_observed": true,
+      "input_uuid": "e3018236-3f49-436a-b803-282ca1f774a3"
+    },
+    "denied_command_not_executed": true
+  },
+  "claude_version": "2.1.311 (Claude Code)",
+  "fixture_pid": 9957,
+  "logical_work_completion": "not_inferred_from_stop",
+  "fixture_stopped": true,
+  "events": [
+    {
+      "event": "SessionStart",
+      "session_id": "9ff3bc2d-69b8-4332-804b-6802d45bd991",
+      "revision": "startup",
+      "observed_ns": 1793929057667553000,
+      "source": "startup"
+    },
+    {
+      "event": "UserPromptSubmit",
+      "session_id": "9ff3bc2d-69b8-4332-804b-6802d45bd991",
+      "revision": "startup",
+      "observed_ns": 1793929057930806000,
+      "prompt_sha256": "fe09fbd085fa1bb51fd2e6ead610f5a754bc01589573dd4d809e8438a5a220a7"
+    },
+    {
+      "event": "PreToolUse",
+      "session_id": "9ff3bc2d-69b8-4332-804b-6802d45bd991",
+      "revision": "startup",
+      "observed_ns": 1793929059607985000,
+      "tool_name": "Bash",
+      "tool_use_id": "toolu_01NDJU8SyzcT8YG7wuNgxdJ7"
+    },
+    {
+      "event": "PermissionRequest",
+      "session_id": "9ff3bc2d-69b8-4332-804b-6802d45bd991",
+      "revision": "startup",
+      "observed_ns": 1793929059663947000,
+      "tool_name": "Bash"
+    },
+    {
+      "event": "UserPromptSubmit",
+      "session_id": "9ff3bc2d-69b8-4332-804b-6802d45bd991",
+      "revision": "startup",
+      "observed_ns": 1793929060384364000,
+      "prompt_sha256": "d626cbf1696e4050eca6d83c7ee928e79a64cc5ad9c62218517128401851114c"
+    },
+    {
+      "event": "Stop",
+      "session_id": "9ff3bc2d-69b8-4332-804b-6802d45bd991",
+      "revision": "startup",
+      "observed_ns": 1793929061315704000,
+      "last_assistant_message_sha256": "4d9ceb92358ffff29ba99f6767ce422d0d3c8249348120dfd38119782f158d75",
+      "background_tasks_count": 0,
+      "session_crons_count": 0,
+      "background_tasks": [],
+      "stop_hook_active": false
+    }
+  ]
+}

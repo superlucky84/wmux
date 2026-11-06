@@ -15,6 +15,8 @@
 
 ## Phase 0 부분 근거
 
+- 2026-11-06 M-13 사용자 피드백/재확인: 한글 상태의 Ctrl+S 실패에 F5 제출·한글/물리 Ctrl+S 처리를 보강했다. 갱신한 실행 파일에서 사용자가 F5·Ctrl+S 모두 정상이라고 확인했다. 터미널 이름과 다른 조합·포커스·복사·스크롤 조작 전체는 확인되지 않았다.
+
 - M-01 관련: 사용자 일반 터미널에서 Codex stdio 초기화·모델 목록을 조회했다. 메인 에이전트의 모델 작업과 자연어 지시는 아직 검증하지 않았다.
 - M-04 관련: 격리된 합성 tmux 세션에서 작성 중인 입력과 관제 입력이 합쳐지는 것을 사용자가 재현했다. 안전한 제품 전달의 합격은 아니다.
 - M-02, M-04, M-07 관련(Codex): 초기 실행은 사용 한도로 차단됐다. 2026-11-04 집 PC의 격리 app-server·tmux에서 실제 TUI thread 결합, 한글 초안 보존·원문 제출, 네이티브 대기열 clientId·답변 결합, 진행 중 turn 뒤 순서를 모델 호출 5회로 확인했다. 공유 daemon의 기존 pane·세션 대응과 논리적 업무 완료 판정 전체는 남았다. [Codex 격리 결과](evidence/phase0/codex-live-home.json).
@@ -42,7 +44,9 @@
 - M-10 관련(저장 후보): [SQLite driver](evidence/phase0/sqlite-driver-home.json)는 CGo 비활성 상태의 합성 DB에서 트랜잭션/제약·WAL 읽기/쓰기·단일 claim·프로세스 종료 복구 5개 검사를 통과했다. 제품 저장·외부 전송 결과 불명 복구와 다른 OS 런타임 검증은 별도다.
 - M-13, M-34 후속 결과: [tmux 팝업](evidence/phase0/tmux-popup-scoped-home.json)은 별도 3.5a 서버·같은 window·두 PTY client에서 호출 client만 이동/복귀하고 입력을 해당 대상에만 보내는 것을 확인했다. 취소/왕복/리사이즈의 한글 초안·커서 보존·동일 pane ID의 새 PID 거절·필수 flag 부재 차단·caller 연결 종료 시 다른 client 무전환도 통과했다(모델 0회). 제품 키 설치·실제 소속/탑별 편집 상태·다른 버전/window/session과 실제 입력기 조합은 별도다.
 - M-02, M-04, M-07 후속 결과: [Antigravity 작업 중 전달](evidence/phase0/antigravity-working-bound-home.json)은 전송 직전 RUNNING·원래 1~400 전체 응답 뒤 별도 peer 답변·한글 초안 보존/비병합/원문 제출을 입력 4개로 통과했다. [첫 중단](evidence/phase0/antigravity-working-home.json)은 bootstrap 답변의 중복 필드를 원인으로 후속 전송 0회였고, [자체 기록 재생](evidence/phase0/antigravity-response-field-replay-home.json)으로 추가 모델 호출 없이 원인/필드를 대조했다. 도구/질문/권한/배경/실패 중 전달과 일반 업무 완료는 별도다.
-- M-34 남은 실증: 다른 tmux 버전·window/session 간 이동·제품의 소속/가입 세대·탑별 편집 상태 수명·사용자 단축키의 확정/설치를 확인한다. 위 별도 서버의 합성 pane 통과와 구분한다.
+- M-34 추가 결과: [같은 window](evidence/phase0/tmux-popup-window-current.json)와 [다른 session](evidence/phase0/tmux-popup-cross-session-current.json)에서 호출 client 한정 이동·왕복·초안/커서를 확인했다. window 선택이 같은 session의 다른 client도 이동하는 현상을 재현해 해당 경로를 차단했다. callback 직전 window 변경·link·PID 교체 거절도 통과했다. 기존 대기열의 pane 표시는 [진단](evidence/phase0/tmux-popup-context-diagnostic-current.json)처럼 오래된 값일 수 있어 새 물리 키 문맥·실제 입력으로 대조한다.
+- M-34 남은 실증: 다른 tmux 버전·임의 window 이동 대안·제품 소속/가입 세대·탑별 편집 상태 수명·전역 호출 키 확정/설치. 다른 session의 이미 선택된 window 이동 통과와 구분한다.
+- M-04, M-07, M-31 권한 peer 결과: [실제 관측](evidence/phase0/claude-permission-peer-current.json)과 [재생](evidence/phase0/claude-permission-peer-bound-current.json)에서 권한 화면 유지·Esc 취소·명령 무실행·별도 peer turn/답변/Stop을 입력 2개로 확인했다. 원본은 취소돼 종료 답변이 없고 peer Stop을 원본 완료로 붙이지 않는다. waiting 자동 전달은 계속 보류다.
 - 세부 근거: [실증 기록](evidence/phase0/RESULTS.md).
 
 ## 첫 대체 버전
@@ -138,6 +142,7 @@ Refs: RQ-01, RQ-34, RQ-35, RQ-36, UC-18, UC-19
 Refs: RQ-26, RQ-31, QG-01, QG-02, QG-03, QG-04, QG-05, UC-13, UC-16
 
 - [ ] 한글 조합·영문 혼합·여러 줄·긴 붙여넣기 중 이벤트를 발생시키고, 스크롤·포커스·pane 크기를 바꾼다.
+- [x] 2026-11-06 현재 PC에서 사용자가 한글 상태의 F5·Ctrl+S 제출을 확인했다. F5·Ctrl+S·Ctrl+Enter/한글 키 이벤트 자동 검사와 Enter/paste/목록의 비제출 회귀도 통과했다. 실제 provider 전송은 없는 데모 동작이다.
 - 합격 기준: 작성 중인 내용·커서·포커스·읽던 위치가 보존되고 의도치 않게 제출되지 않는다. 좁은 화면에서도 대상과 공유·정지 상태를 식별한다.
 
 ### M-14. 검색·그룹·주의 목록·알림

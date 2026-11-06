@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "status": "tmux_popup_navigation_verified",
+  "model_submissions": 0,
+  "isolated_server": true,
+  "global_configuration_changed": false,
+  "layout": "same-window",
+  "checks": {
+    "cancel_preserves_cursor_and_draft": true,
+    "session_selection": {
+      "launch_id": "2b353bbbf8ef4d7294e6df1efd090b52",
+      "phase": "finished",
+      "caller_pid": 85849,
+      "before": {
+        "85849": {
+          "pid": 85849,
+          "name": "/dev/ttys051",
+          "created": "1793928828",
+          "session": "$0",
+          "pane": "%0",
+          "flags": "attached,focused,active-pane,UTF-8",
+          "window": "@0"
+        },
+        "85850": {
+          "pid": 85850,
+          "name": "/dev/ttys052",
+          "created": "1793928828",
+          "session": "$0",
+          "pane": "%0",
+          "flags": "attached,focused,ignore-size,UTF-8"
+        }
+      },
+      "intent": {
+        "schema_version": 1,
+        "kind": "session",
+        "tower_id": "auth",
+        "session_id": "auth-claude"
+      },
+      "outcome": "moved",
+      "target_pane": "%1",
+      "target_session": "$0",
+      "after": {
+        "85849": {
+          "pid": 85849,
+          "name": "/dev/ttys051",
+          "created": "1793928828",
+          "session": "$0",
+          "pane": "%0",
+          "flags": "attached,focused,active-pane,UTF-8"
+        },
+        "85850": {
+          "pid": 85850,
+          "name": "/dev/ttys052",
+          "created": "1793928828",
+          "session": "$0",
+          "pane": "%0",
+          "flags": "attached,focused,ignore-size,UTF-8"
+        }
+      },
+      "callback_context_pane": "%0",
+      "native_context_panes": {
+        "caller": "%1",
+        "other": "%0"
+      },
+      "physical_input_reached_target_only": true
+    },
+    "tower_return_preserves_original_edit_position": true,
+    "same_pane_new_pid_rejected": true,
+    "popup_resize_preserves_underlying_edit": true,
+    "select_window_moves_both_clients_baseline": true,
+    "inactive_window_rejected_without_changing_other_clients_or_draft": true,
+    "native_callback_rejects_window_linked_after_preflight": true,
+    "native_callback_rejects_pid_changed_after_preflight": true,
+    "missing_client_flag_blocks_navigation": true,
+    "disconnected_caller_never_retargets_other_client": true
+  },
+  "tmux_version": "tmux 3.5a",
+  "native_commands_available": {
+    "display-popup": true,
+    "switch-client": true
+  },
+  "fixture_stopped": true,
+  "owned_clients_stopped": true
+}

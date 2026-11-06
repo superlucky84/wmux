@@ -50,6 +50,56 @@ func TestMultilineBracketedPasteDoesNotSubmit(t *testing.T) {
 	}
 }
 
+func TestSubmitKeysPreserveKoreanMessageAndDoNotSubmitTwice(t *testing.T) {
+	keys := map[string]tea.KeyPressMsg{
+		"function key":     {Code: tea.KeyF5},
+		"latin control":    {Code: 's', Mod: tea.ModCtrl},
+		"logical latin":    {Code: 's', BaseCode: 'j', Mod: tea.ModCtrl},
+		"korean consonant": {Code: 'ㄴ', Mod: tea.ModCtrl},
+		"korean leading":   {Code: 'ᄂ', Mod: tea.ModCtrl},
+		"physical key":     {Code: 'ㄴ', BaseCode: 's', Mod: tea.ModCtrl},
+		"control enter":    {Code: tea.KeyEnter, Mod: tea.ModCtrl},
+	}
+	for name, key := range keys {
+		t.Run(name, func(t *testing.T) {
+			m := newModel(110, 34)
+			draft := "한글 입력 상태\n두 번째 줄도 보존"
+			m.input.SetValue(draft)
+			before := len(m.entries)
+			m.Update(key)
+			if m.input.Value() != "" || len(m.entries) != before+2 || m.entries[before] != "사용자  ·  "+draft {
+				t.Fatal("submit did not append the original draft exactly once and clear the editor")
+			}
+			m.Update(key)
+			if len(m.entries) != before+2 {
+				t.Fatal("repeated submit appended an empty message")
+			}
+		})
+	}
+}
+
+func TestKoreanTypingAndPasteAreNeverSubmitShortcuts(t *testing.T) {
+	for _, key := range []tea.KeyPressMsg{
+		{Code: 'ㄴ', Text: "ㄴ"}, {Code: 'ᄂ', Text: "ᄂ"}, {Code: 's', Text: "s"},
+		{Code: 'ㄴ', Mod: tea.ModAlt}, {Code: 'ㄴ', BaseCode: 'j', Mod: tea.ModCtrl},
+		{Code: tea.KeyF5, Mod: tea.ModCtrl}, {Code: tea.KeyEnter},
+	} {
+		m := newModel(110, 34)
+		m.input.SetValue("작성 중")
+		before := len(m.entries)
+		m.Update(key)
+		if len(m.entries) != before {
+			t.Fatalf("typing or editing key unexpectedly submitted: %+v", key)
+		}
+	}
+	m := newModel(110, 34)
+	before := len(m.entries)
+	m.Update(tea.PasteMsg{Content: "ㄴᄂs\n한글"})
+	if m.input.Value() != "ㄴᄂs\n한글" || len(m.entries) != before {
+		t.Fatal("paste changed or submitted Korean text")
+	}
+}
+
 func TestHistoryAnchorIsPreservedWhenNewEntryArrives(t *testing.T) {
 	m := newModel(110, 34)
 	m.logOffset = 2

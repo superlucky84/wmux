@@ -96,7 +96,7 @@ func newModel(width, height int) *model {
 			"A  ·  로그인 기능을 구현하고 있습니다. 다음 작업은 아직 등록하지 않았습니다.",
 			"B  ·  테스트 실행 권한 확인을 기다리고 있습니다.",
 			"C  ·  의존성 조사 결과를 정리했습니다.",
-			"관제  ·  한글·여러 줄·붙여넣기를 입력해 보세요. Ctrl+S로 전달 내용을 미리 봅니다.",
+			"관제  ·  한글·여러 줄·붙여넣기를 입력해 보세요. F5 또는 Ctrl+S로 전달 내용을 미리 봅니다.",
 		},
 	}
 	m.resize(width, height)
@@ -130,6 +130,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.picker.open {
 			return m, m.updatePicker(msg)
 		}
+		if isSubmitKey(msg) {
+			if value := strings.TrimSpace(m.input.Value()); value != "" {
+				m.appendEntry("사용자  ·  " + value)
+				m.appendEntry("관제  ·  입력 미리보기입니다. 실제 세션으로 전송하지 않았습니다.")
+				m.input.Reset()
+			}
+			return m, nil
+		}
 		switch msg.String() {
 		case "tab", "shift+tab":
 			m.listFocus = !m.listFocus
@@ -159,13 +167,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "pgdown":
 			m.logOffset = max(0, m.logOffset-3)
 			return m, nil
-		case "ctrl+s", "ctrl+enter":
-			if value := strings.TrimSpace(m.input.Value()); value != "" {
-				m.appendEntry("사용자  ·  " + value)
-				m.appendEntry("관제  ·  입력 미리보기입니다. 실제 세션으로 전송하지 않았습니다.")
-				m.input.Reset()
-			}
-			return m, nil
 		}
 		if m.listFocus {
 			switch msg.String() {
@@ -193,6 +194,23 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+func isSubmitKey(key tea.KeyPressMsg) bool {
+	if key.Mod == 0 && key.Code == tea.KeyF5 {
+		return true
+	}
+	if key.Mod != tea.ModCtrl {
+		return false
+	}
+	if key.Code == tea.KeyEnter || key.Code == 's' || key.Code == 'S' {
+		return true
+	}
+	if key.BaseCode != 0 {
+		return key.BaseCode == 's' || key.BaseCode == 'S'
+	}
+	// Korean two-set input can report the S key as a Korean consonant.
+	return key.Code == 'ㄴ' || key.Code == 'ᄂ'
+}
+
 func (m *model) appendEntry(entry string) {
 	m.entries = append(m.entries, entry)
 	if m.logOffset > 0 {
@@ -209,6 +227,7 @@ func (m *model) resize(width, height int) {
 func (m *model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
+	v.KeyboardEnhancements.ReportAlternateKeys = true
 	return v
 }
 
@@ -248,11 +267,11 @@ func (m *model) render() string {
 		bodyHeight = max(3, bodyHeight-1)
 		body = panel(bodyWidth, bodyHeight+2, "관제 대화", m.conversation(bodyWidth-4, bodyHeight), false)
 	}
-	inputTitle := "메시지 작성  ·  Enter 줄바꿈 / Ctrl+S 미리보기"
+	inputTitle := "메시지 작성  ·  F5 미리보기 / Enter 줄바꿈"
 	input := panel(w, m.input.Height()+2, inputTitle, m.input.View(), !m.listFocus)
 	foot := dim(fmt.Sprintf("Tab 포커스  F1 도움말  F2 메인  F3 목록  F4 자동화  F6 공유  PgUp/PgDn 기록  ·  %ds", m.ticks))
 	if m.help {
-		foot = dim("입력과 세션 목록을 Tab으로 전환합니다. 목록은 ↑↓, 대화는 PgUp/PgDn. 모든 조작은 데모이며 Ctrl+C로 종료합니다.")
+		foot = dim("F5 또는 Ctrl+S 미리보기 · Enter 줄바꿈 · Tab 포커스 · 목록 ↑↓ · PgUp/PgDn 기록 · Ctrl+C 종료")
 	}
 	page := lipgloss.JoinVertical(lipgloss.Left, header, "", status, "", body, input, foot)
 	return lipgloss.NewStyle().Padding(1, 2).MaxWidth(m.width).MaxHeight(m.height).Render(page)

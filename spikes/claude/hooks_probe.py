@@ -15,7 +15,7 @@ import time
 import uuid
 
 from hooks import EVENTS
-from reconcile import ProbeFailure, peer_queued_attachment, peer_receipt, record_text, terminal_reply
+from reconcile import ProbeFailure, bound_terminal_stop, peer_queued_attachment, peer_receipt, record_text, terminal_reply
 
 
 def main():
@@ -33,6 +33,10 @@ def main():
                         help="with --interactions, check only a pending question (one prompt)")
     parser.add_argument("--peer-during-question", action="store_true",
                         help="with --question-only: queue one peer input while waiting, then select fixture Alpha (two inputs)")
+    parser.add_argument("--permission-only", action="store_true",
+                        help="with --interactions: request and cancel only the owned Bash permission (one input)")
+    parser.add_argument("--peer-during-permission", action="store_true",
+                        help="with --permission-only: send one next peer message before cancelling (two input attempts)")
     parser.add_argument("--peer-metadata-only", action="store_true",
                         help="start a tool-free native hook fixture and inspect peer metadata without a model input")
     args = parser.parse_args()
@@ -46,6 +50,10 @@ def main():
         parser.error("--question-only requires --interactions")
     if args.peer_during_question and not args.question_only:
         parser.error("--peer-during-question requires --question-only")
+    if args.permission_only and (not args.interactions or args.question_only or args.skip_permission):
+        parser.error("--permission-only requires --interactions and excludes --question-only/--skip-permission")
+    if args.peer_during_permission and not args.permission_only:
+        parser.error("--peer-during-permission requires --permission-only")
     if args.peer_metadata_only and (args.interactions or args.reload_only):
         parser.error("--peer-metadata-only cannot submit fixture prompts")
     project = Path(args.project).resolve(strict=True)
@@ -201,13 +209,13 @@ def main():
             try:
                 settings_args = ["--setting-sources", "project"] if args.reload_only else [
                     "--restricted", "--setting-sources", "", "--settings", str(settings)]
-                if args.peer_during_question or args.peer_metadata_only:
+                if args.peer_during_question or args.peer_during_permission or args.peer_metadata_only:
                     settings_args = ["--setting-sources", "", "--settings", str(settings)]
                     report["settings_sources"] = "explicit settings; native peer mode; tools restricted by --tools"
                 tmux("new-session", "-d", "-s", "fixture", "-c", str(project), "-x", "140", "-y", "50",
                      "claude", "--session-id", sid, "--name", "wmux-hooks-" + sid[:8],
                      *settings_args,
-                     "--tools", "AskUserQuestion" if args.peer_during_question else "Bash,Read,AskUserQuestion" if args.interactions else "",
+                     "--tools", "Bash" if args.permission_only else "AskUserQuestion" if args.peer_during_question else "Bash,Read,AskUserQuestion" if args.interactions else "",
                      "--strict-mcp-config", "--disable-slash-commands", "--effort", "low")
                 pid = int(tmux("display-message", "-p", "-t", "fixture:0.0", "#{pane_pid}").strip())
                 report["fixture_pid"] = pid
@@ -215,7 +223,7 @@ def main():
                 wait(registry, "fixture_registry_not_ready", 25)
                 wait(lambda: any(e["event"] == "SessionStart" for e in hook_events()), "startup_hook_not_observed", 15)
                 report["checks"]["startup_hook"] = True
-                if args.peer_during_question or args.peer_metadata_only:
+                if args.peer_during_question or args.peer_during_permission or args.peer_metadata_only:
                     data = registry()
                     report["checks"]["peer_preflight"] = {"peer_protocol": data.get("peerProtocol"),
                         "messaging_socket_present": bool(data.get("messagingSocketPath")), "registry_keys": sorted(data)}
@@ -242,6 +250,51 @@ def main():
                         if len(pending) != 1 or not pending[0].get("tool_use_id"):
                             raise ProbeFailure("permission_tool_ambiguous")
                         pending_id = pending[0]["tool_use_id"]
+                        if args.peer_during_permission:
+                            data = wait(lambda: registry() if registry() and registry().get("status") == "waiting" else None,
+                                        "permission_not_waiting", 10)
+                            endpoint = data.get("messagingSocketPath")
+                            if data.get("peerProtocol") != 1 or not isinstance(endpoint, str) or not Path(endpoint).is_absolute():
+                                raise ProbeFailure("permission_peer_interface_unavailable")
+                            info = Path(endpoint).lstat()
+                            if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid():
+                                raise ProbeFailure("permission_peer_socket_invalid")
+                            key_path = root / "sessions" / (str(pid) + "." + digest(os.path.abspath(endpoint)) + ".key")
+                            info = key_path.lstat()
+                            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_size > 4096:
+                                raise ProbeFailure("permission_peer_key_invalid")
+                            key = json.loads(key_path.read_text()).get("peerToken")
+                            if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{32}", key):
+                                raise ProbeFailure("permission_peer_key_invalid")
+                            dispatch_id = str(uuid.uuid4())
+                            peer_token = "WMUX_AFTER_PERMISSION_" + uuid.uuid4().hex[:10].upper()
+                            frame = {"type": "user", "message": {"role": "user", "content":
+                                '<cross-session-message from="wmux-phase0" from-name="wmux">\nReply with exactly ' + peer_token +
+                                ' and nothing else. Do not use tools.\n</cross-session-message>'}, "priority": "next", "from": "wmux-phase0",
+                                "msgV": 1, "msg_id": dispatch_id, "session_id": sid}
+                            start = subprocess.check_output(["ps", "-p", str(pid), "-o", "lstart="], text=True, timeout=5).strip()
+                            if start != process_start or tmux("display-message", "-p", "-t", "fixture:0.0", "#{pane_pid}").strip() != str(pid):
+                                raise ProbeFailure("permission_fixture_process_changed")
+                            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
+                                peer.settimeout(5)
+                                peer.connect(endpoint)
+                                current = registry()
+                                if current.get("status") != "waiting" or current.get("messagingSocketPath") != endpoint:
+                                    raise ProbeFailure("permission_not_waiting_before_send")
+                                report["checks"]["peer_permission"] = {"dispatch_id": dispatch_id,
+                                    "native_status_at_send": "waiting", "delivery": "delivery_unknown",
+                                    "automatic_retry": False, "sender_pid": os.getpid(), "waiting_state_automatic_delivery": "ineligible"}
+                                peer.sendall((json.dumps({"type": "auth", "token": key}) + "\n" + json.dumps(frame) + "\n").encode())
+                                report["model_calls"] += 1
+                                key = None
+                                peer.shutdown(socket.SHUT_WR)
+                                if peer.recv(4096):
+                                    raise ProbeFailure("permission_peer_response_unknown")
+                            time.sleep(.5)
+                            if (registry().get("status") != "waiting" or "/usr/bin/true" not in tmux("capture-pane", "-p", "-t", "fixture:0.0")
+                                    or any(e["event"] == "PostToolUse" and e.get("tool_use_id") == pending_id for e in hook_events())):
+                                raise ProbeFailure("peer_disrupted_pending_permission")
+                            report["checks"]["peer_permission"]["permission_preserved_after_send"] = True
                         tmux("send-keys", "-t", "fixture:0.0", "Escape")
 
                         def rejected():
@@ -250,15 +303,45 @@ def main():
                                        for row in records() for block in row.get("message", {}).get("content", [])
                                        if isinstance(row.get("message", {}).get("content"), list))
 
-                        wait(lambda: rejected() and registry() and registry().get("status") == "idle", "permission_rejection_not_observed", 15)
+                        wait(lambda: rejected() and registry() and registry().get("status") == "idle", "permission_rejection_not_observed",
+                             60 if args.peer_during_permission else 15)
                         report["checks"]["permission_cancel"] = {"native_tool_use_id": pending_id, "native_error_result": True,
-                                                                   "stop_event_observed": any(e["event"] == "Stop" for e in hook_events())}
+                                                                   "any_session_stop_observed": any(e["event"] == "Stop" for e in hook_events())}
                         report["checks"]["denied_command_not_executed"] = not any(
                             e["event"] == "PostToolUse" and e.get("tool_use_id") == pending_id for e in hook_events())
                         if not report["checks"]["denied_command_not_executed"]:
                             raise ProbeFailure("denied_tool_executed")
+                        originals = [row for row in records() if row.get("type") == "user" and record_text(row) == prompt]
+                        if len(originals) != 1:
+                            raise ProbeFailure("permission_input_not_bound")
+                        report["checks"]["permission_cancel"]["input_uuid"] = originals[0]["uuid"]
+                        report["checks"]["permission_cancel"]["original_reply_and_stop_bound"] = bool(
+                            bound_terminal_stop(records(), hook_events(), sid, originals[0]["uuid"], token))
+                        if args.peer_during_permission:
+                            def received_peer():
+                                rows = records()
+                                return (peer_receipt(rows, sid, dispatch_id, os.getpid()) or
+                                        peer_queued_attachment(rows, sid, dispatch_id, os.getpid()))
+                            receipt = wait(received_peer, "permission_peer_receipt_not_observed", 15)
+                            if receipt.get("type") == "attachment":
+                                report["checks"]["peer_permission"].update(delivery="absorbed_mid_turn",
+                                    attachment_uuid=receipt["uuid"], native_delivery_id=receipt["attachment"]["delivery_id"])
+                                raise ProbeFailure("permission_peer_absorbed_into_current_turn")
+                            report["checks"]["peer_permission"].update(delivery="accepted", native_user_uuid=receipt["uuid"],
+                                native_turn_position=receipt.get("turnPosition"), sender_pid_verified=True)
+                            reply, stop = wait(lambda: bound_terminal_stop(records(), hook_events(), sid, receipt["uuid"], peer_token),
+                                               "permission_peer_reply_and_stop_not_bound", 60)
+                            first_index = originals[0].get("turnPosition", {}).get("turnIndex")
+                            peer_index = receipt.get("turnPosition", {}).get("turnIndex")
+                            if type(first_index) is not int or type(peer_index) is not int or peer_index <= first_index:
+                                raise ProbeFailure("permission_peer_turn_order_invalid")
+                            report["checks"]["peer_permission"].update(peer_reply_id=reply["message"]["id"],
+                                distinct_native_turn_after_original=True, reply_bound_to_stop=True,
+                                stop_background_tasks_count=stop.get("background_tasks_count"),
+                                stop_session_crons_count=stop.get("session_crons_count"))
+                            report["automatic_delivery"] = "ineligible_for_waiting"
 
-                    if not args.question_only:
+                    if not args.question_only and not args.permission_only:
                         token = "WMUX_FAILED_" + uuid.uuid4().hex[:10].upper()
                         missing = project / ("wmux-missing-" + uuid.uuid4().hex)
                         prompt = "Use Read exactly once to open " + str(missing) + ". Do not create it. After the read fails reply with exactly " + token + ". No other tools or retries."
@@ -269,105 +352,106 @@ def main():
                         report["checks"]["tool_failure"] = {"event": failure["event"], "tool_use_id": failure.get("tool_use_id"),
                                                               "error_present": failure.get("error_present"), "missing_file_not_created": not missing.exists()}
 
-                    token = "WMUX_QUESTION_" + uuid.uuid4().hex[:10].upper()
-                    selected_token = "WMUX_SELECTED_" + uuid.uuid4().hex[:10].upper()
-                    prompt = "Call AskUserQuestion once. Ask: " + token + "? Give Alpha and Beta as the two options. Wait for the user's answer. Do not answer it yourself. Do not use any other tool."
-                    if args.peer_during_question:
-                        prompt += " After the user chooses Alpha, reply with exactly " + selected_token + "."
-                    start_ns = time.time_ns()
-                    submit(prompt, token)
-                    question = wait(lambda: [e for e in hook_events() if e["event"] == "PreToolUse" and e.get("tool_name") == "AskUserQuestion"],
-                                    "question_tool_not_observed", 45)[-1]
-                    wait(lambda: registry() and registry().get("status") == "waiting" and
-                         re.search(r"(?m)^\s*[❯>›]?\s*1\.\s+Alpha", tmux("capture-pane", "-p", "-t", "fixture:0.0")) and
-                         re.search(r"(?m)^\s*[❯>›]?\s*2\.\s+Beta", tmux("capture-pane", "-p", "-t", "fixture:0.0")),
-                         "question_options_not_visible", 15)
-                    report["checks"]["pending_question"] = {"event": question["event"], "tool_use_id": question.get("tool_use_id"),
-                        "native_status": registry().get("status"), "options_visible": True,
-                        "stop_observed": any(e["event"] == "Stop" and e["observed_ns"] > start_ns for e in hook_events())}
-                    if report["checks"]["pending_question"]["stop_observed"]:
-                        raise ProbeFailure("pending_question_misclassified_as_stop")
-                    if args.peer_during_question:
-                        data = registry()
-                        endpoint = data.get("messagingSocketPath")
-                        if data.get("peerProtocol") != 1 or not isinstance(endpoint, str) or not Path(endpoint).is_absolute():
-                            raise ProbeFailure("question_peer_interface_unavailable")
-                        info = Path(endpoint).lstat()
-                        if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid():
-                            raise ProbeFailure("question_peer_socket_invalid")
-                        key_path = root / "sessions" / (str(pid) + "." + digest(os.path.abspath(endpoint)) + ".key")
-                        info = key_path.lstat()
-                        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_size > 4096:
-                            raise ProbeFailure("question_peer_key_invalid")
-                        key = json.loads(key_path.read_text()).get("peerToken")
-                        if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{32}", key):
-                            raise ProbeFailure("question_peer_key_invalid")
-                        dispatch_id, peer_token = str(uuid.uuid4()), "WMUX_AFTER_QUESTION_" + uuid.uuid4().hex[:10].upper()
-                        frame = {"type": "user", "message": {"role": "user", "content":
-                            '<cross-session-message from="wmux-phase0" from-name="wmux">\nReply with exactly ' + peer_token +
-                            ' and nothing else.\n</cross-session-message>'}, "priority": "next", "from": "wmux-phase0",
-                            "msgV": 1, "msg_id": dispatch_id, "session_id": sid}
-                        start = subprocess.check_output(["ps", "-p", str(pid), "-o", "lstart="], text=True, timeout=5).strip()
-                        if start != process_start or tmux("display-message", "-p", "-t", "fixture:0.0", "#{pane_pid}").strip() != str(pid):
-                            raise ProbeFailure("question_fixture_process_changed")
-                        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
-                            peer.settimeout(5)
-                            peer.connect(endpoint)
-                            current = registry()
-                            if current.get("status") != "waiting" or current.get("messagingSocketPath") != endpoint:
-                                raise ProbeFailure("question_not_waiting_before_send")
-                            report["checks"]["peer_question"] = {"dispatch_id": dispatch_id, "native_status_at_send": "waiting",
-                                "delivery": "delivery_unknown", "automatic_retry": False, "sender_pid": os.getpid()}
-                            peer.sendall((json.dumps({"type": "auth", "token": key}) + "\n" + json.dumps(frame) + "\n").encode())
-                            report["model_calls"] += 1
-                            key = None
-                            peer.shutdown(socket.SHUT_WR)
-                            if peer.recv(4096):
-                                raise ProbeFailure("question_peer_response_unknown")
-                        time.sleep(.5)
-                        screen = tmux("capture-pane", "-p", "-t", "fixture:0.0")
-                        if registry().get("status") != "waiting" or "Alpha" not in screen or "Beta" not in screen:
-                            raise ProbeFailure("peer_disrupted_pending_question")
-                        report["checks"]["peer_question"]["question_preserved_after_send"] = True
-                        tmux("send-keys", "-t", "fixture:0.0", "Enter")
-                        time.sleep(.3)
-                        if "Submit answers" in tmux("capture-pane", "-p", "-t", "fixture:0.0"):
+                    if not args.permission_only:
+                        token = "WMUX_QUESTION_" + uuid.uuid4().hex[:10].upper()
+                        selected_token = "WMUX_SELECTED_" + uuid.uuid4().hex[:10].upper()
+                        prompt = "Call AskUserQuestion once. Ask: " + token + "? Give Alpha and Beta as the two options. Wait for the user's answer. Do not answer it yourself. Do not use any other tool."
+                        if args.peer_during_question:
+                            prompt += " After the user chooses Alpha, reply with exactly " + selected_token + "."
+                        start_ns = time.time_ns()
+                        submit(prompt, token)
+                        question = wait(lambda: [e for e in hook_events() if e["event"] == "PreToolUse" and e.get("tool_name") == "AskUserQuestion"],
+                                        "question_tool_not_observed", 45)[-1]
+                        wait(lambda: registry() and registry().get("status") == "waiting" and
+                             re.search(r"(?m)^\s*[❯>›]?\s*1\.\s+Alpha", tmux("capture-pane", "-p", "-t", "fixture:0.0")) and
+                             re.search(r"(?m)^\s*[❯>›]?\s*2\.\s+Beta", tmux("capture-pane", "-p", "-t", "fixture:0.0")),
+                             "question_options_not_visible", 15)
+                        report["checks"]["pending_question"] = {"event": question["event"], "tool_use_id": question.get("tool_use_id"),
+                            "native_status": registry().get("status"), "options_visible": True,
+                            "stop_observed": any(e["event"] == "Stop" and e["observed_ns"] > start_ns for e in hook_events())}
+                        if report["checks"]["pending_question"]["stop_observed"]:
+                            raise ProbeFailure("pending_question_misclassified_as_stop")
+                        if args.peer_during_question:
+                            data = registry()
+                            endpoint = data.get("messagingSocketPath")
+                            if data.get("peerProtocol") != 1 or not isinstance(endpoint, str) or not Path(endpoint).is_absolute():
+                                raise ProbeFailure("question_peer_interface_unavailable")
+                            info = Path(endpoint).lstat()
+                            if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid():
+                                raise ProbeFailure("question_peer_socket_invalid")
+                            key_path = root / "sessions" / (str(pid) + "." + digest(os.path.abspath(endpoint)) + ".key")
+                            info = key_path.lstat()
+                            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_size > 4096:
+                                raise ProbeFailure("question_peer_key_invalid")
+                            key = json.loads(key_path.read_text()).get("peerToken")
+                            if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{32}", key):
+                                raise ProbeFailure("question_peer_key_invalid")
+                            dispatch_id, peer_token = str(uuid.uuid4()), "WMUX_AFTER_QUESTION_" + uuid.uuid4().hex[:10].upper()
+                            frame = {"type": "user", "message": {"role": "user", "content":
+                                '<cross-session-message from="wmux-phase0" from-name="wmux">\nReply with exactly ' + peer_token +
+                                ' and nothing else.\n</cross-session-message>'}, "priority": "next", "from": "wmux-phase0",
+                                "msgV": 1, "msg_id": dispatch_id, "session_id": sid}
+                            start = subprocess.check_output(["ps", "-p", str(pid), "-o", "lstart="], text=True, timeout=5).strip()
+                            if start != process_start or tmux("display-message", "-p", "-t", "fixture:0.0", "#{pane_pid}").strip() != str(pid):
+                                raise ProbeFailure("question_fixture_process_changed")
+                            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
+                                peer.settimeout(5)
+                                peer.connect(endpoint)
+                                current = registry()
+                                if current.get("status") != "waiting" or current.get("messagingSocketPath") != endpoint:
+                                    raise ProbeFailure("question_not_waiting_before_send")
+                                report["checks"]["peer_question"] = {"dispatch_id": dispatch_id, "native_status_at_send": "waiting",
+                                    "delivery": "delivery_unknown", "automatic_retry": False, "sender_pid": os.getpid()}
+                                peer.sendall((json.dumps({"type": "auth", "token": key}) + "\n" + json.dumps(frame) + "\n").encode())
+                                report["model_calls"] += 1
+                                key = None
+                                peer.shutdown(socket.SHUT_WR)
+                                if peer.recv(4096):
+                                    raise ProbeFailure("question_peer_response_unknown")
+                            time.sleep(.5)
+                            screen = tmux("capture-pane", "-p", "-t", "fixture:0.0")
+                            if registry().get("status") != "waiting" or "Alpha" not in screen or "Beta" not in screen:
+                                raise ProbeFailure("peer_disrupted_pending_question")
+                            report["checks"]["peer_question"]["question_preserved_after_send"] = True
                             tmux("send-keys", "-t", "fixture:0.0", "Enter")
-                        def accepted_or_absorbed():
-                            rows = records()
-                            return (peer_receipt(rows, sid, dispatch_id, os.getpid()) or
-                                    peer_queued_attachment(rows, sid, dispatch_id, os.getpid()))
-                        receipt = wait(accepted_or_absorbed, "question_peer_receipt_not_observed")
-                        if receipt.get("type") == "attachment":
-                            report["checks"]["peer_question"].update(delivery="absorbed_mid_turn",
-                                attachment_uuid=receipt["uuid"], native_delivery_id=receipt["attachment"]["delivery_id"],
-                                automatic_delivery_for_waiting_state="ineligible")
-                            original, reply, stop = wait(lambda: completed(prompt, selected_token), "original_question_reply_not_bound")
-                            report["checks"]["peer_question"].update(input_uuid=original["uuid"],
-                                question_reply_id=reply["message"]["id"], original_question_reply_bound=True)
-                            raise ProbeFailure("question_peer_absorbed_into_current_turn")
-                        report["checks"]["peer_question"].update(delivery="accepted", native_user_uuid=receipt["uuid"],
-                            native_turn_position=receipt.get("turnPosition"), sender_pid_verified=True)
-                        direct = [row for row in records() if row.get("type") == "user" and record_text(row) == prompt]
-                        if len(direct) != 1:
-                            raise ProbeFailure("question_input_not_bound")
-                        def replies():
-                            rows = records()
-                            first = terminal_reply(rows, sid, direct[0]["uuid"], selected_token)
-                            second = terminal_reply(rows, sid, receipt["uuid"], peer_token)
-                            return (first, second, rows) if first and second and registry().get("status") == "idle" else None
-                        first, second, rows = wait(replies, "question_and_peer_replies_not_bound")
-                        first_index = direct[0].get("turnPosition", {}).get("turnIndex")
-                        second_index = receipt.get("turnPosition", {}).get("turnIndex")
-                        if (rows.index(first) >= rows.index(second) or type(first_index) is not int
-                                or type(second_index) is not int or second_index <= first_index):
-                            raise ProbeFailure("question_peer_response_order_invalid")
-                        stop_hashes = {e.get("last_assistant_message_sha256") for e in hook_events() if e["event"] == "Stop"}
-                        if not {digest(selected_token), digest(peer_token)}.issubset(stop_hashes):
-                            raise ProbeFailure("question_peer_stops_not_bound")
-                        report["checks"]["peer_question"].update(input_uuid=direct[0]["uuid"],
-                            question_reply_id=first["message"]["id"], peer_reply_id=second["message"]["id"],
-                            distinct_turns_in_order=True, both_replies_bound_to_stop=True)
+                            time.sleep(.3)
+                            if "Submit answers" in tmux("capture-pane", "-p", "-t", "fixture:0.0"):
+                                tmux("send-keys", "-t", "fixture:0.0", "Enter")
+                            def accepted_or_absorbed():
+                                rows = records()
+                                return (peer_receipt(rows, sid, dispatch_id, os.getpid()) or
+                                        peer_queued_attachment(rows, sid, dispatch_id, os.getpid()))
+                            receipt = wait(accepted_or_absorbed, "question_peer_receipt_not_observed")
+                            if receipt.get("type") == "attachment":
+                                report["checks"]["peer_question"].update(delivery="absorbed_mid_turn",
+                                    attachment_uuid=receipt["uuid"], native_delivery_id=receipt["attachment"]["delivery_id"],
+                                    automatic_delivery_for_waiting_state="ineligible")
+                                original, reply, stop = wait(lambda: completed(prompt, selected_token), "original_question_reply_not_bound")
+                                report["checks"]["peer_question"].update(input_uuid=original["uuid"],
+                                    question_reply_id=reply["message"]["id"], original_question_reply_bound=True)
+                                raise ProbeFailure("question_peer_absorbed_into_current_turn")
+                            report["checks"]["peer_question"].update(delivery="accepted", native_user_uuid=receipt["uuid"],
+                                native_turn_position=receipt.get("turnPosition"), sender_pid_verified=True)
+                            direct = [row for row in records() if row.get("type") == "user" and record_text(row) == prompt]
+                            if len(direct) != 1:
+                                raise ProbeFailure("question_input_not_bound")
+                            def replies():
+                                rows = records()
+                                first = terminal_reply(rows, sid, direct[0]["uuid"], selected_token)
+                                second = terminal_reply(rows, sid, receipt["uuid"], peer_token)
+                                return (first, second, rows) if first and second and registry().get("status") == "idle" else None
+                            first, second, rows = wait(replies, "question_and_peer_replies_not_bound")
+                            first_index = direct[0].get("turnPosition", {}).get("turnIndex")
+                            second_index = receipt.get("turnPosition", {}).get("turnIndex")
+                            if (rows.index(first) >= rows.index(second) or type(first_index) is not int
+                                    or type(second_index) is not int or second_index <= first_index):
+                                raise ProbeFailure("question_peer_response_order_invalid")
+                            stop_hashes = {e.get("last_assistant_message_sha256") for e in hook_events() if e["event"] == "Stop"}
+                            if not {digest(selected_token), digest(peer_token)}.issubset(stop_hashes):
+                                raise ProbeFailure("question_peer_stops_not_bound")
+                            report["checks"]["peer_question"].update(input_uuid=direct[0]["uuid"],
+                                question_reply_id=first["message"]["id"], peer_reply_id=second["message"]["id"],
+                                distinct_turns_in_order=True, both_replies_bound_to_stop=True)
                     report["status"] = "interaction_observation_verified"
                     report["logical_work_completion"] = "not_inferred_from_stop"
                 else:

@@ -49,6 +49,7 @@ python3 -B spikes/claude/tui_failure_probe.py --project DIR --allow-fixture-trus
 python3 -B spikes/claude/edge_probe.py --case background --observe-completion --project DIR --allow-model-calls --output /tmp/wmux-background-resume.json
 python3 -B spikes/claude/hooks_probe.py --project DIR --peer-metadata-only --output /tmp/wmux-peer-metadata.json
 python3 -B spikes/claude/hooks_probe.py --project DIR --allow-model-calls --interactions --question-only --peer-during-question --output /tmp/wmux-question-peer.json
+python3 -B spikes/claude/hooks_probe.py --project DIR --allow-model-calls --interactions --permission-only --peer-during-permission --output /tmp/wmux-permission-peer.json
 ```
 
 background는 입력 1개로 Stop 뒤에도 남은 자체 shell 작업을 확인합니다. api-failure는 격리된 설정·더미 key·자체 loopback 실패 서버만 사용하며 실제 모델 추론은 없습니다. print 모드는 API 실패에도 StopFailure가 없을 수 있으므로 native result의 `is_error`와 종료 코드를 확인합니다.
@@ -56,6 +57,8 @@ background는 입력 1개로 Stop 뒤에도 남은 자체 shell 작업을 확인
 `tui_failure_probe.py`는 동일한 실패를 실제 TUI에서 확인합니다. 새 임시 설정에 더미 키만 허용하며 `--allow-fixture-trust`는 사용자가 허용한 정확한 테스트 폴더에만 사용합니다. 실계정·실제 추론은 없습니다. TUI는 native API 오류·StopFailure 뒤에도 idle이 될 수 있습니다. `--observe-completion`은 수동 입력 1개 뒤 자체 배경 작업의 종료와 자동 후속 turn 1개를 확인합니다. 입력 수는 실제 HTTP 추론 요청 수와 다릅니다.
 
 질문 대기 중 peer 실증은 입력 전 메타데이터를 확인하고 AskUserQuestion만 허용합니다. 확인한 2.1.311 구성에서는 next 메시지가 현재 turn의 첨부로 흡수돼 별도 입력/답변이 없었습니다. 이 제한을 확인한 fixture는 종료 코드 1이며 자동 재전송하지 않습니다. 해당 상태의 제품 자동 전달은 보류 대상입니다.
+
+권한 대기 전용 fixture는 Bash 도구만 허용하고 `/usr/bin/true` 요청 1개와 next peer 1개를 사용합니다. 권한은 승인하지 않고 Esc로 취소합니다. 같은 2.1.311에서 권한 화면 유지·취소된 tool_result·별도 native peer turn/답변/Stop을 확인했습니다. 원래 작업이 취소된 결과이므로 waiting 자동 전달은 계속 보류 대상입니다. `permission_replay.py --report FILE --transcript OWNED_SESSION.jsonl --output FILE`는 명시한 자체 transcript만 모델 호출 없이 재생하고 취소된 원본과 peer의 Stop을 구별합니다.
 
 `spikes/planner/probe.py`는 `--provider claude|codex|antigravity`, `--binary PATH`, `--project DIR`, `--output FILE`, `--allow-model-calls`로 고정한 가상 계획만 반환하는 fixture입니다. provider당 입력 1개이며 실제 등록·전송은 없습니다. native 오류·알 수 없는 이벤트가 있으면 계획 JSON이 유효해도 전체 경로 합격으로 기록하지 않습니다.
 
@@ -89,12 +92,14 @@ go -C spikes/tui run .
 
 이 화면은 데모 자료를 사용하며 실제 에이전트에 연결하지 않습니다. 한글 입력·여러 줄 편집·붙여넣기·화면 갱신·크기 변경·스크롤·포커스를 확인하기 위한 프로토타입입니다.
 
+메시지 미리보기는 F5로 실행할 수 있습니다. Ctrl+S·Ctrl+Enter도 유지하며 한글 두벌식 Ctrl+S 이벤트와 확장 키 프로토콜의 물리 S 키를 처리합니다. 2026-11-06 사용자 재확인에서 한글 상태의 F5·Ctrl+S 모두 정상입니다. Enter는 줄바꿈이고 붙여넣기는 제출되지 않습니다. Mac이 F5를 시스템 기능에 사용하면 Fn+F5를 사용합니다.
+
 의존성을 받은 뒤에는 `make build`로 두 실행 파일을 만들고 `./bin/wmux-tui`로 실행할 수 있습니다. `make test`와 `make vet`는 루트·TUI·저장 실증의 세 모듈을 검사합니다.
 
 | 조작 | 기능 |
 | --- | --- |
 | Enter | 줄바꿈 |
-| Ctrl+S | 작성 내용을 대화 기록에 추가하고 입력창 비우기. 실제 전송 없음 |
+| F5 / Ctrl+S / Ctrl+Enter | 작성 내용을 대화 기록에 추가하고 입력창 비우기. 실제 전송 없음 |
 | Tab, ↑↓ | 입력·세션 목록 포커스 전환과 대상 선택 |
 | PgUp / PgDn | 읽던 대화 위치 이동 |
 | F1 / F2 | 도움말 / 데모 메인 서비스 선택 |
@@ -115,10 +120,11 @@ go -C spikes/tui run .
 
 ```sh
 python3 -B spikes/tmux/popup_probe.py --binary bin/wmux-tui --output /tmp/wmux-popup.json
+python3 -B spikes/tmux/popup_probe.py --binary bin/wmux-tui --layout cross-session --output /tmp/wmux-popup-cross-session.json
 python3 -B -m unittest discover -s spikes/tmux -p 'test_*.py'
 ```
 
-tmux 3.5a의 같은 window에서 호출한 클라이언트만 이동하고, 취소·왕복·리사이즈 때 한글 초안과 편집 위치를 보존했습니다. 교체된 pane·필수 client flag 부재·호출 client 연결 종료도 검사합니다. `active-pane` flag와 원래 키 바인딩 문맥의 `select-pane`이 필요하며, 외부 `switch-client -c`는 다른 client까지 움직였습니다. `--picker-result PATH`는 새 0600 파일에 선택 의도만 남기는 실증용 옵션입니다. 제품 탑 조회·전역 키 설치·다른 tmux 버전/window/session은 별도 검증 대상입니다.
+tmux 3.5a에서 같은 window는 두 client, 다른 session의 이미 선택된 window는 세 client로 호출 client 한정 이동·왕복·초안/커서 보존을 확인했습니다. 다른 window를 선택하면 같은 session의 다른 client도 이동해 해당 경로는 차단합니다. callback 직전의 window 변경·link·PID 교체도 native 검사에서 거절합니다. `active-pane`과 원래 키 바인딩 문맥이 필요하며 session 전환은 session ID로만 한 뒤 `select-pane`을 실행합니다. `list-clients`나 기존 명령 대기열의 pane 표시만으로 이동을 확정하지 않고 새 물리 키 문맥·실제 입력으로 대조합니다. `--picker-result PATH`는 새 0600 파일에 선택 의도만 남기는 실증용 옵션입니다. 제품 탑 조회·전역 키 설치·다른 tmux 버전과 임의 window 이동은 별도입니다.
 
 [Phase 0 실증 기록](docs/evidence/phase0/RESULTS.md)에 통과·미실증·환경 제한을 구분해 기록합니다.
 

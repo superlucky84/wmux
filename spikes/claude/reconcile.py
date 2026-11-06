@@ -1,4 +1,5 @@
 """Observe acceptance and terminal replies in one explicitly bound fixture."""
+import hashlib
 import uuid
 
 
@@ -122,3 +123,16 @@ def terminal_reply(entries, session_id, input_uuid, token, suffix=False):
     if len(matches) > 1:
         raise ProbeFailure("terminal_reply_ambiguous")
     return matches[0] if matches else None
+
+
+def bound_terminal_stop(entries, events, session_id, input_uuid, token):
+    """A session's Stop cannot finish a different or cancelled input."""
+    reply = terminal_reply(entries, session_id, input_uuid, token)
+    if reply is None:
+        return None
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    stops = [event for event in events if event.get("session_id") == session_id and event.get("event") == "Stop"
+             and event.get("last_assistant_message_sha256") == digest]
+    if len(stops) > 1:
+        raise ProbeFailure("terminal_stop_ambiguous")
+    return (reply, stops[0]) if stops else None

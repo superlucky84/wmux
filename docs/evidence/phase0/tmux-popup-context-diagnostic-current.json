@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "status": "unverified",
+  "model_submissions": 0,
+  "isolated_server": true,
+  "global_configuration_changed": false,
+  "layout": "cross-session",
+  "checks": {
+    "cancel_preserves_cursor_and_draft": true
+  },
+  "tmux_version": "tmux 3.5a",
+  "native_commands_available": {
+    "display-popup": true,
+    "switch-client": true
+  },
+  "reason": "session_selection_not_client_scoped",
+  "last_launch": {
+    "launch_id": "a9a2689368af45b2a04325976f754af4",
+    "phase": "finished",
+    "caller_pid": 16922,
+    "before": {
+      "16922": {
+        "pid": 16922,
+        "name": "/dev/ttys051",
+        "created": "1793927569",
+        "session": "$0",
+        "pane": "%0",
+        "flags": "attached,focused,active-pane,UTF-8",
+        "window": "@0"
+      },
+      "16923": {
+        "pid": 16923,
+        "name": "/dev/ttys052",
+        "created": "1793927569",
+        "session": "$0",
+        "pane": "%0",
+        "flags": "attached,focused,ignore-size,UTF-8"
+      },
+      "16924": {
+        "pid": 16924,
+        "name": "/dev/ttys053",
+        "created": "1793927569",
+        "session": "$1",
+        "pane": "%1",
+        "flags": "attached,focused,ignore-size,UTF-8"
+      }
+    },
+    "intent": {
+      "schema_version": 1,
+      "kind": "session",
+      "tower_id": "auth",
+      "session_id": "auth-codex"
+    },
+    "outcome": "native_callback_not_applied",
+    "target_pane": "%2",
+    "target_session": "$1",
+    "after": {
+      "16922": {
+        "pid": 16922,
+        "name": "/dev/ttys051",
+        "created": "1793927569",
+        "session": "$1",
+        "pane": "%1",
+        "flags": "attached,focused,active-pane,UTF-8"
+      },
+      "16923": {
+        "pid": 16923,
+        "name": "/dev/ttys052",
+        "created": "1793927569",
+        "session": "$0",
+        "pane": "%0",
+        "flags": "attached,focused,ignore-size,UTF-8"
+      },
+      "16924": {
+        "pid": 16924,
+        "name": "/dev/ttys053",
+        "created": "1793927569",
+        "session": "$1",
+        "pane": "%1",
+        "flags": "attached,focused,ignore-size,UTF-8"
+      }
+    },
+    "callback_context_pane": "%0"
+  },
+  "fixture_stopped": true,
+  "owned_clients_stopped": true
+}

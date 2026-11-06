@@ -310,6 +310,34 @@ Go 1.27.3 macOS arm64에서 실행했고, CGo 없이 darwin/amd64·linux/amd64 �
 
 [재개 집계](resume-input-ledger-home.json)는 새로 확인한 provider fixture 입력 18개·종료 답변 15개를 기록한다. 누적 입력 44개·종료 답변 39개이며 답변 수에는 이번 자동 배경 알림 후속 turn 1개가 포함된다. helper의 종료 코드 2 전송 시도 1개는 접수를 확인하지 못해 확인 입력 수에서 제외했다. 합성 TUI 오류용 CLI 입력 3개와 이전 headless 합성 입력 2개, Antigravity 호출 전 차단 입력 1개는 실제 모델 추론과 분리한다. HTTP 모델 요청 수를 측정한 집계가 아니다.
 
+## dc8d772 이후 현재 PC 재개 — 한글 제출·window 경계·권한 peer
+
+경로는 `/Users/n250109005/project/t-multi-agent`, 시작 HEAD는 `dc8d7724872e8ec7b32469ef23cae88da2d99572`이며 변경 파일 없이 시작했다. Go 1.27.3 darwin/arm64·tmux 3.5a·Python 3.13.1·Claude 2.1.311을 확인했다. 설치 Antigravity는 1.4.5이고 다른 PC의 1.5.x 캐시 바이너리는 이 PC에 없다. 기존 1.5.x 결과를 현재 1.4.5 설치본의 합격으로 옮기지 않았다.
+
+### 한글 상태의 제출 키
+
+사용자가 한글 상태에서 Ctrl+S가 동작하지 않는다고 보고했다. `spikes/tui/`에 F5 제출 키·한글 두벌식 Ctrl+ㄴ/Ctrl+ᄂ와 확장 키 프로토콜의 물리 S 키 처리를 추가하고 기본 안내를 F5로 바꿨다. 기존 Ctrl+S·Ctrl+Enter와 Enter 줄바꿈을 유지한다. Ctrl 없는 한글·붙여넣기·목록 레이어는 원래 초안을 제출하지 않는다.
+
+race 검사·vet·재빌드 뒤 사용자가 **“F5와 Ctrl+S 모두 정상”**이라고 확인했다. [결과](tui-submit-korean-current.json)는 실제 키 이벤트를 수집한 진단이 아니며 최초 실패의 터미널/IME 원인은 확정하지 않는다. M-13의 다른 조합·스크롤·복사·포커스 항목 전체 합격도 아니다.
+
+### tmux 다른 session 이동과 공유 window의 제한
+
+[같은 window](tmux-popup-window-current.json)는 두 PTY client, [다른 session](tmux-popup-cross-session-current.json)은 출발지 두 client와 목적지 한 client로 실행했다. 둘 다 취소·이동/복귀·한글 초안/편집 위치·리사이즈·대상 PID 교체·flag 부재·caller 연결 종료를 통과했다. 실제 합성 입력은 선택한 pane에만 도착했고 다른 client의 입력 대상은 유지됐다. 최종 server/client 정리도 true다.
+
+다른 session으로 이동할 때 pane ID를 `switch-client`에 직접 전달하지 않는다. 대상 session의 선택 window가 이미 대상일 때 session ID로 전환하고 원래 callback의 `select-pane`으로 독립 pane을 선택한다. 반면 같은 session의 `select-window`는 두 client를 함께 이동시켰다. 이 현상을 별도 서버에서 재현했으며 window 선택 변경이 필요한 대상은 `target_window_requires_shared_selection`로 거절한다. 임의 window 이동은 RQ-26 전체 합격이 아니고 client 전용 session 같은 대안은 아직 제품 설계/실증되지 않았다.
+
+callback을 준비한 뒤 대상 window 변경·window link·pane PID 교체를 주입해 native 조건이 이동을 막고 명령 대기열도 계속 실행함을 확인했다. linked window는 현재 실증 경로에서 차단한다. 기존 명령 대기열의 `pane_id`는 session 전환 뒤에도 이전 값을 보일 수 있어 [초기 문맥 진단](tmux-popup-context-diagnostic-current.json)의 미확정 판정을 보존했다. callback 반환만으로 `moved`라고 쓰지 않고 새 물리 키 문맥과 실제 입력으로 판정한다. `list-clients.pane_id`도 기본 pane이라 독립 pane 판정에 충분하지 않다.
+
+최초 harness의 새 window 대상 표기 오류와 빠른 연속 키 처리 경합은 fixture 안에서 수정했다. 전체 첫 프레임을 기다리고, 직접 callback 검사는 완료 신호를 기다린 다음 새 물리 키 문맥을 읽는다. native 조건 불일치에는 빈 else 명령 대신 false 분기를 생략해 조용히 계속한다. 최종 두 layout은 통과했으며 사용자 서버/전역 설정과 모델 입력은 모두 0이다. 다른 tmux 버전·제품 탑/가입 세대·편집 상태 수명·전역 키는 별도다.
+
+### Claude 권한 waiting 중 peer와 Stop의 범위
+
+[현재 PC 메타데이터](claude-hook-peer-metadata-current.json)는 명시적 hooks·peerProtocol 1을 모델 0회로 확인했다. `--interactions --permission-only --peer-during-permission`은 Bash만 허용한 자체 TUI에서 `/usr/bin/true` 요청 1개와 next peer 메시지 1개를 사용했다. [실제 관측](claude-permission-peer-current.json)은 전송 뒤 권한 화면/waiting 유지·Esc 취소·native 오류 tool_result·명령 무실행을 확인했다. 그 뒤 peer origin/msg_id/검증된 PID와 native user UUID/turn 2·답변·Stop을 결합했다. 원래 입력은 turn 1이며 취소됐고 종료 답변은 없다.
+
+최초 보고서의 `permission_cancel.stop_event_observed=true`는 session 전체에 peer의 Stop이 있다는 뜻이었다. 원래 작업의 완료가 아니다. `bound_terminal_stop`과 [자체 transcript 재생](claude-permission-peer-bound-current.json)으로 **원본 답변/Stop 결합 false·peer 답변/Stop 결합 true**를 구분했다. 원본 입력 → Bash 호출 → 같은 tool ID의 취소 결과 → peer 입력 → peer 답변의 실제 순서를 모델 0회로 대조했다. peer의 Stop을 취소된 입력에 붙이거나 다른 session/StopFailure/중복 Stop을 허용하지 않는 회귀도 추가했다. 원래 작업을 취소한 실증이므로 waiting 자동 전달은 계속 로컬 보류 대상이다. 질문 waiting의 현재 turn 흡수와 다른 결과이며 권한 대기를 자동으로 해소하는 제품 동작은 없다.
+
+이번 추가 확인 입력은 2개·종료 답변은 peer의 1개다. [현재 집계](resume-input-ledger-current.json)는 누적 확인 입력 46개·종료 답변 40개를 기록한다. 내부 HTTP 모델 요청 수는 측정하지 않았다. 자동 재전송은 없고 자체 TUI도 종료했다. 이미 통과한 idle/working 모델 실증은 반복하지 않았다.
+
 ## 서비스 지원 판정
 
 | 기능 | Codex | Claude Code | Antigravity |
@@ -328,16 +356,16 @@ Go 1.27.3 macOS arm64에서 실행했고, CGo 없이 darwin/amd64·linux/amd64 �
 | 경로 | 확인한 상태/전달 | 보류·미검증 |
 | --- | --- | --- |
 | Codex native queue | idle·working 대기열/순서 | 승인/질문·실패·재연결 경합 조합 |
-| Claude peerProtocol 1 | idle·도구 없는 응답 생성 중 전달 | 질문 waiting은 현재 turn 흡수로 부적격. 일반 도구/권한·상태 경합은 보류 |
+| Claude peerProtocol 1 | idle·도구 없는 응답 생성 중 전달. 추가 권한 fixture는 Esc 취소 뒤 별도 peer turn 확인 | 질문 waiting은 현재 turn 흡수. 권한 waiting도 원래 작업 취소를 전제로 한 실증이므로 자동 전달은 보류. 일반 도구/상태 경합은 미검증 |
 | Antigravity 명령 자식 bridge | idle·도구 없는 RUNNING·원래 전체 응답 뒤 후속 답변·초안 보존 | bootstrap 참여 UX·질문/권한/배경/실패·구조화 dispatch ID/복구 |
 
 ## 남은 통과 조건
 
-- 실제 사용 터미널·tmux에서 한글 입력기의 조합, 포커스·복사·크기 변경의 세부 판정: M-13. 사용자 초기 확인은 이상 없음이다.
+- 실제 사용 터미널·tmux에서 한글 입력기의 조합, 포커스·복사·크기 변경의 세부 판정: M-13. 최초 한글 Ctrl+S 실패는 수정 뒤 F5·Ctrl+S 모두 정상으로 사용자 재확인했다. 다른 조작 전체는 미완료다.
 - 세 서비스의 테스트용 기존 세션 결합·안전한 전달·직접 입력 병행: M-02, M-04. Codex 격리/공유, Claude 확장, Antigravity 동일 TUI bridge를 확인했다. 일반 pane 참여 UX·일반 업무 완료·미실증 배경/API/권한 조합과 상태 경합은 남았다. Claude 질문 waiting의 흡수는 보류 정책을 적용할 제한이다.
 - 업무 완료·질문·권한 대기·실패와 고정한 마지막 답변의 결합: M-07.
 - 메인 provider·모델 선택과 구조화 명령 반환: M-01, M-30.
-- 관제탑별 목록의 실제 조회·탑별 편집 상태 복원·제품 tmux 전역 호출: M-34. 별도 3.5a 서버/같은 window의 호출 client 한정 이동은 통과했고 다른 버전·window/session 및 실제 소속 데이터는 남았다.
+- 관제탑별 목록의 실제 조회·탑별 편집 상태 복원·제품 tmux 전역 호출: M-34. 별도 3.5a 서버의 같은 window·다른 session의 이미 선택된 window 이동은 통과했다. window 선택 변경은 다른 client도 이동해 차단하며 다른 버전·임의 window 대안·실제 소속 데이터는 남았다.
 
 Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코드의 통과 결과를 제품 자동화 기능의 완료로 승격하지 않는다.
 
@@ -366,3 +394,9 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - Python 자동 검사: Claude 14개·Antigravity 6개·planner 5개·auth 2개·tmux 2개, 총 29개 통과. 응답 원본/수정본 충돌·다른 CID·고정 native callback ID/입력 의도 범위도 검사한다.
 - `GOCACHE=/tmp/wmux-go-build GOPROXY=off make build test vet`: 루트/TUI 빌드와 루트/TUI/store race test/vet 통과(exit 0). 홈 module stat cache 쓰기 경고가 있었지만 최종 빌드/검사는 통과했다. 기존 CGo 비활성/cross compile 근거는 유지하고 변경 없는 해당 검사를 반복하지 않았다.
 - 변경 Python 구문 13개·증거 JSON 30개·로컬 Markdown 링크 143개·문서 ID 170개·모델 호출 opt-in 차단 4개·Go format·whitespace 검사 통과. 새 tmux/Antigravity fixture의 정리 표시와 민감 필드 부재도 확인했다.
+
+## dc8d772 이후 변경 검증
+
+- TUI `GOCACHE=/tmp/wmux-go-build GOPROXY=off go -C spikes/tui test -race ./...`, `vet ./...`, `build -o ../../bin/wmux-tui .` 통과. 한글/물리 제출 키·일반 Enter/입력/paste 비제출·목록 초안 보존 회귀와 사용자 재확인을 포함한다. 홈 module stat cache 쓰기 경고는 빌드를 실패시키지 않았다.
+- Python Claude 자동 검사 15개와 tmux 자동 검사 3개 통과. 실제 새 provider fixture는 입력 2개이며 위 자동 검사/재생은 모델을 호출하지 않는다.
+- 별도 tmux 서버의 같은 window·다른 session 최종 fixture 모두 `tmux_popup_navigation_verified`, server/clients 정리 true다. 최종 변경 Python 6개 구문·증거 JSON 8개·로컬 Markdown 링크 160개·모델 호출 허용 flag 누락/충돌 4개 차단·whitespace 검사 통과. 권한 재생에서 다른 입력의 도구 부모·실행된 명령·다른 송신 PID·중복 Stop의 변조 4개도 거절했다. 제출 키의 기존 영문 논리 S도 물리 키와 별도로 유지하는 회귀를 추가했고 TUI race/vet/빌드를 다시 통과했다.

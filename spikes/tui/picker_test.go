@@ -93,6 +93,8 @@ func TestPickerPreservesDraftCursorFocusAndHistory(t *testing.T) {
 		typeText(m, "/Codex")
 		m.Update(tea.PasteMsg{Content: " 검색용 붙여넣기"})
 		m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+		m.Update(tea.KeyPressMsg{Code: 'ㄴ', Mod: tea.ModCtrl})
+		m.Update(tea.KeyPressMsg{Code: tea.KeyF5})
 		m.ticks = 7
 		m.Update(tickMsg(time.Now()))
 		m.Update(tea.WindowSizeMsg{Width: 50, Height: 20})

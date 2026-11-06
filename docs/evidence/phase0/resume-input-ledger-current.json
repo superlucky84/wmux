@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "baseline_commit": "dc8d7724872e8ec7b32469ef23cae88da2d99572",
+  "baseline_ledger": "resume-input-ledger-home.json",
+  "baseline_confirmed_provider_fixture_inputs": 44,
+  "baseline_ended_replies": 39,
+  "new_cases": [
+    {
+      "report": "claude-permission-peer-current.json",
+      "bound_report": "claude-permission-peer-bound-current.json",
+      "confirmed_provider_fixture_inputs": 2,
+      "ended_replies": 1,
+      "original_work": "cancelled, never completed",
+      "retry_count": 0
+    }
+  ],
+  "additional_confirmed_provider_fixture_inputs": 2,
+  "additional_ended_replies": 1,
+  "cumulative_confirmed_provider_fixture_inputs": 46,
+  "cumulative_ended_replies": 40,
+  "model_free_cases": [
+    "tmux-window-and-cross-session",
+    "claude-peer-metadata",
+    "permission-transcript-replay",
+    "tui-key-tests-and-user-retest"
+  ],
+  "http_model_request_count": "not_measured",
+  "counters_are_inference_request_counts": false
+}

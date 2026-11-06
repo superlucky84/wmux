@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-06",
+  "status": "submit_keys_verified",
+  "scope": "Phase 0 demo; no provider delivery",
+  "model_submissions": 0,
+  "user_report": "한글 상태에서 ctrl + s 하면 전송이 안되는데 불편하네..",
+  "user_retest_result": "F5와 Ctrl+S 모두 정상",
+  "terminal_name": null,
+  "ime_event_capture_performed": false,
+  "implemented_keys": [
+    "F5",
+    "Ctrl+S",
+    "Ctrl+Enter",
+    "Ctrl+ㄴ",
+    "Ctrl+ᄂ",
+    "Ctrl+physical-S when reported"
+  ],
+  "checks": {
+    "exact_multiline_korean_message_recorded_once": true,
+    "empty_repeat_does_not_append": true,
+    "plain_korean_does_not_submit": true,
+    "paste_does_not_submit": true,
+    "enter_remains_newline": true,
+    "picker_keeps_original_draft_unsubmitted": true
+  },
+  "validation": {
+    "race_test": "go -C spikes/tui test -race ./...",
+    "race_test_exit_code": 0,
+    "vet": "go -C spikes/tui vet ./...",
+    "vet_exit_code": 0,
+    "binary_rebuilt": "bin/wmux-tui"
+  },
+  "manual_test_M13_overall": "pending other IME composition, focus, copy and scroll details"
+}
