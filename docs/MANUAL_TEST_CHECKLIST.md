@@ -51,6 +51,8 @@
 - M-31, M-33 메타데이터 결과: [현재 캐시 1.5.1](evidence/phase0/antigravity-metadata-stable-current.json)의 archive·바이너리·명령 전후 해시를 확인했다. [초기 조회의 바이너리 변경](evidence/phase0/antigravity-binary-provenance-current.json)을 같은 버전의 합격으로 쓰지 않는다. 설치 CLI는 1.4.5이며 로그인 전용 상태는 unknown이다. 모델 호출/추가 로그인은 없다.
 - M-13, M-18, M-34 grouped 후보 결과: [별도 3.5a 서버](evidence/phase0/tmux-grouped-window-current.json)에서 첫 선택의 view 생성·다른 window 이동/탑 복귀·원문 초안/편집 위치·두 client 실제 입력 대상을 확인했다. 대상 PID/소유 표식/필수 flag/다른 client 부착 차단과 callback 직전 client 수 재검사도 통과했다. 빈 view만 제거하고 원본 소실 시 마지막 pane 참조를 보존했다. [초기 진단](evidence/phase0/tmux-grouped-window-diagnostic-current.json)은 존재 판정을 보강한 최종 결과와 구분한다. 이전 후보의 관측 기록이며, 기본안/기본 수명은 후속 사용자 결정으로 확정했다. 실제 제품 구현·기존 group·사용자 설정·다른 버전은 남았다.
 - M-13, M-18, M-34 확정 정책 결과: [조건부 이동 16개 관측](evidence/phase0/tmux-conditional-navigation-current.json)을 통과했다. 같은 window/단독 client는 view 무생성, 다른 client가 있는 window 이동만 생성, 단독 이동 준비 뒤 부착 경합은 보류, 사용 중 기존 view 재사용, caller 원본 복귀 뒤 빈 view 정리/필요 시 재생성을 확인했다. 기존 한글 초안/커서·타 client 물리 입력·대상/소유/flag 보호·원본 소실 보존도 유지했다. tmux 3.5a 별도 서버/자체 client를 정리했고 모델 호출은 0회다. 실제 daemon·다중 session group·사용자 설정·다른 버전·탑 편집 상태는 미검증이다.
+- M-04, M-07, M-31 승인 후 제한: [일회 승인 실증](evidence/phase0/claude-permission-approval-current.json)에서 정확한 foreground `/usr/bin/true` 첫 요청만 승인했고 tool_result/PostToolUse의 성공을 확인했다. peer는 현재 turn에 흡수돼 원본의 예상 답변과 독립 peer turn이 없었다. [재생](evidence/phase0/claude-permission-approval-bound-current.json)은 peer 토큰의 마지막 답변/Stop이 원본 입력의 부모 관계에 연결됨을 확인했다. 원본/peer 각각의 완료로 처리하지 않으며 waiting은 계속 보류한다. 입력 2개·종료 답변 1개·재전송 0·TUI/서버 종료/PID 소멸을 확인했다. 일반 권한/cron/경합 복구는 별도다.
+
 - 세부 근거: [실증 기록](evidence/phase0/RESULTS.md).
 
 ## 첫 대체 버전

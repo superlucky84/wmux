@@ -50,6 +50,7 @@ python3 -B spikes/claude/edge_probe.py --case background --observe-completion --
 python3 -B spikes/claude/hooks_probe.py --project DIR --peer-metadata-only --output /tmp/wmux-peer-metadata.json
 python3 -B spikes/claude/hooks_probe.py --project DIR --allow-model-calls --interactions --question-only --peer-during-question --output /tmp/wmux-question-peer.json
 python3 -B spikes/claude/hooks_probe.py --project DIR --allow-model-calls --interactions --permission-only --peer-during-permission --output /tmp/wmux-permission-peer.json
+python3 -B spikes/claude/hooks_probe.py --project DIR --allow-model-calls --interactions --permission-only --peer-during-permission --approve-permission-once --output /tmp/wmux-permission-approval.json
 ```
 
 background는 입력 1개로 Stop 뒤에도 남은 자체 shell 작업을 확인합니다. api-failure는 격리된 설정·더미 key·자체 loopback 실패 서버만 사용하며 실제 모델 추론은 없습니다. print 모드는 API 실패에도 StopFailure가 없을 수 있으므로 native result의 `is_error`와 종료 코드를 확인합니다.
@@ -59,6 +60,8 @@ background는 입력 1개로 Stop 뒤에도 남은 자체 shell 작업을 확인
 질문 대기 중 peer 실증은 입력 전 메타데이터를 확인하고 AskUserQuestion만 허용합니다. 확인한 2.1.311 구성에서는 next 메시지가 현재 turn의 첨부로 흡수돼 별도 입력/답변이 없었습니다. 이 제한을 확인한 fixture는 종료 코드 1이며 자동 재전송하지 않습니다. 해당 상태의 제품 자동 전달은 보류 대상입니다.
 
 권한 대기 전용 fixture는 Bash 도구만 허용하고 `/usr/bin/true` 요청 1개와 next peer 1개를 사용합니다. 권한은 승인하지 않고 Esc로 취소합니다. 같은 2.1.311에서 권한 화면 유지·취소된 tool_result·별도 native peer turn/답변/Stop을 확인했습니다. 원래 작업이 취소된 결과이므로 waiting 자동 전달은 계속 보류 대상입니다. `permission_replay.py --report FILE --transcript OWNED_SESSION.jsonl --output FILE`는 명시한 자체 transcript만 모델 호출 없이 재생하고 취소된 원본과 peer의 Stop을 구별합니다.
+
+`--approve-permission-once`는 별도 실증으로 정확한 foreground `/usr/bin/true` 첫 요청의 일회 Yes만 승인합니다. 다른 명령/반복 요청은 hook에서 거절하며 영구 권한을 추가하지 않습니다. 실제 2.1.311에서 명령은 성공했지만 peer가 `queued_command`로 현재 turn에 흡수됐고 마지막 답변도 원래 입력의 부모 관계에 연결된 peer 응답이었습니다. 원본의 예상 답변과 독립 peer turn은 없었습니다. [재생 근거](docs/evidence/phase0/claude-permission-approval-bound-current.json)를 남겼으며 waiting 자동 전달은 계속 보류합니다. `permission_replay.py`는 승인/취소 보고서를 각각 구분해 재생합니다.
 
 `spikes/planner/probe.py`는 `--provider claude|codex|antigravity`, `--binary PATH`, `--project DIR`, `--output FILE`, `--allow-model-calls`로 고정한 가상 계획만 반환하는 fixture입니다. provider당 입력 1개이며 실제 등록·전송은 없습니다. native 오류·알 수 없는 이벤트가 있으면 계획 JSON이 유효해도 전체 경로 합격으로 기록하지 않습니다.
 

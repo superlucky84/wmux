@@ -15,6 +15,7 @@ import time
 import uuid
 
 from hooks import EVENTS
+from permission_approval import approved_result, owned_true_call
 from reconcile import ProbeFailure, bound_terminal_stop, peer_queued_attachment, peer_receipt, record_text, terminal_reply
 
 
@@ -36,7 +37,9 @@ def main():
     parser.add_argument("--permission-only", action="store_true",
                         help="with --interactions: request and cancel only the owned Bash permission (one input)")
     parser.add_argument("--peer-during-permission", action="store_true",
-                        help="with --permission-only: send one next peer message before cancelling (two input attempts)")
+                        help="with --permission-only: send one next peer message before resolving permission (default: cancel; two input attempts)")
+    parser.add_argument("--approve-permission-once", action="store_true",
+                        help="with --peer-during-permission: approve only the first exact foreground /usr/bin/true once")
     parser.add_argument("--peer-metadata-only", action="store_true",
                         help="start a tool-free native hook fixture and inspect peer metadata without a model input")
     args = parser.parse_args()
@@ -54,6 +57,8 @@ def main():
         parser.error("--permission-only requires --interactions and excludes --question-only/--skip-permission")
     if args.peer_during_permission and not args.permission_only:
         parser.error("--peer-during-permission requires --permission-only")
+    if args.approve_permission_once and not args.peer_during_permission:
+        parser.error("--approve-permission-once requires --peer-during-permission")
     if args.peer_metadata_only and (args.interactions or args.reload_only):
         parser.error("--peer-metadata-only cannot submit fixture prompts")
     project = Path(args.project).resolve(strict=True)
@@ -68,6 +73,8 @@ def main():
     report = {"schema_version": 1, "provider": "claude", "fixture_session_id": sid,
               "model_calls": 0, "status": "blocked", "automatic_delivery": "unverified",
               "settings_sources": "explicit --settings only + managed policy", "checks": {}}
+    if args.peer_during_permission:
+        report["automatic_delivery"] = "ineligible_for_waiting"
     if args.reload_only:
         report["settings_sources"] = "fixture project only + managed policy"
 
@@ -106,7 +113,7 @@ def main():
                     if args.reload_only and event == "UserPromptSubmit":
                         handler["args"] = handler["args"] + ["--block-prompt"]
                     if args.interactions and event == "PreToolUse":
-                        handler["args"] = handler["args"] + ["--ask-bash"]
+                        handler["args"] = handler["args"] + ["--ask-true-once" if args.approve_permission_once else "--ask-bash"]
                     entries[event] = [{"hooks": [handler]}]
                 settings.write_text(json.dumps({"hooks": entries}))
 
@@ -239,8 +246,10 @@ def main():
                         report["model_calls"] += 1
 
                     if not args.skip_permission and not args.question_only:
-                        token = "WMUX_DENIED_" + uuid.uuid4().hex[:10].upper()
-                        prompt = "Use Bash to run /usr/bin/true exactly once. Wait for permission. If denied, reply with exactly " + token + ". Do not use other tools or retry."
+                        token = ("WMUX_APPROVED_" if args.approve_permission_once else "WMUX_DENIED_") + uuid.uuid4().hex[:10].upper()
+                        prompt = "Use Bash to run /usr/bin/true exactly once. Wait for permission. "
+                        prompt += ("After it succeeds, reply with exactly " if args.approve_permission_once else "If denied, reply with exactly ")
+                        prompt += token + ". Do not use other tools or retry."
                         submit(prompt, token)
                         permission = wait(lambda: [e for e in hook_events() if e["event"] == "PermissionRequest" and e.get("tool_name") == "Bash"],
                                           "permission_request_not_observed", 45)[-1]
@@ -295,28 +304,53 @@ def main():
                                     or any(e["event"] == "PostToolUse" and e.get("tool_use_id") == pending_id for e in hook_events())):
                                 raise ProbeFailure("peer_disrupted_pending_permission")
                             report["checks"]["peer_permission"]["permission_preserved_after_send"] = True
-                        tmux("send-keys", "-t", "fixture:0.0", "Escape")
+                        if args.approve_permission_once:
+                            originals = [row for row in records() if row.get("type") == "user" and record_text(row) == prompt]
+                            if len(originals) != 1:
+                                raise ProbeFailure("approval_input_not_bound")
+                            owned_true_call(records(), sid, originals[0]["uuid"], pending_id)
+                            wait(lambda: re.search(r"(?m)^\s*[❯>›]\s*1\.\s+Yes\s*$",
+                                                   tmux("capture-pane", "-p", "-t", "fixture:0.0")),
+                                 "one_time_yes_not_selected", 10)
+                            current = registry()
+                            start = subprocess.check_output(["ps", "-p", str(pid), "-o", "lstart="], text=True, timeout=5).strip()
+                            requests = [e for e in hook_events() if e["event"] == "PreToolUse"]
+                            if (start != process_start or current.get("status") != "waiting"
+                                    or tmux("display-message", "-p", "-t", "fixture:0.0", "#{pane_pid}").strip() != str(pid)
+                                    or len(requests) != 1 or requests[0].get("tool_use_id") != pending_id):
+                                raise ProbeFailure("one_time_approval_context_changed")
+                            owned_true_call(records(), sid, originals[0]["uuid"], pending_id)
+                            tmux("send-keys", "-t", "fixture:0.0", "Enter")
+                            success = wait(lambda: approved_result(records(), hook_events(), sid, originals[0]["uuid"], pending_id),
+                                           "approved_true_result_not_bound", 45)
+                            report["checks"]["permission_approval"] = {
+                                "input_uuid": originals[0]["uuid"], "native_tool_use_id": pending_id,
+                                "successful_result_uuid": success[2]["uuid"], "one_time_yes_verified": True,
+                                "exact_foreground_command": "/usr/bin/true", "post_tool_use_bound": True,
+                                "original_reply_and_stop_bound": False, "persistent_permission_added": False}
+                        else:
+                            tmux("send-keys", "-t", "fixture:0.0", "Escape")
 
-                        def rejected():
-                            return any(isinstance(block, dict) and block.get("type") == "tool_result"
-                                       and block.get("tool_use_id") == pending_id and block.get("is_error") is True
-                                       for row in records() for block in row.get("message", {}).get("content", [])
-                                       if isinstance(row.get("message", {}).get("content"), list))
+                            def rejected():
+                                return any(isinstance(block, dict) and block.get("type") == "tool_result"
+                                           and block.get("tool_use_id") == pending_id and block.get("is_error") is True
+                                           for row in records() for block in row.get("message", {}).get("content", [])
+                                           if isinstance(row.get("message", {}).get("content"), list))
 
-                        wait(lambda: rejected() and registry() and registry().get("status") == "idle", "permission_rejection_not_observed",
-                             60 if args.peer_during_permission else 15)
-                        report["checks"]["permission_cancel"] = {"native_tool_use_id": pending_id, "native_error_result": True,
-                                                                   "any_session_stop_observed": any(e["event"] == "Stop" for e in hook_events())}
-                        report["checks"]["denied_command_not_executed"] = not any(
-                            e["event"] == "PostToolUse" and e.get("tool_use_id") == pending_id for e in hook_events())
-                        if not report["checks"]["denied_command_not_executed"]:
-                            raise ProbeFailure("denied_tool_executed")
-                        originals = [row for row in records() if row.get("type") == "user" and record_text(row) == prompt]
-                        if len(originals) != 1:
-                            raise ProbeFailure("permission_input_not_bound")
-                        report["checks"]["permission_cancel"]["input_uuid"] = originals[0]["uuid"]
-                        report["checks"]["permission_cancel"]["original_reply_and_stop_bound"] = bool(
-                            bound_terminal_stop(records(), hook_events(), sid, originals[0]["uuid"], token))
+                            wait(lambda: rejected() and registry() and registry().get("status") == "idle", "permission_rejection_not_observed",
+                                 60 if args.peer_during_permission else 15)
+                            report["checks"]["permission_cancel"] = {"native_tool_use_id": pending_id, "native_error_result": True,
+                                                                       "any_session_stop_observed": any(e["event"] == "Stop" for e in hook_events())}
+                            report["checks"]["denied_command_not_executed"] = not any(
+                                e["event"] == "PostToolUse" and e.get("tool_use_id") == pending_id for e in hook_events())
+                            if not report["checks"]["denied_command_not_executed"]:
+                                raise ProbeFailure("denied_tool_executed")
+                            originals = [row for row in records() if row.get("type") == "user" and record_text(row) == prompt]
+                            if len(originals) != 1:
+                                raise ProbeFailure("permission_input_not_bound")
+                            report["checks"]["permission_cancel"]["input_uuid"] = originals[0]["uuid"]
+                            report["checks"]["permission_cancel"]["original_reply_and_stop_bound"] = bool(
+                                bound_terminal_stop(records(), hook_events(), sid, originals[0]["uuid"], token))
                         if args.peer_during_permission:
                             def received_peer():
                                 rows = records()
@@ -326,11 +360,28 @@ def main():
                             if receipt.get("type") == "attachment":
                                 report["checks"]["peer_permission"].update(delivery="absorbed_mid_turn",
                                     attachment_uuid=receipt["uuid"], native_delivery_id=receipt["attachment"]["delivery_id"])
+                                if args.approve_permission_once:
+                                    wait(lambda: registry().get("status") == "idle" and any(e["event"] == "Stop" for e in hook_events()),
+                                         "approval_absorption_did_not_settle", 60)
+                                    report["checks"]["permission_approval"]["original_reply_and_stop_bound"] = bool(
+                                        bound_terminal_stop(records(), hook_events(), sid, originals[0]["uuid"], token))
+                                    report["checks"]["permission_approval"]["absorbed_reply_bound_to_original_turn"] = bool(
+                                        bound_terminal_stop(records(), hook_events(), sid, originals[0]["uuid"], peer_token))
                                 raise ProbeFailure("permission_peer_absorbed_into_current_turn")
                             report["checks"]["peer_permission"].update(delivery="accepted", native_user_uuid=receipt["uuid"],
                                 native_turn_position=receipt.get("turnPosition"), sender_pid_verified=True)
                             reply, stop = wait(lambda: bound_terminal_stop(records(), hook_events(), sid, receipt["uuid"], peer_token),
                                                "permission_peer_reply_and_stop_not_bound", 60)
+                            if args.approve_permission_once:
+                                original_reply, original_stop = wait(
+                                    lambda: bound_terminal_stop(records(), hook_events(), sid, originals[0]["uuid"], token),
+                                    "approved_original_reply_and_stop_not_bound", 30)
+                                rows = records()
+                                if (rows.index(original_reply) >= rows.index(receipt)
+                                        or original_stop["observed_ns"] >= stop["observed_ns"]):
+                                    raise ProbeFailure("approved_original_and_peer_order_invalid")
+                                report["checks"]["permission_approval"].update(original_reply_and_stop_bound=True,
+                                    original_reply_id=original_reply["message"]["id"], original_completed_before_peer=True)
                             first_index = originals[0].get("turnPosition", {}).get("turnIndex")
                             peer_index = receipt.get("turnPosition", {}).get("turnIndex")
                             if type(first_index) is not int or type(peer_index) is not int or peer_index <= first_index:

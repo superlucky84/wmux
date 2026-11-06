@@ -12,17 +12,30 @@
       "ended_replies": 1,
       "original_work": "cancelled, never completed",
       "retry_count": 0
+    },
+    {
+      "report": "claude-permission-approval-current.json",
+      "bound_report": "claude-permission-approval-bound-current.json",
+      "confirmed_provider_fixture_inputs": 2,
+      "ended_replies": 1,
+      "original_work": "owned command succeeded; expected original final answer absent; peer absorbed into original turn",
+      "ended_reply_scope": "peer token in original parent chain, not an independent peer turn",
+      "independent_peer_turns": 0,
+      "retry_count": 0
     }
   ],
-  "additional_confirmed_provider_fixture_inputs": 2,
-  "additional_ended_replies": 1,
-  "cumulative_confirmed_provider_fixture_inputs": 46,
-  "cumulative_ended_replies": 40,
+  "additional_confirmed_provider_fixture_inputs": 4,
+  "additional_ended_replies": 2,
+  "cumulative_confirmed_provider_fixture_inputs": 48,
+  "cumulative_ended_replies": 41,
   "model_free_cases": [
     "tmux-window-and-cross-session",
     "claude-peer-metadata",
     "permission-transcript-replay",
-    "tui-key-tests-and-user-retest"
+    "tui-key-tests-and-user-retest",
+    "tmux-conditional-navigation",
+    "permission-approval-transcript-replay",
+    "one-time-permission-gate-tests"
   ],
   "http_model_request_count": "not_measured",
   "counters_are_inference_request_counts": false

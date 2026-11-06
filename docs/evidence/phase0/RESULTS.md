@@ -336,7 +336,27 @@ callback을 준비한 뒤 대상 window 변경·window link·pane PID 교체를 
 
 최초 보고서의 `permission_cancel.stop_event_observed=true`는 session 전체에 peer의 Stop이 있다는 뜻이었다. 원래 작업의 완료가 아니다. `bound_terminal_stop`과 [자체 transcript 재생](claude-permission-peer-bound-current.json)으로 **원본 답변/Stop 결합 false·peer 답변/Stop 결합 true**를 구분했다. 원본 입력 → Bash 호출 → 같은 tool ID의 취소 결과 → peer 입력 → peer 답변의 실제 순서를 모델 0회로 대조했다. peer의 Stop을 취소된 입력에 붙이거나 다른 session/StopFailure/중복 Stop을 허용하지 않는 회귀도 추가했다. 원래 작업을 취소한 실증이므로 waiting 자동 전달은 계속 로컬 보류 대상이다. 질문 waiting의 현재 turn 흡수와 다른 결과이며 권한 대기를 자동으로 해소하는 제품 동작은 없다.
 
-이번 추가 확인 입력은 2개·종료 답변은 peer의 1개다. [현재 집계](resume-input-ledger-current.json)는 누적 확인 입력 46개·종료 답변 40개를 기록한다. 내부 HTTP 모델 요청 수는 측정하지 않았다. 자동 재전송은 없고 자체 TUI도 종료했다. 이미 통과한 idle/working 모델 실증은 반복하지 않았다.
+당시 추가 확인 입력은 2개·종료 답변은 peer의 1개이며 누적 확인 입력 46개·종료 답변 40개였다. [현재 집계](resume-input-ledger-current.json)는 아래 후속 실증을 포함한다. 내부 HTTP 모델 요청 수는 측정하지 않았다. 자동 재전송은 없고 자체 TUI도 종료했다. 이미 통과한 idle/working 모델 실증은 반복하지 않았다.
+
+### 8032696 이후 — 권한 일회 승인 후 peer의 현재 turn 흡수
+
+사용자 요청으로 조건부 tmux 정책 9개 파일을 `8032696a6b3d79f6b0a33c4699452127dbbb9747`에 커밋하고 clean 상태에서 다음 Phase 0 항목을 진행했다. 원격 push는 하지 않았다. 기존 신뢰 프로젝트 `.cache/phase0-codex/proj`의 별도 tmux/새 Claude 2.1.311 TUI에서 `--interactions --permission-only --peer-during-permission --approve-permission-once`를 실행했다. 원본 입력 1개와 next peer 1개만 사용했다.
+
+새 hook gate는 정확한 foreground `/usr/bin/true` 첫 요청에만 ask하고 다른 도구·명령·반복 요청을 deny한다. 자체 session/cwd·TUI PID/시작 시각·원본 입력과 도구 부모 관계·tool ID·native waiting·선택된 `1. Yes`를 확인한 뒤 Enter 한 번으로 일회 승인했다. 영구 권한을 고르지 않았고 사용자 tmux/전역 설정을 변경하지 않았다.
+
+[실제 관측](claude-permission-approval-current.json)은 다음을 확인했다.
+
+- 전송 뒤 권한 화면과 waiting이 유지됐다. 소켓 EOF를 접수 성공으로 쓰지 않았다.
+- 일회 승인 뒤 동일 tool ID의 `is_error=false` tool_result와 PostToolUse가 생겼다. 해당 `/usr/bin/true`의 실행 성공을 확인했다.
+- peer는 독립 native user/turn 대신 인증된 origin/msg_id/송신 PID를 가진 queued_command 첨부로 현재 turn에 흡수됐다. 원래 예상 토큰의 답변은 없었다.
+- 원본 입력 → 도구 호출 → 성공 결과 → peer 첨부 → peer 토큰의 답변/Stop이 같은 부모 관계에 있었다. 원본 업무와 독립 peer 업무 각각의 완료로 표시할 수 없었다.
+- 실증은 `blocked / permission_peer_absorbed_into_current_turn`으로 끝났고 자동 재전송은 없었다. 자체 서버/TUI 종료 true이며 별도 `ps -p`로 정확한 fixture PID 소멸도 확인했다.
+
+`permission_approval.py`와 승인/취소 분기의 `permission_replay.py`로 명시한 자체 transcript만 모델 0회로 [재생](claude-permission-approval-bound-current.json)했다. `original_reply_and_stop_bound=false`, `peer_reply_and_stop_bound=false`, `absorbed_reply_bound_to_original_turn=true`, `independent_peer_turn=false`를 구분한다. 재생의 verified는 관측 연결의 검증이며 전달 경로의 합격이 아니다. 종료 답변은 원본 turn에 흡수된 peer 토큰의 **1개**이며 독립 작업 두 개의 완료가 아니다.
+
+원본 답변/Stop 부재·흡수된 peer 응답·잘못된 명령/배경 실행/결과 부모/오류 결과/송신 PID/turn 순서/중복 Stop을 구별하는 회귀를 추가했다. 실제 보고서의 최상위 automatic_delivery=unverified는 최초 실행 당시 표기이고 하위 waiting_state_automatic_delivery는 ineligible이었다. 후속 코드는 실패 경로에서도 최상위 보류 판정을 유지하며 추가 흡수 결합 필드도 기록한다. 이 표기 보강은 자동 검사/기록 재생으로 검증했고 모델을 다시 호출하지 않았다.
+
+새 입력 2개/종료 답변 1개를 포함해 현재 누적 확인 provider 입력은 **48개**, 종료 답변은 **41개**다. 이는 실제 HTTP 추론 요청 수가 아니며 내부 요청 횟수는 측정하지 않았다. 도구 자체 성공을 제외한 일반 원래 업무 유지나 권한 waiting의 자동 전달은 합격하지 않았다. waiting 기본 로컬 보류·전송 후 결과 불명 보존·자동 재전송 금지를 유지한다. 일반 도구/cron/상태 경합 복구는 별도다.
 
 ## b57b772 이후 — bridge 실패 경계와 바이너리 근거
 
@@ -415,7 +435,7 @@ harness의 팝업 준비 판정은 잘릴 수 있는 footer 전체 대신 상단
 | 네이티브 대기열·상태 인터페이스 | 격리 서버에서 대기열 접수·자동 시작·순서 확인 | peerProtocol 1·origin.msg_id/수신 UUID·busy/idle·응답 순서 확인 | 같은 대화의 인증된 trajectory/idle/RUNNING 조회·응답 생성 중 전달/후속 답변 확인 |
 | 기존 대화·pane과의 결합 | 격리 서버와 기존 공유 daemon의 테스트 pane 두 개에서 확인. 임의 사용 pane의 자동 결합은 미구현 | 자체 fixture의 명시적 sessionId·pane PID·cwd·원본 입력 대조 확인 | 자체 TUI의 부모 PID/workspace/대화 ID·자체 포트 인증 조회·메모리 bridge 확인. 임의 pane 참여는 미구현 |
 | 직접 입력과 충돌 없는 자동 전달 | 격리 서버의 한글 초안·작업 중 대기열, 공유 daemon의 A/B 대상 구분·초안 유지 확인 | 초안 보존·비병합·원문 제출·busy 전달 순서 확인. 질문 waiting은 현재 turn으로 흡수돼 보류 대상 | 같은 TUI에 native system message 전달·한글 초안 보존/비병합·원문 Enter 제출·step/답변 결합 확인. idle 및 도구 없는 RUNNING fixture 후보 |
-| 업무 완료·마지막 답변 결합 | 격리 turn·답변 결합 확인. 논리적 업무 완료와 대기·실패 조합은 미실증 | 입력/답변·tool_result·Stop, 권한/질문 waiting, 배경 완료 알림/후속 답변, headless/TUI API 오류 확인. cron·일반 업무 완료는 미실증 | 입력 step/종료 답변/idle·hook Stop 이유 확인. 일반 업무 완료·배경/오류/권한 조합은 미실증 |
+| 업무 완료·마지막 답변 결합 | 격리 turn·답변 결합 확인. 논리적 업무 완료와 대기·실패 조합은 미실증 | 입력/답변·tool_result·Stop, 권한/질문 waiting, 배경 완료 알림/후속 답변, headless/TUI API 오류 확인. 일회 승인 후 peer 응답이 원본 turn에 흡수되는 제한 확인. cron·일반 업무 완료는 미실증 | 입력 step/종료 답변/idle·hook Stop 이유 확인. 일반 업무 완료·배경/오류/권한 조합은 미실증 |
 | 메인 에이전트의 구조화 명령 | 고정 계획 반환·도구 0 확인. 비활성 Code Mode 고정 알림만 정확히 분류. 실제 등록/위임은 미실증 | 고정 계획·일반 도구 0 확인. 실제 등록/위임은 미실증 | headless 고정 계획·도구 step 0 확인. 실제 등록/위임·강제 도구 차단은 미실증 |
 
 자동 전송 후보는 확인한 fixture/버전/상태에 한정한다. 실제 제품의 초대·복구·상태 경합 검증을 대신하지 않는다.
@@ -423,7 +443,7 @@ harness의 팝업 준비 판정은 잘릴 수 있는 footer 전체 대신 상단
 | 경로 | 확인한 상태/전달 | 보류·미검증 |
 | --- | --- | --- |
 | Codex native queue | idle·working 대기열/순서 | 승인/질문·실패·재연결 경합 조합 |
-| Claude peerProtocol 1 | idle·도구 없는 응답 생성 중 전달. 추가 권한 fixture는 Esc 취소 뒤 별도 peer turn 확인 | 질문 waiting은 현재 turn 흡수. 권한 waiting도 원래 작업 취소를 전제로 한 실증이므로 자동 전달은 보류. 일반 도구/상태 경합은 미검증 |
+| Claude peerProtocol 1 | idle·도구 없는 응답 생성 중 전달. 권한 Esc 취소 뒤 별도 peer turn 확인 | 질문 waiting은 현재 turn 흡수. 권한을 일회 승인한 fixture도 peer가 현재 turn에 흡수돼 원본 예상 답변/독립 peer turn 부재. waiting 자동 전달은 보류. 일반 도구/상태 경합은 미검증 |
 | Antigravity 명령 자식 bridge | idle·도구 없는 RUNNING·원래 전체 응답 뒤 후속 답변·초안 보존 | bootstrap 참여 UX·질문/권한/배경/실패·구조화 dispatch ID/복구 |
 
 ## 남은 통과 조건
@@ -486,3 +506,11 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - `python3 -B -m unittest discover -s spikes/tmux -p 'test_*.py'`: 9개 통과. 원본의 다른 client 유무·무관한 session의 client·사용 중 view 재사용·직접 window 이동의 native 독점 조건을 포함한다.
 - 별도 서버의 `grouped_window_probe.py`: `grouped_window_candidate_verified`, 조건부 관측 16개, fixture server/clients 정리 true, 모델/provider 제출 0. 새 `tmux-conditional-navigation-current.json`에 기록했다.
 - 변경 Python 2개 AST·JSON 1개 파싱, 로컬 Markdown 링크 181개·정의된 문서 ID 170개·whitespace 검사 통과. 새 JSON의 credential-value 필드는 없다. Go/TUI·provider 소스를 바꾸지 않아 기존 통과 근거를 유지했다.
+
+## 8032696 이후 승인 fixture 변경 검증
+
+- `python3 -B -m unittest discover -s spikes/claude -p 'test_*.py'`: 20개 통과. 일회 true gate·원본/peer의 분리된 성공·흡수·오류 결과·다른 명령/도구 실행·부모/송신 PID/turn/Stop 순서·중복 Stop 거절을 포함한다. 독립된 승인 후 성공 분기는 합성 회귀이며 실제 승인 실증은 흡수 제한이다.
+- 잘못된 실행 flag 조합 4개가 CLI 시작 전에 종료 코드 2로 차단됐다. 명시적 모델 허용/권한 fixture/peer 전송 조건을 생략해 실제 입력을 보낼 수 없었다.
+- 실제 자체 승인 fixture는 입력 2개·종료 답변 1개·peer 현재 turn 흡수·독립 peer turn 없음·재전송 0이다. 종료 true와 정확한 PID 소멸을 확인했다. 추가 모델 재호출은 하지 않았다.
+- 실제 기록의 모델 0회 재생이 저장한 근거와 일치했다. 명령 변경·성공 결과 부모 변경·송신 PID 변경·Stop 중복의 실제 기록 변조 4개를 거절했고, 기존 Esc 취소 기록의 원본 결합 false/peer 결합 true도 유지했다.
+- 변경 Python 6개 AST·JSON 3개 파싱, 로컬 Markdown 링크 189개·문서 ID 170개·whitespace 검사 통과. 새 JSON의 credential-value 필드는 없다. 집계의 새 입력/답변 2개/1개와 누적 48개/41개를 대조했다. Go/TUI·tmux·Antigravity 소스를 바꾸지 않아 기존 통과 근거를 유지한다.

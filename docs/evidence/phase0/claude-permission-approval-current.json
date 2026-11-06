@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "provider": "claude",
+  "fixture_session_id": "71a7979f-8f68-43df-9c47-b00fa4e6d815",
+  "model_calls": 2,
+  "status": "blocked",
+  "automatic_delivery": "unverified",
+  "settings_sources": "explicit settings; native peer mode; tools restricted by --tools",
+  "checks": {
+    "startup_hook": true,
+    "peer_preflight": {
+      "peer_protocol": 1,
+      "messaging_socket_present": true,
+      "registry_keys": [
+        "cwd",
+        "entrypoint",
+        "kind",
+        "messagingSocketPath",
+        "name",
+        "nameSince",
+        "nameSource",
+        "peerFeatures",
+        "peerProtocol",
+        "pid",
+        "pidDomain",
+        "procStart",
+        "sessionId",
+        "startedAt",
+        "status",
+        "statusUpdatedAt",
+        "tmux",
+        "updatedAt",
+        "version"
+      ]
+    },
+    "permission_wait": {
+      "event": "PermissionRequest",
+      "native_status": "waiting",
+      "tool_use_id": null
+    },
+    "peer_permission": {
+      "dispatch_id": "f4591508-f061-49df-afd6-92fe70106838",
+      "native_status_at_send": "waiting",
+      "delivery": "absorbed_mid_turn",
+      "automatic_retry": false,
+      "sender_pid": 66629,
+      "waiting_state_automatic_delivery": "ineligible",
+      "permission_preserved_after_send": true,
+      "attachment_uuid": "161933dd-92f3-4fbc-85ba-e285239ee090",
+      "native_delivery_id": "ad8e7425-8107-4dc4-9a83-af569f20fd99"
+    },
+    "permission_approval": {
+      "input_uuid": "07ef3215-3a95-4379-b2f9-0435d19e5e52",
+      "native_tool_use_id": "toolu_01R2FtSmYKDqrEMcNF1c8zGF",
+      "successful_result_uuid": "57c1fc1f-4cc9-4753-b491-170862fb1f73",
+      "one_time_yes_verified": true,
+      "exact_foreground_command": "/usr/bin/true",
+      "post_tool_use_bound": true,
+      "original_reply_and_stop_bound": false,
+      "persistent_permission_added": false
+    }
+  },
+  "claude_version": "2.1.311 (Claude Code)",
+  "fixture_pid": 66645,
+  "fixture_stopped": true,
+  "events": [
+    {
+      "event": "SessionStart",
+      "session_id": "71a7979f-8f68-43df-9c47-b00fa4e6d815",
+      "revision": "startup",
+      "observed_ns": 1793948660001296000,
+      "source": "startup"
+    },
+    {
+      "event": "UserPromptSubmit",
+      "session_id": "71a7979f-8f68-43df-9c47-b00fa4e6d815",
+      "revision": "startup",
+      "observed_ns": 1793948660168811000,
+      "prompt_sha256": "f223a73ba44433db6a3b3bc8b3a28ce4d5fbf1839ecac29eb0b50a680b9ee85f"
+    },
+    {
+      "event": "PreToolUse",
+      "session_id": "71a7979f-8f68-43df-9c47-b00fa4e6d815",
+      "revision": "startup",
+      "observed_ns": 1793948662073125000,
+      "tool_name": "Bash",
+      "tool_use_id": "toolu_01R2FtSmYKDqrEMcNF1c8zGF"
+    },
+    {
+      "event": "PermissionRequest",
+      "session_id": "71a7979f-8f68-43df-9c47-b00fa4e6d815",
+      "revision": "startup",
+      "observed_ns": 1793948662128792000,
+      "tool_name": "Bash"
+    },
+    {
+      "event": "PostToolUse",
+      "session_id": "71a7979f-8f68-43df-9c47-b00fa4e6d815",
+      "revision": "startup",
+      "observed_ns": 1793948663723253000,
+      "tool_name": "Bash",
+      "tool_use_id": "toolu_01R2FtSmYKDqrEMcNF1c8zGF"
+    },
+    {
+      "event": "UserPromptSubmit",
+      "session_id": "71a7979f-8f68-43df-9c47-b00fa4e6d815",
+      "revision": "startup",
+      "observed_ns": 1793948663758555000,
+      "prompt_sha256": "17cd8ff8cac9ddbc520b30c72de752ff33a30c8f5200ba0fac010c268330353d"
+    },
+    {
+      "event": "Stop",
+      "session_id": "71a7979f-8f68-43df-9c47-b00fa4e6d815",
+      "revision": "startup",
+      "observed_ns": 1793948668342749000,
+      "last_assistant_message_sha256": "da3d17deacdbffa2fa35a0088f20c3e46d7af81c8a0f59c3c8fdbcc125a92301",
+      "background_tasks_count": 0,
+      "session_crons_count": 0,
+      "background_tasks": [],
+      "stop_hook_active": false
+    }
+  ],
+  "reason": "permission_peer_absorbed_into_current_turn"
+}

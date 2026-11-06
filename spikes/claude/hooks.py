@@ -64,6 +64,15 @@ def background_gate(payload, command):
                                   "permissionDecisionReason": "wmux owned background fixture only"}}
 
 
+def true_once_gate(payload, first_request):
+    value = payload.get("tool_input", {})
+    owned = (first_request is True and payload.get("tool_name") == "Bash" and isinstance(value, dict)
+             and value.get("command") == "/usr/bin/true" and value.get("run_in_background", False) is False)
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                  "permissionDecision": "ask" if owned else "deny",
+                                  "permissionDecisionReason": "WMUX one-time exact foreground true fixture"}}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session", required=True)
@@ -74,6 +83,8 @@ def main():
                         help="fixture-only UserPromptSubmit gate for a model-free reload check")
     parser.add_argument("--ask-bash", action="store_true",
                         help="fixture-only permission observation: always ask before Bash")
+    parser.add_argument("--ask-true-once", action="store_true",
+                        help="fixture-only: ask for the first exact foreground /usr/bin/true; deny other tools/requests")
     parser.add_argument("--allow-background-command",
                         help="fixture-only exact Bash command and run_in_background=true gate")
     args = parser.parse_args()
@@ -97,6 +108,10 @@ def main():
         if args.ask_bash and entry["event"] == "PreToolUse" and entry.get("tool_name") == "Bash":
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                               "permissionDecision": "ask", "permissionDecisionReason": "WMUX fixture permission observation"}}))
+        if args.ask_true_once and entry["event"] == "PreToolUse":
+            previous = [json.loads(line) for line in Path(args.output).read_text().splitlines()]
+            first = sum(row.get("event") == "PreToolUse" for row in previous) == 1
+            print(json.dumps(true_once_gate(json.loads(raw), first)))
         if args.allow_background_command:
             decision = background_gate(json.loads(raw), args.allow_background_command)
             if decision:

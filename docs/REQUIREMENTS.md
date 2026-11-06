@@ -732,6 +732,10 @@ Phase 0에서 Go·Bubble Tea 실증 화면을 구현하고 자동 편집 상태 
 
 ## 9. 현재 단계와 다음 작업
 
+2026-11-06 후속 실증 범위: 권한 waiting 중 peer 전달 뒤 원래 업무를 유지하는지 별도 Claude fixture에서 확인한다. 정확한 `/usr/bin/true` foreground 요청 한 번만 일회 승인하고, 다른 명령/반복/영구 권한은 허용하지 않는다. 원본 입력·tool ID·성공 결과·원본 답변/Stop과 peer의 독립 입력/답변을 구분한다. 권한 대기의 자동 전달 기본 보류는 유지하며 사용자 작업을 대신 승인하는 제품 기능으로 해석하지 않는다. RQ-14, RQ-20, RQ-35, M-04, M-07, M-31.
+
+2026-11-06 후속 관측: 일회 승인한 `/usr/bin/true`는 성공했지만 waiting 중 보낸 peer가 현재 turn에 흡수됐고, 원본의 예상 답변과 독립 peer turn은 없었다. 원본 부모 관계에 연결된 peer 응답/Stop을 두 작업의 완료로 확대하지 않는다. [재생 근거](evidence/phase0/claude-permission-approval-bound-current.json)에 따라 waiting 기본 보류·재전송 금지를 유지한다. M-04, M-07, M-31.
+
 2026-11-06 추가 근거: RQ-34/RQ-35의 전송·재시작 계약을 검증하려고 Antigravity bridge에 자체 HTTP/helper/socket 장애 8개를 모델 0회로 주입했다. helper 시작 전 차단과 시작 뒤 결과 불명을 구분했고 같은 worker에서 재요청을 막았다. worker 재시작은 메모리 장벽을 잃어 같은 합성 dispatch를 다시 실행했으므로 영속 복구 합격은 아니다. 제품 구현은 IC-09/IC-14에 남긴다. Antigravity 캐시의 조회 전후 바이너리 변경도 확인해 버전 근거를 해시에 결합했으며 로그인 전용 판정은 여전히 불명이다. 관련: IC-15, M-10, M-31, M-33.
 
 

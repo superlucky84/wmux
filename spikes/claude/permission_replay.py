@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 
 from reconcile import ProbeFailure, bound_terminal_stop, peer_receipt, record_text
+from permission_approval import reconcile_approved_peer
 
 
 def reconcile_permission_peer(report, entries):
@@ -85,7 +86,8 @@ def main():
     transcript = Path(args.transcript)
     if transcript.is_symlink() or transcript.name != report["fixture_session_id"] + ".jsonl":
         parser.error("--transcript must be the explicit owned fixture session file")
-    result = reconcile_permission_peer(report, [json.loads(line) for line in transcript.read_text().splitlines()])
+    reconcile = reconcile_approved_peer if "permission_approval" in report.get("checks", {}) else reconcile_permission_peer
+    result = reconcile(report, [json.loads(line) for line in transcript.read_text().splitlines()])
     Path(args.output).write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(result, ensure_ascii=False, indent=2))
 

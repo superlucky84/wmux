@@ -1,5 +1,5 @@
 import unittest
-from hooks import summarize, background_gate
+from hooks import summarize, background_gate, true_once_gate
 
 
 class HookScopeTest(unittest.TestCase):
@@ -45,6 +45,16 @@ class HookScopeTest(unittest.TestCase):
         for command, background in ((expected + "; echo other", True), ("other command", True), (expected, False), (expected, "true")):
             payload["tool_input"] = {"command": command, "run_in_background": background}
             self.assertEqual("deny", background_gate(payload, expected)["hookSpecificOutput"]["permissionDecision"])
+
+    def test_true_permission_gate_never_auto_allows_and_denies_repeats_or_other_commands(self):
+        payload = {"tool_name": "Bash", "tool_input": {"command": "/usr/bin/true"}}
+        self.assertEqual("ask", true_once_gate(payload, True)["hookSpecificOutput"]["permissionDecision"])
+        self.assertEqual("deny", true_once_gate(payload, False)["hookSpecificOutput"]["permissionDecision"])
+        for changes in ({"command": "/usr/bin/true; echo other"}, {"command": "true"},
+                        {"command": "/usr/bin/true", "run_in_background": True},
+                        {"command": "/usr/bin/true", "run_in_background": "false"}):
+            self.assertEqual("deny", true_once_gate(dict(payload, tool_input=changes), True)["hookSpecificOutput"]["permissionDecision"])
+        self.assertEqual("deny", true_once_gate(dict(payload, tool_name="Read"), True)["hookSpecificOutput"]["permissionDecision"])
 
 
 if __name__ == "__main__":
