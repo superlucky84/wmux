@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "model_calls": 0,
+  "provider_submissions": 0,
+  "installed_cli_version": "1.4.5",
+  "explicit_native_install_run": false,
+  "shell_configuration_changed": false,
+  "initial_archive": {
+    "version": "1.5.0",
+    "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.0-5269980577660928/darwin-arm/cli_mac_arm64.tar.gz",
+    "sha512": "833a0a18a418f70b9fb8b2b1a4c4dc571f1b168b5104aa30379463695946ccc0201cd48f9cfd30231eb668ae6d07efe1b49a619ccaa14f7ee2861f9e049ee2be",
+    "provenance": "previous verified official manifest recorded in antigravity-metadata-home.json",
+    "archive_verified": true,
+    "archive_binary_sha256": "e61679b8ba54abae9a56534208e21f65e1dede6e4eb0144dbd64535f42d07724"
+  },
+  "initial_sequence": {
+    "report": "antigravity-metadata-initial-current.json",
+    "reported_version": "1.5.0",
+    "binary_sha256_after_version": "e61679b8ba54abae9a56534208e21f65e1dede6e4eb0144dbd64535f42d07724",
+    "binary_sha256_observed_after_sequence": "5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f",
+    "artifact_identity_stable": false,
+    "replacement_actor_and_exact_command_not_observed": true
+  },
+  "current_archive": {
+    "version": "1.5.1",
+    "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.1-4523430503120896/darwin-arm/cli_mac_arm64.tar.gz",
+    "sha512": "078399b392c3bfce70bc5d9fb1a447a4b0a2a26bd40c36148f4944028b8f21e358890d5b9bedcde69296677b1da2c026b4e283ae918823429c13b91ddcb913ce",
+    "archive_verified": true,
+    "archive_binary_sha256": "5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f"
+  },
+  "stable_metadata_report": "antigravity-metadata-stable-current.json",
+  "native_helper_help": {
+    "exit_code": 0,
+    "binary_sha256_before": "5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f",
+    "binary_sha256_after": "5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f",
+    "subcommand_prefix": [
+      "agentapi",
+      "send-message"
+    ],
+    "recipient_and_content_arguments": true,
+    "documented_flags": [
+      "--title"
+    ],
+    "dispatch_or_idempotency_option_documented": false,
+    "help_sha256": "13671d512c8208affc3901e4cac1850d471bd6871ffad5af8ecf92ac3946302b"
+  },
+  "authentication": "unknown",
+  "native_idempotency": "unverified"
+}

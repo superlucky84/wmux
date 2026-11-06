@@ -77,6 +77,16 @@ python3 -B spikes/antigravity/hook_probe.py --binary .cache/antigravity/agy --pr
 python3 -B -m unittest discover -s spikes/antigravity -p 'test_*.py'
 ```
 
+모델 없는 bridge 장애 실증은 실제 CLI 대신 자체 loopback trajectory 서버·합성 helper·Unix socket worker를 사용합니다. helper 시간 초과 사례는 약 20초가 걸립니다.
+
+```sh
+python3 -B spikes/antigravity/bridge_fault_probe.py --output /tmp/wmux-agy-bridge-faults.json
+```
+
+8개 사례에서 helper 시작 전 `not_sent`, 시작 뒤 종료 코드 0/2·시간 초과·응답 유실의 `unknown`, 같은 worker의 재요청 차단을 확인했습니다. worker를 재시작하면 메모리 장벽이 사라져 같은 합성 dispatch가 다시 실행됐습니다. 제품의 영속 전송 기록/복구 합격은 아니며 Phase 1의 `dispatching` 기록과 일시정지 복구가 필요합니다. 소유 CLI가 사라져도 자체 worker의 `quit`은 가능합니다.
+
+`metadata.py`는 명령 전후 실행 파일 해시도 대조합니다. 실제 조회 과정에서 1.5.0 캐시가 공식 1.5.1 archive와 같은 바이너리로 바뀐 것을 관측했습니다. 바뀐 파일을 같은 버전의 성공 근거로 사용하지 않으며 `metadata_artifact_changed`로 분류합니다. 현재 캐시 1.5.1은 별도 공식 archive 검증과 조회 전후 해시 대조를 통과했습니다. PATH의 설치 CLI는 1.4.5 그대로이며, 모델 목록 성공으로 로그인 준비를 확정하지 않습니다.
+
 명령 자식의 로컬 RPC·agentapi와 hook 자식의 환경은 다릅니다. CSRF·환경 전체는 저장하지 않으며, bridge는 자체 대화 조회와 고정 메시지 1회만 허용합니다. CLI 버전·실증 결과·제한은 [실증 기록](docs/evidence/phase0/RESULTS.md)에 있습니다.
 
 `--during-work`는 총 fixture 입력 4개로 전송 직전 native RUNNING·원래 전체 응답/후속 답변의 순서·한글 초안 보존/원문 제출을 확인합니다. 상태가 먼저 바뀌면 전송 전에 멈추며 재시도하지 않습니다. 통과 범위는 도구 없는 응답 생성 중 전달이며, 권한·질문·배경 작업과 임의 사용자 pane 참여는 별도입니다.
@@ -125,6 +135,14 @@ python3 -B -m unittest discover -s spikes/tmux -p 'test_*.py'
 ```
 
 tmux 3.5a에서 같은 window는 두 client, 다른 session의 이미 선택된 window는 세 client로 호출 client 한정 이동·왕복·초안/커서 보존을 확인했습니다. 다른 window를 선택하면 같은 session의 다른 client도 이동해 해당 경로는 차단합니다. callback 직전의 window 변경·link·PID 교체도 native 검사에서 거절합니다. `active-pane`과 원래 키 바인딩 문맥이 필요하며 session 전환은 session ID로만 한 뒤 `select-pane`을 실행합니다. `list-clients`나 기존 명령 대기열의 pane 표시만으로 이동을 확정하지 않고 새 물리 키 문맥·실제 입력으로 대조합니다. `--picker-result PATH`는 새 0600 파일에 선택 의도만 남기는 실증용 옵션입니다. 제품 탑 조회·전역 키 설치·다른 tmux 버전과 임의 window 이동은 별도입니다.
+
+다른 window로 이동하는 대안은 별도 grouped session 실증으로 확인합니다.
+
+```sh
+python3 -B spikes/tmux/grouped_window_probe.py --binary bin/wmux-tui --output /tmp/wmux-grouped-window.json
+```
+
+첫 선택 때 호출 client 전용 session을 만들고 기존 window/pane/PID를 공유합니다. 다른 client의 선택을 유지하면서 다른 window의 pane으로 이동하고, 원문 한글 초안/편집 위치로 돌아오는 것을 확인했습니다. 취소는 session을 만들지 않으며, 대상 PID·소유 표식·필수 client flag·전용 session의 다른 client가 있으면 이동을 막습니다. 원본이 남아 있고 전용 session이 비었을 때만 제거하며, 원본이 사라지면 남은 native pane을 보존합니다. 이 경로는 처음부터 그룹이 없는 원본의 두 session 후보입니다. 그룹의 window 목록은 공유하고 session 이름/수명도 달라지므로 제품 채택·자동 생성은 아직 결정하지 않았습니다.
 
 [Phase 0 실증 기록](docs/evidence/phase0/RESULTS.md)에 통과·미실증·환경 제한을 구분해 기록합니다.
 

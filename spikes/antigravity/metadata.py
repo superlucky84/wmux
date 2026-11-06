@@ -9,6 +9,65 @@ import subprocess
 import sys
 
 
+def binary_digest(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def observe_commands(binary, expected_version, verified_digest):
+    report = {"binary_sha256_before_commands": verified_digest}
+
+    def run(arguments, timeout):
+        if binary_digest(binary) != verified_digest:
+            raise ValueError("metadata_artifact_changed")
+        result = subprocess.run([str(binary), *arguments], capture_output=True, text=True,
+                                timeout=timeout, stdin=subprocess.DEVNULL)
+        if binary_digest(binary) != verified_digest:
+            raise ValueError("metadata_artifact_changed")
+        return result
+
+    try:
+        version = run(["--version"], 15)
+        if version.returncode or version.stdout.strip() != expected_version:
+            raise ValueError("version_mismatch")
+        report["version"] = version.stdout.strip()
+        help_result = run(["--help"], 15)
+        if help_result.returncode:
+            raise ValueError("help_failed")
+        help_text = help_result.stdout + help_result.stderr
+        report["help_features"] = {flag: flag in help_text for flag in (
+            "--conversation", "--input-format", "--output-format", "--json-schema",
+            "--model", "--settings", "--hub")}
+        models = run(["models"], 45)
+        report["models_exit_code"] = models.returncode
+        rows = models.stdout.strip().splitlines()
+        ids = [row.split("\t", 1)[0] for row in rows
+               if re.fullmatch(r"[a-z][a-z0-9.-]{1,100}\t[^\r\n]+", row)]
+        if models.returncode == 0 and ids and len(ids) == len(rows) and len(set(ids)) == len(ids):
+            report.update(status="metadata_verified", authentication="unknown",
+                          catalog_access="verified_authentication_not_implied",
+                          model_ids=ids, model_count=len(ids))
+        else:
+            report.update(status="models_unverified", authentication="unknown")
+    except subprocess.TimeoutExpired:
+        report.update(status="command_timeout", authentication="unknown")
+    except (OSError, ValueError) as error:
+        report.update(status=str(error) if isinstance(error, ValueError) else "command_failed", authentication="unknown")
+    try:
+        after = binary_digest(binary)
+    except OSError:
+        after = None
+    changed = after != verified_digest
+    report.update(binary_sha256_after_commands=after, artifact_changed_during_commands=changed,
+                  binary_matches_archive=not changed)
+    if changed:
+        report.update(status="metadata_artifact_changed", authentication="unknown")
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", required=True)
@@ -31,47 +90,19 @@ def main():
         if not member.isfile():
             parser.error("archive binary is not a regular file")
         with bundle.extractfile(member) as stream:
-            if hashlib.sha512(stream.read()).digest() != hashlib.sha512(binary.read_bytes()).digest():
+            expected_binary = stream.read()
+            verified_digest = hashlib.sha256(expected_binary).hexdigest()
+            if hashlib.sha512(expected_binary).digest() != hashlib.sha512(binary.read_bytes()).digest():
                 parser.error("binary differs from verified archive")
+            del expected_binary
     report = {
         "schema_version": 1, "provider": "antigravity", "model_calls": 0,
         "automatic_delivery": "unverified", "archive_sha512": expected,
-        "archive_verified": True, "binary_matches_archive": True,
+        "archive_verified": True, "binary_matches_archive_before_commands": True,
         "source_url": manifest["url"], "shell_install_run": False,
         "cli_authentication_only": True, "account_data_recorded": False,
     }
-    try:
-        version = subprocess.run([str(binary), "--version"], capture_output=True,
-                                 text=True, timeout=15, stdin=subprocess.DEVNULL)
-        if version.returncode or version.stdout.strip() != manifest["version"]:
-            raise ValueError("version_mismatch")
-        report["version"] = version.stdout.strip()
-        help_result = subprocess.run([str(binary), "--help"], capture_output=True,
-                                     text=True, timeout=15, stdin=subprocess.DEVNULL)
-        if help_result.returncode:
-            raise ValueError("help_failed")
-        help_text = help_result.stdout + help_result.stderr
-        report["help_features"] = {flag: flag in help_text for flag in (
-            "--conversation", "--input-format", "--output-format", "--json-schema",
-            "--model", "--settings", "--hub")}
-        models = subprocess.run([str(binary), "models"], capture_output=True,
-                                text=True, timeout=45, stdin=subprocess.DEVNULL)
-        report["models_exit_code"] = models.returncode
-        # Only a strict model-id column is retained. No raw errors/account fields.
-        rows = models.stdout.strip().splitlines()
-        ids = [row.split("\t", 1)[0] for row in rows
-               if re.fullmatch(r"[a-z][a-z0-9.-]{1,100}\t[^\r\n]+", row)]
-        if models.returncode == 0 and ids and len(ids) == len(rows) and len(set(ids)) == len(ids):
-            report.update(status="metadata_verified", authentication="unknown",
-                          catalog_access="verified_authentication_not_implied",
-                          model_ids=ids, model_count=len(ids))
-        else:
-            report.update(status="models_unverified", authentication="unknown")
-    except subprocess.TimeoutExpired:
-        report.update(status="command_timeout", authentication="unknown")
-    except (OSError, ValueError) as error:
-        report.update(status=str(error) if isinstance(error, ValueError) else "command_failed",
-                      authentication="unknown")
+    report.update(observe_commands(binary, manifest["version"], verified_digest))
     Path(args.output).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["status"] == "metadata_verified" else 1

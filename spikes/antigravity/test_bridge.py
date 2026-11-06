@@ -1,8 +1,18 @@
 import unittest
-from local_bridge import checked_trajectory, validate_request
+import tempfile
+from pathlib import Path
+from local_bridge import BridgeCallError, call, checked_trajectory, validate_request
 
 
 class BridgeRequestTests(unittest.TestCase):
+    def test_missing_socket_never_confirms_non_delivery_for_an_existing_dispatch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(BridgeCallError) as caught:
+                call(Path(directory) / "missing.sock", "own", "send", dispatch_id="dispatch", prompt="fixture")
+            self.assertEqual("unknown", caught.exception.delivery)
+            self.assertIsNone(caught.exception.attempted)
+            self.assertFalse(caught.exception.response["retry"])
+
     def test_native_response_must_match_owned_cascade(self):
         valid = {"trajectory": {"cascadeId": "own", "steps": []}}
         self.assertEqual(valid, checked_trajectory(valid, "own"))

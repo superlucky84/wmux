@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "status": "synthetic_bridge_faults_verified",
+  "scope": "synthetic IPC faults only",
+  "model_calls": 0,
+  "provider_submissions": 0,
+  "actual_provider_launched": false,
+  "native_acceptance_verified": false,
+  "cases": {
+    "exit_zero_without_ack": {
+      "delivery": "unknown",
+      "attempted": true,
+      "reply": {
+        "attempted": true,
+        "exit_code": 0,
+        "delivery": "unknown",
+        "native_dispatch_id": null,
+        "automatic_retry": false,
+        "native_help_verified": true,
+        "agentapi_subcommand_prefix": [
+          "agentapi"
+        ],
+        "native_state_before_send": "CASCADE_RUN_STATUS_IDLE",
+        "native_steps_before_send": 0,
+        "send_started_ns": 1793937904454612000,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "same_worker_repeat_blocked": true,
+      "snapshot_still_available": true,
+      "synthetic_helper_attempts": 1
+    },
+    "exit_two_after_start": {
+      "delivery": "unknown",
+      "attempted": true,
+      "reply": {
+        "attempted": true,
+        "exit_code": 2,
+        "delivery": "unknown",
+        "native_dispatch_id": null,
+        "automatic_retry": false,
+        "native_help_verified": true,
+        "agentapi_subcommand_prefix": [
+          "agentapi"
+        ],
+        "native_state_before_send": "CASCADE_RUN_STATUS_IDLE",
+        "native_steps_before_send": 0,
+        "send_started_ns": 1793937904976189000,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "same_worker_repeat_blocked": true,
+      "snapshot_still_available": true,
+      "synthetic_helper_attempts": 1
+    },
+    "timeout_after_start": {
+      "delivery": "unknown",
+      "attempted": true,
+      "reply": {
+        "error": "TimeoutExpired",
+        "retry": false,
+        "delivery": "unknown",
+        "attempted": true
+      },
+      "same_worker_repeat_blocked": true,
+      "snapshot_still_available": true,
+      "synthetic_helper_attempts": 1
+    },
+    "state_changed_before_start": {
+      "delivery": "not_sent",
+      "attempted": false,
+      "reply": {
+        "error": "native_state_changed_before_send",
+        "retry": false,
+        "delivery": "not_sent",
+        "attempted": false
+      },
+      "same_worker_repeat_blocked": true,
+      "snapshot_still_available": true,
+      "synthetic_helper_attempts": 0
+    },
+    "helper_missing_before_start": {
+      "delivery": "not_sent",
+      "attempted": false,
+      "reply": {
+        "error": "FileNotFoundError",
+        "retry": false,
+        "delivery": "not_sent",
+        "attempted": false
+      },
+      "same_worker_repeat_blocked": true,
+      "snapshot_still_available": true,
+      "synthetic_helper_attempts": 0
+    },
+    "lost_socket_reply": {
+      "delivery": "unknown",
+      "attempted": true,
+      "reply": {
+        "delivery": "unknown",
+        "attempted": true,
+        "reply_observed": false
+      },
+      "same_worker_repeat_blocked": true,
+      "snapshot_still_available": true,
+      "synthetic_helper_attempts": 1
+    },
+    "worker_restart_resets_memory_barrier": {
+      "delivery": "unknown",
+      "attempted": true,
+      "reply": {
+        "attempted": true,
+        "exit_code": 0,
+        "delivery": "unknown",
+        "native_dispatch_id": null,
+        "automatic_retry": false,
+        "native_help_verified": true,
+        "agentapi_subcommand_prefix": [
+          "agentapi"
+        ],
+        "native_state_before_send": "CASCADE_RUN_STATUS_IDLE",
+        "native_steps_before_send": 0,
+        "send_started_ns": 1793937927805876000,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "same_worker_repeat_blocked": true,
+      "snapshot_still_available": true,
+      "restart_barrier": "not_durable",
+      "synthetic_same_dispatch_replayed_after_restart": true,
+      "product_requires_persistent_dispatching_and_paused_recovery": true,
+      "synthetic_helper_attempts": 2
+    },
+    "owner_exited_before_start": {
+      "delivery": "not_sent",
+      "attempted": false,
+      "reply": {
+        "error": "CalledProcessError",
+        "retry": false,
+        "delivery": "not_sent",
+        "attempted": false
+      },
+      "repeat_did_not_start_helper": true,
+      "repeat_block_reason": "owner_check",
+      "synthetic_helper_attempts": 0
+    }
+  },
+  "workers_stopped": true,
+  "quit_acknowledged_count": 9,
+  "worker_count": 9,
+  "forced_worker_termination_count": 0,
+  "owned_server_stopped": true,
+  "worker_shutdown_verified": true
+}

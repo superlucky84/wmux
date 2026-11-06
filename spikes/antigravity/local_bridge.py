@@ -10,6 +10,15 @@ import time
 import urllib.request
 
 
+class BridgeCallError(ValueError):
+    """Keep dispatch uncertainty when the caller cannot obtain a normal reply."""
+    def __init__(self, response):
+        self.response = response
+        self.delivery = response.get("delivery")
+        self.attempted = response.get("attempted")
+        super().__init__(response.get("error", "bridge_call_failed"))
+
+
 def validate_request(value, owner):
     if not isinstance(value, dict) or value.get("conversation_id") != owner["conversation_id"]:
         raise ValueError("bridge_target_not_fixture")
@@ -81,7 +90,8 @@ def start_bridge(owner, endpoint, port, csrf, agentapi):
             os.close(descriptor)
         os.umask(0o077)
         path = Path(owner["bridge_socket"])
-        sent = False
+        reserved = False
+        delivery = "not_sent"
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
             server.bind(str(path))
             os.chmod(path, 0o600)
@@ -95,6 +105,7 @@ def start_bridge(owner, endpoint, port, csrf, agentapi):
                     continue
                 with connection:
                     connection.settimeout(5)
+                    operation, attempted = None, False
                     try:
                         request = b""
                         while b"\n" not in request and len(request) <= 32768:
@@ -106,35 +117,47 @@ def start_bridge(owner, endpoint, port, csrf, agentapi):
                             raise ValueError("bridge_request_too_large")
                         value = json.loads(request)
                         operation = validate_request(value, owner)
-                        verify_owner(owner, port)
                         if operation == "quit":
                             connection.sendall(b'{"stopped":true}\n')
                             break
+                        verify_owner(owner, port)
                         if operation == "snapshot":
                             result = {"trajectory": read_trajectory(endpoint, csrf, owner["conversation_id"])}
                         else:
-                            if sent:
+                            if reserved:
                                 raise ValueError("bridge_dispatch_already_attempted_no_retry")
-                            sent = True  # Set before any external effect; never retry uncertain delivery.
+                            reserved = True
                             before = read_trajectory(endpoint, csrf, owner["conversation_id"])
                             required = owner["allowed_delivery"].get("required_native_state")
                             if required and before.get("status") != required:
                                 raise ValueError("native_state_changed_before_send")
+                            verify_owner(owner, port)
                             sent_ns = time.time_ns()
-                            process = subprocess.run([agentapi, *prefix, "send-message", owner["conversation_id"], value["prompt"]],
-                                capture_output=True, timeout=20)
+                            process = subprocess.Popen([agentapi, *prefix, "send-message", owner["conversation_id"], value["prompt"]],
+                                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                            attempted, delivery = True, "unknown"
+                            try:
+                                stdout, stderr = process.communicate(timeout=20)
+                            except subprocess.TimeoutExpired:
+                                process.kill()
+                                process.communicate(timeout=3)
+                                raise
                             result = {"attempted": True, "exit_code": process.returncode,
+                                      "delivery": delivery, "native_dispatch_id": None, "automatic_retry": False,
                                       "native_help_verified": True, "agentapi_subcommand_prefix": list(prefix),
                                       "native_state_before_send": before.get("status"),
                                       "native_steps_before_send": len(before["trajectory"]["steps"]),
                                       "send_started_ns": sent_ns,
-                                      "stdout_sha256": hashlib.sha256(process.stdout).hexdigest(),
-                                      "stderr_sha256": hashlib.sha256(process.stderr).hexdigest()}
+                                      "stdout_sha256": hashlib.sha256(stdout).hexdigest(),
+                                      "stderr_sha256": hashlib.sha256(stderr).hexdigest()}
                         connection.sendall((json.dumps(result) + "\n").encode())
                     except (OSError, ValueError, subprocess.SubprocessError) as error:
                         try:
                             reason = str(error) if isinstance(error, ValueError) else type(error).__name__
-                            connection.sendall((json.dumps({"error": reason, "retry": False}) + "\n").encode())
+                            result = {"error": reason, "retry": False}
+                            if operation == "send":
+                                result.update(delivery=delivery, attempted=attempted)
+                            connection.sendall((json.dumps(result) + "\n").encode())
                         except OSError:
                             pass
         try:
@@ -147,19 +170,29 @@ def start_bridge(owner, endpoint, port, csrf, agentapi):
 
 def call(path, conversation_id, operation, **fields):
     payload = {"op": operation, "conversation_id": conversation_id, **fields}
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-        client.settimeout(25 if operation == "send" else 10)
-        client.connect(str(path))
-        client.sendall((json.dumps(payload) + "\n").encode())
-        result = b""
-        while b"\n" not in result and len(result) <= (5 << 20):
-            part = client.recv(65536)
-            if not part:
-                break
-            result += part
-        if len(result) > 5 << 20:
-            raise ValueError("bridge_response_too_large")
-        value = json.loads(result)
-        if "error" in value:
-            raise ValueError(value["error"])
-        return value
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(25 if operation == "send" else 10)
+            client.connect(str(path))
+            client.sendall((json.dumps(payload) + "\n").encode())
+            result = b""
+            while b"\n" not in result and len(result) <= (5 << 20):
+                part = client.recv(65536)
+                if not part:
+                    break
+                result += part
+            if len(result) > 5 << 20:
+                raise ValueError("bridge_response_too_large")
+            value = json.loads(result)
+            if not isinstance(value, dict):
+                raise ValueError("bridge_response_not_object")
+            if "error" in value:
+                raise BridgeCallError(value)
+            return value
+    except BridgeCallError:
+        raise
+    except (OSError, ValueError):
+        if operation == "send":
+            raise BridgeCallError({"error": "bridge_reply_unavailable", "delivery": "unknown",
+                                   "attempted": None, "retry": False}) from None
+        raise

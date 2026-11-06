@@ -338,6 +338,58 @@ callback을 준비한 뒤 대상 window 변경·window link·pane PID 교체를 
 
 이번 추가 확인 입력은 2개·종료 답변은 peer의 1개다. [현재 집계](resume-input-ledger-current.json)는 누적 확인 입력 46개·종료 답변 40개를 기록한다. 내부 HTTP 모델 요청 수는 측정하지 않았다. 자동 재전송은 없고 자체 TUI도 종료했다. 이미 통과한 idle/working 모델 실증은 반복하지 않았다.
 
+## b57b772 이후 — bridge 실패 경계와 바이너리 근거
+
+사용자 요청으로 이전 변경 23개 파일을 `b57b772e56b1f0534611136a14eb4f0d4177f486`에 커밋하고 작업 트리 clean에서 계속했다. 원격 푸시는 하지 않았다. 이번 추가 작업은 모델/provider 제출 0회이며 누적 확인 입력/종료 답변은 46개/40개를 유지한다.
+
+### 실제 IPC를 사용하는 합성 bridge 장애
+
+`python3 -B spikes/antigravity/bridge_fault_probe.py --output FILE`은 실제 provider 대신 자체 HTTP trajectory 서버·합성 agentapi helper·실제 Unix socket/fork worker를 사용한다. CID·dispatch·메시지를 고정하고 socket 0600·소유 PID/시작 시각/포트를 검사한다. [최종 결과](antigravity-bridge-faults-current.json)의 8개 사례는 다음을 확인했다.
+
+| 사례 | 전달 결과 | helper 실행/보호 |
+| --- | --- | --- |
+| helper 종료 코드 0, 접수 ID 없음 | unknown | 1회, 같은 worker 재요청 차단 |
+| helper 시작 뒤 종료 코드 2 | unknown | 1회, 같은 worker 재요청 차단 |
+| 시작 뒤 20초 시간 초과 | unknown | 1회, 자체 helper 종료/회수·재요청 차단 |
+| 시작 전 native 상태 변경 | not_sent | 0회, 같은 worker 재요청 차단 |
+| 도움말 확인 뒤 helper 파일 소실 | not_sent | 0회, 같은 worker 재요청 차단 |
+| 요청 뒤 socket 응답 유실 | unknown | 1회, 재요청이 새 helper를 시작하지 않음 |
+| worker 재시작 | unknown | 같은 합성 dispatch가 총 2회 실행돼 메모리 장벽의 한계 확인 |
+| 시작 전 소유 PID 종료 | not_sent | 0회, 소유권 검사로 재요청도 차단 |
+
+전송 결과와 attempted를 `BridgeCallError`로 보존하고, client가 응답을 얻지 못하면 unknown/attempted=null로 남긴다. helper 코드 0을 native 접수로 승격하지 않으며 snapshot만으로 해당 dispatch의 미접수를 확정하지 않는다. native 소유 프로세스 종료 뒤에도 고정 CID/전용 socket의 quit은 자체 worker 정리에 허용한다. 최종 worker 9개 모두 quit 응답·종료를 확인했고 강제 종료 0회, 자체 서버도 종료했다.
+
+[초기 진단](antigravity-bridge-faults-diagnostic-current.json)은 7개를 통과한 뒤 owner 종료 사례의 반복 차단 이유를 메모리 장벽으로 잘못 기대해 unverified였다. 실제 차단은 소유권 검사였고 helper 실행은 0회였다. 이 기대값과 owner가 사라진 뒤의 로컬 quit 정리를 보강한 최종 결과를 따른다. 재시작의 합성 중복 실행은 의도한 한계 재현이며 실제 provider에는 전송하지 않았다. 제품의 영속 dispatching 기록·재시작 일시정지·결과 불명 복구는 Phase 1에 남긴다.
+
+### 캐시 실행 파일의 변경과 현재 1.5.1 검증
+
+이전 공식 1.5.0 URL/SHA512로 프로젝트 캐시에 archive를 받았고 추출 실행 파일 SHA256은 `e61679b8ba54abae9a56534208e21f65e1dede6e4eb0144dbd64535f42d07724`였다. --version의 1.5.0 반환 뒤에도 이 hash를 확인했다. [초기 메타데이터](antigravity-metadata-initial-current.json)는 버전·도움말·모델 6개를 확인했지만 이후 캐시 hash가 `5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f`로 바뀌었다. 이 초기 보고서를 고정된 1.5.0 실행 파일의 전체 합격으로 사용하지 않는다.
+
+[공식 manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json)의 1.5.1 [archive](https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.1-4523430503120896/darwin-arm/cli_mac_arm64.tar.gz)를 SHA512 `078399b392c3bfce70bc5d9fb1a447a4b0a2a26bd40c36148f4944028b8f21e358890d5b9bedcde69296677b1da2c026b4e283ae918823429c13b91ddcb913ce`로 검증했으며 추출 실행 파일 hash가 바뀐 캐시와 일치했다. 교체 주체와 정확한 명령 시점은 원자적으로 관측하지 않아 확정하지 않는다. 다른 PC의 기존 5ce7f.../TUI 1.5.1 이력과도 일치하지만 그 PC의 교체 경위를 새로 검증한 것은 아니다. [바이너리 이력](antigravity-binary-provenance-current.json)에 전후와 native helper 도움말의 hash를 기록했다.
+
+metadata.py는 이제 검증한 archive의 digest를 기준으로 각 명령 전후 hash를 검사하고, 변경/소실이면 metadata_artifact_changed/인증 unknown으로 반환한다. [최종 1.5.1](antigravity-metadata-stable-current.json)은 archive·추출 바이너리·명령 전후 동일 hash를 모두 통과했고 모델 6개를 조회했다. 이 조회는 모델 추론이 아니며 로그인 준비를 확정하지 않는다. 현재 native helper 도움말에는 recipient/content와 title이 있고 구조화 dispatch/idempotency 옵션은 확인하지 못했다. backend 전체의 미지원 판정으로 확대하지 않는다. PATH의 설치 agy는 1.4.5이며 명시적 install/update·shell 설정 변경은 하지 않았다.
+
+중간 에이전트 서버 재시작으로 작업이 끊겼으나 Git·기존 결과 파일·자체 프로세스 상태를 확인한 뒤 이어갔다. 완료된 커밋·다운로드·모델 목록 조회를 중복 실행으로 대체하지 않았다. sandbox의 loopback/프로세스 조회 제한은 호스트 실행과 구분했다.
+
+## grouped session의 다른 window 이동 후보 — 2026-11-06
+
+현재 HEAD `b57b772`와 기존 미커밋 Antigravity 변경 16개를 보존한 채 계속했다. `spikes/tmux/grouped_window_probe.py`는 사용자 tmux와 다른 임시 서버·합성 Python 입력 pane A/B/C·실제 PTY client를 사용한다. 실제 provider/model 제출은 0회다. 기존 popup_probe의 기본 linked-window 차단이나 제품 전역 키는 바꾸지 않았다.
+
+`new-session -d -t <원본> -s <전용 view>`로 기존 window/pane을 공유하는 session을 첫 유효 선택에만 만들었다. callback은 view의 session ID로 switch-client한 뒤 그 view의 window/pane을 선택한다. 처음부터 그룹이 없는 원본·정확한 두 session에 한정한다. 전용 session 이름/수명이 생기며 window 집합은 공유한다. [tmux 3.5a 매뉴얼](https://raw.githubusercontent.com/tmux/tmux/3.5a/tmux.1)의 session별 선택 window 독립과 일치하지만 window 생성/삭제까지 client마다 독립인 구조가 아니다.
+
+[최종 결과](tmux-grouped-window-current.json)는 다음을 통과했다.
+
+- 팝업 취소는 view를 만들지 않고 원래 한글 초안/커서 위치를 유지했다.
+- 다른 window의 C pane 선택에서 caller는 view $1/window @1/pane %2, 다른 client는 원본 $0/@0/%0을 유지했다. C에 실제 합성 입력이 도착했고 원본 초안은 제출되지 않았다. 목적 window의 공통 활성 pane B도 유지했다.
+- 탑 헤더로 돌아와 원래 초안 맨 앞에 접두사를 입력한 뒤 전체 원문을 제출했다. 별도 빈 입력 상태에서는 다른 client의 입력이 A에만 도착해 두 물리 입력 대상을 확인했다.
+- 같은 pane ID의 새 PID·소유 표식 변경·active-pane 부재·view의 다른 client를 이동 전에 거절했다. callback 준비 뒤 다른 client를 붙인 경우에도 native 조건이 이동을 막았다.
+- caller가 연결을 끊은 뒤 빈 view만 제거했다. 원본 window 집합과 A/B PID·시작 시각은 유지됐다. C의 PID 교체는 명시한 부정 실증이며 원래 C가 유지됐다고 표시하지 않는다.
+- 별도 원본 session을 없애도 마지막 view/pane을 남겼고 native PID·시작 시각이 유지됐다. 테스트 마지막에는 별도 서버/전체 자체 client를 종료했다.
+
+[초기 정리 진단](tmux-grouped-window-diagnostic-current.json)은 이동/복귀·입력·주요 거절을 통과한 뒤 제거된 session을 display-message 출력만으로 판정해 session_identity_changed였다. session 존재는 이제 list-sessions의 정확한 ID 목록으로 먼저 확인하고 표시 ID도 대조한다. 부재 확인과 표시 불일치를 구별하는 회귀를 추가했다. 다른 표시 결과로 대체해 계속하지 않는다.
+
+harness의 팝업 준비 판정은 잘릴 수 있는 footer 전체 대신 상단 실증 표식을 확인한다. 새 view에는 원본 default-size를 적용하며 source가 해당 옵션을 상속하면 global 값을 읽는다. 정상 빈 view 제거와 원본 소실 보존까지 최종 통과했다. 이 결과를 실제 관제탑 소속/가입 세대·사용자 설정/hook·이미 그룹인 원본·다른 버전·제품의 자동 view 생성/편집 상태 수명 합격으로 확대하지 않는다. DC-46에서 채택을 결정하기 전 일반 경로의 다른 window 차단은 유지한다.
+
 ## 서비스 지원 판정
 
 | 기능 | Codex | Claude Code | Antigravity |
@@ -365,7 +417,7 @@ callback을 준비한 뒤 대상 window 변경·window link·pane PID 교체를 
 - 세 서비스의 테스트용 기존 세션 결합·안전한 전달·직접 입력 병행: M-02, M-04. Codex 격리/공유, Claude 확장, Antigravity 동일 TUI bridge를 확인했다. 일반 pane 참여 UX·일반 업무 완료·미실증 배경/API/권한 조합과 상태 경합은 남았다. Claude 질문 waiting의 흡수는 보류 정책을 적용할 제한이다.
 - 업무 완료·질문·권한 대기·실패와 고정한 마지막 답변의 결합: M-07.
 - 메인 provider·모델 선택과 구조화 명령 반환: M-01, M-30.
-- 관제탑별 목록의 실제 조회·탑별 편집 상태 복원·제품 tmux 전역 호출: M-34. 별도 3.5a 서버의 같은 window·다른 session의 이미 선택된 window 이동은 통과했다. window 선택 변경은 다른 client도 이동해 차단하며 다른 버전·임의 window 대안·실제 소속 데이터는 남았다.
+- 관제탑별 목록의 실제 조회·탑별 편집 상태 복원·제품 tmux 전역 호출: M-34. 별도 3.5a 서버의 같은 window·다른 session의 이미 선택된 window 이동은 통과했다. window 선택 변경은 다른 client도 이동해 차단하며 다른 버전·grouped 후보의 제품 채택/수명·이미 그룹인 원본·실제 소속 데이터는 남았다.
 
 Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코드의 통과 결과를 제품 자동화 기능의 완료로 승격하지 않는다.
 
@@ -400,3 +452,16 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - TUI `GOCACHE=/tmp/wmux-go-build GOPROXY=off go -C spikes/tui test -race ./...`, `vet ./...`, `build -o ../../bin/wmux-tui .` 통과. 한글/물리 제출 키·일반 Enter/입력/paste 비제출·목록 초안 보존 회귀와 사용자 재확인을 포함한다. 홈 module stat cache 쓰기 경고는 빌드를 실패시키지 않았다.
 - Python Claude 자동 검사 15개와 tmux 자동 검사 3개 통과. 실제 새 provider fixture는 입력 2개이며 위 자동 검사/재생은 모델을 호출하지 않는다.
 - 별도 tmux 서버의 같은 window·다른 session 최종 fixture 모두 `tmux_popup_navigation_verified`, server/clients 정리 true다. 최종 변경 Python 6개 구문·증거 JSON 8개·로컬 Markdown 링크 160개·모델 호출 허용 flag 누락/충돌 4개 차단·whitespace 검사 통과. 권한 재생에서 다른 입력의 도구 부모·실행된 명령·다른 송신 PID·중복 Stop의 변조 4개도 거절했다. 제출 키의 기존 영문 논리 S도 물리 키와 별도로 유지하는 회귀를 추가했고 TUI race/vet/빌드를 다시 통과했다.
+
+## b57b772 이후 변경 검증
+
+- Python Antigravity 자동 검사 9개 통과. 기존 native 응답/명령 gate 검사와 전송 응답 불명·명령 중 실행 파일 교체 회귀를 포함한다.
+- 실제 자체 IPC의 합성 장애 8개 통과·worker 9개/서버 종료·강제 종료 0. 외부 provider/model 제출 0이다.
+- 공식 1.5.1 cache의 archive SHA512/실행 파일 일치·버전/도움말/모델 목록 전후 hash 통과. 인증은 unknown이다.
+- 이번 Go 소스/모듈은 변경하지 않았다. 기존 TUI/루트/store 통과 근거를 유지한다. 최종 변경 Python 5개 AST·증거 JSON 5개 파싱·로컬 링크 171개·문서 ID 170개·whitespace 검사를 통과했다. 새 JSON의 credential-value 필드 부재와 model/provider 제출 0·최종 worker 종료 조건도 확인했다.
+
+## grouped window 변경 검증
+
+- `python3 -B -m unittest discover -s spikes/tmux -p 'test_*.py'`: 7개 통과. 정리된 session의 존재 판정·표시 불일치·고정 그룹/호출 client/대상 범위를 포함한다.
+- `python3 -B spikes/tmux/grouped_window_probe.py --binary bin/wmux-tui --output FILE`: grouped_window_candidate_verified, fixture server/clients 정리 true·모델/provider 제출 0.
+- Go/TUI·provider 코드는 이번에 바꾸지 않아 기존 검증을 유지한다. 최종 미커밋 Python 7개 AST·JSON 7개 파싱·로컬 링크 177개·문서 ID 170개·whitespace 검사 통과. 새 JSON의 credential-value 필드 부재와 grouped 관측 11개·서버/client 정리도 확인했다.

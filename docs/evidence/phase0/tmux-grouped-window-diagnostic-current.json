@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "status": "unverified",
+  "model_calls": 0,
+  "provider_submissions": 0,
+  "scope": "owned grouped-session candidate; synthetic panes only",
+  "isolated_server": true,
+  "user_configuration_changed": false,
+  "product_adoption": "undecided",
+  "checks": {
+    "cancel_preserves_draft_without_creating_session": true,
+    "different_window_selection": {
+      "view_created_on_first_selection": true,
+      "caller": {
+        "session": "$1",
+        "window": "@1",
+        "pane": "%2",
+        "observed_ns": 1793939084581405000
+      },
+      "other": {
+        "session": "$0",
+        "window": "@0",
+        "pane": "%0",
+        "observed_ns": 1793939084626627000
+      },
+      "original_session_window_preserved": true,
+      "common_target_pane_preserved": true,
+      "physical_input_reached_selected_pane_only": true,
+      "same_native_binding": true
+    },
+    "tower_return_preserves_original_draft_and_cursor": true,
+    "both_clients_physical_input_stays_independent": true,
+    "same_pane_new_pid_rejected": true,
+    "unexpected_view_client_blocks_navigation_and_cleanup": true,
+    "owner_marker_change_blocks_navigation": true,
+    "native_callback_rechecks_client_count_after_preflight": true
+  },
+  "tmux_version": "tmux 3.5a",
+  "reason": "session_identity_changed",
+  "last_launch": {
+    "launch_id": "b831582542a04e79a85adcd7947457b5",
+    "phase": "finished",
+    "caller_pid": 30229,
+    "intent": {
+      "schema_version": 1,
+      "kind": "session",
+      "tower_id": "auth",
+      "session_id": "auth-claude"
+    },
+    "outcome": "view_owner_marker_changed"
+  },
+  "fixture_server_stopped": true,
+  "owned_clients_stopped": true
+}
