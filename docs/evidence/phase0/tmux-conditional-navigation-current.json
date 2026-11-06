@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "status": "grouped_window_candidate_verified",
+  "model_calls": 0,
+  "provider_submissions": 0,
+  "scope": "on-demand grouped-session policy spike; synthetic panes only",
+  "isolated_server": true,
+  "user_configuration_changed": false,
+  "product_policy": "approved_on_demand_grouped_view",
+  "product_implemented": false,
+  "checks": {
+    "cancel_preserves_draft_without_creating_session": true,
+    "same_window_two_clients_uses_no_helper_and_preserves_draft": true,
+    "sole_client_window_move_uses_no_helper_and_preserves_draft": true,
+    "sole_client_callback_holds_when_another_client_attaches": true,
+    "different_window_selection": {
+      "view_created_on_first_selection": true,
+      "view_default_size": "120x38",
+      "caller": {
+        "session": "$1",
+        "window": "@1",
+        "pane": "%2",
+        "observed_ns": 1793948168471142000
+      },
+      "other": {
+        "session": "$0",
+        "window": "@0",
+        "pane": "%0",
+        "observed_ns": 1793948168511852000
+      },
+      "original_session_window_preserved": true,
+      "common_target_pane_preserved": true,
+      "physical_input_reached_selected_pane_only": true,
+      "same_native_binding": true
+    },
+    "owned_view_reused_until_caller_leaves": true,
+    "tower_return_preserves_original_draft_and_cursor": true,
+    "both_clients_physical_input_stays_independent": true,
+    "caller_departure_cleans_empty_view_and_later_recreates_on_demand": true,
+    "same_pane_new_pid_rejected": true,
+    "unexpected_view_client_blocks_navigation_and_cleanup": true,
+    "owner_marker_change_blocks_navigation": true,
+    "missing_client_flag_blocks_before_popup": true,
+    "native_callback_rechecks_client_count_after_preflight": true,
+    "empty_view_removed_without_closing_original_panes": true,
+    "source_loss_retains_last_native_pane_reference": true
+  },
+  "tmux_version": "tmux 3.5a",
+  "fixture_server_stopped": true,
+  "owned_clients_stopped": true
+}

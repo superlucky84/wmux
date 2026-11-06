@@ -388,7 +388,22 @@ metadata.py는 이제 검증한 archive의 digest를 기준으로 각 명령 전
 
 [초기 정리 진단](tmux-grouped-window-diagnostic-current.json)은 이동/복귀·입력·주요 거절을 통과한 뒤 제거된 session을 display-message 출력만으로 판정해 session_identity_changed였다. session 존재는 이제 list-sessions의 정확한 ID 목록으로 먼저 확인하고 표시 ID도 대조한다. 부재 확인과 표시 불일치를 구별하는 회귀를 추가했다. 다른 표시 결과로 대체해 계속하지 않는다.
 
-harness의 팝업 준비 판정은 잘릴 수 있는 footer 전체 대신 상단 실증 표식을 확인한다. 새 view에는 원본 default-size를 적용하며 source가 해당 옵션을 상속하면 global 값을 읽는다. 정상 빈 view 제거와 원본 소실 보존까지 최종 통과했다. 이 결과를 실제 관제탑 소속/가입 세대·사용자 설정/hook·이미 그룹인 원본·다른 버전·제품의 자동 view 생성/편집 상태 수명 합격으로 확대하지 않는다. DC-46에서 채택을 결정하기 전 일반 경로의 다른 window 차단은 유지한다.
+harness의 팝업 준비 판정은 잘릴 수 있는 footer 전체 대신 상단 실증 표식을 확인한다. 새 view에는 원본 default-size를 적용하며 source가 해당 옵션을 상속하면 global 값을 읽는다. 정상 빈 view 제거와 원본 소실 보존까지 최종 통과했다. 이 결과를 실제 관제탑 소속/가입 세대·사용자 설정/hook·이미 그룹인 원본·다른 버전·제품의 자동 view 생성/편집 상태 수명 합격으로 확대하지 않는다. 이 관측 당시 제품 채택은 미정이었으며 아래 후속 사용자 결정으로 기본안/기본 수명을 확정했다. 기존 일반 popup 경로의 다른 window 차단은 유지한다.
+
+## 조건부 grouped view 기본안 확정 — 2026-11-06
+
+사용자가 추천안을 채택하고 계속 진행하도록 요청했다. 시작 HEAD는 `857b5af2775a930c045bb41d36b6b58b865655f6`이며 origin/main보다 2개 앞선 clean 상태였다. 같은 window의 pane 이동과 원본에 caller만 있는 window 이동은 보조 session 없이 처리한다. 다른 client의 선택에 영향을 주는 window 이동에만 caller 전용 grouped view를 만들고 사용 중에는 재사용한다. caller가 떠난 뒤 원본 존재·빈 view·소유 확인을 조건으로 제거하고, 원본 소실/다른 client 잔류/소유 불명은 보존한다. 이 결정을 DC-46에 반영했으며 나머지 키·탑별 편집 상태 항목은 미완료로 유지했다.
+
+`spikes/tmux/grouped_window_probe.py`를 이 분기에 맞춰 변경했다. 제품 daemon/사용자 설정은 바꾸지 않고 별도 tmux 3.5a 서버와 합성 A/B/C/D pane의 실제 PTY client에서 [조건부 결과](tmux-conditional-navigation-current.json)를 확인했다. 이전 후보 JSON은 당시 관측 기록으로 보존한다.
+
+- 같은 window에서 A→D→A 이동은 다른 client가 있어도 view를 만들지 않았다. 실제 입력은 D에만 도착했고 원래 A의 한글 초안/커서는 복귀 후 원문 제출로 확인했다.
+- 원본에 caller만 있을 때 A→다른 window C→A는 원본 session에서 처리했다. view 무생성·C의 실제 입력·A의 초안/커서를 확인했다.
+- 단독 client용 callback을 준비한 뒤 두 번째 client를 붙였다. native `session_attached=1` 조건이 window 이동을 막았고 두 client 모두 A를 유지했다. 이동 성공으로 승격하지 않았다.
+- 원본에 다른 client가 있을 때 처음으로 view를 만들었다. caller는 view의 C, 다른 client는 원본 A를 유지했고 물리 입력도 분리됐다. 원래 window의 공통 활성 pane과 native PID/시작 시각을 대조했다.
+- 다른 원본 client가 떠나도 caller는 같은 view를 재사용했다. caller가 원본으로 수동 복귀한 뒤에는 다음 관제 동작에서 빈 view를 제거했다. 같은 window 이동에 새 view를 만들지 않았고 후속 공유 window 이동 때만 다시 생성했다. 다른 구성원이 없는 singleton group은 재생성을 허용하며 기존 다중 session group은 계속 거절한다.
+- 기존 취소·대상 PID 교체·소유 표식 변경·필수 flag 부재·예상 밖 view client·callback 직전 부착 보호와 빈 view 정리·원본 소실 시 마지막 pane 참조 보존을 유지했다. 마지막에는 자체 서버/전체 client를 종료했다.
+
+관측 16개를 통과했고 provider/model 제출은 0회다. 이 결과는 조건부 정책의 Phase 0 실증이며 실제 제품의 daemon·전역 키 설치·사용자 hooks/설정·기존 다중 session group·다른 버전·실제 탑별 편집 상태의 완료를 의미하지 않는다. Phase 1은 미착수다.
 
 ## 서비스 지원 판정
 
@@ -417,7 +432,7 @@ harness의 팝업 준비 판정은 잘릴 수 있는 footer 전체 대신 상단
 - 세 서비스의 테스트용 기존 세션 결합·안전한 전달·직접 입력 병행: M-02, M-04. Codex 격리/공유, Claude 확장, Antigravity 동일 TUI bridge를 확인했다. 일반 pane 참여 UX·일반 업무 완료·미실증 배경/API/권한 조합과 상태 경합은 남았다. Claude 질문 waiting의 흡수는 보류 정책을 적용할 제한이다.
 - 업무 완료·질문·권한 대기·실패와 고정한 마지막 답변의 결합: M-07.
 - 메인 provider·모델 선택과 구조화 명령 반환: M-01, M-30.
-- 관제탑별 목록의 실제 조회·탑별 편집 상태 복원·제품 tmux 전역 호출: M-34. 별도 3.5a 서버의 같은 window·다른 session의 이미 선택된 window 이동은 통과했다. window 선택 변경은 다른 client도 이동해 차단하며 다른 버전·grouped 후보의 제품 채택/수명·이미 그룹인 원본·실제 소속 데이터는 남았다.
+- 관제탑별 목록의 실제 조회·탑별 편집 상태 복원·제품 tmux 전역 호출: M-34. 별도 3.5a 서버의 기존 이동과 조건부 grouped view 정책은 통과했다. 기본안/기본 수명은 사용자 확정이다. 실제 제품 관측/정리 daemon·기존 다중 session group·사용자 설정·다른 버전·실제 소속 데이터와 편집 상태는 남았다.
 
 Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코드의 통과 결과를 제품 자동화 기능의 완료로 승격하지 않는다.
 
@@ -465,3 +480,9 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - `python3 -B -m unittest discover -s spikes/tmux -p 'test_*.py'`: 7개 통과. 정리된 session의 존재 판정·표시 불일치·고정 그룹/호출 client/대상 범위를 포함한다.
 - `python3 -B spikes/tmux/grouped_window_probe.py --binary bin/wmux-tui --output FILE`: grouped_window_candidate_verified, fixture server/clients 정리 true·모델/provider 제출 0.
 - Go/TUI·provider 코드는 이번에 바꾸지 않아 기존 검증을 유지한다. 최종 미커밋 Python 7개 AST·JSON 7개 파싱·로컬 링크 177개·문서 ID 170개·whitespace 검사 통과. 새 JSON의 credential-value 필드 부재와 grouped 관측 11개·서버/client 정리도 확인했다.
+
+## 857b5af 이후 조건부 정책 변경 검증
+
+- `python3 -B -m unittest discover -s spikes/tmux -p 'test_*.py'`: 9개 통과. 원본의 다른 client 유무·무관한 session의 client·사용 중 view 재사용·직접 window 이동의 native 독점 조건을 포함한다.
+- 별도 서버의 `grouped_window_probe.py`: `grouped_window_candidate_verified`, 조건부 관측 16개, fixture server/clients 정리 true, 모델/provider 제출 0. 새 `tmux-conditional-navigation-current.json`에 기록했다.
+- 변경 Python 2개 AST·JSON 1개 파싱, 로컬 Markdown 링크 181개·정의된 문서 ID 170개·whitespace 검사 통과. 새 JSON의 credential-value 필드는 없다. Go/TUI·provider 소스를 바꾸지 않아 기존 통과 근거를 유지했다.

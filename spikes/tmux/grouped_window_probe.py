@@ -64,8 +64,8 @@ def group_members(tmux, group):
 
 def create_view(tmux, original, marker):
     source = session_info(tmux, original)
-    if source["group"]:
-        raise ValueError("candidate_requires_initially_ungrouped_source")
+    if source["group"] and group_members(tmux, source["group"]) != [original]:
+        raise ValueError("candidate_requires_source_without_other_group_members")
     name = "wmux-view-" + marker[:12]
     size = tmux("show-options", "-t", original, "-v", "default-size").strip()
     if not size:
@@ -88,6 +88,41 @@ def and_format(checks):
     for check in reversed(checks[:-1]):
         condition = "#{&&:" + check + "," + condition + "}"
     return condition
+
+
+def navigation_kind(caller, original, source, target, rows, owner=None):
+    if owner and caller["session"] == owner["view"]:
+        return "owned_view"
+    if caller["session"] != original:
+        raise ValueError("calling_client_source_changed")
+    if source["window"] == target["window"]:
+        return "same_window"
+    attached = [row for row in rows.values() if row["session"] == original]
+    if not any(row["pid"] == caller["pid"] for row in attached):
+        raise ValueError("calling_client_missing")
+    return "create_view" if len(attached) > 1 else "single_window"
+
+
+def direct_route(caller, original, target, kind):
+    if (kind not in ("same_window", "single_window") or caller.get("session") != original
+            or type(caller.get("pid")) is not int or caller["pid"] <= 1
+            or not re.fullmatch(r"\d+", caller.get("created", ""))
+            or not re.fullmatch(r"[A-Za-z0-9_-]+", caller.get("session_name", ""))
+            or type(target.get("pid")) is not int or target["pid"] <= 1):
+        raise ValueError("direct_callback_identity_invalid")
+    full = target_path(original, target)
+    checks = ["#{==:#{session_id}," + original + "}", "#{==:#{client_pid}," + str(caller["pid"]) + "}",
+              "#{==:#{client_created}," + caller["created"] + "}",
+              "#{==:#{client_session}," + caller["session_name"] + "}", "#{m:*active-pane*,#{client_flags}}",
+              "#{==:#{window_id}," + target["window"] + "}", "#{==:#{pane_pid}," + str(target["pid"]) + "}",
+              "#{==:#{pane_dead},0}"]
+    action = "select-pane -t " + shlex.quote(full)
+    if kind == "same_window":
+        checks.append("#{==:#{window_active},1}")
+    else:
+        checks.append("#{==:#{session_attached},1}")
+        action = "select-window -t " + shlex.quote(original + ":" + target["window"]) + " ; " + action
+    return "if-shell -F -t " + shlex.quote(full) + " " + shlex.quote(and_format(checks)) + " " + shlex.quote(action) + "\n"
 
 
 def owner_checks(owner):
@@ -202,13 +237,26 @@ def launch(directory, caller_pid, session, window, pane):
             current = clients(tmux).get(caller_pid)
             if not current or any(current[field] != caller[field] for field in ("pid", "name", "created", "session")):
                 raise ValueError("calling_client_changed")
-            if "owner" not in manifest:
+            if "owner" in manifest and caller["session"] == manifest["original"]:
+                cleanup = release_view(tmux, manifest["owner"])
+                report["previous_view_cleanup"] = cleanup
+                if cleanup not in ("removed", "already_absent"):
+                    raise ValueError("previous_view_" + cleanup)
+                del manifest["owner"]
+                private_json(directory / "manifest.json", manifest)
+            kind = navigation_kind(caller, manifest["original"], source, target, clients(tmux), manifest.get("owner"))
+            report["route_kind"] = kind
+            if kind == "create_view":
                 manifest["owner"] = create_view(tmux, manifest["original"], uuid.uuid4().hex)
                 private_json(directory / "manifest.json", manifest)
                 report["view_created"] = True
-            validate_view(tmux, manifest["owner"], caller_pid)
-            private_text(route, view_route(caller, manifest["owner"], target))
-            report.update(outcome="callback_ready", target_pane=target["pane"], view_session=manifest["owner"]["view"])
+            if kind in ("create_view", "owned_view"):
+                validate_view(tmux, manifest["owner"], caller_pid)
+                private_text(route, view_route(caller, manifest["owner"], target))
+                report["view_session"] = manifest["owner"]["view"]
+            else:
+                private_text(route, direct_route(caller, manifest["original"], target, kind))
+            report.update(outcome="callback_ready", target_pane=target["pane"])
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         report["outcome"] = str(error) if isinstance(error, ValueError) else type(error).__name__
     report["phase"] = "route_ready"
@@ -244,8 +292,9 @@ def main():
         parser.error("--binary and --output are required")
     binary = str(Path(args.binary).resolve(strict=True))
     report = {"schema_version": 1, "status": "unverified", "model_calls": 0, "provider_submissions": 0,
-              "scope": "owned grouped-session candidate; synthetic panes only", "isolated_server": True,
-              "user_configuration_changed": False, "product_adoption": "undecided", "checks": {}}
+              "scope": "on-demand grouped-session policy spike; synthetic panes only", "isolated_server": True,
+              "user_configuration_changed": False, "product_policy": "approved_on_demand_grouped_view",
+              "product_implemented": False, "checks": {}}
     processes, masters, buffers = [], [], {}
     env = {key: value for key, value in os.environ.items() if key not in ("TMUX", "TMUX_PANE")}
     env["TERM"] = "xterm-256color"
@@ -328,7 +377,7 @@ def main():
             result = finish(b"\x1b[B" * index + b"\r")
             if result.get("outcome") != "callback_finished_unconfirmed" or fresh_context(caller, caller_fd)["pane"] != expected_pane:
                 raise ValueError("view_selection_not_observed")
-            if fresh_context(other, other_fd)["pane"] != original_pane:
+            if other.poll() is None and fresh_context(other, other_fd)["pane"] != original_pane:
                 raise ValueError("other_client_moved")
             return result
 
@@ -353,7 +402,7 @@ def main():
         try:
             report["tmux_version"] = subprocess.check_output(["tmux", "-V"], text=True).strip()
             native = []
-            for index, tag in enumerate("ABC"):
+            for index, tag in enumerate("ABCD"):
                 command = [sys.executable, "-B", input_script, "--input", tag, "--directory", str(directory)]
                 if index == 0:
                     result = tmux("new-session", "-d", "-s", "source", "-x", "120", "-y", "38", "-P", "-F",
@@ -362,7 +411,7 @@ def main():
                     result = tmux("new-window", "-d", "-t", original + ":", "-P", "-F",
                                   "#{session_id}|#{window_id}|#{pane_id}", *command)
                 else:
-                    result = tmux("split-window", "-d", "-t", native[1]["pane"], "-P", "-F",
+                    result = tmux("split-window", "-d", "-t", native[1 if index == 2 else 0]["pane"], "-P", "-F",
                                   "#{session_id}|#{window_id}|#{pane_id}", *command)
                 session, window, pane = result.strip().split("|")
                 if index == 0:
@@ -374,7 +423,8 @@ def main():
             caller, caller_fd = attach(original, "active-pane")
             other, other_fd = attach(original, "ignore-size")
             wait(lambda: len(clients(tmux)) == 2, "two_clients_not_ready")
-            keys = [("tower", "auth", ""), ("session", "auth", "auth-claude"), ("session", "auth", "auth-codex")]
+            keys = [("tower", "auth", ""), ("session", "auth", "auth-claude"), ("session", "auth", "auth-codex"),
+                    ("tower", "research", "")]
             manifest = {"binary": binary, "original": original, "caller_pid": caller.pid,
                         "targets": [{"key": key, "binding": target} for key, target in zip(keys, native)]}
             private_json(directory / "manifest.json", manifest)
@@ -397,12 +447,53 @@ def main():
             report["checks"]["cancel_preserves_draft_without_creating_session"] = True
 
             value = draft(2)
+            result = selection(3, native[3]["pane"])
+            if result.get("route_kind") != "same_window" or "owner" in json.loads((directory / "manifest.json").read_text()):
+                raise ValueError("same_window_created_view")
+            os.write(caller_fd, b"SAME_WINDOW_ONLY\r")
+            wait(lambda: recorded("D") == ["SAME_WINDOW_ONLY"], "same_window_input_misdirected")
+            selection(0, original_pane)
+            submit("S", value, 2)
+            report["checks"]["same_window_two_clients_uses_no_helper_and_preserves_draft"] = True
+
+            tmux("detach-client", "-t", clients(tmux)[other.pid]["name"])
+            other.wait(timeout=3)
+            value = draft(3)
+            result = selection(2, native[2]["pane"])
+            if result.get("route_kind") != "single_window" or "owner" in json.loads((directory / "manifest.json").read_text()):
+                raise ValueError("sole_client_created_view")
+            os.write(caller_fd, b"SINGLE_CLIENT_ONLY\r")
+            wait(lambda: recorded("C") == ["SINGLE_CLIENT_ONLY"], "sole_client_input_misdirected")
+            selection(0, original_pane)
+            submit("T", value, 3)
+            if fresh_context(caller, caller_fd)["session"] != original:
+                raise ValueError("sole_client_left_original_session")
+            report["checks"]["sole_client_window_move_uses_no_helper_and_preserves_draft"] = True
+
+            caller_row = dict(clients(tmux)[caller.pid], session_name=session_info(tmux, original)["name"])
+            private_text(directory / "direct-guard.conf", direct_route(caller_row, original, native[2], "single_window") +
+                         "run-shell " + shlex.quote(context) + "\n")
+            tmux("bind-key", "r", "source-file", str(directory / "direct-guard.conf"))
+            other, other_fd = attach(original, "ignore-size")
+            wait(lambda: len(clients(tmux)) == 2, "other_client_did_not_reattach")
+            path = directory / ("context-" + str(caller.pid) + ".json")
+            before = json.loads(path.read_text())["observed_ns"]
+            os.write(caller_fd, b"\x02r")
+            wait(lambda: json.loads(path.read_text())["observed_ns"] != before, "direct_guard_queue_stalled")
+            if any(fresh_context(process, fd)["pane"] != original_pane for process, fd in
+                   ((caller, caller_fd), (other, other_fd))):
+                raise ValueError("late_attach_moved_an_original_client")
+            if "owner" in json.loads((directory / "manifest.json").read_text()):
+                raise ValueError("late_attach_created_unrequested_view")
+            report["checks"]["sole_client_callback_holds_when_another_client_attaches"] = True
+
+            value = draft(4)
             result = selection(2, native[2]["pane"])
             manifest = json.loads((directory / "manifest.json").read_text())
             owner = manifest["owner"]
             os.write(caller_fd, b"CALLER_ONLY\r")
-            wait(lambda: recorded("C") == ["CALLER_ONLY"], "caller_input_misdirected")
-            if value not in tmux("capture-pane", "-p", "-t", original_pane) or len(recorded("A")) != 1:
+            wait(lambda: recorded("C") == ["SINGLE_CLIENT_ONLY", "CALLER_ONLY"], "caller_input_misdirected")
+            if value not in tmux("capture-pane", "-p", "-t", original_pane) or len(recorded("A")) != 3:
                 raise ValueError("navigation_submitted_source_draft")
             if tmux("display-message", "-p", "-t", original, "#{window_id}").strip() != native[0]["window"]:
                 raise ValueError("original_session_window_changed")
@@ -413,16 +504,42 @@ def main():
                 "caller": fresh_context(caller, caller_fd), "other": fresh_context(other, other_fd),
                 "original_session_window_preserved": True, "common_target_pane_preserved": True,
                 "physical_input_reached_selected_pane_only": True, "same_native_binding": binding(tmux, original, native[2]["window"], native[2]["pane"]) == native[2]}
-            selection(0, original_pane)
-            submit("Y", value, 2)
+            tmux("detach-client", "-t", clients(tmux)[other.pid]["name"])
+            other.wait(timeout=3)
+            reused = selection(0, original_pane)
+            if reused.get("route_kind") != "owned_view" or reused.get("view_session") != owner["view"] or reused.get("view_created"):
+                raise ValueError("owned_view_not_reused_after_other_client_left")
+            submit("Y", value, 4)
+            report["checks"]["owned_view_reused_until_caller_leaves"] = True
+            other, other_fd = attach(original, "ignore-size")
+            wait(lambda: len(clients(tmux)) == 2, "other_client_did_not_return")
             report["checks"]["tower_return_preserves_original_draft_and_cursor"] = True
             selection(2, native[2]["pane"])
             os.write(other_fd, b"OBSERVER_ONLY\r")
-            wait(lambda: len(recorded("A")) == 3, "observer_input_missing")
-            if recorded("A")[-1] != "OBSERVER_ONLY" or recorded("C") != ["CALLER_ONLY"]:
+            wait(lambda: len(recorded("A")) == 5, "observer_input_missing")
+            if recorded("A")[-1] != "OBSERVER_ONLY" or recorded("C") != ["SINGLE_CLIENT_ONLY", "CALLER_ONLY"]:
                 raise ValueError("observer_input_misdirected")
             selection(0, original_pane)
             report["checks"]["both_clients_physical_input_stays_independent"] = True
+
+            tmux("bind-key", "u", "switch-client", "-t", original)
+            os.write(caller_fd, b"\x02u")
+            wait(lambda: clients(tmux).get(caller.pid, {}).get("session") == original, "caller_did_not_leave_view")
+            if fresh_context(caller, caller_fd)["pane"] != original_pane:
+                raise ValueError("manual_departure_changed_pane")
+            departed_view = owner["view"]
+            result = selection(3, native[3]["pane"])
+            if (result.get("previous_view_cleanup") != "removed" or result.get("route_kind") != "same_window"
+                    or "owner" in json.loads((directory / "manifest.json").read_text())
+                    or departed_view in tmux("list-sessions", "-F", "#{session_id}").splitlines()):
+                raise ValueError("departed_view_not_reconciled")
+            selection(0, original_pane)
+            recreated = selection(2, native[2]["pane"])
+            owner = json.loads((directory / "manifest.json").read_text())["owner"]
+            if not recreated.get("view_created") or owner["view"] == departed_view:
+                raise ValueError("view_not_recreated_on_next_shared_window_move")
+            selection(0, original_pane)
+            report["checks"]["caller_departure_cleans_empty_view_and_later_recreates_on_demand"] = True
 
             popup()
             tmux("respawn-pane", "-k", "-t", native[2]["pane"], sys.executable, "-B", input_script,

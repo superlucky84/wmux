@@ -136,13 +136,13 @@ python3 -B -m unittest discover -s spikes/tmux -p 'test_*.py'
 
 tmux 3.5a에서 같은 window는 두 client, 다른 session의 이미 선택된 window는 세 client로 호출 client 한정 이동·왕복·초안/커서 보존을 확인했습니다. 다른 window를 선택하면 같은 session의 다른 client도 이동해 해당 경로는 차단합니다. callback 직전의 window 변경·link·PID 교체도 native 검사에서 거절합니다. `active-pane`과 원래 키 바인딩 문맥이 필요하며 session 전환은 session ID로만 한 뒤 `select-pane`을 실행합니다. `list-clients`나 기존 명령 대기열의 pane 표시만으로 이동을 확정하지 않고 새 물리 키 문맥·실제 입력으로 대조합니다. `--picker-result PATH`는 새 0600 파일에 선택 의도만 남기는 실증용 옵션입니다. 제품 탑 조회·전역 키 설치·다른 tmux 버전과 임의 window 이동은 별도입니다.
 
-다른 window로 이동하는 대안은 별도 grouped session 실증으로 확인합니다.
+2026-11-06 확정한 기본안은 필요한 경우에만 grouped session을 만드는 방식입니다. 별도 실증으로 조건 분기를 확인합니다.
 
 ```sh
 python3 -B spikes/tmux/grouped_window_probe.py --binary bin/wmux-tui --output /tmp/wmux-grouped-window.json
 ```
 
-첫 선택 때 호출 client 전용 session을 만들고 기존 window/pane/PID를 공유합니다. 다른 client의 선택을 유지하면서 다른 window의 pane으로 이동하고, 원문 한글 초안/편집 위치로 돌아오는 것을 확인했습니다. 취소는 session을 만들지 않으며, 대상 PID·소유 표식·필수 client flag·전용 session의 다른 client가 있으면 이동을 막습니다. 원본이 남아 있고 전용 session이 비었을 때만 제거하며, 원본이 사라지면 남은 native pane을 보존합니다. 이 경로는 처음부터 그룹이 없는 원본의 두 session 후보입니다. 그룹의 window 목록은 공유하고 session 이름/수명도 달라지므로 제품 채택·자동 생성은 아직 결정하지 않았습니다.
+같은 window의 pane 이동과 단독 client의 window 이동은 보조 session을 만들지 않습니다. 다른 client가 붙어 있는 원본에서 window를 바꿔야 할 때 caller 전용 view를 만들고, 기존 window/pane/PID를 공유합니다. 직접 이동 직전 다른 client가 붙으면 native 조건이 이동을 막습니다. view는 caller가 사용하는 동안 재사용하며, caller가 떠나면 원본 존재·빈 view·소유 확인을 조건으로 정리합니다. 원본이 사라지거나 다른 client가 남으면 pane을 보존합니다. 원본으로 수동 복귀한 뒤의 빈 view 정리는 다음 관제 동작에서 확인했습니다. 한글 초안·편집 위치와 다른 client의 입력 대상도 보존됐습니다. [검증 결과](docs/evidence/phase0/tmux-conditional-navigation-current.json)의 16개 관측을 통과했고 모델 호출은 0회입니다. 원본에 다른 group 구성원이 없는 tmux 3.5a 실증이며, 제품 자동 설치/정리 daemon·사용자 hooks/설정·다른 버전 검증은 후속 단계입니다. 그룹의 window 목록은 공유됩니다.
 
 [Phase 0 실증 기록](docs/evidence/phase0/RESULTS.md)에 통과·미실증·환경 제한을 구분해 기록합니다.
 

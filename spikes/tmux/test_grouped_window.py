@@ -1,5 +1,5 @@
 import unittest
-from grouped_window_probe import SessionMissing, owner_checks, session_info, target_path, view_route
+from grouped_window_probe import SessionMissing, direct_route, navigation_kind, owner_checks, session_info, target_path, view_route
 
 
 class GroupedWindowScopeTests(unittest.TestCase):
@@ -48,3 +48,29 @@ class GroupedWindowScopeTests(unittest.TestCase):
         self.assertNotIn("switch-client -t %8", attached)
         with self.assertRaises(ValueError):
             view_route(dict(self.caller, session="$3"), self.owner, self.target)
+
+    def test_helper_is_needed_only_for_cross_window_with_another_source_client(self):
+        same = dict(self.target, pane="%9")
+        different = dict(self.target, window="@9")
+        rows = {42: self.caller, 43: dict(self.caller, pid=43)}
+        self.assertEqual("same_window", navigation_kind(self.caller, "$1", self.target, same, rows))
+        self.assertEqual("create_view", navigation_kind(self.caller, "$1", self.target, different, rows))
+        rows[43] = dict(rows[43], session="$3")
+        self.assertEqual("single_window", navigation_kind(self.caller, "$1", self.target, different, rows))
+        self.assertEqual("owned_view", navigation_kind(dict(self.caller, session="$2"), "$1", self.target,
+                                                       different, rows, self.owner))
+        with self.assertRaises(ValueError):
+            navigation_kind(dict(self.caller, session="$3"), "$1", self.target, different, rows, self.owner)
+
+    def test_direct_window_callback_rechecks_exclusivity_and_pane_callback_never_switches_window(self):
+        same = direct_route(self.caller, "$1", self.target, "same_window")
+        self.assertIn("window_active},1", same)
+        self.assertNotIn("select-window", same)
+        cross = direct_route(self.caller, "$1", self.target, "single_window")
+        for check in ("session_attached},1", "client_pid},42", "client_created},123", "client_session},source",
+                      "session_id},$1", "pane_pid},99", "$1:@7.%8"):
+            self.assertIn(check, cross)
+        self.assertIn("select-window", cross)
+        self.assertNotIn("switch-client", cross)
+        with self.assertRaises(ValueError):
+            direct_route(dict(self.caller, session="$2"), "$1", self.target, "single_window")
