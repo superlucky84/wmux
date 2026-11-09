@@ -1,13 +1,130 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
+
+func assertCursorOnText(t *testing.T, m *model, marker string) {
+	t.Helper()
+	v := m.View()
+	if v.Cursor == nil {
+		t.Fatal("focused visible editor has no real terminal cursor")
+	}
+	for y, line := range strings.Split(ansi.Strip(v.Content), "\n") {
+		if index := strings.Index(line, marker); index >= 0 {
+			x := lipgloss.Width(line[:index])
+			if v.Cursor.X != x || v.Cursor.Y != y {
+				t.Fatalf("cursor (%d,%d) does not match rendered edit position (%d,%d)", v.Cursor.X, v.Cursor.Y, x, y)
+			}
+			if x < 0 || y < 0 || x >= m.width || y >= m.height {
+				t.Fatal("cursor is outside the terminal")
+			}
+			return
+		}
+	}
+	t.Fatalf("edit position %q was clipped out of the screen", marker)
+}
+
+func TestRealCursorTracksRenderedKoreanWrappedAndScrolledInput(t *testing.T) {
+	for _, size := range [][2]int{{110, 34}, {110, 24}, {96, 17}, {80, 24}, {50, 20}, {36, 17}} {
+		for name, prefix := range map[string]string{
+			"middle":   "한글과 ab",
+			"wrapped":  strings.Repeat("한글abc ", 30),
+			"scrolled": strings.Repeat("앞줄 한글\n", 20) + "끝줄 ab",
+		} {
+			t.Run(fmt.Sprintf("%dx%d/%s", size[0], size[1], name), func(t *testing.T) {
+				m := newModel(size[0], size[1])
+				m.Update(tea.PasteMsg{Content: prefix + "界tail"})
+				for i := 0; i < 5; i++ {
+					press(m, tea.KeyLeft)
+				}
+				assertCursorOnText(t, m, "界")
+				m.ticks = 7
+				m.Update(tickMsg(time.Now()))
+				press(m, tea.KeyF1)
+				assertCursorOnText(t, m, "界")
+				for _, resized := range [][2]int{{80, 24}, {36, 17}, {110, 34}} {
+					m.Update(tea.WindowSizeMsg{Width: resized[0], Height: resized[1]})
+					assertCursorOnText(t, m, "界")
+				}
+				for _, key := range []rune{tea.KeyF3, tea.KeyTab} {
+					press(m, key)
+					m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+					if m.View().Cursor != nil {
+						t.Fatal("resize restored cursor while the editor was hidden or blurred")
+					}
+					press(m, key)
+					assertCursorOnText(t, m, "界")
+				}
+			})
+		}
+		m := newModel(size[0], size[1])
+		assertCursorOnText(t, m, "!A")
+	}
+}
+
+func TestRealCursorHidesAndRestoresAcrossPickerFocusAndResize(t *testing.T) {
+	m := newModel(110, 34)
+	m.Update(tea.PasteMsg{Content: "한글과 ab界tail"})
+	for i := 0; i < 5; i++ {
+		press(m, tea.KeyLeft)
+	}
+	assertCursorOnText(t, m, "界")
+	for _, key := range []rune{tea.KeyF3, tea.KeyTab} {
+		before := m.View().Cursor.Position
+		press(m, key)
+		if m.View().Cursor != nil {
+			t.Fatal("cursor remained visible outside editor focus")
+		}
+		press(m, key)
+		assertCursorOnText(t, m, "界")
+		if m.View().Cursor.Position != before {
+			t.Fatal("focus roundtrip moved the real cursor")
+		}
+	}
+	for _, size := range [][2]int{{25, 10}, {110, 16}, {35, 34}, {80, 24}, {36, 17}, {110, 34}} {
+		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		if size[0] < 36 || size[1] < 17 {
+			if m.View().Cursor != nil {
+				t.Fatal("cursor remained visible on the small-window notice")
+			}
+		} else {
+			assertCursorOnText(t, m, "界")
+		}
+	}
+}
+
+func TestMinimumScreenShowsTargetSharingAndAutomation(t *testing.T) {
+	m := newModel(36, 17)
+	m.selected = 2
+	for mainIndex := 0; mainIndex < 3; mainIndex++ {
+		for _, sharing := range []bool{false, true} {
+			for _, paused := range []bool{false, true} {
+				m.mainIndex, m.sharing, m.paused = mainIndex, sharing, paused
+				view := ansi.Strip(m.View().Content)
+				share, automation := "공유끔", "실행"
+				if sharing {
+					share = "공유켬"
+				}
+				if paused {
+					automation = "정지"
+				}
+				for _, want := range []string{[]string{"Codex", "Claude", "Antigravity"}[mainIndex], "선택 C", share, automation} {
+					if !strings.Contains(view, want) {
+						t.Fatalf("minimum screen clipped required state %q", want)
+					}
+				}
+			}
+		}
+	}
+}
 
 func TestDraftSurvivesUpdatesResizeAndFocusChanges(t *testing.T) {
 	m := newModel(110, 34)

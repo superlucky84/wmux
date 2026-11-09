@@ -1,6 +1,6 @@
 # Phase 0 실증 기록
 
-- 일자: 2026-11-04~06
+- 일자: 2026-11-04~09
 - 상태: 진행 중. 자동 전달·기존 네이티브 대화 연결·업무 완료 판정의 제품 합격은 아직 없다.
 - 범위: Go 진단 CLI·Bubble Tea TUI, 세 provider의 격리 fixture·상태/전달 관측, 별도 tmux popup·SQLite driver 실증. 제품 자동화 구현은 포함하지 않는다.
 - 이전 완료 입력: 격리 Codex 5개 + 공유 daemon 3개 + Claude peer 2개 + Claude 확장 5개 = 15개. 이번 재개 후 hooks 2개 + 권한/Read 실패/질문 각 1개 + Claude/Antigravity 계획 각 1개 + Codex 계획 2개 = 9개 fixture 입력을 추가했다. 총 24개 중 이번 권한 취소·질문 대기는 최종 답변 종료 없이 정리했고, 나머지 22개는 답변 종료를 관측했다. 이는 CLI 입력/turn 기준이며 내부 HTTP 모델 요청 수는 아니다. 초기 다른 PC와 paste 보강 전의 미제출 시도, 모델 0회 검사는 별도다. 사용 중인 대화에는 지시·중단하지 않았고 공유 daemon을 재시작·종료하지 않았다.
@@ -609,3 +609,26 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - 코드 확인: `spikes/tui/main.go`의 `newModel`이 `input.SetVirtualCursor(true)`를 설정하고, `View()`는 `tea.View.Cursor`를 설정하지 않는다. bubbles v2.2.1 `textarea.Model.Cursor()`는 가상 커서 모드에서 nil을 반환하며, bubbletea v2.1.1 `tea.View`에는 실제 커서를 지정하는 `Cursor *Cursor` 필드가 있다.
 - 추정 원인: 실제 터미널 커서가 입력 위치에 없어서, 입력기와 터미널이 조합 중 글자를 입력창이 아닌 다른 위치에 그린다. 코드와 라이브러리 소스의 정적 분석이며 IME 이벤트·화면 계측은 하지 않았다.
 - 개선 방향과 판정 기준은 DESIGN의 한글 조합 표시 분석과 M-13의 미통과 항목에 기록했다. 코드·바이너리 변경, 모델/provider 입력, 새 증거 JSON은 없다. 누적 50개/43개 유지.
+
+## fcb62ba 이후 bootstrap 재개 — 2026-11-09
+
+집 PC `/Users/superlucky84/project/wmux`, Python 3.9.6·Go 1.27.3 darwin/arm64에서 clean HEAD `fcb62baf191017b6fdb31a37ce0ba8cd16385853`를 기준으로 재개했다. 실제 native CLI/모델·추가 로그인·전역 설정은 사용하지 않았다.
+
+- `python3 -B -m unittest discover -s spikes/antigravity -p 'test_*.py'`: 19개 통과. 새 준비 응답 검사는 child 시작 실패와 CID/worker 식별 불일치를 구분한다.
+- `python3 -B spikes/antigravity/bridge_bootstrap_probe.py --output docs/evidence/phase0/antigravity-bridge-bootstrap-home.json`: 호스트에서 13개 통과. ready PID/CID/socket 결합·snapshot/quit·기존 파일/소켓/링크 보존·private directory/loopback/owner 검사·bind 실패/timeout/CID 불일치의 이유·교체 경로 보존을 확인했다. 준비 worker 4개와 실패 child 3개 회수, 자체 HTTP 서버·임시 디렉터리 정리 true다. send helper 실행은 0회다.
+- 첫 호스트 실행은 bind 실패의 child `ready=false`를 부모가 identity mismatch로 뭉뚱그려 거절해 검사가 실패했다. [초기 결과](antigravity-bridge-bootstrap-initial-home.json)를 보존하고, child의 시작 단계/예외 종류만 pipe에 전달하도록 보완했다. 최종 bind/무응답/CID 불일치 이유는 각각 `bridge_ready_worker_failed_bind_OSError`, `bridge_ready_timeout`, `bridge_ready_identity_mismatch`로 일치했다. 실패 종류를 구분하지 못하는 일반 거절을 통과 근거로 쓰지 않는다.
+- [sandbox 실행](antigravity-bridge-bootstrap-sandbox-home.json)은 자체 HTTP 서버가 준비되지 않아 case 0개에서 중단했다. 자체 child/디렉터리는 정리됐고, 호스트 재실행의 성공과 구분한다.
+- `python3 -B spikes/antigravity/bridge_fault_probe.py --output docs/evidence/phase0/antigravity-bridge-faults-home.json`: 호스트에서 기존 장애 8개 통과. helper 시작 전 not_sent/시작 뒤 unknown·응답 유실·같은 worker 재요청 차단·재시작 후 같은 합성 dispatch 2회 실행의 한계를 유지했다. worker 9개 quit/종료 true·강제 종료 0·자체 서버 정리 true다.
+- 모델/provider 입력 0회이며 누적 입력/답변 50개/43개를 유지한다. `hook_probe.py`의 이전 readiness 연결은 이번에 바꾸지 않았다. native hook 전체·임의 사용자 pane 참여·native dispatch ID/idempotency·제품 영속 복구는 이 자체 IPC 결과로 합격시키지 않는다.
+
+## fcb62ba 이후 실제 커서·레이아웃 보완 — 2026-11-09
+
+`spikes/tui/main.go`의 가상 커서를 실제 커서로 전환했다. `renderFrame()`이 화면 문자열과 커서를 함께 계산하고 입력창 앞 실제 높이·공유 스타일의 padding/테두리를 좌표에 더한다. 목록·세션 포커스·최소 화면 미만에서는 숨긴다. 입력창/제목/테두리/하단 안내 높이를 먼저 확보해 짧은 넓은 화면에서도 입력이 잘리지 않게 했고, panel 제목은 한 줄로 제한했다. 좁은 화면에서도 대상·메인 이름·공유·실행/정지를 식별한다.
+
+- 새 회귀가 수정 전 실제 커서 부재를 재현했다. 이후 긴 자동 줄바꿈 입력을 연속 resize하면 편집 표식이 화면에서 사라지는 문제도 재현했다. textarea의 크기 setter 뒤 viewport 내용을 갱신하고 포커스를 복원하는 방식으로 보완했다.
+- `env GOCACHE=/tmp/wmux-go-build GOPROXY=off go -C spikes/tui test -race ./...`: 최종 17개 통과. 새 검사 3개에서 6개 크기×한글 줄 중간/자동 줄바꿈/긴 여러 줄 18조합의 두 칸 폭 편집 표식과 실제 커서 좌표를 대조했다. 상태 갱신·도움말·80×24→36×17→110×34 resize·목록/세션 포커스 중 resize와 복귀·6개 크기 placeholder·좁은 화면의 세 메인/공유/정지 12조합도 포함한다.
+- 같은 환경의 `go -C spikes/tui vet ./...`, `go -C spikes/tui build -o ../../bin/wmux-tui .` 통과. build가 홈 module stat cache 쓰기 제한 경고를 냈지만 종료 코드 0이며 새 실행 파일을 생성했다. 의존성 다운로드·Go 모듈/전역 설정 변경은 없다.
+- 갱신한 실행 파일의 `--snapshot`을 110×34, 110×24, 96×17, 80×24, 50×20, 36×17에서 실행해 화면 크기와 입력창 표시를 확인했다. [자동 검사/바이너리 근거](tui-real-cursor-home.json)에 바이너리·소스 해시와 판정 범위를 기록했다.
+- `./bin/wmux-tui`를 Ghostty에서 실행해 ㅎ→하→한 조합 중 글자가 현재 편집 위치에 표시되는지 사용자에게 확인을 요청했다. 줄 중간·F3 왕복·창 크기 변경 뒤 확인도 요청했으며 사용자가 확인 예정이라고 답했으며 실제 결과는 대기 중이다. 실제 IME 이벤트/화면 계측과 조합 표시 합격은 자동 검사에서 확인한 것이 아니다.
+- 모델/provider 입력은 0회다. Phase 0 진행 중·Phase 1 미착수와 나머지 연동/UX 미결은 유지한다.
+- 최종 점검: 변경 Python 3개가 Python 3.9 문법으로 파싱됐고 증거 JSON 5개·로컬 Markdown 링크 215개·정의된 문서 ID 180개와 참조를 확인했다. 보고서 case 수/worker 회수·TUI 바이너리/소스 해시·credential-value 필드 부재·gofmt/whitespace 검사를 통과했다. 이 점검은 커밋·push 전에 수행했다.

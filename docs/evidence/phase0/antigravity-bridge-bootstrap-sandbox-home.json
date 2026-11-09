@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "status": "unverified",
+  "model_calls": 0,
+  "provider_submissions": 0,
+  "scope": "owned synthetic HTTP/helper/bridge startup only",
+  "actual_provider_launched": false,
+  "product_join_or_durable_recovery_verified": false,
+  "cases": {},
+  "reason": "fixture_http_not_ready",
+  "ready_workers": 0,
+  "ready_workers_reaped": 0,
+  "failed_start_workers_reaped": 0,
+  "owned_workers_stopped": true,
+  "owned_http_server_stopped": true,
+  "fixture_directory_removed": true
+}

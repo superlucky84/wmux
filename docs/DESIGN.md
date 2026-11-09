@@ -1,7 +1,7 @@
 # wmux 설계 초안
 
 - 상태: 설계 초안과 Phase 0 진단·TUI·Codex 대기열 실증 도구 구현. 자동 전달·공유·예약의 제품 구현은 아직 없다. 문서·도움말·메타데이터 확인과 실제 작업 제어 검증을 구분한다.
-- 갱신: 2026-11-06
+- 갱신: 2026-11-09
 - 요구사항: [REQUIREMENTS.md](REQUIREMENTS.md)
 - 구현 계획: [IMPLEMENT.md](IMPLEMENT.md)
 - 검증 계획: [MANUAL_TEST_CHECKLIST.md](MANUAL_TEST_CHECKLIST.md)
@@ -206,6 +206,10 @@ Antigravity 메타데이터 근거: [바이너리 이력](evidence/phase0/antigr
 인증 인터페이스 결과: [1.5.1 공개 도움말 감사](evidence/phase0/antigravity-auth-interface-current.json)는 archive SHA512와 바이너리 SHA256을 확인하고 version/help만 실행했다. 공개 root 13개에 auth/login/account/whoami/status가 없었고 인증 상태 조회는 0회다. 설명/예시의 단어를 실제 명령으로 해석하지 않으며, 광고되지 않은 명령을 시도하지 않는다. authentication=unknown을 유지하고 숨은/비공개 인터페이스의 부재로 확대하지 않는다. 공유 메타데이터 runner는 version/help/models/help-topic만 허용하고 자식에 update opt-out을 전달한다. [호스트 조회](evidence/phase0/antigravity-metadata-optout-current.json)는 모델 6개와 전후 해시 일치를 통과했지만 [sandbox 조회](evidence/phase0/antigravity-metadata-optout-sandbox-current.json)는 models 종료 코드 1이었다. 환경 차이를 계정 로그아웃으로 취급하지 않는다. 모델/provider 입력·추가 로그인·shell 설정 변경은 0회이며, 이전 바이너리 교체의 원인은 여전히 미확정이다. M-31, M-33.
 
 2026-11-06 bridge bootstrap 계획(ae9e36b 이후): 별도 Phase 0 bridge의 부모는 fork PID 반환만으로 준비 완료를 선언하지 않는다. private parent/child pipe로 listen 완료·worker PID·고정 CID·소켓 dev/inode를 확인한 뒤 반환한다. bootstrap은 private directory/미사용 경로·loopback endpoint/포트·소유 PID/시작 시각을 확인한다. 기존 파일/소켓/symlink는 보존하고 준비 실패 worker는 자체 PID만 회수한다. 종료 시 현재 경로의 dev/inode/type이 처음 만든 소켓과 같을 때만 unlink한다. 새 registry/데몬/가입 DB는 구현하지 않고 자체 HTTP/helper/IPC로 정상 준비·충돌·잘못된 대상·소켓 교체/정리를 모델 0회로 검증한다. 기존 send의 상태/결과 불명/재전송 금지 계약은 유지한다. M-02, M-18, M-31.
+
+2026-11-09 재개 검증 계획: 실패 worker 회수만으로 bootstrap 거절 검사를 통과시키지 않는다. 첫 호스트 실행에서 child의 `ready=false` 시작 실패도 부모가 `bridge_ready_identity_mismatch`로 분류함을 확인했다. child는 시작 단계(bind/listen)와 예외 종류만 private pipe에 알리고, 부모는 bind 실패의 `bridge_ready_worker_failed_bind_OSError`, 무응답의 `bridge_ready_timeout`, CID만 바꾼 준비 응답의 `bridge_ready_identity_mismatch`를 구분한다. 예외 원문·인증값은 전달하지 않는다. 예상 이유가 다르면 fixture 실패로 기록한다. Python 3.9.6인 집 PC에서 단위 검사·실제 bootstrap IPC·기존 전송 장애 회귀와 자원 정리를 확인한다. native hook 전체 재실증과 임의 pane 참여 검증은 이 합성 실증과 별도로 남긴다. M-02, M-18, M-31.
+
+bootstrap 재개 결과: [13개 실제 자체 IPC](evidence/phase0/antigravity-bridge-bootstrap-home.json)와 [기존 전송 장애 8개](evidence/phase0/antigravity-bridge-faults-home.json)를 호스트에서 통과했다. 준비 worker 4개·실패 child 3개 회수, 기존 장애 worker 9개의 quit/종료·강제 종료 0, 두 자체 서버 정리를 확인했다. 단위 검사는 19개다. [초기 분류 실패](evidence/phase0/antigravity-bridge-bootstrap-initial-home.json)와 [sandbox 서버 준비 실패](evidence/phase0/antigravity-bridge-bootstrap-sandbox-home.json)는 성공 근거와 구분해 보존했다. native hook/모델은 실행하지 않았으며 제품 가입·영속 복구·native 멱등성의 검증은 남았다. M-02, M-18, M-31.
 
 ### 5.1. 어댑터의 공통 계약
 
@@ -418,12 +422,17 @@ ccmux의 팝업 호출, 그룹 접기·펼치기와 Enter 선택을 참고했다
 
 2026-11-06 Ghostty 사용자 확인: 한글 조합 중 F3 목록 왕복·여러 줄 붙여넣기·크기 변경 후 초안/커서/포커스에 이상 없음을 확인했다. F5/Ctrl+S 제출 정상 확인도 유지한다. M-13의 해당 데모 조작 근거이며 실제 제품 탑 전환·복사/스크롤·다른 터미널/tmux 설정의 통과와 구분한다.
 
-2026-11-06 한글 조합 표시 분석(설계 제안, 미구현): 사용자가 조합 중 글자가 Codex/Claude CLI처럼 입력 위치에 자연스럽게 보이지 않는다고 보고했다. 코드 확인 결과 `spikes/tui/main.go`의 입력창은 `input.SetVirtualCursor(true)`로 반전 블록의 가상 커서를 그리고, `View()`는 `tea.View.Cursor`를 설정하지 않아 실제 터미널 커서가 편집 위치에 있지 않다. macOS 입력기와 터미널은 조합 중 글자를 앱이 아닌 실제 커서 위치에 직접 그리고, 앱에는 확정된 글자만 전달한다. 따라서 조합 중 글자가 입력창 밖에 보이거나 확정 뒤에야 입력창에 나타날 수 있다. 이 원인은 코드와 라이브러리 소스의 정적 분석에 근거한 추정이며 IME 이벤트나 화면을 계측해 확인하지 않았다.
+2026-11-06 한글 조합 표시 분석(당시 정적 분석): 사용자가 조합 중 글자가 Codex/Claude CLI처럼 입력 위치에 자연스럽게 보이지 않는다고 보고했다. 당시 `spikes/tui/main.go`의 입력창은 `input.SetVirtualCursor(true)`로 반전 블록의 가상 커서를 그렸고, `View()`는 `tea.View.Cursor`를 설정하지 않아 실제 터미널 커서가 편집 위치에 있지 않았다. macOS 입력기와 터미널이 실제 커서 위치를 기준으로 조합 중 글자를 표시하므로 입력창 밖에 보이거나 확정 뒤에야 나타날 수 있다는 추정이다. IME 이벤트나 화면을 계측해 확인한 원인은 아니다.
 
 - 개선 방향: `SetVirtualCursor(false)`로 바꾸고, bubbles v2.2.1 textarea의 `Cursor()`가 돌려주는 입력창 내부 좌표에 바깥 padding·panel 테두리/padding·제목 줄·위쪽 header/status/body 높이를 더해 bubbletea v2.1.1의 `tea.View.Cursor`로 설정한다.
 - 숨김 조건: 목록 레이어, 좁은 화면 안내, 목록 포커스처럼 입력창이 보이지 않거나 포커스가 없으면 커서를 nil로 숨긴다.
 - 좌표 일관성: 오프셋은 `render()`와 같은 계산에서 얻는다. 넓은/좁은 화면 분기와 입력창 높이 변화에도 어긋나지 않게 하고, 자동 검사로 화면 크기별 좌표를 고정한다.
+- 2026-11-09 구현 계획: 화면 문자열과 실제 커서를 같은 렌더 계산에서 반환한다. 입력창 앞까지 실제 렌더 높이와 공유 panel/page 스타일의 테두리·padding을 사용한다. 커서 위치를 화면에서 찾은 편집 표식의 셀 좌표와 대조하며 한글의 두 칸 폭·줄 중간·자동 줄바꿈·긴 입력 스크롤·resize·목록 왕복·placeholder를 포함한다. 지원 최소 화면(36×17)과 높이가 짧은 넓은 화면에서도 입력창이 잘리지 않도록 입력창/제목/테두리/하단 안내 높이를 먼저 확보하고 대화·세션 목록을 남은 높이 안에 표시한다. IME 조합 자체의 판정은 사용자 확인으로 남긴다.
+- resize 검사에서 긴 자동 줄바꿈 입력의 편집 위치가 화면에서 사라지는 경우를 재현했다. textarea의 크기 setter 뒤 내부 viewport 내용·스크롤을 함께 갱신하고 이전 포커스를 복원한다. 목록/세션 포커스 중 resize한 경우도 동일하게 처리하며 입력 원문·논리적 행/열을 유지한다.
+- 좁은 화면의 상태 행은 메인 이름·공유 켬/끔·자동화 실행/정지를 축약해 표시하고, 선택한 세션은 별도 행에 유지한다. 입력창 높이를 확보하는 변경 뒤에도 M-13의 대상·공유·정지 식별 기준을 유지한다.
 - 판정: 최종 확인은 Ghostty에서 사용자가 조합 중 표시를 확인하는 M-13 수동 검증으로 한다. 제품 TUI(Phase 3)에도 같은 계약을 적용한다. 입력창에 포커스가 있는 동안 실제 터미널 커서는 편집 위치에 있어야 한다. 관련: DC-16, IC-03, QG-02.
+
+2026-11-09 구현/검증 결과: `SetVirtualCursor(false)`와 `renderFrame()`의 `tea.View.Cursor`를 연결했다. 화면에서 찾은 두 칸 폭 편집 표식과 커서 셀 좌표를 6개 크기·한글 줄 중간/자동 줄바꿈/긴 여러 줄 입력 18조합에서 대조했다. 상태 갱신·도움말·연속 resize·목록/세션 포커스 중 resize와 복귀, 6개 크기의 placeholder도 확인했다. 목록/포커스 이탈/지원 최소 크기 미만에서는 커서를 숨긴다. 36×17에서 세 메인 이름·공유/정지 12조합의 필수 표시를 확인했다. TUI 자동 검사 17개·race/vet/build 통과이며 `bin/wmux-tui`를 갱신했다. [근거](evidence/phase0/tui-real-cursor-home.json). 실제 Ghostty 한글 조합 표시는 사용자 확인 대기이며 M-13 전체 합격은 아니다.
 
 ## 12. 데이터와 복구
 

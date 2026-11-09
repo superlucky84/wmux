@@ -5,12 +5,22 @@ import unittest
 from unittest.mock import patch
 import uuid
 
-from local_bridge import matches_owned_socket, unlink_owned_socket, validate_bootstrap
+from local_bridge import checked_readiness, matches_owned_socket, unlink_owned_socket, validate_bootstrap
 
 
 class BridgeBootstrapTests(unittest.TestCase):
     def owner(self, path):
         return {"bridge_socket": str(path), "pid": 42, "start": "owned-start", "conversation_id": str(uuid.uuid4())}
+
+    def test_worker_start_failure_is_distinct_from_ready_identity_mismatch(self):
+        path = Path("/unused/bridge.sock")
+        owner = self.owner(path)
+        with self.assertRaisesRegex(ValueError, "^bridge_ready_worker_failed_bind_OSError$"):
+            checked_readiness({"ready": False, "stage": "bind", "error": "OSError"}, 43, owner, path)
+        for packet in ({"ready": False}, {"ready": True, "pid": 44},
+                       {"ready": True, "pid": 43, "conversation_id": str(uuid.uuid4())}):
+            with self.assertRaisesRegex(ValueError, "^bridge_ready_identity_mismatch$"):
+                checked_readiness(packet, 43, owner, path)
 
     def test_existing_regular_file_and_dangling_link_are_preserved(self):
         with tempfile.TemporaryDirectory() as directory:

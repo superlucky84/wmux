@@ -149,6 +149,19 @@ def read_trajectory(endpoint, csrf, conversation_id):
     return checked_trajectory(json.loads(body), conversation_id)
 
 
+def checked_readiness(packet, pid, owner, path):
+    if (isinstance(packet, dict) and packet.get("ready") is False
+            and packet.get("stage") in ("bind", "listen")
+            and isinstance(packet.get("error"), str) and packet["error"].isidentifier()):
+        raise ValueError("bridge_ready_worker_failed_" + packet["stage"] + "_" + packet["error"])
+    if (not isinstance(packet, dict) or packet.get("ready") is not True or packet.get("pid") != pid
+            or packet.get("conversation_id") != owner["conversation_id"]
+            or packet.get("socket_identity") != list(socket_identity(path))
+            or stat.S_IMODE(path.lstat().st_mode) != 0o600):
+        raise ValueError("bridge_ready_identity_mismatch")
+    return packet
+
+
 def start_bridge(owner, endpoint, port, csrf, agentapi, *, ready_timeout=5, ready_record=None):
     """Return an owned worker PID only after its private readiness handshake."""
     path = validate_bootstrap(owner, endpoint, port)
@@ -187,12 +200,7 @@ def start_bridge(owner, endpoint, port, csrf, agentapi, *, ready_timeout=5, read
                 if not part:
                     raise ValueError("bridge_ready_pipe_closed")
                 data += part
-            packet = json.loads(data)
-            if (not isinstance(packet, dict) or packet.get("ready") is not True or packet.get("pid") != pid
-                    or packet.get("conversation_id") != owner["conversation_id"]
-                    or packet.get("socket_identity") != list(socket_identity(path))
-                    or stat.S_IMODE(path.lstat().st_mode) != 0o600):
-                raise ValueError("bridge_ready_identity_mismatch")
+            packet = checked_readiness(json.loads(data), pid, owner, path)
             if ready_record is not None:
                 ready_record.update(packet)
             return pid
@@ -223,9 +231,11 @@ def _serve_bridge(owner, endpoint, port, csrf, agentapi, prefix, ready_fd):
     path = Path(owner["bridge_socket"])
     identity = None
     reserved, delivery = False, "not_sent"
+    stage = "bind"
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
             server.bind(str(path))
+            stage = "listen"
             identity = socket_identity(path)
             os.chmod(path, 0o600)
             server.listen(1)
@@ -301,7 +311,8 @@ def _serve_bridge(owner, endpoint, port, csrf, agentapi, prefix, ready_fd):
     except BaseException as error:
         if ready_fd >= 0:
             try:
-                os.write(ready_fd, (json.dumps({"ready": False, "error": type(error).__name__}) + "\n").encode())
+                os.write(ready_fd, (json.dumps({"ready": False, "stage": stage,
+                                              "error": type(error).__name__}) + "\n").encode())
             except OSError:
                 pass
         raise

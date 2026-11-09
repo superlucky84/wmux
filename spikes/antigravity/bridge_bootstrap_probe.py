@@ -168,7 +168,10 @@ def main():
             owner["start"] = "STALE_START"
             report["cases"]["stale_owner_start"] = reject(owner, helper, "bridge_owner_changed")
 
-            for kind in ("bind_failure", "ready_timeout", "wrong_ready_cid"):
+            expected_failures = {"bind_failure": "bridge_ready_worker_failed_bind_OSError",
+                                 "ready_timeout": "bridge_ready_timeout",
+                                 "wrong_ready_cid": "bridge_ready_identity_mismatch"}
+            for kind, expected_reason in expected_failures.items():
                 owner, helper = setup(kind)
                 if kind == "bind_failure":
                     owner["bridge_socket"] = str(Path(owner["bridge_socket"]).parent / ("b" * 120))
@@ -180,6 +183,8 @@ def main():
                     else:
                         start(owner, helper)
                 except BridgeBootstrapError as error:
+                    if str(error) != expected_reason:
+                        raise ValueError("fixture_unexpected_bootstrap_rejection_" + kind + "_" + str(error))
                     if not error.worker_reaped or Path(owner["bridge_socket"]).exists():
                         raise ValueError("fixture_failed_child_not_contained")
                     failed_reaped.add(error.worker_pid)
@@ -190,6 +195,7 @@ def main():
                     else:
                         raise ValueError("fixture_failed_child_not_already_reaped")
                     report["cases"][kind] = {"passed": True, "constructor_returned_ready": False,
+                        "expected_reason": expected_reason, "reason": str(error),
                         "failed_child_reaped": True, "unowned_socket_removed": False}
                 else:
                     raise ValueError("fixture_invalid_ready_was_accepted")

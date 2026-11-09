@@ -1,7 +1,7 @@
 # wmux 수동 검증 체크리스트
 
 - 상태: 제품 수동 검증 미완료. Phase 0 부분 실증과 자동 검사 근거를 별도 기록하며, 아래 항목을 전체 합격으로 체크하지 않는다.
-- 갱신: 2026-11-06
+- 갱신: 2026-11-09
 - 연결 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [구현 계획](IMPLEMENT.md)
 - 첫 버전 항목은 출시 전 필수이며, 다음 단계·이후 확장은 해당 기능의 출시 전에 적용한다.
 
@@ -59,7 +59,9 @@
 
 - M-31, M-33 후속 결과: [캐시 1.5.1 감사](evidence/phase0/antigravity-auth-interface-current.json)의 공개 root 13개에 인증 상태 전용 경로가 없어 인증 조회/추측 명령을 실행하지 않고 unknown을 유지했다. 자식 환경의 auto-update opt-out·메타데이터 allowlist·archive/전후 해시도 확인했다. [호스트 목록 6개](evidence/phase0/antigravity-metadata-optout-current.json)와 [sandbox 목록 실패](evidence/phase0/antigravity-metadata-optout-sandbox-current.json)는 구분하며 실패를 계정 로그아웃으로 보지 않는다. 모델/provider 입력·로그인/로그아웃·전역 설정 변경은 없다. 숨은 인터페이스와 제품 인증 지원 전체는 미검증이다.
 
-- M-02, M-18, M-31 bootstrap 검증 계획: 자체 bridge의 listen 완료를 parent/child pipe·worker PID·고정 대화·socket identity로 확인한다. 기존 파일/소켓/링크·잘못된 endpoint/owner는 차단하고 정리는 자신이 만든 socket만 제거한다. 실패 worker/자체 fixture 회수도 확인한다. 실제 provider 입력·제품 임의 pane 가입/복구는 별도다.
+- M-02, M-18, M-31 bootstrap 검증 계획: 자체 bridge의 listen 완료를 parent/child pipe·worker PID·고정 대화·socket identity로 확인한다. 기존 파일/소켓/링크·잘못된 endpoint/owner는 차단하고 정리는 자신이 만든 socket만 제거한다. bind 실패/무응답/CID 불일치의 예상 거절 이유를 각각 확인하며 다른 이유의 실패는 통과시키지 않는다. 실패 worker/자체 fixture 회수도 확인한다. 실제 provider 입력·제품 임의 pane 가입/복구는 별도다.
+
+- M-02, M-18, M-31 bootstrap 결과(2026-11-09): [실제 자체 IPC 13개](evidence/phase0/antigravity-bridge-bootstrap-home.json)에서 세 실패의 예상 이유·충돌/교체 경로 보존·준비 worker 4개/실패 child 3개 회수와 자체 서버/임시 디렉터리 정리를 확인했다. [기존 장애 8개](evidence/phase0/antigravity-bridge-faults-home.json)도 worker 9개 quit/종료·강제 종료 0·자체 서버 정리를 통과했다. 모델/provider 입력 0회. native hook 전체·임의 pane 가입·제품 복구는 남았다.
 
 - 세부 근거: [실증 기록](evidence/phase0/RESULTS.md).
 
@@ -158,7 +160,8 @@ Refs: RQ-26, RQ-31, QG-01, QG-02, QG-03, QG-04, QG-05, UC-13, UC-16
 - [ ] 한글 조합·영문 혼합·여러 줄·긴 붙여넣기 중 이벤트를 발생시키고, 스크롤·포커스·pane 크기를 바꾼다.
 - [x] 2026-11-06 현재 PC에서 사용자가 한글 상태의 F5·Ctrl+S 제출을 확인했다. F5·Ctrl+S·Ctrl+Enter/한글 키 이벤트 자동 검사와 Enter/paste/목록의 비제출 회귀도 통과했다. 실제 provider 전송은 없는 데모 동작이다.
 - [x] 2026-11-06 사용자가 Ghostty에서 한글 조합 중 F3 열기/닫기·여러 줄 붙여넣기·크기 변경 후 초안/커서/포커스에 문제 없음을 확인했다. 자동 IME 계측이나 실제 제품/다른 터미널 검증과 구분한다. 복사/스크롤 세부는 계속 미검증이다.
-- [ ] 한글을 조합하는 동안(예: ㅎ → 하 → 한) 조합 중 글자가 입력창의 현재 편집 위치에 바로 표시되고, 확정 뒤 같은 자리에 남는다. 여러 줄·줄 중간 편집·창 크기 변경·F3 왕복 뒤에도 같다. 2026-11-06 사용자가 현재 데모의 조합 중 표시가 Codex/Claude CLI보다 부자연스럽다고 보고해 미통과다. 위 확인 항목은 조합을 마친 뒤의 보존 근거다. 원인 추정과 개선 방향은 DESIGN의 한글 조합 표시 분석을 따른다.
+- [x] 2026-11-09 실제 커서 전환 뒤 화면의 편집 표식과 `tea.View.Cursor` 셀 좌표를 6개 크기·한글/자동 줄바꿈/긴 여러 줄 18조합·연속 resize·상태 갱신·목록/포커스 중 resize와 복귀에서 대조했다. placeholder와 36×17의 대상/공유/정지 식별도 통과했다. TUI 17개 자동 검사/race/vet/build 근거이며 실제 IME 조합 표시의 통과와 구분한다. [자동 검사 근거](evidence/phase0/tui-real-cursor-home.json).
+- [ ] 한글을 조합하는 동안(예: ㅎ → 하 → 한) 조합 중 글자가 입력창의 현재 편집 위치에 바로 표시되고, 확정 뒤 같은 자리에 남는다. 여러 줄·줄 중간 편집·창 크기 변경·F3 왕복 뒤에도 같다. 2026-11-06 보고한 문제에 2026-11-09 실제 커서/레이아웃/resize를 보완했으며 수정한 `./bin/wmux-tui`의 Ghostty 확인을 요청했다. 사용자가 확인 예정이라고 답했으며 위 자동 검사를 실제 조합 표시의 합격으로 쓰지 않는다. 원인 추정과 개선 방향은 DESIGN의 한글 조합 표시 분석을 따른다.
 - 합격 기준: 작성 중인 내용·커서·포커스·읽던 위치가 보존되고 의도치 않게 제출되지 않는다. 조합 중인 글자는 실제 편집 위치에 표시된다. 좁은 화면에서도 대상과 공유·정지 상태를 식별한다.
 
 ### M-14. 검색·그룹·주의 목록·알림

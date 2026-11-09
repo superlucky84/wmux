@@ -1,7 +1,7 @@
 # wmux 구현 계획
 
 - 상태: Phase 0 진행 중. 실행 가능한 진단·프로토콜·UI 실증 코드를 작성하며, 후속 제품 구현 단계는 미착수다. 실제 검증 결과와 미실행 항목을 구분해 기록한다.
-- 갱신: 2026-11-06
+- 갱신: 2026-11-09
 - 기준 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [수동 검증](MANUAL_TEST_CHECKLIST.md)
 - 스택과 서비스별 연동 가능성은 Phase 0의 검증 항목이다. 이후 후보 코드 경로는 선정 결과에 따라 갱신한다.
 
@@ -17,7 +17,7 @@
 
 ## Phase 0 — 기술·UX·기존 세션 연동 실증: 진행 중
 
-Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-14, RQ-21, RQ-22, RQ-23, RQ-26, RQ-36, RQ-43, RQ-44, IC-01, IC-02, IC-03, IC-15, IC-16, DC-44, DC-45, DC-46, M-01, M-02, M-04, M-07, M-13, M-18, M-30, M-31, M-33, M-34, RQ-34, IC-09, M-10
+Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-14, RQ-21, RQ-22, RQ-23, RQ-26, RQ-36, RQ-43, RQ-44, IC-01, IC-02, IC-03, IC-15, IC-16, DC-44, DC-45, DC-46, M-01, M-02, M-04, M-07, M-13, M-18, M-30, M-31, M-33, M-34, RQ-34, RQ-35, IC-09, M-10, DC-16
 
 진입 조건: 네 문서의 초안과 제품 우선순위를 확인하고, IC-01·IC-02의 사용자 선호를 반영한다. 코드 작업을 기록할 정상 Git 환경을 확보한다. 사용자의 구현 계속 요청에 따라 독립 제품·기존 CLI 인증 우선안을 작업 가정으로 유지한다.
 
@@ -59,11 +59,14 @@ Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-14, RQ-21, RQ-22, RQ-23, RQ-26, RQ-36, RQ-4
 
 2026-11-06 커밋/푸시 후: 사용자 요청으로 Antigravity 메타데이터 14개 파일을 `ae9e36b774801032925d3e81934671522cfc38b2`에 저장했고 dc8d772 이후 7개 커밋을 origin/main에 정상 push했다. 시작 HEAD와 원격은 일치하고 작업 트리는 clean이다. 사용자는 일정이 더 걸려도 기반 완성도를 우선함을 확인했다. 다음 Phase 0은 Antigravity bridge의 실제 준비/소유 결합이다. anonymous pipe readiness·PID/CID/socket identity·기존 경로 보존·자신의 socket만 정리·실패 worker 회수를 모델 없이 검증한다. 제품 가입/복구 DB와 Phase 1은 미착수다.
 
+2026-11-09 집 PC 재개: 사용자 요청으로 ctxbin `wmux/main`과 기준 문서를 읽었다. 시작 HEAD는 `fcb62baf191017b6fdb31a37ce0ba8cd16385853`, `main...origin/main`이며 `git status --porcelain -uall`은 비어 있다. Python 3.9.6에서 먼저 bootstrap 실패 3개의 예상 거절 이유를 고정하고, 단위 검사·bootstrap 실제 IPC 13개·기존 장애 8개를 별도 자체 서버에서 실행한다. 이후 한글 조합 표시의 실제 커서 전환·좌표 검사를 진행한다. 모델 fixture·로그인·전역 설정은 이번 검증에 필요하지 않다. Phase 0 종료 후 중단 요청을 유지한다.
+
 이전 작업의 시작 상태(90eaaa2 저장 전): HEAD 3a655e8, 이전 턴의 문서·목록 데모·Codex 입력 보강·증거 16개 파일이 미커밋 상태다. 기존 변경을 유지하면서 공유 실증과 관측 클라이언트 범위 검사만 추가한다.
 
 - [x] 설치 버전·CLI 인터페이스·실제 테스트 환경과 지원 기능 표를 기록한다. 미실증 기능을 확인된 것으로 표시하지 않는다.
 - [ ] Go 도구와 TUI 후보의 한글 입력·붙여넣기·스크롤·포커스·좁은 pane 동작을 비교 검증한다.
-  - [ ] 2026-11-06 한글 조합 중 표시: 가상 커서 때문에 조합 중 글자가 입력 위치에 보이지 않는 것으로 추정되는 문제를 기록했다(DESIGN의 한글 조합 표시 분석). 실제 커서 전환·레이아웃 좌표 자동 검사·Ghostty 사용자 확인(M-13)이 남았다. 코드는 아직 바꾸지 않았다.
+  - [x] 2026-11-09 실제 커서 전환·공통 렌더의 좌표 결합·입력창 높이 확보·긴 자동 줄바꿈 resize의 viewport 갱신을 구현했다. 6개 크기/3개 입력 18조합·placeholder·목록/포커스 이탈 중 resize와 복귀·좁은 화면 상태 식별을 포함해 TUI 17개 자동 검사/race/vet/build를 통과했다. `tui-real-cursor-home.json` 참조.
+  - [ ] 수정한 `./bin/wmux-tui`의 한글 조합 중 표시를 Ghostty에서 확인한다(M-13). 실제 입력기 조합은 자동 검사로 판정하지 않는다. 사용자가 확인 예정이라고 답했으며 실제 결과는 대기 중이다.
 - [ ] 합성 관제탑별 소속 세션 목록 레이어의 열기·접기·검색·선택 의도·취소를 실증한다(RQ-44, IC-16). 데모에서는 실제 관제탑·pane·전송 대상을 바꾸지 않는다. 전역 tmux 바인딩과 실제 이동의 합격은 별도다.
   - [x] F3/--picker 데모, 그룹별 소속·검색·접기·선택 미리보기·빈 탑·대상 소실·초안과 포커스 보존·좁은 화면 자동 검사, 80×24 PTY에서 세션 선택 미리보기와 정상 종료를 확인했다. 실제 입력기·제품 라우팅은 남았다.
   - [x] spikes/tmux의 별도 3.5a 서버·같은 window의 두 PTY client에서 실제 팝업·호출 client 한정 세션 이동/탑 복귀와 물리 입력 대상을 확인했다. 취소/왕복/리사이즈의 한글 초안·커서 보존, 같은 pane ID/새 PID 거절·active-pane 부재 차단·caller 연결 종료의 무전환을 통과했다. switch-client -c는 공통 pane을 바꿔 실패했으며 원래 키 대기열의 source-file/select-pane으로 보강했다. 전역 제품 키·다른 tmux 버전/window/session·실제 소속/가입 세대는 별도다.
@@ -103,6 +106,7 @@ Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-14, RQ-21, RQ-22, RQ-23, RQ-26, RQ-36, RQ-4
   - [x] 자체 프로젝트 hook의 SessionStart·PreInvocation 차단·Stop을 같은 대화 ID/부모 PID로 결합했다(모델 0회). run_command 자식에는 로컬 주소/CSRF/agentapi가 있었고, 자체 TUI 소유 포트에서 그 대화의 GetCascadeTrajectory HTTP 200을 확인했다. hook 자식의 필드 부재와 구분한다.
   - [x] 메모리 전용 bridge에서 native helper의 도움말/prefix를 대조하고 메시지 1회·한글 초안 보존/비병합·원문 Enter 제출을 입력 3개로 확인했다. 같은 대화의 step 0→3, 4→5(system message), 6→7과 idle을 결합했다. worker/TUI 정리·hooks 원복 완료. 임의 pane 참여·상태 조합·구조화 dispatch ID/idempotency는 남았다.
   - [x] --during-work의 입력 4개에서 전송 직전 RUNNING·원래 숫자 1~400 전체 답변 step 4→5·별도 system message 답변 6→7·한글 초안 원문 8→9를 확인했다. bootstrap에서 응답/수정본 중복으로 중단한 입력 1개는 자체 종료 DB/descriptor 재생으로 원인을 확인했다. 답변 결합은 plannerResponse.response로 고정했고 상태가 바뀌면 전송 전 차단한다. 두 실행의 worker/TUI 정리·hooks 복원도 확인했다.
+  - [x] 2026-11-09 bootstrap 실패 이유 구분·private readiness·충돌/교체 경로 보존·worker 회수를 모델 없이 검증했다. Python 3.9.6 단위 19개·실제 bootstrap IPC 13개·기존 전송 장애 8개 통과, 모든 자체 worker/서버 정리 확인. native hook 전체·임의 pane 가입/영속 복구는 남았다. `antigravity-bridge-bootstrap-home.json`, `antigravity-bridge-faults-home.json` 참조.
 - [ ] 원래 CLI에서 입력 중인 상태와 관제 지시가 겹칠 때 원문과 대화 맥락이 보존되는지 확인한다.
 - [ ] 완료·응답 종료·질문·권한 요청·실패를 구분하고 마지막 답변을 원본 작업에 결합할 수 있는지 검증한다.
 - [ ] 구조화된 메인 명령 반환과 provider별 모델 선택·인증 경로를 검증한다. 서비스별 로그인 상태 확인 명령의 로그인·미로그인 출력과 종료 코드, Antigravity의 간접 확인 가능 여부를 모델 호출 없이 확인한다(설계 10.1절).
@@ -305,10 +309,11 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
-- 갱신: 2026-11-06 사용자가 이 PC 작업을 중단하고 집에서 재개하도록 현재 WIP 커밋·푸시와 ctxbin 인계를 요청했다. Phase 0 진행 중·Phase 1 미착수다. 기반 완성도 우선과 Phase 0 종료 후 중단 요청을 유지한다. 이번 bootstrap 변경은 단위 검사만 통과했으며 실제 IPC/기존 장애 실증은 아직 실행하지 않았다. 종료 조건이 남아 `Files:` 블록은 작성하지 않는다.
+- 갱신: 2026-11-09 사용자 요청으로 집 PC에서 재개했다. bootstrap WIP의 실패 이유 구분·실제 IPC/기존 장애 회귀를 완료하고, TUI 실제 커서 전환·화면 좌표/resize 검사를 구현했다. Phase 0 진행 중·Phase 1 미착수다. 기반 완성도 우선과 Phase 0 종료 후 중단 요청을 유지한다. 실제 Ghostty 한글 조합 확인과 나머지 Phase 0 종료 조건이 남아 `Files:` 블록은 작성하지 않는다.
 - 2026-11-06 후속(문서만): 이전 작업자가 `6d073046b60006c9f08d9c140a63b9c8f224ee7e` 커밋·push 뒤 ctxbin 저장 전에 중단했다. 다른 세션이 ctxbin `wmux/main`을 6d07304 기준으로 갱신했다. 이어서 사용자 보고에 따라 TUI 한글 조합 중 표시 문제의 원인 추정과 개선 방향을 REQUIREMENTS/DESIGN/IMPLEMENT/MANUAL_TEST_CHECKLIST/RESULTS에만 기록하고 커밋·push했다. 코드·바이너리 변경과 모델 호출은 없다. 이 문서 커밋의 SHA는 ctxbin 인계에 기록한다.
-- Git 기준: 이번 작업 시작은 `ae9e36b774801032925d3e81934671522cfc38b2`이며 dc8d772 이후 7개 커밋을 origin/main에 push한 clean 상태였다. 현재 bootstrap WIP를 별도 커밋·push하고 최종 SHA는 ctxbin 인계에 기록한다. 로컬 저장점은 `git log -1 --format=%H`로 확인한다. 제품 기본안/기본 수명은 사용자 확정이다.
-- 환경: `/Users/n250109005/project/t-multi-agent`, Go 1.27.3 darwin/arm64·tmux 3.5a·Python 3.13.1·Claude 2.1.311. PATH의 agy는 1.4.5다. 프로젝트 `.cache/antigravity/agy`는 공식 1.5.1 archive SHA512/추출 실행 파일/명령 전후 SHA256을 대조했다. 현재 SHA256은 `5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f`. 명시적 install/update·shell 변경·추가 로그인은 없다.
+- Git 기준: 이번 작업은 `fcb62baf191017b6fdb31a37ce0ba8cd16385853`, `main...origin/main`, 변경 파일 없음에서 시작했다. 사용자 요청으로 코드·문서·증거 15개 파일을 한 커밋으로 저장하고 origin/main에 push한다. 최종 커밋 SHA와 원격 동기화·인계 저장 확인은 ctxbin `wmux/main`에 기록한다. 현재 저장점은 `git log -1 --format=%H`로 확인한다. grouped view 기본안/기본 수명은 사용자 확정이다.
+- 환경: `/Users/superlucky84/project/wmux`, Go 1.27.3 darwin/arm64·Python 3.9.6. 의존성은 기존 캐시를 오프라인으로 사용했다. 자체 IPC는 sandbox의 HTTP 준비 실패 후 호스트에서 실행했다. 실제 native CLI/모델/로그인은 실행하지 않았으므로 다른 PC의 1.5.1/Claude/tmux 실증을 이 PC 설치본의 재검증으로 올리지 않는다. 설치·PATH·전역 설정 변경은 없다.
+- 한글 조합 표시 변경: `SetVirtualCursor(false)`와 `renderFrame()`의 실제 커서를 연결했다. 입력창 앞 실제 렌더 높이·공유 panel/page 스타일의 테두리/padding을 사용한다. 작은 화면에서도 입력창을 먼저 확보하며 긴 자동 줄바꿈 resize는 viewport 내용을 갱신한 뒤 포커스를 복원한다. 한글/두 칸 폭·줄 중간·자동 줄바꿈·긴 여러 줄·연속 resize·목록/세션 포커스 중 resize·placeholder의 실제 화면 셀 좌표를 대조했다. TUI 17개/race/vet/build 통과, `bin/wmux-tui` 갱신. 실제 Ghostty 한글 조합 표시는 사용자 확인 대기다. `tui-real-cursor-home.json` 참조.
 - 한글 제출 해결: 사용자가 한글 상태 Ctrl+S 실패를 보고해 F5 제출과 한글/물리 Ctrl+S 처리를 추가했다. Ctrl+Enter·Enter 줄바꿈·paste/목록의 비제출을 유지했다. race/vet/빌드 뒤 사용자가 F5·Ctrl+S 모두 정상임을 확인했다. `bin/wmux-tui`는 새 코드로 갱신됐다. 후속 사용자가 Ghostty에서 한글 조합 중 F3 왕복·여러 줄 붙여넣기·크기 변경 후 초안/커서/포커스에 이상 없음을 확인했다. 초기 실패의 정확한 IME 이벤트 원인·복사/스크롤·실제 제품·다른 환경 전체는 별도다. 근거 `tui-submit-korean-current.json`.
 - tmux 현재 결과: 같은 window 두 client와 다른 session의 이미 선택된 window 세 client에서 호출 client만 이동/복귀하고 실제 입력 대상·원래 한글 초안/편집 위치를 보존했다. 세션 전환은 session ID만 switch-client에 전달한 뒤 원래 callback의 select-pane으로 선택한다. 취소/리사이즈·respawn/flag 부재/caller 연결 종료 보호를 유지했다. `tmux-popup-window-current.json`, `tmux-popup-cross-session-current.json` 모두 server/client 정리 true다.
 - tmux 제한/발견: 원래 session의 select-window는 같은 session의 두 client를 함께 이동시켜 기존 경로에서는 거절한다. 기존 대기열/list-clients의 pane 표시는 실제 client 선택과 다를 수 있어 새 물리 키 문맥/입력으로 확정한다. 일반 callback의 linked-window 차단은 유지했다. grouped view의 조건부 기본안/기본 수명은 확정했다. 실제 제품 적용·다중 session group·다른 tmux 버전·실제 탑/가입 세대·전역 키는 별도다.
@@ -323,12 +328,12 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 - bridge 재시작 한계: worker를 재시작하자 같은 합성 dispatch가 총 2회 실행돼 메모리 장벽의 비영속성을 확인했다. 실제 provider 전송/접수·native 멱등성·제품 복구의 합격은 아니다. Phase 1의 영속 dispatching 기록·재시작 일시정지 계약을 유지한다. owner 종료 때의 차단 이유를 잘못 기대한 초기 진단은 별도 보존했다.
 - 캐시 바이너리 발견: 공식 1.5.0 archive를 검증해 처음 추출한 hash는 e61679...였고 --version=1.5.0 뒤에도 같았다. 이후 메타데이터 조회 전후 cache가 공식 1.5.1의 5ce7fb...로 바뀌었다. 교체 주체/정확한 시점은 원자적으로 관측하지 않았다. 초기 보고서를 고정 1.5.0 전체 합격으로 쓰지 않는다. metadata.py는 archive의 원본 digest로 각 명령 전후를 검사해 변경/소실이면 metadata_artifact_changed/인증 unknown으로 내린다. 현재 1.5.1의 stable report는 전후 hash까지 통과했고 모델 6개를 조회했지만 로그인 준비 판정은 unknown이다. `antigravity-binary-provenance-current.json`, `antigravity-metadata-stable-current.json` 참조.
 - Antigravity 인증 감사: 검증한 archive/cache 1.5.1의 version/help에서 공개 root 13개를 확인했다. 인증 상태 전용 root는 없었고 추측 명령을 실행하지 않았다. `auth_interface_probe.py`의 감사 완료는 로그인 준비 판정이 아니며 authentication=unknown·자동 전달 미확정을 유지한다. 메타데이터 runner는 version/help/models/help-topic만 허용하고 자식 환경에 AGY_CLI_DISABLE_AUTO_UPDATE=true를 전달한다. archive/전후 해시 검사도 유지했다. 호스트 models는 6개/종료 0, sandbox는 종료 1이었으며 이를 계정 로그아웃으로 보지 않는다. native 모델/provider 입력·추가 로그인/로그아웃·shell 설정 변경은 0회다. 이전 cache 교체의 정확한 원인/주체는 미확정이다. 세 JSON과 메타데이터 코드/문서는 ae9e36b에 저장하고 원격에 push했다.
-- 중단한 bootstrap WIP: `local_bridge.py`에 private directory/미사용 경로·loopback endpoint/owner 검증, fork 뒤 pipe readiness(PID/CID/socket dev·inode) 확인, 준비 실패 child 회수, 현재 경로 identity가 같은 socket만 정리를 추가했다. `hook_probe.py`도 readiness metadata를 받고 snapshot/send/quit/정리를 identity에 결합하도록 바꿨다. `test_bridge_bootstrap.py`와 `bridge_bootstrap_probe.py`를 추가했다. Antigravity 단위 검사 18개는 통과했지만 새 13-case 실제 IPC 및 기존 bridge_fault_probe 8개는 미실행이며 native hook/모델 전체 재실증도 하지 않았다. 새 증거 JSON은 아직 없다. 누적 provider 입력/답변 50개/43개 유지.
+- bootstrap WIP 재개 결과: `bridge_bootstrap_probe.py`가 실패 3개의 예상 이유를 대조하도록 보강했다. 첫 호스트 실행에서 bind 실패를 identity mismatch로 뭉뚱그리는 분류를 발견했고 child의 시작 단계/예외 종류만 부모에 전달해 구분했다. 단위 19개·실제 bootstrap IPC 13개·기존 장애 8개 통과다. 준비 worker 4개/실패 child 3개 회수·기존 장애 worker 9개 quit/종료·강제 종료 0·자체 서버/임시 디렉터리 정리를 확인했다. `antigravity-bridge-bootstrap-home.json`, `antigravity-bridge-faults-home.json` 참조. 초기 분류 실패와 sandbox 준비 실패는 별도 JSON으로 보존했다. `hook_probe.py`의 이전 readiness 연결은 변경하지 않았고 native hook 전체/모델 재실증은 하지 않았다. 누적 provider 입력/답변 50개/43개 유지.
 - 기존 provider 결과 유지: Codex 격리 5개/공유 daemon 3개 입력의 queue/clientId/초안/답변·타 대상 무변경, Claude 초기/확장 peer의 origin/PID/native UUID/parent/end_turn·idle/도구 없는 busy 순서를 유지한다. 공유 RPC는 fixture 밖의 조회/제출/보관과 식별 불가 승인 응답을 차단한다. 임의 pane/하위 session tree 참여는 미구현이다.
 - 기존 Claude 결과 유지: hooks 적용 시점·권한/질문 waiting 분류·Read 실패·TUI/print API 오류·배경 완료/자동 후속 답변을 RESULTS에서 확인한다. 질문 peer는 queued_command 첨부로 현재 turn에 흡수돼 부적격이다. 정확한 true 승인 후 peer 흡수는 위 제한 판정을 따른다. cron 생성/삭제/Stop 경계는 위 결과를 따른다. cron 발화/복구·일반 도구/권한·일반 논리적 완료·상태 경합 보류/복구는 미실증이다.
 - 기존 Antigravity 결과 유지: 다른 PC 1.5.x의 hook/자체 명령 자식이 제공한 로컬 연결을 메모리 bridge로 결합했고 idle·도구 없는 RUNNING의 native system message/답변·초안 보존/원문 제출을 확인했다. bootstrap은 자체 명령 1개만 native 승인했으며 영구 권한을 추가하지 않았다. 일반 401 탐색/계정 재로그인을 반복할 이유는 없다. 임의 pane 참여 UX·구조화 native dispatch ID/idempotency·결과 불명/재시작 복구·권한/질문/배경/실패 조합·모델 0회 로그인 판정은 남았다.
 - 저장/계획 유지: modernc.org/sqlite의 CGo 비활성 합성 DB 5개 검사와 두 대상 cross compile, 세 provider의 고정 가상 계획 반환 근거를 유지한다. Codex는 정확한 code_mode_host 비활성 알림/구성/해시만 예상 제한으로 분류한다. 실제 저장 스키마·migration·등록/위임·공유/예약 실행은 후속 제품 단계다.
-- 입력 집계: 누적 확인 provider 입력 50개/종료 답변 43개를 유지한다. 이번 Antigravity 도움말/메타데이터 감사는 모델/provider 입력 0회다. 이전 cron의 입력/답변 2개씩과 승인 fixture의 흡수된 peer 응답은 이미 집계했으며 두 독립 업무 완료로 취급하지 않는다. `resume-input-ledger-current.json`을 따르며 내부 HTTP 모델 요청 수는 측정하지 않았다. 기존 접수 불명 전송 1개는 제외·자동 재시도하지 않는다.
-- 검증: 중단 직전 Antigravity 단위 검사 18개 통과. bootstrap 실제 IPC/기존 장애 회귀는 미실행이므로 준비/정리 기능 전체 통과로 표시하지 않는다. 이전 메타데이터 감사 15개·실제 도움말/모델 목록·Claude 29개·cron/Ghostty·tmux/Go/TUI 근거는 유지한다. WIP 구문/whitespace 검사를 커밋 전에 확인한다.
-- 집에서 첫 재개: (1) origin/main 최신 커밋을 받고 ctxbin ctx load로 이 인계를 읽는다. 다른 PC의 native CLI/캐시 존재·버전과 기존 사용자 프로세스를 구분한다. (2) `bridge_bootstrap_probe.py`의 실패 3개가 종류별 예상 이유를 검증하는지 먼저 강화한다. 현재는 어떤 BridgeBootstrapError라도 해당 case를 통과할 수 있어 특히 wrong_ready_cid가 실제 CID 불일치였는지 확인이 필요하다. (3) `python3 -B -m unittest discover -s spikes/antigravity -p "test_*.py"` 후 새 bootstrap probe의 13개 실제 IPC·기존 bridge_fault_probe의 8개를 별도 서버에서 실행하고 자원 정리까지 확인한다. 둘 다 실제 모델 0회이고 후자는 timeout 사례 때문에 약 20초다. (4) native hook의 readiness/cleanup 변경은 검증 범위를 구분해 문서·근거를 갱신한다. 필요 없는 기존 모델 fixture 재호출/로그인/전역 설치 변경은 하지 않는다. (5) bootstrap 참여 UX·전송 식별·상태/완료 계약과 남은 UX/IC-03/IC-15/DC-46을 계속 검증한다. 남은 UX에는 DESIGN의 한글 조합 표시 분석에 따른 TUI 실제 커서 전환·좌표 자동 검사·Ghostty 사용자 확인(M-13)을 포함한다. Phase 1은 사용자 요청대로 아직 진입하지 않는다.
+- 입력 집계: 누적 확인 provider 입력 50개/종료 답변 43개를 유지한다. 이번 bootstrap/TUI 검증은 모델/provider 입력 0회다. 이전 cron의 입력/답변 2개씩과 승인 fixture의 흡수된 peer 응답은 이미 집계했으며 두 독립 업무 완료로 취급하지 않는다. `resume-input-ledger-current.json`을 따르며 내부 HTTP 모델 요청 수는 측정하지 않았다. 기존 접수 불명 전송 1개는 제외·자동 재시도하지 않는다.
+- 검증: Antigravity 단위 19개·bootstrap 실제 IPC 13개·기존 장애 8개, TUI 17개/race/vet/build 통과. 변경 Python 3개 AST·JSON 5개·로컬 링크 215개·문서 ID 180개/참조·보고서 회수 조건·바이너리/소스 해시·gofmt/whitespace도 확인했다. native hook 전체·제품 가입·실제 IME 조합은 미검증이다. 이전 Claude 29개·cron/Ghostty·tmux/루트/store의 근거는 유지한다.
+- 다음 작업: (1) 갱신한 `./bin/wmux-tui`에서 Ghostty 한글 조합 중 표시를 확인하고 M-13/근거를 반영한다. 자동 셀 좌표 검사만으로 통과시키지 않는다. (2) bootstrap 참여 UX·전송 식별·상태/완료 계약과 IC-03/IC-15/DC-46의 미결을 계속 검증한다. (3) native hook readiness/cleanup은 필요한 시점에 현재 PC 버전·소유 fixture·명시 모델 허용을 갖춰 별도로 검증한다. 불필요한 모델 재호출/로그인/전역 설정 변경은 하지 않는다. Phase 0 종료 조건을 충족하면 코드·문서를 동기화하고 멈추며 Phase 1에는 진입하지 않는다.
 - 미결: IC-03 전체 기술/UX·IC-13 private 배포·IC-15 서비스별 지원/기본값·DC-46 실제 키/탑별 편집 상태 수명. 현재 합성 fixture와 일부 사용자 확인을 요구 44개·시나리오 25개·수동 검증 34개 전체 합격으로 표시하지 않는다.

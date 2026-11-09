@@ -10,6 +10,7 @@ import (
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 type tickMsg time.Time
@@ -81,7 +82,7 @@ func newModel(width, height int) *model {
 	input.CharLimit = 0
 	// Keep the viewport small without the legacy 99-line editing limit.
 	input.MaxHeight = 0
-	input.SetVirtualCursor(true)
+	input.SetVirtualCursor(false)
 	input.Focus()
 	m := &model{
 		input: input,
@@ -220,23 +221,38 @@ func (m *model) appendEntry(entry string) {
 
 func (m *model) resize(width, height int) {
 	m.width, m.height = max(1, width), max(1, height)
+	focused := m.input.Focused()
+	m.input.Focus()
 	m.input.SetWidth(max(8, width-10))
 	m.input.SetHeight(max(2, min(4, height-16)))
+	// Refresh wrapped viewport content before positioning its scroll offset.
+	// Textarea skips Update while blurred, so restore the original focus after it.
+	m.input, _ = m.input.Update(nil)
+	if !focused {
+		m.input.Blur()
+	}
 }
 
 func (m *model) View() tea.View {
-	v := tea.NewView(m.render())
+	content, cursor := m.renderFrame()
+	v := tea.NewView(content)
+	v.Cursor = cursor
 	v.AltScreen = true
 	v.KeyboardEnhancements.ReportAlternateKeys = true
 	return v
 }
 
 func (m *model) render() string {
+	content, _ := m.renderFrame()
+	return content
+}
+
+func (m *model) renderFrame() (string, *tea.Cursor) {
 	if m.width < 36 || m.height < 17 {
-		return lipgloss.NewStyle().MaxWidth(m.width).MaxHeight(m.height).Render("wmux · 창을 조금 넓혀 주세요.\n작성 중인 입력은 보존됩니다.\nCtrl+C 종료")
+		return lipgloss.NewStyle().MaxWidth(m.width).MaxHeight(m.height).Render("wmux · 창을 조금 넓혀 주세요.\n작성 중인 입력은 보존됩니다.\nCtrl+C 종료"), nil
 	}
 	if m.picker.open {
-		return m.renderPicker()
+		return m.renderPicker(), nil
 	}
 	w := m.width - 4
 	title := lipgloss.NewStyle().Foreground(accent).Bold(true).Render("wmux")
@@ -250,31 +266,57 @@ func (m *model) render() string {
 		automation = "자동화 일시정지"
 	}
 	header := title + tag + "\n" + dim("화면 실증 · 실제 에이전트 미연결")
-	status := lipgloss.NewStyle().Foreground(text).Render("메인 " + mainName + "   ·   " + share + "   ·   " + automation)
-	bodyHeight := max(3, m.height-16)
+	statusText := "메인 " + mainName + "   ·   " + share + "   ·   " + automation
+	if w < 64 {
+		compactShare, compactAutomation := "공유끔", "실행"
+		if m.sharing {
+			compactShare = "공유켬"
+		}
+		if m.paused {
+			compactAutomation = "정지"
+		}
+		statusText = fmt.Sprintf("메인 %s · %s · %s", mainName, compactShare, compactAutomation)
+	}
+	status := lipgloss.NewStyle().Foreground(text).Render(statusText)
 	bodyWidth := w
 	wide := m.width >= 96
 	if wide {
 		bodyWidth = w - 29
-	}
-	conversation := m.conversation(bodyWidth-4, bodyHeight)
-	body := panel(bodyWidth, bodyHeight+2, "관제 대화", conversation, false)
-	if wide {
-		body = lipgloss.JoinHorizontal(lipgloss.Top, panel(27, bodyHeight+2, "세션  3", m.sessionList(23), m.listFocus), "  ", body)
 	} else {
 		a := m.agents[m.selected]
-		status += "\n" + dim(fmt.Sprintf("선택 %s · %s · %s  [Tab 전환]", a.alias, a.provider, a.state))
-		bodyHeight = max(3, bodyHeight-1)
-		body = panel(bodyWidth, bodyHeight+2, "관제 대화", m.conversation(bodyWidth-4, bodyHeight), false)
+		status += "\n" + dim(fmt.Sprintf("선택 %s · %s · %s", a.alias, a.provider, a.state))
 	}
+	status = lipgloss.NewStyle().MaxWidth(w).Render(status)
+	heading := lipgloss.JoinVertical(lipgloss.Left, header, "", status, "")
+	pageStyle := lipgloss.NewStyle().Padding(1, 2).MaxWidth(m.width).MaxHeight(m.height)
+	inputHeight := m.input.Height() + 3 // title, textarea, and two borders
+	bodyHeight := max(3, m.height-pageStyle.GetVerticalFrameSize()-lipgloss.Height(heading)-inputHeight-1)
+	body := panel(bodyWidth, bodyHeight, "관제 대화", m.conversation(bodyWidth-4, max(1, bodyHeight-3)), false)
+	if wide {
+		body = lipgloss.JoinHorizontal(lipgloss.Top, panel(27, bodyHeight, "세션  3", m.sessionList(23), m.listFocus), "  ", body)
+	}
+	beforeInput := lipgloss.JoinVertical(lipgloss.Left, heading, body)
 	inputTitle := "메시지 작성  ·  F5 미리보기 / Enter 줄바꿈"
-	input := panel(w, m.input.Height()+2, inputTitle, m.input.View(), !m.listFocus)
+	input := panel(w, inputHeight, inputTitle, m.input.View(), !m.listFocus)
 	foot := dim(fmt.Sprintf("Tab 포커스  F1 도움말  F2 메인  F3 목록  F4 자동화  F6 공유  PgUp/PgDn 기록  ·  %ds", m.ticks))
 	if m.help {
 		foot = dim("F5 또는 Ctrl+S 미리보기 · Enter 줄바꿈 · Tab 포커스 · 목록 ↑↓ · PgUp/PgDn 기록 · Ctrl+C 종료")
 	}
-	page := lipgloss.JoinVertical(lipgloss.Left, header, "", status, "", body, input, foot)
-	return lipgloss.NewStyle().Padding(1, 2).MaxWidth(m.width).MaxHeight(m.height).Render(page)
+	foot = lipgloss.NewStyle().MaxWidth(w).Render(foot)
+	page := lipgloss.JoinVertical(lipgloss.Left, beforeInput, input, foot)
+	var cursor *tea.Cursor
+	if !m.listFocus {
+		cursor = m.input.Cursor()
+		if cursor != nil {
+			style := panelStyle(w, inputHeight, true)
+			cursor.X += pageStyle.GetPaddingLeft() + style.GetBorderLeftSize() + style.GetPaddingLeft()
+			cursor.Y += pageStyle.GetPaddingTop() + lipgloss.Height(beforeInput) + style.GetBorderTopSize() + style.GetPaddingTop() + 1
+			if cursor.X < 0 || cursor.X >= m.width || cursor.Y < 0 || cursor.Y >= m.height {
+				cursor = nil
+			}
+		}
+	}
+	return pageStyle.Render(page), cursor
 }
 
 func (m *model) sessionList(width int) string {
@@ -306,15 +348,23 @@ func (m *model) conversation(width, height int) string {
 	return lipgloss.NewStyle().Width(width).MaxHeight(height).Render(strings.Join(entries, "\n\n"))
 }
 
-func panel(width, height int, title, content string, focused bool) string {
+func panelStyle(width, height int, focused bool) lipgloss.Style {
 	color := border
 	if focused {
 		color = accent
 	}
-	label := lipgloss.NewStyle().Foreground(muted).Render(title)
-	return lipgloss.NewStyle().Width(width-2).Height(height-2).
+	return lipgloss.NewStyle().Width(width).Height(height).
 		Border(lipgloss.RoundedBorder()).BorderForeground(color).
-		Padding(0, 1).Render(label + "\n" + content)
+		Padding(0, 1)
+}
+
+func panel(width, height int, title, content string, focused bool) string {
+	label := lipgloss.NewStyle().Foreground(muted).Render(ansi.Truncate(title, max(1, width-4), "…"))
+	if height > 3 {
+		content = lipgloss.NewStyle().MaxHeight(height - 3).Render(content)
+		label += "\n" + content
+	}
+	return panelStyle(width, height, focused).Render(label)
 }
 
 func dim(s string) string { return lipgloss.NewStyle().Foreground(muted).Render(s) }

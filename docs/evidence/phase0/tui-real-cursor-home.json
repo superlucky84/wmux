@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-09",
+  "status": "rendered_cursor_mapping_verified",
+  "scope": "Phase 0 demo editor; Go frame-to-text cell assertions and compiled snapshot checks",
+  "environment": {
+    "go": "1.27.3",
+    "os_arch": "darwin/arm64",
+    "python": "3.9.6"
+  },
+  "model_calls": 0,
+  "provider_submissions": 0,
+  "actual_provider_launched": false,
+  "actual_ime_composition_verified": false,
+  "ghostty_user_confirmation": "pending",
+  "tests": {
+    "command": "env GOCACHE=/tmp/wmux-go-build GOPROXY=off go -C spikes/tui test -race ./...",
+    "status": "passed",
+    "top_level_tests": 17,
+    "new_top_level_tests": 3,
+    "editor_size_input_pairs": 18,
+    "placeholder_sizes": 6,
+    "minimum_screen_main_sharing_automation_combinations": 12
+  },
+  "verified": [
+    "real cursor matches rendered double-cell edit marker",
+    "Korean middle-of-line, soft wrap, and scrolled multiline editing",
+    "status tick and help preserve cursor mapping",
+    "consecutive resizes preserve mapping",
+    "resize while picker or session list focused restores editor position",
+    "picker, blurred editor, and undersized notice hide cursor",
+    "minimum screen retains target, main provider, sharing, and automation state"
+  ],
+  "vet": "passed",
+  "build": "passed",
+  "build_warning": "module stat cache write outside workspace denied; exit 0, binary produced",
+  "binary_sha256": "167dbb07ec5b94ebd0983cb911313a88b55f6208fd444379c60ead85e99be05f",
+  "source_sha256": {
+    "spikes/tui/main.go": "c9327064d2dd8ca4627674c51269a3cabf3ed906ee2759f128ba869026634d74",
+    "spikes/tui/main_test.go": "5e945cfb6f32a436150da5bdc4c23fdb33a50c0623bcd13c4a96e26a3b9fa94e"
+  },
+  "compiled_snapshot_checks": [
+    {
+      "width": 110,
+      "height": 34,
+      "fits_terminal": true,
+      "editor_visible": true
+    },
+    {
+      "width": 110,
+      "height": 24,
+      "fits_terminal": true,
+      "editor_visible": true
+    },
+    {
+      "width": 96,
+      "height": 17,
+      "fits_terminal": true,
+      "editor_visible": true
+    },
+    {
+      "width": 80,
+      "height": 24,
+      "fits_terminal": true,
+      "editor_visible": true
+    },
+    {
+      "width": 50,
+      "height": 20,
+      "fits_terminal": true,
+      "editor_visible": true
+    },
+    {
+      "width": 36,
+      "height": 17,
+      "fits_terminal": true,
+      "editor_visible": true
+    }
+  ],
+  "ghostty_user_response": "will_check"
+}

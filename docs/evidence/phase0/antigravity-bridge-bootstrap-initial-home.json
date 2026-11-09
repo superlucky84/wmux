@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "status": "unverified",
+  "model_calls": 0,
+  "provider_submissions": 0,
+  "scope": "owned synthetic HTTP/helper/bridge startup only",
+  "actual_provider_launched": false,
+  "product_join_or_durable_recovery_verified": false,
+  "cases": {
+    "ready_snapshot_quit": {
+      "passed": true,
+      "ready_pid_cid_socket_bound": true,
+      "snapshot_owned": true,
+      "quit_acknowledged": true,
+      "owned_socket_removed": true
+    },
+    "occupied_file": {
+      "passed": true,
+      "reason": "bridge_socket_path_occupied",
+      "worker_started": false,
+      "existing_resource_preserved": true
+    },
+    "occupied_socket": {
+      "passed": true,
+      "reason": "bridge_socket_path_occupied",
+      "worker_started": false,
+      "existing_resource_preserved": true
+    },
+    "occupied_symlink": {
+      "passed": true,
+      "reason": "bridge_socket_path_occupied",
+      "worker_started": false,
+      "existing_resource_preserved": true
+    },
+    "nonprivate_directory": {
+      "passed": true,
+      "reason": "bridge_directory_not_private",
+      "worker_started": false
+    },
+    "nonloopback_endpoint": {
+      "passed": true,
+      "worker_started": false,
+      "remote_request_sent": false
+    },
+    "stale_owner_start": {
+      "passed": true,
+      "reason": "bridge_owner_changed",
+      "worker_started": false
+    }
+  },
+  "reason": "fixture_unexpected_bootstrap_rejection_bind_failure_bridge_ready_identity_mismatch",
+  "ready_workers": 1,
+  "ready_workers_reaped": 1,
+  "failed_start_workers_reaped": 0,
+  "owned_workers_stopped": true,
+  "owned_http_server_stopped": true,
+  "fixture_directory_removed": true
+}
