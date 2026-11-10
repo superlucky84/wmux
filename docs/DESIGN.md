@@ -1,7 +1,7 @@
 # wmux 설계 초안
 
 - 상태: 설계 초안과 Phase 0 진단·TUI·Codex 대기열 실증 도구 구현. 자동 전달·공유·예약의 제품 구현은 아직 없다. 문서·도움말·메타데이터 확인과 실제 작업 제어 검증을 구분한다.
-- 갱신: 2026-11-09
+- 갱신: 2026-11-10
 - 요구사항: [REQUIREMENTS.md](REQUIREMENTS.md)
 - 구현 계획: [IMPLEMENT.md](IMPLEMENT.md)
 - 검증 계획: [MANUAL_TEST_CHECKLIST.md](MANUAL_TEST_CHECKLIST.md)
@@ -210,6 +210,10 @@ Antigravity 메타데이터 근거: [바이너리 이력](evidence/phase0/antigr
 2026-11-09 재개 검증 계획: 실패 worker 회수만으로 bootstrap 거절 검사를 통과시키지 않는다. 첫 호스트 실행에서 child의 `ready=false` 시작 실패도 부모가 `bridge_ready_identity_mismatch`로 분류함을 확인했다. child는 시작 단계(bind/listen)와 예외 종류만 private pipe에 알리고, 부모는 bind 실패의 `bridge_ready_worker_failed_bind_OSError`, 무응답의 `bridge_ready_timeout`, CID만 바꾼 준비 응답의 `bridge_ready_identity_mismatch`를 구분한다. 예외 원문·인증값은 전달하지 않는다. 예상 이유가 다르면 fixture 실패로 기록한다. Python 3.9.6인 집 PC에서 단위 검사·실제 bootstrap IPC·기존 전송 장애 회귀와 자원 정리를 확인한다. native hook 전체 재실증과 임의 pane 참여 검증은 이 합성 실증과 별도로 남긴다. M-02, M-18, M-31.
 
 bootstrap 재개 결과: [13개 실제 자체 IPC](evidence/phase0/antigravity-bridge-bootstrap-home.json)와 [기존 전송 장애 8개](evidence/phase0/antigravity-bridge-faults-home.json)를 호스트에서 통과했다. 준비 worker 4개·실패 child 3개 회수, 기존 장애 worker 9개의 quit/종료·강제 종료 0, 두 자체 서버 정리를 확인했다. 단위 검사는 19개다. [초기 분류 실패](evidence/phase0/antigravity-bridge-bootstrap-initial-home.json)와 [sandbox 서버 준비 실패](evidence/phase0/antigravity-bridge-bootstrap-sandbox-home.json)는 성공 근거와 구분해 보존했다. native hook/모델은 실행하지 않았으며 제품 가입·영속 복구·native 멱등성의 검증은 남았다. M-02, M-18, M-31.
+
+2026-11-10 command-child 결합 검증 계획: `hook_probe.py`의 환경 대화 일치 기록을 bridge 시작 전 필수 조건으로 사용한다. 고정 CID와 `ANTIGRAVITY_CONVERSATION_ID`가 다르거나 없으면 RPC 요청 전에 차단한다. 소유 PID/시작 시각/포트·workspace 검사에 더해 HTTP 200 응답의 `trajectory.cascadeId`와 `steps` 구조를 공통 `checked_trajectory`로 검증한 경우에만 bridge를 시작한다. 잘못된 CID·구조·JSON·과도한 응답은 준비 완료로 인정하지 않는다. 합성 HTTP 서버의 소유 프로세스에서 실제 collector 자식을 실행해 거절 시 worker/socket/등록이 없고, 정상일 때 readiness 등록·snapshot/quit·자체 worker 회수가 결합되는지 모델 0회로 확인한다. native hook 실행·임의 pane 가입 UX·native dispatch 멱등성·제품 복구의 합격과는 구분한다. M-02, M-18, M-31.
+
+command-child 결합 결과: [수정 전](evidence/phase0/antigravity-hook-binding-initial-current.json)에는 환경 CID 불일치/누락과 잘못된 응답 5종에서 worker와 readiness 등록이 생성됐다. [수정 후 9개](evidence/phase0/antigravity-hook-binding-current.json)는 정상 경로의 환경/응답 CID·private readiness·snapshot·quit/worker 회수를 통과했고, 환경 불일치/누락은 RPC 전, 응답 불일치/누락/잘못된 steps/JSON/크기·401은 worker 생성 전에 거절했다. 거절 8개 모두 등록/socket이 없고 정상 worker 1개·자체 HTTP 서버/디렉터리를 정리했다. Python 3.13.1의 단위 21개 통과·모델/provider 입력 0회다. native hook 전체와 제품 가입/영속 복구의 합격은 별도다. M-02, M-18, M-31.
 
 ### 5.1. 어댑터의 공통 계약
 

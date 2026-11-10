@@ -1,9 +1,64 @@
+from contextlib import contextmanager, ExitStack
+import json
+import os
 import unittest
 from pathlib import Path
-from hook_probe import exact_command_allowed, field_at, loopback_endpoint, response_path, scoped_payload
+import tempfile
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from hook_probe import collect, exact_command_allowed, field_at, loopback_endpoint, response_path, scoped_payload
 
 
 class HookScopeTests(unittest.TestCase):
+    @contextmanager
+    def bridge_collector(self):
+        with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
+            root = Path(temporary).resolve()
+            cid = "11111111-1111-4111-8111-111111111111"
+            state = root / "owner.json"
+            state.write_text(json.dumps({"pid": os.getppid(), "start": "owned-start", "conversation_id": cid,
+                                         "bridge_socket": str(root / "b.sock")}))
+            env = {"ANTIGRAVITY_CONVERSATION_ID": cid, "ANTIGRAVITY_LS_ADDRESS": "127.0.0.1:43110",
+                   "ANTIGRAVITY_CSRF_TOKEN": "synthetic-only", "ANTIGRAVITY_AGENTAPI_EXE": "/owned/helper"}
+            stack.enter_context(patch.dict(os.environ, env, clear=True))
+            stack.enter_context(patch("hook_probe.Path.cwd", return_value=root))
+            stack.enter_context(patch("hook_probe.subprocess.check_output", return_value="owned-start"))
+            stack.enter_context(patch("hook_probe.subprocess.run", return_value=SimpleNamespace(stdout="n127.0.0.1:43110\n")))
+            request = stack.enter_context(patch("hook_probe.urllib.request.urlopen"))
+            response = request.return_value.__enter__.return_value
+            response.status = 200
+            response.read.return_value = json.dumps({"trajectory": {"cascadeId": cid, "steps": []}}).encode()
+            starter = stack.enter_context(patch("hook_probe.start_bridge"))
+            args = SimpleNamespace(state=str(state), event="CommandChild", project=str(root),
+                                   output=str(root / "events.jsonl"), command_child=True)
+            yield args, request, response, starter
+
+    def test_bridge_environment_mismatch_is_rejected_before_rpc_or_worker(self):
+        for value in (None, "22222222-2222-4222-8222-222222222222"):
+            with self.subTest(value=value), self.bridge_collector() as (args, request, unused, starter):
+                if value is None:
+                    os.environ.pop("ANTIGRAVITY_CONVERSATION_ID")
+                else:
+                    os.environ["ANTIGRAVITY_CONVERSATION_ID"] = value
+                with self.assertRaisesRegex(ValueError, "^bridge_environment_conversation_mismatch$"):
+                    collect(args)
+                request.assert_not_called()
+                starter.assert_not_called()
+                self.assertFalse(Path(args.output).exists())
+
+    def test_bridge_http_success_with_unbound_or_unreadable_trajectory_never_starts_worker(self):
+        wrong = {"trajectory": {"cascadeId": "22222222-2222-4222-8222-222222222222", "steps": []}}
+        for body in (json.dumps(wrong).encode(), b"{}", b"[]", b"null", b"{", b" " * ((2 << 20) + 1),
+                     b'{"trajectory":{"cascadeId":"11111111-1111-4111-8111-111111111111","steps":{}}}'):
+            with self.subTest(body_length=len(body)), self.bridge_collector() as (args, request, response, starter):
+                response.read.return_value = body
+                with self.assertRaisesRegex(ValueError, "^bridge_requires_owned_authenticated_local_rpc$"):
+                    collect(args)
+                request.assert_called_once()
+                starter.assert_not_called()
+                self.assertFalse(Path(args.output).exists())
+
     def test_response_field_uses_primary_reply_and_rejects_conflicting_rendering(self):
         step = {"type": "CORTEX_STEP_TYPE_PLANNER_RESPONSE", "plannerResponse": {"response": "DONE", "thinking": "other"}}
         path = response_path([step], "DONE")

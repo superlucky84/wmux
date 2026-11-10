@@ -99,6 +99,12 @@ python3 -B spikes/antigravity/bridge_fault_probe.py --output /tmp/wmux-agy-bridg
 
 8개 사례에서 helper 시작 전 `not_sent`, 시작 뒤 종료 코드 0/2·시간 초과·응답 유실의 `unknown`, 같은 worker의 재요청 차단을 확인했습니다. worker를 재시작하면 메모리 장벽이 사라져 같은 합성 dispatch가 다시 실행됐습니다. 제품의 영속 전송 기록/복구 합격은 아니며 Phase 1의 `dispatching` 기록과 일시정지 복구가 필요합니다. 소유 CLI가 사라져도 자체 worker의 `quit`은 가능합니다.
 
+모델 없이 command-child의 대화 결합과 readiness 등록을 확인하려면 다음 합성 검증을 실행합니다. 자체 loopback HTTP 서버의 실제 collector 자식에서 환경/응답 대화 ID·응답 구조를 대조하며, 정상 snapshot/quit·worker 회수와 거절 시 worker/등록 부재를 확인합니다. native CLI나 실제 pane 가입의 검증은 별도입니다.
+
+```sh
+python3 -B spikes/antigravity/hook_binding_probe.py --output /tmp/wmux-agy-hook-binding.json
+```
+
 `metadata.py`는 명령 전후 실행 파일 해시도 대조합니다. 실제 조회 과정에서 1.5.0 캐시가 공식 1.5.1 archive와 같은 바이너리로 바뀐 것을 관측했습니다. 바뀐 파일을 같은 버전의 성공 근거로 사용하지 않으며 `metadata_artifact_changed`로 분류합니다. 현재 캐시 1.5.1은 별도 공식 archive 검증과 조회 전후 해시 대조를 통과했습니다. PATH의 설치 CLI는 1.4.5 그대로이며, 모델 목록 성공으로 로그인 준비를 확정하지 않습니다.
 
 메타데이터 자식에는 `AGY_CLI_DISABLE_AUTO_UPDATE=true`를 적용하고 명령 allowlist·archive/전후 바이너리 해시 검사도 유지합니다. shell 설정을 바꾸는 작업은 아닙니다. 인증 경로 감사는 공개 도움말에 실제 광고된 명령만 확인합니다.

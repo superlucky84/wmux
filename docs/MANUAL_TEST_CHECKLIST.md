@@ -1,7 +1,7 @@
 # wmux 수동 검증 체크리스트
 
 - 상태: 제품 수동 검증 미완료. Phase 0 부분 실증과 자동 검사 근거를 별도 기록하며, 아래 항목을 전체 합격으로 체크하지 않는다.
-- 갱신: 2026-11-09
+- 갱신: 2026-11-10
 - 연결 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [구현 계획](IMPLEMENT.md)
 - 첫 버전 항목은 출시 전 필수이며, 다음 단계·이후 확장은 해당 기능의 출시 전에 적용한다.
 
@@ -62,6 +62,9 @@
 - M-02, M-18, M-31 bootstrap 검증 계획: 자체 bridge의 listen 완료를 parent/child pipe·worker PID·고정 대화·socket identity로 확인한다. 기존 파일/소켓/링크·잘못된 endpoint/owner는 차단하고 정리는 자신이 만든 socket만 제거한다. bind 실패/무응답/CID 불일치의 예상 거절 이유를 각각 확인하며 다른 이유의 실패는 통과시키지 않는다. 실패 worker/자체 fixture 회수도 확인한다. 실제 provider 입력·제품 임의 pane 가입/복구는 별도다.
 
 - M-02, M-18, M-31 bootstrap 결과(2026-11-09): [실제 자체 IPC 13개](evidence/phase0/antigravity-bridge-bootstrap-home.json)에서 세 실패의 예상 이유·충돌/교체 경로 보존·준비 worker 4개/실패 child 3개 회수와 자체 서버/임시 디렉터리 정리를 확인했다. [기존 장애 8개](evidence/phase0/antigravity-bridge-faults-home.json)도 worker 9개 quit/종료·강제 종료 0·자체 서버 정리를 통과했다. 모델/provider 입력 0회. native hook 전체·임의 pane 가입·제품 복구는 남았다.
+
+- M-02, M-18, M-31 command-child 결합 계획(2026-11-10): 고정 CID와 자식 환경 CID가 다르거나 없으면 RPC 전에 거절하고, HTTP 200도 trajectory의 동일 CID/steps 구조를 확인하기 전에는 bridge를 시작하지 않는다. 자체 소유 서버의 실제 collector 자식으로 불일치/누락/판독 불가 응답의 worker·socket·등록 0개와 정상 readiness·snapshot/quit·회수를 확인한다. native hook·제품 pane 가입/복구의 전체 합격은 별도다.
+- M-02, M-18, M-31 command-child 결합 결과: [수정 전](evidence/phase0/antigravity-hook-binding-initial-current.json) 환경 CID 불일치/누락·잘못된 응답 5종에서 worker 생성/등록을 재현했다. [수정 후 9개](evidence/phase0/antigravity-hook-binding-current.json)는 정상 결합·snapshot/quit/회수와 거절 8개의 worker/socket/등록 0개를 확인했다. 정상 worker 1개·자체 HTTP 서버·임시 디렉터리 정리 true, 강제 종료·helper send·모델/provider 입력은 0회다. 단위 21개도 통과했다. native hook 전체와 실제 제품 가입 UX는 미검증이다.
 
 - 세부 근거: [실증 기록](evidence/phase0/RESULTS.md).
 

@@ -18,7 +18,7 @@ import urllib.parse
 import urllib.request
 import uuid
 
-from local_bridge import call as bridge_call, matches_owned_socket, start_bridge, unlink_owned_socket
+from local_bridge import call as bridge_call, checked_trajectory, matches_owned_socket, start_bridge, unlink_owned_socket
 
 
 def loopback_endpoint(address):
@@ -77,6 +77,9 @@ def collect(args):
               "observed_ns": time.time_ns(),
               "environment_fields_present": {key: bool(os.environ.get(key)) for key in fields},
               "environment_conversation_matches": os.environ.get("ANTIGRAVITY_CONVERSATION_ID") == cid}
+    bridge_requested = args.event == "CommandChild" and bool(owner.get("bridge_socket"))
+    if bridge_requested and not result["environment_conversation_matches"]:
+        raise ValueError("bridge_environment_conversation_mismatch")
     if isinstance(payload.get("lastUserInput"), str):
         result["last_user_input_sha256"] = hashlib.sha256(payload["lastUserInput"].encode()).hexdigest()
     if args.event == "PreToolUse":
@@ -105,14 +108,18 @@ def collect(args):
                 with urllib.request.urlopen(request, timeout=3) as response:
                     body = response.read((2 << 20) + 1)
                     result["rpc_http_status"] = response.status
-                if len(body) <= 2 << 20:
-                    result["rpc_response_keys"] = sorted(json.loads(body))
+                if len(body) > 2 << 20:
+                    raise ValueError("bridge_response_too_large")
+                trajectory = checked_trajectory(json.loads(body), cid)
+                result["rpc_response_keys"] = sorted(trajectory)
+                result["rpc_trajectory_bound"] = True
             except urllib.error.HTTPError as error:
                 result["rpc_http_status"] = error.code
             except (OSError, ValueError):
                 result["rpc_observation"] = "unverified"
-    if args.event == "CommandChild" and owner.get("bridge_socket"):
-        if not local or result.get("rpc_http_status") != 200 or not result.get("local_port_owned"):
+    if bridge_requested:
+        if (not local or result.get("rpc_http_status") != 200 or not result.get("local_port_owned")
+                or result.get("rpc_trajectory_bound") is not True):
             raise ValueError("bridge_requires_owned_authenticated_local_rpc")
         registration = {}
         result["bridge_pid"] = start_bridge(owner, local[0], local[1], csrf, os.environ.get("ANTIGRAVITY_AGENTAPI_EXE", ""),

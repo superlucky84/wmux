@@ -632,3 +632,16 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - `./bin/wmux-tui`를 Ghostty에서 실행해 ㅎ→하→한 조합 중 글자가 현재 편집 위치에 표시되는지 사용자에게 확인을 요청했다. 줄 중간·F3 왕복·창 크기 변경 뒤 확인도 요청했으며 사용자가 확인 예정이라고 답했으며 실제 결과는 대기 중이다. 실제 IME 이벤트/화면 계측과 조합 표시 합격은 자동 검사에서 확인한 것이 아니다.
 - 모델/provider 입력은 0회다. Phase 0 진행 중·Phase 1 미착수와 나머지 연동/UX 미결은 유지한다.
 - 최종 점검: 변경 Python 3개가 Python 3.9 문법으로 파싱됐고 증거 JSON 5개·로컬 Markdown 링크 215개·정의된 문서 ID 180개와 참조를 확인했다. 보고서 case 수/worker 회수·TUI 바이너리/소스 해시·credential-value 필드 부재·gofmt/whitespace 검사를 통과했다. 이 점검은 커밋·push 전에 수행했다.
+
+## af06d56 이후 command-child 대화 결합 — 2026-11-10
+
+회사 PC `/Users/n250109005/project/t-multi-agent`, Python 3.13.1·macOS arm64에서 clean HEAD `af06d56221de3d7e8a23c810fe533d6f8dd2e571`을 기준으로 재개했다. native CLI·모델·로그인·Go/TUI 빌드는 실행하지 않았다.
+
+- `hook_probe.py`는 command-child의 환경 CID 일치를 기록하면서 불일치를 bridge 시작 조건으로 사용하지 않았고, 소유 RPC의 HTTP 200만 확인했다. 환경 ID가 다르거나 없고 trajectory의 CID·구조가 잘못돼도 readiness 등록까지 진행할 수 있었다. 이제 환경 ID는 RPC 전에, HTTP 200의 JSON·크기·동일 trajectory CID/steps 구조는 worker 생성 전에 확인한다. 공통 `checked_trajectory`를 사용하고 정상 등록에는 `rpc_trajectory_bound=true`를 남긴다.
+- `hook_binding_probe.py`는 합성 HTTP 서버를 소유한 프로세스에서 실제 collector 자식을 실행한다. helper는 도움말만 허용하며 send가 실행되면 실패 표식을 남긴다. collector가 fork한 worker는 해당 collector가 quit 뒤 waitpid로 직접 회수한다. 사용자 세션/계정·설정·인증 파일을 사용하지 않는다.
+- [수정 전 재현](antigravity-hook-binding-initial-current.json): 환경 CID 불일치/누락·응답 CID 불일치/trajectory 누락/steps 자료형/JSON/크기의 7개 경우에서 worker와 readiness 등록이 생성됐다. 응답이 잘못된 5개는 이후 snapshot에서 실패했다. 정상 경로는 snapshot/quit/회수에 성공했으나 새 `rpc_trajectory_bound` 표식이 없어 새 판정에서는 false다. 401의 worker 생성 전 거절은 기존에도 통과했다. 생성된 worker 8개는 모두 quit/회수했고 강제 종료·helper send는 없다.
+- `python3 -B -m unittest discover -s spikes/antigravity -p 'test_*.py'`: 최종 21개 통과. 추가 회귀는 환경 CID 누락/불일치의 RPC 0회·worker 생성 금지와 HTTP 200의 잘못된 CID/구조/JSON/크기 응답의 등록 금지를 확인한다. 첫 추가 검사 실행은 테스트 cwd와 fixture workspace가 달라 scope 검사에서 조기에 반환했다. 테스트 cwd를 fixture로 고정한 뒤 실제 거절 경로를 확인했으며 제품 코드의 성공으로 간주하지 않았다.
+- `python3 -B spikes/antigravity/hook_binding_probe.py --output docs/evidence/phase0/antigravity-hook-binding-current.json`: 호스트에서 [9개 통과](antigravity-hook-binding-current.json). 정상 환경/응답 CID·readiness PID/CID/socket identity·snapshot/quit·worker 1개 회수와 거절 8개의 worker/socket/등록 0개를 확인했다. 환경 CID 불일치/누락은 RPC 0회이며 나머지 거절은 1회 조회 후 worker 생성 전이다. 모든 HTTP 요청은 고정 CID·소유 loopback 경로에 결합됐고 자체 HTTP 서버/임시 디렉터리 정리 true·강제 종료/helper send 0이다.
+- 첫 sandbox 실행은 자체 HTTP bind의 PermissionError로 case 0개에서 중단했다(`/tmp/wmux-hook-binding-before.json`은 이후 호스트 재현 결과로 대체). 호스트 실행과 구분하며 sandbox를 통과했다고 표시하지 않는다.
+- 모델/provider 입력 0회, 누적 입력/종료 답변 50개/43개를 유지한다. 합성 owner/collector 경로의 검증이며 native hook 전체·실제 pane 참여 UX·native dispatch ID/idempotency·영속 복구는 별도다. Phase 0 진행 중·Phase 1 미착수와 Ghostty 한글 조합 사용자 확인 대기를 유지한다.
+- 최종 점검: 변경 Python 3개의 Python 3.9 문법 파싱·증거 JSON 2개·로컬 Markdown 링크 234개·문서 ID 180개와 모든 기준 문서의 참조·whitespace를 확인했다. 수정 전 hook 해시는 HEAD의 코드와, 최종 보고서의 소스 해시는 현재 파일과 일치했다. 보고서의 9개 case·수정 전 worker 8개/수정 후 1개 회수·helper send/강제 종료 0·정리 조건·credential-value 필드 부재와 누적 입력/답변 50개/43개를 대조했다.
