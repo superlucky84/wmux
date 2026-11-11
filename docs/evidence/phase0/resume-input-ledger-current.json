@@ -31,12 +31,25 @@
       "original_work": "owned future cron created then deleted; first Stop retains one cron; no business completion inferred",
       "scheduled_fires_observed": 0,
       "retry_count": 0
+    },
+    {
+      "report": "antigravity-native-integration-current.json",
+      "bound_report": "antigravity-native-integration-postflight-current.json",
+      "confirmed_provider_fixture_inputs": 3,
+      "ended_replies": 3,
+      "direct_fixture_inputs": 2,
+      "peer_inputs": 1,
+      "original_work": "owned bootstrap command, idle peer reply, intact Korean draft submission",
+      "raw_report_status": "unverified at cleanup; native delivery and three replies bound",
+      "cleanup_scope": "quit acknowledged; delayed own PID absence and hook restoration verified",
+      "additional_model_inputs_for_postflight": 0,
+      "retry_count": 0
     }
   ],
-  "additional_confirmed_provider_fixture_inputs": 6,
-  "additional_ended_replies": 4,
-  "cumulative_confirmed_provider_fixture_inputs": 50,
-  "cumulative_ended_replies": 43,
+  "additional_confirmed_provider_fixture_inputs": 9,
+  "additional_ended_replies": 7,
+  "cumulative_confirmed_provider_fixture_inputs": 53,
+  "cumulative_ended_replies": 46,
   "model_free_cases": [
     "tmux-window-and-cross-session",
     "claude-peer-metadata",
@@ -49,7 +62,10 @@
     "cron-transcript-replay",
     "ghostty-user-ime-retest",
     "antigravity-auth-help-audit",
-    "antigravity-metadata-process-update-optout"
+    "antigravity-metadata-process-update-optout",
+    "antigravity-native-integration-trust-and-hook-startup",
+    "antigravity-native-integration-delayed-cleanup-postflight",
+    "antigravity-process-exit-race-and-trust-scope-tests"
   ],
   "http_model_request_count": "not_measured",
   "counters_are_inference_request_counts": false

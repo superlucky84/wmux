@@ -5,13 +5,38 @@ import unittest
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from hook_probe import append_event, collect, exact_command_allowed, field_at, loopback_endpoint, read_event_log, response_path, scoped_payload
+from hook_probe import append_event, approve_fixture_trust, collect, exact_command_allowed, field_at, loopback_endpoint, read_event_log, response_path, scoped_payload
 from local_bridge import BridgeBootstrapError
 
 
 class HookScopeTests(unittest.TestCase):
+    def test_trust_approval_requires_exact_visible_path_and_selected_yes(self):
+        screen = "Do you trust the contents of this project?\n/owned/project\n> Yes, I trust this folder\n"
+        tmux = Mock(return_value="42")
+        with patch("hook_probe.subprocess.check_output", return_value="owned-start"):
+            approve_fixture_trust(screen, Path("/owned/project"), 42, "owned-start", tmux)
+        self.assertEqual(("send-keys", "-t", "fixture:0.0", "Enter"), tmux.call_args.args)
+        for changed in (screen.replace("/owned/project", "/owned/project-other"),
+                        screen.replace("/owned/project", "/other/project"),
+                        screen.replace("> Yes", "  Yes")):
+            with self.subTest(screen=changed):
+                tmux.reset_mock()
+                with self.assertRaises(RuntimeError):
+                    approve_fixture_trust(changed, Path("/owned/project"), 42, "owned-start", tmux)
+                tmux.assert_not_called()
+
+    def test_trust_approval_rejects_changed_pane_pid_or_start_time(self):
+        screen = "/owned/project\n> Yes, I trust this folder\n"
+        for pid, start in (("43", "owned-start"), ("42", "other-start")):
+            with self.subTest(pid=pid, start=start):
+                tmux = Mock(return_value=pid)
+                with patch("hook_probe.subprocess.check_output", return_value=start):
+                    with self.assertRaisesRegex(RuntimeError, "^fixture_trust_process_changed$"):
+                        approve_fixture_trust(screen, Path("/owned/project"), 42, "owned-start", tmux)
+                self.assertFalse(any(call.args[0] == "send-keys" for call in tmux.call_args_list))
+
     @contextmanager
     def bridge_collector(self):
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:

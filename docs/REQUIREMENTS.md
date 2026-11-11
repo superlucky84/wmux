@@ -95,6 +95,7 @@
 - 2026-11-11 등록 실패 검사 6개에서 실패 worker 5개가 collector 반환 전에 회수됐고 교체 socket과 기존 출력이 보존됐다. 부분 기록은 로그 무결성 오류로 표시한다. M-02, M-18, M-31의 부분 근거를 추가했다. [등록 실패 결과](evidence/phase0/antigravity-hook-registration-current.json).
 - Phase 0 종료 처리에서 bridge 확인/종료 오류가 발생해도 자체 tmux 서버 종료와 hook 복원을 각각 시도한다. 확인 불가 프로세스·변경된 hook 설정은 보존하며 정리 실패를 전체 판정에 반영한다(M-18, M-31).
 - 2026-11-11 종료 처리 보강을 포함한 31개 검사를 통과했다. 자체 tmux 서버·worker의 정상 정리와 프로세스 조회 오류 뒤 서버 종료/hook 복원, 변경된 설정 보존을 확인했다. M-18, M-31의 부분 근거를 실증 기록에 추가했다.
+- 2026-11-11 실제 캐시 1.5.1의 별도 TUI에서 bootstrap·peer·한글 초안 원문 제출의 입력/답변 3개씩을 결합했다. 최초 실행의 종료 판정은 미검증으로 보존하고, quit 응답 뒤 실제 TUI/worker 소멸과 hook 복원을 후속 검사로 확인했다. 임의 pane 참여·구조화 전송 ID·영속 복구는 계속 추적한다. [실제 실행](evidence/phase0/antigravity-native-integration-current.json), [후속 확인](evidence/phase0/antigravity-native-integration-postflight-current.json).
 - 미정: 서비스별 연결 근거, 기존 세션에서 필요한 설정의 적용 시점과 초대 UI·명령의 세부 절차.
 
 ### RQ-03. 서로 다른 AI 서비스 연결

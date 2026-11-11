@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "provider": "antigravity",
+  "case": "owned-hook-local-interface",
+  "status": "unverified",
+  "fixture_only": true,
+  "fixture_prompt_submissions": 0,
+  "model_inference": "not_started",
+  "automatic_delivery": "unverified",
+  "fixture_pid": 25137,
+  "native_tui_version": "unknown",
+  "reason": "fixture_trust_required",
+  "events": [],
+  "event_log_intact": true,
+  "bridge_stopped": false,
+  "fixture_stopped": true,
+  "fixture_hooks_restored": true,
+  "fixture_hook_directory_cleaned": true,
+  "cleanup_errors": [
+    {
+      "stage": "bridge",
+      "error": "RuntimeError"
+    }
+  ],
+  "cleanup_complete": false
+}

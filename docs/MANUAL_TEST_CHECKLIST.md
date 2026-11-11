@@ -73,6 +73,7 @@
 - M-18, M-31의 종료 처리 결과. 전체 31개 검사를 통과했다. `ps` 시간 초과·signal 오류 뒤 서버 정리/원본 hook 복원을, 설정 변경 시 현재 내용 보존을 정상 main entry point의 초기 실패 경로에서 확인했다. 실제 자체 tmux 서버/worker의 정상 종료와 조회 실패 뒤 서버 종료/hook 복원·unverified 판정도 확인했다. 실제 native hook 전체의 전송/종료 통합 검증은 후속 항목이다.
 
 - 세부 근거는 실증 기록에 둔다. [실증 기록](evidence/phase0/RESULTS.md).
+- M-02, M-04, M-07, M-18, M-31의 실제 통합 부분 근거. 캐시 1.5.1의 자체 TUI에서 환경/RPC CID·readiness·bootstrap/peer/한글 초안의 입력/답변 3개씩을 확인했다. raw 종료 판정은 unverified로 보존했고, quit 응답 뒤 실제 worker/TUI 소멸과 원래 hook 상태 복원을 후속 검사로 확인했다. 추가 모델 입력 0개로 종료 관측 경합을 재현·수정했으며 자동 검사 34개를 통과했다. 실제 실행 당시 RuntimeError의 세부 분기는 미기록이다. [실제 실행](evidence/phase0/antigravity-native-integration-current.json), [후속 검사](evidence/phase0/antigravity-native-integration-postflight-current.json).
 
 ## 첫 대체 버전
 

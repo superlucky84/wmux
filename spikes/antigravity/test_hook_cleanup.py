@@ -28,10 +28,20 @@ class HookCleanupTests(unittest.TestCase):
                         hook_probe.bridge_process_state(43210, Path("/owned/state"))
                 else:
                     self.assertEqual(expected, hook_probe.bridge_process_state(43210, Path("/owned/state")))
-                send_signal.assert_called_once_with(43210, 0)
+                self.assertEqual(2 if expected is RuntimeError else 1, send_signal.call_count)
+                self.assertTrue(all(call.args == (43210, 0) for call in send_signal.call_args_list))
         with patch("hook_probe.os.kill", side_effect=ProcessLookupError()), patch("hook_probe.subprocess.run") as inspect:
             self.assertEqual("stopped", hook_probe.bridge_process_state(43210, Path("/owned/state")))
             inspect.assert_not_called()
+
+    def test_worker_exiting_between_signal_zero_and_ps_is_confirmed_stopped(self):
+        for returncode in (0, 1):
+            with self.subTest(returncode=returncode), \
+                    patch("hook_probe.os.kill", side_effect=[None, ProcessLookupError()]) as send_signal, \
+                    patch("hook_probe.subprocess.run", return_value=subprocess.CompletedProcess([], returncode, stdout="", stderr="")):
+                self.assertEqual("stopped", hook_probe.bridge_process_state(43210, Path("/owned/state")))
+                self.assertEqual(2, send_signal.call_count)
+                self.assertTrue(all(call.args == (43210, 0) for call in send_signal.call_args_list))
 
     def test_cleanup_failure_downgrades_success_and_still_restores_new_hook_directory(self):
         with tempfile.TemporaryDirectory() as temporary:

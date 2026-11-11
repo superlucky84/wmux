@@ -225,6 +225,12 @@ command-child 결합 결과: [수정 전](evidence/phase0/antigravity-hook-bindi
 
 종료 처리 보강 결과. `cleanup_fixture`가 bridge·서버·설정·자체 빈 디렉터리의 정리를 각각 시도하며 `cleanup_errors`에 단계/예외 종류만 기록한다. 프로세스는 signal 0과 `ps` 상태/명령으로 확인하며 조회 오류·다른 명령·모호한 등록은 종료 불명으로 남긴다. hook은 설치한 내용과 현재 내용을 대조한 뒤 복원한다. 기존 성공 판정도 `cleanup_complete=false`이면 unverified로 내린다. 정상 main entry point의 합성 초기 실패 5종과 자체 tmux 3.5a 서버/worker 2개 분기를 포함한 전체 31개 검사를 통과했다. 조회 오류 분기는 worker를 보존한 채 서버 종료와 hook 복원을 완료했고 테스트가 해당 worker를 회수했다. 실제 native hook 전체 검증은 계속 추적한다. M-18, M-31. [실증 기록](evidence/phase0/RESULTS.md).
 
+2026-11-11 native 통합 준비에서 기존 테스트 폴더의 신뢰 화면을 확인했다. 사용자가 앞서 허용한 정확한 경로에 `--allow-fixture-trust`를 명시한 경우 화면 경로·Yes 선택·pane PID/시작 시각을 대조하고 1회 Enter를 보낸다. 표시 경로가 다르거나 대상이 바뀌면 중단한다. 이 단계의 실제 모델 입력은 0개이며 신뢰 처리 뒤 기존 통합 경로를 계속한다. M-02, M-18, M-31.
+
+native 실행에서 bootstrap/peer/초안의 입력·답변 3개씩과 quit 응답을 확인했으나 종료 프로세스 판독이 RuntimeError로 남았다. 후속 조회에서는 자체 TUI/bridge PID가 모두 없고 hook/디렉터리가 복원돼 있었다. 종료 직전 signal 0은 성공하고 이어진 `ps`에서 프로세스가 사라질 수 있으므로, `ps` 실패/빈 출력에서는 signal 0을 다시 확인한다. 재확인에서 소멸이면 stopped, 계속 존재하면 조회 오류로 남긴다. 실제 실행의 최초 미검증 보고서는 보존하고 동일 전송을 재시도하지 않으며, 저장한 입력/답변 결합과 실제 PID/복원 후속 확인을 별도 근거로 남긴다. M-02, M-04, M-18, M-31.
+
+실제 결과는 고정 CID·환경/RPC CID·private readiness와 step 0→3, 4→5, 6→7의 입력/답변 결합을 확인했다. 직접 입력 2개와 native peer 1개, 종료 답변/fullyIdle Stop 3개이며 한글 초안의 보존·비병합·원문 제출을 통과했다. raw 보고서의 `cleanup_complete=false`/unverified는 유지하고 후속 보고서에서 같은 worker/TUI PID 부재와 원래 없던 hook/디렉터리의 부재를 확인했다. 실제 실행의 RuntimeError 세부 분기는 저장되지 않아 확정하지 않는다. 별도로 종료 관측 경합을 재현·수정했고 신뢰 처리 포함 자동 34개를 통과했다. 임의 pane/권한·질문/일반 완료·영속 복구는 후속 검증 항목이다. [실제 실행](evidence/phase0/antigravity-native-integration-current.json), [추가 모델 입력 0개의 후속 검사](evidence/phase0/antigravity-native-integration-postflight-current.json).
+
 ### 5.1. 어댑터의 공통 계약
 
 `probe`, `bind`, `observe`, `readReplies`, `submit`, `interrupt`, `resume`, `restart`, `listModels`를 책임별 인터페이스로 분리한다. 지원 기능별 결과는 `verified`, `limited`, `unsupported`, `unknown`으로 반환하고 근거 버전·검증 일자와 이유를 기록한다.

@@ -84,12 +84,20 @@ Antigravity 1.5.0은 공식 manifest·archive SHA512를 검증해 프로젝트 �
 
 후속 `hook_probe.py`는 같은 TUI의 프로젝트 hook과 명령 자식이 제공하는 로컬 연결을 검증합니다. 테스트 경로의 기존 hooks 파일은 복원합니다. 아래 첫 명령은 호출 전 차단이 확인되면 실제 추론 0이며, 두 번째는 자체 진단 명령을 위한 입력 1개입니다. strict 권한 화면에서는 gate·명령·PID를 대조해 그 명령만 허용합니다. `--bridge-delivery`를 추가하면 메모리 전용 Unix socket bridge로 메시지 1회와 한글 초안 원문 제출까지 총 입력 3개를 시도합니다. 실제 bootstrap 단계에서 막히면 그 이후 입력은 제출하지 않습니다.
 
+사용자가 허용한 테스트 경로의 신뢰 화면은 `--allow-fixture-trust`로 처리합니다. 화면 경로·선택 항목·PID/시작 시각을 확인하며 첫 신뢰 이후 hook이 확인되지 않으면 모델 입력 전에 중단합니다. 새 자체 프로세스에서 다시 시작해 hook을 확인할 수 있습니다. 다음 idle 통합 예는 테스트 입력 3개를 사용합니다.
+
+```sh
+env AGY_CLI_DISABLE_AUTO_UPDATE=true python3 -B spikes/antigravity/hook_probe.py --binary .cache/antigravity/agy --project DIR --allow-fixture-trust --allow-model-calls --command-child --bridge-delivery --output /tmp/wmux-agy-integration.json
+```
+
 ```sh
 python3 -B spikes/antigravity/hook_probe.py --binary .cache/antigravity/agy --project DIR --allow-model-calls --output /tmp/wmux-agy-hooks.json
 python3 -B spikes/antigravity/hook_probe.py --binary .cache/antigravity/agy --project DIR --allow-model-calls --command-child --output /tmp/wmux-agy-child.json
 python3 -B spikes/antigravity/hook_probe.py --binary .cache/antigravity/agy --project DIR --allow-model-calls --command-child --bridge-delivery --during-work --output /tmp/wmux-agy-working.json
 python3 -B -m unittest discover -s spikes/antigravity -p 'test_*.py'
 ```
+
+2026-11-11 실제 1.5.1 통합 실행에서 입력/답변 3개씩과 초안 보존·원문 제출을 확인했습니다. 실행 당시 종료 판독은 미검증으로 남았고 quit 응답 뒤의 후속 검사에서 실제 worker/TUI 종료와 hook 복원을 확인했습니다. 종료 관측 사이에 프로세스가 사라지는 경계는 모델 입력 없이 재현·수정했습니다. [실제 실행](docs/evidence/phase0/antigravity-native-integration-current.json), [후속 정리 확인](docs/evidence/phase0/antigravity-native-integration-postflight-current.json).
 
 모델 없는 bridge 장애 실증은 실제 CLI 대신 자체 loopback trajectory 서버·합성 helper·Unix socket worker를 사용합니다. helper 시간 초과 사례는 약 20초가 걸립니다.
 

@@ -1,0 +1,347 @@
+{
+  "schema_version": 1,
+  "provider": "antigravity",
+  "case": "owned-hook-local-interface",
+  "status": "unverified",
+  "fixture_only": true,
+  "fixture_prompt_submissions": 2,
+  "model_inference": "allowed_for_owned_command_diagnostic",
+  "automatic_delivery": "fixture_candidate",
+  "fixture_pid": 81011,
+  "native_tui_version": "1.5.1",
+  "hook_visible_in_native_tui": true,
+  "model_submissions": 3,
+  "single_owned_command_permission_approved": true,
+  "bridge_ready_verified": true,
+  "bridge_socket_identity": [
+    16777234,
+    233896807
+  ],
+  "bridge_socket_mode": "0o600",
+  "native_snapshot_shape": {
+    "keys": [
+      "numTotalExecutorMetadata",
+      "numTotalGeneratorMetadata",
+      "numTotalSteps",
+      "status",
+      "trajectory"
+    ],
+    "status": "CASCADE_RUN_STATUS_IDLE",
+    "cascade_id": "a7df02bb-6c08-46d9-b901-f71f83070092",
+    "trajectory_id": "7364b45d-795f-4c3f-97f2-dbf13b243667",
+    "trajectory_keys": [
+      "cascadeId",
+      "executorMetadatas",
+      "generatorMetadata",
+      "metadata",
+      "source",
+      "steps",
+      "trajectoryId",
+      "trajectoryType"
+    ],
+    "step_types": [
+      "CORTEX_STEP_TYPE_PLANNER_RESPONSE",
+      "CORTEX_STEP_TYPE_RUN_COMMAND",
+      "CORTEX_STEP_TYPE_SYSTEM_MESSAGE",
+      "CORTEX_STEP_TYPE_USER_INPUT"
+    ]
+  },
+  "bootstrap_binding": {
+    "input_step": 0,
+    "reply_step": 3,
+    "trajectory_id": "7364b45d-795f-4c3f-97f2-dbf13b243667",
+    "input_step_type": "CORTEX_STEP_TYPE_USER_INPUT",
+    "reply_step_type": "CORTEX_STEP_TYPE_PLANNER_RESPONSE"
+  },
+  "native_response_field": [
+    "plannerResponse",
+    "response"
+  ],
+  "dispatch_id": "78bf3882-356c-461c-a802-0ac5abb9824b",
+  "delivery": "reply_observed",
+  "automatic_retry": false,
+  "agentapi_send_result": {
+    "attempted": true,
+    "exit_code": 0,
+    "delivery": "unknown",
+    "native_dispatch_id": null,
+    "automatic_retry": false,
+    "native_help_verified": true,
+    "agentapi_subcommand_prefix": [
+      "agentapi"
+    ],
+    "native_state_before_send": "CASCADE_RUN_STATUS_IDLE",
+    "native_steps_before_send": 4,
+    "send_started_ns": 1794360669728349000,
+    "stdout_sha256": "bb900ea65f32fe77c86c25f826d9186ceebad764fda9dab2996b56a8d6fc9277",
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "peer_binding": {
+    "input_step": 4,
+    "reply_step": 5,
+    "trajectory_id": "7364b45d-795f-4c3f-97f2-dbf13b243667",
+    "input_step_type": "CORTEX_STEP_TYPE_SYSTEM_MESSAGE",
+    "reply_step_type": "CORTEX_STEP_TYPE_PLANNER_RESPONSE"
+  },
+  "draft_preserved": true,
+  "draft_not_submitted_or_merged": true,
+  "draft_binding": {
+    "input_step": 6,
+    "reply_step": 7,
+    "trajectory_id": "7364b45d-795f-4c3f-97f2-dbf13b243667",
+    "input_step_type": "CORTEX_STEP_TYPE_USER_INPUT",
+    "reply_step_type": "CORTEX_STEP_TYPE_PLANNER_RESPONSE"
+  },
+  "draft_submitted_intact": true,
+  "binding_source": "owned CLI command child + local RPC + native trajectory steps",
+  "native_client_dispatch_id": "fixture text marker; structured field not established",
+  "events": [
+    {
+      "event": "SessionStart",
+      "conversation_id": "a7df02bb-6c08-46d9-b901-f71f83070092",
+      "owned_process_chain": true,
+      "observed_ns": 1794360659159745000,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "80ac427d5ea3ac0a2b2e749980f14c592759ecb418173cbfc5f899e4d49335e6"
+    },
+    {
+      "event": "PreInvocation",
+      "conversation_id": "a7df02bb-6c08-46d9-b901-f71f83070092",
+      "owned_process_chain": true,
+      "observed_ns": 1794360659238756000,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "80ac427d5ea3ac0a2b2e749980f14c592759ecb418173cbfc5f899e4d49335e6",
+      "invocationNum": 0
+    },
+    {
+      "event": "PreToolUse",
+      "conversation_id": "a7df02bb-6c08-46d9-b901-f71f83070092",
+      "owned_process_chain": true,
+      "observed_ns": 1794360664156833000,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "80ac427d5ea3ac0a2b2e749980f14c592759ecb418173cbfc5f899e4d49335e6",
+      "exact_command_allowed": true,
+      "tool_argument_keys": [
+        "CommandLine",
+        "WaitMsBeforeAsync",
+        "toolSummary"
+      ]
+    },
+    {
+      "event": "CommandChild",
+      "conversation_id": "a7df02bb-6c08-46d9-b901-f71f83070092",
+      "owned_process_chain": true,
+      "observed_ns": 1794360664422064000,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": true,
+        "ANTIGRAVITY_CSRF_TOKEN": true,
+        "ANTIGRAVITY_AGENTAPI_EXE": true,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "local_port_owned": true,
+      "rpc_http_status": 200,
+      "rpc_response_keys": [
+        "numTotalGeneratorMetadata",
+        "numTotalSteps",
+        "status",
+        "trajectory"
+      ],
+      "rpc_trajectory_bound": true,
+      "bridge_pid": 82200,
+      "bridge_ready_verified": true,
+      "bridge_socket_identity": [
+        16777234,
+        233896807
+      ]
+    },
+    {
+      "event": "PostInvocation",
+      "conversation_id": "a7df02bb-6c08-46d9-b901-f71f83070092",
+      "owned_process_chain": true,
+      "observed_ns": 1794360664586686000,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "80ac427d5ea3ac0a2b2e749980f14c592759ecb418173cbfc5f899e4d49335e6",
+      "invocationNum": 0
+    },
+    {
+      "event": "PreInvocation",
+      "conversation_id": "a7df02bb-6c08-46d9-b901-f71f83070092",
+      "owned_process_chain": true,
+      "observed_ns": 1794360664646474000,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "80ac427d5ea3ac0a2b2e749980f14c592759ecb418173cbfc5f899e4d49335e6",
+      "invocationNum": 1
+    },
+    {
+      "event": "PostInvocation",
+      "conversation_id": "a7df02bb-6c08-46d9-b901-f71f83070092",
+      "owned_process_chain": true,
+      "observed_ns": 1794360669447251000,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "80ac427d5ea3ac0a2b2e749980f14c592759ecb418173cbfc5f899e4d49335e6",
+      "invocationNum": 1
+    },
+    {
+      "event": "Stop",
+      "conversation_id": "a7df02bb-6c08-46d9-b901-f71f83070092",
+      "owned_process_chain": true,
+      "observed_ns": 1794360669501162000,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "80ac427d5ea3ac0a2b2e749980f14c592759ecb418173cbfc5f899e4d49335e6",
+      "executionNum": 0,
+      "fullyIdle": true,
+      "terminationReason": "NO_TOOL_CALL"
+    },
+    {
+      "event": "PreInvocation",
+      "conversation_id": "a7df02bb-6c08-46d9-b901-f71f83070092",
+      "owned_process_chain": true,
+      "observed_ns": 1794360669847081000,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "80ac427d5ea3ac0a2b2e749980f14c592759ecb418173cbfc5f899e4d49335e6",
+      "invocationNum": 0
+    },
+    {
+      "event": "PostInvocation",
+      "conversation_id": "a7df02bb-6c08-46d9-b901-f71f83070092",
+      "owned_process_chain": true,
+      "observed_ns": 1794360672742600000,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "80ac427d5ea3ac0a2b2e749980f14c592759ecb418173cbfc5f899e4d49335e6",
+      "invocationNum": 0
+    },
+    {
+      "event": "Stop",
+      "conversation_id": "a7df02bb-6c08-46d9-b901-f71f83070092",
+      "owned_process_chain": true,
+      "observed_ns": 1794360672803038000,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "80ac427d5ea3ac0a2b2e749980f14c592759ecb418173cbfc5f899e4d49335e6",
+      "executionNum": 0,
+      "fullyIdle": true,
+      "terminationReason": "NO_TOOL_CALL"
+    },
+    {
+      "event": "PreInvocation",
+      "conversation_id": "a7df02bb-6c08-46d9-b901-f71f83070092",
+      "owned_process_chain": true,
+      "observed_ns": 1794360672925168000,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "ced98dcc64ec27a25a57c5d3acacac79ba9815b7011dcc9e4fff4cbd1545f381",
+      "invocationNum": 0
+    },
+    {
+      "event": "PostInvocation",
+      "conversation_id": "a7df02bb-6c08-46d9-b901-f71f83070092",
+      "owned_process_chain": true,
+      "observed_ns": 1794360675329198000,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "ced98dcc64ec27a25a57c5d3acacac79ba9815b7011dcc9e4fff4cbd1545f381",
+      "invocationNum": 0
+    },
+    {
+      "event": "Stop",
+      "conversation_id": "a7df02bb-6c08-46d9-b901-f71f83070092",
+      "owned_process_chain": true,
+      "observed_ns": 1794360675383481000,
+      "environment_fields_present": {
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false,
+        "ANTIGRAVITY_CONTROL_OUT": false
+      },
+      "environment_conversation_matches": true,
+      "last_user_input_sha256": "ced98dcc64ec27a25a57c5d3acacac79ba9815b7011dcc9e4fff4cbd1545f381",
+      "executionNum": 0,
+      "fullyIdle": true,
+      "terminationReason": "NO_TOOL_CALL"
+    }
+  ],
+  "event_log_intact": true,
+  "bridge_stopped": false,
+  "bridge_quit_acknowledged": true,
+  "fixture_stopped": true,
+  "fixture_hooks_restored": true,
+  "fixture_hook_directory_cleaned": true,
+  "cleanup_errors": [
+    {
+      "stage": "bridge",
+      "error": "RuntimeError"
+    }
+  ],
+  "cleanup_complete": false,
+  "reason": "fixture_cleanup_incomplete"
+}

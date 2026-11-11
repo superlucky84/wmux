@@ -93,6 +93,10 @@ def bridge_process_state(pid, state):
                             capture_output=True, text=True, timeout=3)
     fields = actual.stdout.strip().split(None, 1)
     if actual.returncode != 0 or len(fields) != 2:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return "stopped"
         raise RuntimeError("bridge_process_inspection_failed")
     if fields[0].startswith("Z"):
         return "stopped"
@@ -332,11 +336,27 @@ def field_at(value, path):
     return value if isinstance(value, str) else ""
 
 
+def approve_fixture_trust(visible, project, pid, start, tmux):
+    path_pattern = r"(?:^|[\s│┃])" + re.escape(str(project)) + r"(?=$|[\s│┃])"
+    if not re.search(path_pattern, visible):
+        raise RuntimeError("trust_path_not_visible")
+    if not re.search(r"(?m)^\s*> Yes, I trust this folder\s*$", visible):
+        raise RuntimeError("trust_yes_not_selected")
+    if tmux("display-message", "-p", "-t", "fixture:0.0", "#{pane_pid}").strip() != str(pid):
+        raise RuntimeError("fixture_trust_process_changed")
+    actual = subprocess.check_output(["ps", "-p", str(pid), "-o", "lstart="], text=True, timeout=3).strip()
+    if actual != start:
+        raise RuntimeError("fixture_trust_process_changed")
+    tmux("send-keys", "-t", "fixture:0.0", "Enter")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--binary")
+    parser.add_argument("--allow-fixture-trust", action="store_true",
+                        help="use prior user permission to trust exactly --project after checking the displayed path")
     parser.add_argument("--allow-model-calls", action="store_true",
                         help="one fixture prompt; the native hook gate is itself under test")
     parser.add_argument("--inspect-startup", action="store_true")
@@ -431,10 +451,15 @@ def main():
             state.write_text(json.dumps(owner))
             report["fixture_pid"] = pid
             time.sleep(4)
+            visible = screen()
+            if "Do you trust the contents of this project?" in visible:
+                if not args.allow_fixture_trust:
+                    raise RuntimeError("fixture_trust_required")
+                approve_fixture_trust(visible, project, pid, start, tmux)
+                report["fixture_path_trusted"] = True
+                wait(lambda: "Do you trust the contents of this project?" not in screen(), "fixture_trust_not_closed", 5)
             version = re.search(r"Antigravity CLI ([0-9.]+)", screen())
             report["native_tui_version"] = version[1] if version else "unknown"
-            if "Do you trust the contents of this project?" in screen():
-                raise RuntimeError("fixture_trust_required")
             tmux("send-keys", "-t", "fixture:0.0", "-l", "--", "/hooks")
             tmux("send-keys", "-t", "fixture:0.0", "Enter")
             wait(lambda: "PreInvocation" in screen(), "fixture_hook_types_not_visible")
