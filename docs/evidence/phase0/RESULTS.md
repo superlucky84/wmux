@@ -659,3 +659,16 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - 서버 재시작이 최종 검증 호출을 중단했다. 재개 시 커밋/작업 트리·보고서 해시를 확인했고, 최종 소스와 다른 기존 보고서 2개의 등록 6개/대화 결합 9개 실행을 완료해 갱신했다.
 - 모델/provider 입력 0회이며 누적 입력/종료 답변은 50개/43개다. 실제 native hook 전체의 종료/설정 복원과 pane 가입 UX·native dispatch ID/idempotency·영속 복구·Ghostty 한글 조합 확인은 후속 검증 항목이다. Phase 0은 진행 중이다.
 - 최종 점검에서 변경 Python 3개의 Python 3.9 문법·증거 JSON 3개·로컬 Markdown 링크 243개·문서 ID 180개와 기준 문서의 모든 참조·whitespace를 확인했다. 초기 보고서의 hook 해시는 3df40cc와, 최종 보고서 2개의 소스 해시는 현재 파일과 일치한다. 초기 실증 도구의 추가 회수 5개와 최종 collector 직접 회수 5개/실증 도구 추가 회수 0개·부분 기록 무결성 false·교체 socket/출력 보존·인증값 필드 부재·입력/답변 50개/43개를 대조했다.
+
+## ef8d54d 이후 hook fixture 종료 처리 — 2026-11-11
+
+사용자가 커밋 후 계속 진행하도록 요청해 이전 12개 파일을 `ef8d54de77a9514f648b7a76f6878b9da68cd59e`에 저장했다. origin/main보다 2개 앞선 clean 상태에서 시작했다. Python 3.13.1·tmux 3.5a·macOS arm64에서 자체 fixture를 사용했다.
+
+- 기존 main entry point에 합성 초기 실패를 주입해 `ps` 시간 초과·SIGTERM 권한 오류가 finally의 서버 종료/hook 복원을 건너뛰는 것을 재현했다. 실행 중 hook 변경도 이전 값으로 덮어썼다. 초기 회귀의 나머지 정상/서버 오류 2개는 새 `cleanup_complete` 필드가 없어 오류였으며 해당 두 경우의 기존 hook 복원은 정상 동작했다.
+- 종료 처리를 `cleanup_fixture`로 연결하고 bridge·자체 tmux 서버·hook 복원·자신이 만든 빈 설정 디렉터리 정리를 각각 시도한다. `cleanup_errors`에는 단계와 예외 종류만 저장한다. 정리가 불완전하면 기존 성공 status도 unverified로 내린다.
+- `bridge_process_state`는 signal 0으로 프로세스 존재를 확인하고 `ps`의 상태/명령으로 소유 worker·종료·불명을 구분한다. `ps` 실패/빈 출력은 오류로, 다른 명령이나 중복 등록은 불명으로 남긴다. 실제 종료 신호는 소유 명령이 일치한 worker에 보낸다. 최초 socket identity에 한정한 정리를 유지한다.
+- hook은 현재 내용이 설치한 내용과 일치할 때 원본으로 복원한다. 이미 원본이거나 원래 없던 파일이 사라진 경우도 처리한다. 실행 중 바뀐 파일/링크는 보존하며 복원 실패를 표시한다.
+- `python3 -B -m unittest discover -s spikes/antigravity -p 'test_*.py'`에서 최종 31개를 통과했다. main entry point의 정상/조회 시간 초과/signal 오류/서버 오류/설정 변경 5개와 조회 실패·다른 명령·중복 등록의 종료 신호 금지, 정리 실패의 성공 판정 하향, 설정 복원 실패 뒤 디렉터리 정리 시도를 포함한다. main 검증은 실행 초기의 자체 오류를 주입한 경로이며 실제 provider 입력은 0회다.
+- 새 실제 자원 검사는 자체 tmux 서버 2개·Python 대기 worker 2개·Unix socket·임시 hook 파일을 사용했다. 정상 경로는 worker SIGTERM/종료·socket 제거·서버 종료/원본 복원을 확인했다. `ps` 시간 초과 경로는 worker/socket을 보존하고 서버 종료/원본 복원·전체 unverified를 확인한 뒤 테스트가 해당 worker를 직접 종료/회수했다. 두 자체 서버와 worker는 모두 정리됐다.
+- sandbox 실행은 자체 Unix socket bind의 PermissionError로 위 실제 자원 2개 분기에서 실패했다. 호스트 실행의 31개 통과와 구분한다. 새 자동 검사에는 실제 native hook 전체·모델/provider 입력이 없고 누적 입력/종료 답변은 50개/43개다. 실제 native hook 전체·pane 가입 UX·영속 복구·Ghostty 한글 조합 확인은 계속 추적한다.
+- 최종 점검에서 변경 Python 2개의 Python 3.9 문법·로컬 Markdown 링크 244개·문서 ID 180개와 기준 문서의 참조·whitespace를 확인했다. `collect`/`append_event`/`read_event_log`의 AST는 ef8d54d와 일치하며 이전 등록/대화 결합 보고서 2개의 소스 해시도 해당 커밋과 일치한다. 최종 `hook_probe.py` SHA256은 `0c812308e8fdfbcbe697d7800039e0781313b5b73f72cb7bb2865e42450a9486`, `test_hook_cleanup.py`는 `1eb69672e5bb591b76f514e13a674baffc65a000c866bd04cc9b0b1de5930a17`이다.

@@ -221,6 +221,10 @@ command-child 결합 결과: [수정 전](evidence/phase0/antigravity-hook-bindi
 
 2026-11-11 등록 실패 회수 결과. 수정 전 출력 symlink/디렉터리·쓰기 오류/짧은 쓰기·socket 교체 후 쓰기 오류에서 worker 5개가 collector 반환 뒤 살아 있었고, 실증 도구가 회수했다. 수정 후 같은 실패는 모두 `bridge_registration_failed`이며 collector가 직접 자식을 회수했다. 짧은 쓰기는 부분 기록을 보존하고 로그 무결성 false·완전한 등록 0개로 판정했다. 정상 경로의 등록/snapshot/quit과 교체 socket·기존 출력 보존도 통과했다. 단위 25개와 기존 대화 결합 9개를 통과했고 모델/provider 입력은 0회다. 실제 native hook 전체와 제품 가입/영속 복구는 후속 검증 항목이다. M-02, M-18, M-31. [수정 전 6개](evidence/phase0/antigravity-hook-registration-initial-current.json), [수정 후 6개](evidence/phase0/antigravity-hook-registration-current.json), [대화 결합 회귀 9개](evidence/phase0/antigravity-hook-binding-after-registration-current.json).
 
+2026-11-11 종료 처리 보강 계획(ef8d54d 이후). hook fixture의 bridge 정리·자체 tmux 서버 종료·hook 복원·자신이 만든 빈 설정 디렉터리 정리를 각각 시도한다. `ps` 시간 초과/오류·signal 오류가 다음 정리 단계를 건너뛰지 않게 한다. 프로세스 소멸과 조회 실패를 구분하고 소유 명령이 일치한 worker만 종료한다. hook 내용이 설치한 값과 달라지면 현재 내용을 보존하고 복원 실패를 표시한다. 정리가 불완전하면 전체 status를 unverified로 내린다. 정상 entry point의 초기 실패와 자체 프로세스/tmux 서버·실제 임시 hook 파일에서 모델 0회로 확인한다. M-18, M-31.
+
+종료 처리 보강 결과. `cleanup_fixture`가 bridge·서버·설정·자체 빈 디렉터리의 정리를 각각 시도하며 `cleanup_errors`에 단계/예외 종류만 기록한다. 프로세스는 signal 0과 `ps` 상태/명령으로 확인하며 조회 오류·다른 명령·모호한 등록은 종료 불명으로 남긴다. hook은 설치한 내용과 현재 내용을 대조한 뒤 복원한다. 기존 성공 판정도 `cleanup_complete=false`이면 unverified로 내린다. 정상 main entry point의 합성 초기 실패 5종과 자체 tmux 3.5a 서버/worker 2개 분기를 포함한 전체 31개 검사를 통과했다. 조회 오류 분기는 worker를 보존한 채 서버 종료와 hook 복원을 완료했고 테스트가 해당 worker를 회수했다. 실제 native hook 전체 검증은 계속 추적한다. M-18, M-31. [실증 기록](evidence/phase0/RESULTS.md).
+
 ### 5.1. 어댑터의 공통 계약
 
 `probe`, `bind`, `observe`, `readReplies`, `submit`, `interrupt`, `resume`, `restart`, `listModels`를 책임별 인터페이스로 분리한다. 지원 기능별 결과는 `verified`, `limited`, `unsupported`, `unknown`으로 반환하고 근거 버전·검증 일자와 이유를 기록한다.

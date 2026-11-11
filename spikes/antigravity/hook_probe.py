@@ -84,6 +84,106 @@ def read_event_log(output):
     return rows, intact
 
 
+def bridge_process_state(pid, state):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return "stopped"
+    actual = subprocess.run(["ps", "-ww", "-p", str(pid), "-o", "stat=", "-o", "command="],
+                            capture_output=True, text=True, timeout=3)
+    fields = actual.stdout.strip().split(None, 1)
+    if actual.returncode != 0 or len(fields) != 2:
+        raise RuntimeError("bridge_process_inspection_failed")
+    if fields[0].startswith("Z"):
+        return "stopped"
+    if str(state) in fields[1] and str(Path(__file__).resolve()) in fields[1]:
+        return "owned"
+    return "unverified"
+
+
+def cleanup_bridge(report, bridge_socket, state):
+    rows = report["events"]
+    cids = {row["conversation_id"] for row in rows}
+    registrations = [row for row in rows if row["event"] == "CommandChild" and row.get("bridge_ready_verified") is True]
+    if len(registrations) != 1 or len(cids) != 1:
+        raise RuntimeError("bridge_cleanup_registration_ambiguous_or_missing")
+    registration = registrations[0]
+    pid, identity = registration.get("bridge_pid"), registration.get("bridge_socket_identity")
+    if type(pid) is not int or pid <= 1 or not isinstance(identity, list) or len(identity) != 2 or any(type(value) is not int for value in identity):
+        raise RuntimeError("bridge_cleanup_identity_invalid")
+    if matches_owned_socket(bridge_socket, identity):
+        try:
+            report["bridge_quit_acknowledged"] = bridge_call(bridge_socket, next(iter(cids)), "quit") == {"stopped": True}
+        except (OSError, ValueError) as error:
+            report["bridge_quit_error"] = type(error).__name__
+    process_state = bridge_process_state(pid, state)
+    if process_state == "owned":
+        os.kill(pid, signal.SIGTERM)
+        deadline = time.monotonic() + 3
+        while process_state == "owned" and time.monotonic() < deadline:
+            time.sleep(.05)
+            process_state = bridge_process_state(pid, state)
+    if process_state != "stopped":
+        raise RuntimeError("bridge_cleanup_process_not_confirmed_stopped")
+    report["owned_bridge_process_stopped"] = True
+    unlink_owned_socket(bridge_socket, identity)
+    report["bridge_stopped"] = not matches_owned_socket(bridge_socket, identity)
+
+
+def restore_fixture_hooks(hook_path, original, installed):
+    if hook_path.is_symlink():
+        raise RuntimeError("fixture_hooks_changed")
+    current = hook_path.read_bytes() if hook_path.exists() else None
+    if current == original:
+        return True
+    if current != installed:
+        raise RuntimeError("fixture_hooks_changed")
+    if original is None:
+        hook_path.unlink()
+    else:
+        hook_path.write_bytes(original)
+    return hook_path.read_bytes() == original if original is not None else not hook_path.exists()
+
+
+def cleanup_fixture(report, *, output, bridge_socket, state, bridge_delivery, tmux, hook_path, original, installed, made_directory):
+    report["events"], report["event_log_intact"] = read_event_log(output)
+    if not report["event_log_intact"]:
+        report["status"] = "unverified"
+        report.setdefault("reason", "hook_event_log_incomplete_or_invalid")
+    errors = []
+    if bridge_delivery:
+        report["bridge_stopped"] = False
+        try:
+            cleanup_bridge(report, bridge_socket, state)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            errors.append({"stage": "bridge", "error": type(error).__name__})
+    report["fixture_stopped"] = False
+    try:
+        tmux("kill-server")
+        report["fixture_stopped"] = True
+    except (OSError, subprocess.SubprocessError) as error:
+        errors.append({"stage": "server", "error": type(error).__name__})
+    report["fixture_hooks_restored"] = False
+    try:
+        report["fixture_hooks_restored"] = restore_fixture_hooks(hook_path, original, installed)
+    except (OSError, RuntimeError) as error:
+        errors.append({"stage": "hooks", "error": type(error).__name__})
+    report["fixture_hook_directory_cleaned"] = not made_directory
+    if made_directory:
+        try:
+            hook_path.parent.rmdir()
+            report["fixture_hook_directory_cleaned"] = True
+        except OSError as error:
+            errors.append({"stage": "hook_directory", "error": type(error).__name__})
+    report["cleanup_errors"] = errors
+    report["cleanup_complete"] = (not errors and report["fixture_stopped"] and report["fixture_hooks_restored"]
+                                  and report["fixture_hook_directory_cleaned"]
+                                  and (not bridge_delivery or report["bridge_stopped"]))
+    if not report["cleanup_complete"]:
+        report["status"] = "unverified"
+        report.setdefault("reason", "fixture_cleanup_incomplete")
+
+
 def collect(args):
     owner = json.loads(Path(args.state).read_text())
     payload = ({"conversationId": owner.get("conversation_id"), "workspacePaths": [str(Path.cwd().resolve())]}
@@ -293,6 +393,7 @@ def main():
                 command += " --command-child"
             handler = {"type": "command", "command": command, "timeout": 10}
             config[marker][event] = [{"matcher": "", "hooks": [handler]}] if event == "PreToolUse" else [handler]
+        installed = json.dumps(config).encode()
 
         def tmux(*argv):
             return subprocess.check_output(["tmux", "-S", str(sock), "-f", "/dev/null", *argv],
@@ -317,7 +418,7 @@ def main():
             return rows
 
         try:
-            hook_path.write_text(json.dumps(config))
+            hook_path.write_bytes(installed)
             tmux("new-session", "-d", "-s", "fixture", "-c", str(project), "-x", "170", "-y", "55",
                  binary, "--settings", '{"toolPermission":"strict","notifications":false}', "--model", "gemini-3.8-flash-low")
             pid = int(tmux("display-message", "-p", "-t", "fixture:0.0", "#{pane_pid}").strip())
@@ -520,51 +621,9 @@ def main():
                 except (OSError, subprocess.SubprocessError):
                     pass
         finally:
-            report["events"], report["event_log_intact"] = read_event_log(output)
-            if not report["event_log_intact"]:
-                report["status"] = "unverified"
-                report.setdefault("reason", "hook_event_log_incomplete_or_invalid")
-            if args.bridge_delivery:
-                cids = {row["conversation_id"] for row in report["events"]}
-                registrations = [row for row in report["events"] if row.get("bridge_ready_verified") is True]
-                identity = registrations[0].get("bridge_socket_identity") if len(registrations) == 1 else None
-                try:
-                    if matches_owned_socket(bridge_socket, identity) and len(cids) == 1:
-                        bridge_call(bridge_socket, next(iter(cids)), "quit")
-                        deadline = time.monotonic() + 3
-                        while matches_owned_socket(bridge_socket, identity) and time.monotonic() < deadline:
-                            time.sleep(.05)
-                    report["bridge_stopped"] = not matches_owned_socket(bridge_socket, identity) if identity is not None else False
-                except (OSError, ValueError):
-                    report["bridge_stopped"] = False
-                for row in report["events"]:
-                    bridge_pid = row.get("bridge_pid")
-                    if type(bridge_pid) is not int or bridge_pid <= 1:
-                        continue
-                    actual = subprocess.run(["ps", "-ww", "-p", str(bridge_pid), "-o", "command="],
-                                            capture_output=True, text=True, timeout=3)
-                    if str(state) in actual.stdout and str(Path(__file__).resolve()) in actual.stdout:
-                        os.kill(bridge_pid, signal.SIGTERM)
-                        time.sleep(.1)
-                    actual = subprocess.run(["ps", "-ww", "-p", str(bridge_pid), "-o", "command="],
-                                            capture_output=True, text=True, timeout=3)
-                    stopped = str(state) not in actual.stdout or str(Path(__file__).resolve()) not in actual.stdout
-                    report["owned_bridge_process_stopped"] = stopped
-                    if stopped:
-                        unlink_owned_socket(bridge_socket, identity)
-                    report["bridge_stopped"] = stopped and identity is not None and not matches_owned_socket(bridge_socket, identity)
-            try:
-                tmux("kill-server")
-                report["fixture_stopped"] = True
-            except (OSError, subprocess.SubprocessError):
-                report["fixture_stopped"] = False
-            if original is None:
-                hook_path.unlink()
-            else:
-                hook_path.write_bytes(original)
-            if made_directory:
-                hook_path.parent.rmdir()
-            report["fixture_hooks_restored"] = hook_path.read_bytes() == original if original is not None else not hook_path.exists()
+            cleanup_fixture(report, output=output, bridge_socket=bridge_socket, state=state,
+                            bridge_delivery=args.bridge_delivery, tmux=tmux, hook_path=hook_path,
+                            original=original, installed=installed, made_directory=made_directory)
     Path(args.output).write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps({key: value for key, value in report.items() if key != "events"}, indent=2))
     return 0 if report["status"].endswith("_verified") else 1
