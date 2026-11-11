@@ -308,6 +308,16 @@ Antigravity 추가 실증은 기존 `hook_probe.py --command-child`의 자체 �
 
 hooks·네이티브 연결 설정의 추가는 별도 setup 흐름으로 안내한다. 기존 설정을 보존하고 wmux 소유 항목만 추가·제거한다. 이미 실행 중인 세션에서 설정 재적용이 필요한 경우 연결 상태에 그 사실을 표시한다.
 
+2026-11-11 실증 범위: `spikes/participation/`에 Claude 전용 세션 명령과 hook 설정 실증을 추가했다. 세션 명령은 자체 TUI의 `!` shell mode에서 명시한 fixture 요청을 받고 현재 tmux 서버·pane 및 실제 부모 PID 계보를 대조한 뒤 기존 `recheck`를 사용한다. 참여/해제 의도와 가입 상태 반영은 구분한다. 임시 JSON의 가입 상태는 실증용이며 제품 registry/전송 권한을 제공하지 않는다.
+
+hook 설정 실증은 JSON의 기존 이벤트 배열에 소유 handler만 추가하며 같은 설정의 재적용은 중복을 만들지 않는다. fixture가 기억한 설치 내역으로 재적용/제거할 때는 정확한 소유 handler가 하나씩 남아 있어야 하며 수정·누락·중복은 충돌로 보존한다. 기존 설정이 잘못된 경우 수정하지 않는다. 실증 파일은 private 임시 프로젝트에 한정한다. 제품 installer의 설치 내역 영속화·동시 쓰기·전원 장애 복구·전역 설정 변경은 이 범위 밖이다.
+
+설정 저장만으로 연결 준비를 선언하지 않는다. 기존 hook의 ConfigChange 관측과 설치한 SessionStart hook의 현재 대화 관측을 각각 기록한다. 자체 TUI의 `/clear` 후 registry의 새 native ID와 hook ID를 대조하고 같은 pane/PID/시작 시각의 이전 결합을 거절한다. 제외/재참여와 새 대화의 명시적 참여는 새 가입 세대를 사용한다. hooks 제거 후 기존 hook만 실행되는지, 재설치 뒤 소유 hook이 다시 실행되는지도 확인한다. M-02, M-17, M-18, M-19.
+
+모델 입력을 추가하지 않는 경로로 먼저 실증한다. [Claude 공식 interactive mode](https://code.claude.com/docs/en/interactive-mode#shell-mode-with--prefix)의 `!` 명령은 출력 후 모델 응답이 기본으로 발생할 수 있으므로 자체 fixture의 명시적 settings에서 `respondToBashCommands=false`를 지정하고 UserPromptSubmit 차단 hook을 함께 둔다. [SessionStart 문서](https://code.claude.com/docs/en/hooks#sessionstart)의 clear 이벤트와 실제 관측을 대조한다. 일반 사용자 pane에는 키를 보내지 않으며 모델 실행이나 기존 대화 이어받기 성공을 이 로컬 명령 실증으로 주장하지 않는다.
+
+실행 결과: Claude 2.1.311·tmux 3.5a에서 최종 12개를 통과했다. `session_command.py`는 세션의 실제 자식 계보와 공통 결합을 검증한 참여/해제 의도만 반환하며, harness가 fixture 가입 세대를 1→2(제외)→3(재참여)→4(대화 변경 뒤 보류)→5(새 대화 명시 참여)로 반영한다. 같은 pane/PID/시작 시각에서 `/clear`로 ID가 바뀌어 이전 결합을 `native_binding_changed`로 거절했다. 원래 hook과 설치 중 추가된 사용자 hook/설정을 제거 후에도 보존하고 재설치의 실제 SessionStart를 확인했다. 파일 저장 직후 pending과 runtime 관측 후 observed는 보고서의 판정이며 제품 상태 UI는 아니다. 최종 소스·소유 hook 수정/중복/누락 충돌·부모 계보·gate/파일 보호의 단위 27개·정리/바이너리와 [최종 실행](evidence/phase0/claude-session-flow-current.json)을 대조한다. `/resume`·다른 provider·영속 가입·제품 명령/installer는 남았다.
+
 제외는 가입 세대를 변경하고 새로운 전달 권한을 해제한다. 실행 중인 에이전트는 계속 사용한다. 제외된 대상을 참조하는 미전달 지시와 규칙은 이유를 표시해 보류한다. 이전 가입에서 생성한 전송은 재초대 후 자동 실행하지 않는다. 이미 공급자에 접수된 작업은 회수 성공을 확인하지 않는 한 취소됐다고 표시하지 않는다.
 
 ### 6.3. 새 세션

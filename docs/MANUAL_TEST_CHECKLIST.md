@@ -76,6 +76,8 @@
 - M-02, M-04, M-07, M-18, M-31의 실제 통합 부분 근거. 캐시 1.5.1의 자체 TUI에서 환경/RPC CID·readiness·bootstrap/peer/한글 초안의 입력/답변 3개씩을 확인했다. raw 종료 판정은 unverified로 보존했고, quit 응답 뒤 실제 worker/TUI 소멸과 원래 hook 상태 복원을 후속 검사로 확인했다. 추가 모델 입력 0개로 종료 관측 경합을 재현·수정했으며 자동 검사 34개를 통과했다. 실제 실행 당시 RuntimeError의 세부 분기는 미기록이다. [실제 실행](evidence/phase0/antigravity-native-integration-current.json), [후속 검사](evidence/phase0/antigravity-native-integration-postflight-current.json).
 - M-02, M-17, M-18, M-31의 pane 초대 부분 근거(2026-11-11). 자체 실행 Claude 2.1.311 13개·Codex 0.167.1 13개·Antigravity 1.5.1 12개가 통과했다. 같은 cwd의 두 Claude/Codex 대화 식별·잘못된 관제탑/세션·제외/재가입 세대·조회 중 변경·실제 pane respawn/동일 socket 경로의 서버 교체를 확인했다. native ID 변경은 합성 근거 변조다. 가입 상태는 메모리 fixture이며 예약/공유 항목의 제품 보류 UI·실제 참여 명령은 미검증이다. Claude/Codex 모델 입력 0개, Antigravity 진단 입력/답변 1개씩·추가 peer 0개다. 단위/회귀 51개·자체 자원 정리·hook 복원도 통과했다. [통합 근거](evidence/phase0/pane-participation-summary-current.json).
 
+2026-11-11 최신 부분 근거(M-02, M-17, M-18, M-19): Claude 2.1.311의 자체 TUI에서 세션 내부 참여/해제 의도·fixture 가입 세대·실제 `/clear`의 이전 결합 거절과 hooks 보존/제거/재적용을 최종 12개로 확인했다. 로컬 shell 명령 6개·provider 입력/assistant 답변 0개이며 단위 27개·자체 pane/server/임시 프로젝트 정리·전후 CLI 해시가 통과했다. 제품 registry·일반 사용자 UX와 다른 provider·`/resume`·설치 동시 쓰기/복구는 별도다. [최종 실행](evidence/phase0/claude-session-flow-current.json). [초기 미관측](evidence/phase0/claude-session-flow-initial-current.json)은 unverified로 보존한다.
+
 ## 첫 대체 버전
 
 ### M-01. 메인 에이전트 선택과 자연어 지시
@@ -90,6 +92,7 @@ Refs: RQ-01, RQ-21, RQ-23, UC-10
 Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-15, UC-01, UC-05, UC-07
 
 - [ ] Claude·Codex·Antigravity 각각 이미 실행 중인 테스트 대화를 관제에서 초대하고, 기존 pane에서 참여하는 흐름도 확인한다.
+- [x] Claude 자체 TUI의 로컬 참여·해제 명령에서 tmux 환경과 실제 부모 계보를 대조한다. 관제 초대와 같은 native 결합·가입 세대를 확인하고 제외/재참여 뒤 이전 요청을 거절한다. 실제 `/clear` 이후에는 새 대화를 명시적으로 참여시킨다. 임시 가입 fixture와 제품 기능의 합격을 구분한다.
 - [ ] Codex 공유 daemon에서 같은 cwd의 테스트 pane 두 개를 열고, pane의 명시적 대화 ID와 PID·시작 시각으로 결합한다. 선택한 thread만 조회·전달·보관하며 다른 pane·사용 중인 세션과 daemon은 유지되는지 확인한다.
 - 합격 기준: 원래 대화·pane과 같은 대상으로 결합되고 선택하지 않은 세션 내용은 수집하지 않는다. 새 대화로 복제해 연결한 것으로 표시하지 않는다.
 
@@ -217,6 +220,7 @@ Refs: RQ-02, RQ-04, RQ-13, RQ-26, UC-01, UC-13
 Refs: RQ-03, RQ-24, RQ-32, UC-16
 
 - [ ] 정상 설치, CLI 누락, hooks 미설정, 적용 대기, tmux 연결 실패를 확인한다. 기존 사용자 hooks가 있는 설정에서 setup과 제거를 수행한다.
+- [x] 자체 Claude 프로젝트에서 hooks 추가·중복 설치·실행 중 적용 관측·제거·재설치를 확인한다. 설치 중 추가된 사용자 설정과 hook을 제거 뒤에도 보존하고, 기억한 설치 내역의 수정/누락/중복된 소유 handler와 잘못된 설정은 충돌로 남긴다. 파일 저장만으로 적용 완료를 표시하지 않는다.
 - 합격 기준: 원인·조치가 구분되고 wmux 소유 항목만 변경한다. 기존 설정과 대화를 지우지 않는다.
 
 ### M-20. Homebrew private 설치

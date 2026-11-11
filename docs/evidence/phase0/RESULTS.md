@@ -724,3 +724,40 @@ python3 -B -m unittest discover -s spikes/tmux -p 'test_popup.py'
 - Antigravity 진단의 같은 CID·입력 해시·`fullyIdle=true` Stop 1개를 대조했다. 가입 검사 자체의 추가 모델 입력은 0개다. [입력 집계](resume-input-ledger-current.json)에 1개/1개를 추가해 누적 확인 provider 입력/종료 답변은 54개/47개다. 내부 HTTP 추론 요청 수는 측정하지 않았다. 자동 재전송은 0개다.
 - 제품 사용자 참여 명령·setup/설정 보존/재적용 UX·실제 native 대화 변경 수명·가입 registry·일반 상태/업무 완료·native dispatch 멱등성/영속 복구와 Ghostty 한글 조합 확인은 계속 남았다. Phase 0은 진행 중이며 Phase 1에는 진입하지 않았다. M-02/M-17/M-18/M-31 전체 합격으로 표시하지 않는다. 후속 사용자 요청에 따라 이번 실증 코드·근거·문서를 커밋·푸시하는 범위로 저장한다.
 - 최종 정적 대조에서 변경/추가 Python 9개의 Python 3.9 문법·증거 JSON 8개·로컬 Markdown 링크 275개·기준 문서 ID 165개와 참조·whitespace를 확인했다. 최종 소스/원본 보고서 해시·38개 예상 거절 이유와 조회 전 차단의 native 조회 0개·두 pane의 상이한 CLI 생성 ID·정리·인증값 필드 부재·누적 입력/답변 54개/47개도 대조했다. 이전 실증 보고서/미검증 이력의 판정은 바꾸지 않았다.
+
+## 세션 내부 참여 명령·설정 보존/재적용·실제 대화 전환 — 2026-11-11
+
+사용자의 다음 진행 요청으로 clean HEAD `1f5b28fff6763ff3efe9ce0f5dfbd62809ba830d`에서 시작했다. 회사 PC의 Python 3.13.1·tmux 3.5a·Claude 2.1.311과 이미 허용된 `.cache/phase0-codex/proj` 아래의 private 임시 프로젝트·자체 tmux 서버/TUI만 사용했다. 문서 네 종에 범위와 판정 기준을 먼저 추가했다. 제품 registry/DB·전송 담당자는 구현하지 않았다.
+
+- `session_command.py`는 Claude의 `!` shell mode에서 실행한 명시적인 fixture 참여/해제 명령이다. `TMUX`/`TMUX_PANE`와 실제 PID 부모 계보를 대조한 뒤 관제 초대와 같은 `recheck`로 서버/pane/native 대화·현재 가입 세대를 전후 확인한다. 명령은 의도 확인 결과만 반환하며 실제 가입 변경은 harness의 임시 상태다. 결과 파일은 기존 파일을 덮어쓰지 않고 0600으로 생성한다. CLI 계정 인증/메시징 key는 직접 읽지 않았다.
+- `hook_settings.py`는 JSON의 기존 hooks와 다른 설정을 보존해 소유 handler만 편집한다. fixture가 기억한 설치 내역으로 재적용/제거할 때 수정·누락·중복이면 충돌로 보존한다. 잘못된 기존 설정은 수정하지 않는다. 제품 installer의 설치 내역 영속화·동시 쓰기·중단 복구를 구현한 것은 아니다.
+- 명시적 `--settings`에 `respondToBashCommands=false`와 UserPromptSubmit 차단 hook을 넣었다. 프로젝트 hook은 원래 존재하는 사용자 역할과 wmux 역할을 나눠 관측한다. 파일 저장 직후는 pending, 실제 현재 대화의 SessionStart와 ConfigChange를 대조한 뒤 observed로 보고한다. 이 문자열은 보고서의 판정이며 제품 상태 UI가 아니다.
+
+| 최종 native 검사 | 관측 결과 |
+| --- | --- |
+| 기존 hook·명시 guard의 시작 | 같은 native ID/실제 pane PID·시작 시각·자식 계보로 둘 다 확인 |
+| 실행 중 setup·적용 확인 | 기존 ConfigChange 유지, `/clear` 후 기존/guard/wmux SessionStart 모두 확인 |
+| 반복 setup | 같은 소유 handler를 이벤트마다 하나씩 유지 |
+| 세션 쪽 참여 | 실제 shell-mode 자식이 관제 초대와 같은 불변 결합을 반환 |
+| 해제 의도·fixture 제외 | 같은 CLI 프로세스 유지, 가입 세대 2/비활성 후 이전 결합 native 조회 0개 |
+| 재참여 | 이전 세대의 로컬 요청 거절, 세대 3의 명시 참여는 같은 native ID에 결합 |
+| 실제 대화 전환 | 같은 pane/PID/시작 시각의 `/clear` 후 ID 변경, 관제 검사와 세션 명령 모두 이전 결합을 `native_binding_changed`로 거절 |
+| 변경 후 보류 | fixture 세대 4/비활성, 이전 결합 native 조회 0개 |
+| 새 대화 참여 | 세대 5·새 native 결합의 명시적 로컬 참여 성공 |
+| 제거 | 설치 중 바뀐 사용자 설정/추가 hook 보존, 새 대화의 사용자 hook 유지·wmux SessionStart 0개 |
+| 재설치 | 새 대화에서 기존/추가 사용자 hook·guard·wmux 모두 실제 실행 |
+| 모델 없는 로컬 명령 | 최종 shell 명령 6개, 정상 prompt hook 0개·관측한 자체 UUID들의 assistant 기록 0개 |
+
+실행 명령:
+
+```sh
+python3 -B -m unittest discover -s spikes/participation -p 'test_*.py'
+python3 -B spikes/participation/session_flow_probe.py --project .cache/phase0-codex/proj --output docs/evidence/phase0/claude-session-flow-current.json
+```
+
+- 최종 [실제 실행](claude-session-flow-current.json)은 native 12개 통과·로컬 shell 명령 6개·서로 다른 native ID 5개를 기록했다. 자체 pane/TUI·tmux 서버 종료와 임시 프로젝트/디렉터리 제거 true다. CLI 바이너리의 전후 SHA256은 `85d8c08707fcfd1e78ffa0204eefbc6ec9e4fe22f375fb2767ef85d957ed3161`로 같았다. native helper와 공통 결합·실행 소스 6개의 해시를 보존했다.
+- 단위 검사는 기존 참여 14개와 새 13개를 합쳐 27개 통과했다. 설정 보존·수정/누락/중복 충돌·기존 hooks 없는 설정의 제거, 실제 부모 계보 검증 로직·제외된 가입의 native 조회 차단·symlink/기존 결과 파일 보존·metadata 실패 시에도 prompt gate 차단·다른 프로젝트/하위 agent hook 무수집을 포함한다. 설정 재적용 시 기억한 소유 항목의 수정과 변형 wrapper의 중복을 허용하지 않도록 보강했다.
+- [최초 실행](claude-session-flow-initial-current.json)은 `--disable-slash-commands`가 포함된 구성에서 `/clear` 뒤 새 native ID를 관측하지 못해 unverified로 남았다. 당시 종료·임시 경로 제거·해시 보존은 true이며 상세 화면/실패 분기는 기록하지 않았다. 명령을 허용한 새 fixture의 [보강 전 성공](claude-session-flow-command-enabled-current.json)은 12개·로컬 명령 6개 통과다. 소유 hook 재적용 충돌 처리를 보강한 최종 소스에서는 새 fixture로 최종 결과를 기록했다. 초기 실패의 정확한 내부 분기를 확정하거나 기존 파일을 성공으로 바꾸지 않았다. 실패한 fixture에 `/clear`를 재입력하지 않았다.
+- 이번 전체 로컬 shell 명령은 두 성공 실행의 12개이고 provider 입력/종료 답변 추가는 0개다. 각 실행의 명시 guard와 자동 응답 비활성 설정·최종 transcript 대조를 기록했다. 기존 누적 provider 입력/종료 답변은 54개/47개를 유지한다. 내부 HTTP 모델 요청 수는 측정하지 않았다. provider 전송/접수 불명의 재시도는 없다. [입력 집계](resume-input-ledger-current.json).
+- 최종 소스/보고서와 초기/중간 이력·바이너리·입력 집계를 [후속 대조](session-flow-summary-current.json)에 기록했다. 세 실행의 자체 PID 6개 부재·명시한 자체 native UUID 11개의 assistant 기록 0개를 대조했다. 변경 Python 6개의 Python 3.9 문법·새 raw JSON 3개와 입력 집계/요약 JSON·로컬 문서 링크 269개·기준 문서 ID 165개/참조·whitespace도 확인했다.
+- 남은 범위는 Codex/Antigravity의 세션 쪽 참여·설정 적용/해제·실제 대화 전환과 Claude `/resume`·일반 사용자 UX다. 이번 `!` 명령과 임시 가입 상태를 제품 참여 기능으로 제공하지 않는다. 영속 가입/보류 UI·구조화 native dispatch ID/멱등성·상태/업무 완료/재시작 복구와 Ghostty 한글 조합 사용자 확인도 남았다. Phase 0 진행 중·Phase 1 미착수·Phase 0 종료 후 중단 방침을 유지한다.

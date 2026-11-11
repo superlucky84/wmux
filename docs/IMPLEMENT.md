@@ -17,7 +17,14 @@
 
 ## Phase 0 — 기술·UX·기존 세션 연동 실증: 진행 중
 
-Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-14, RQ-15, RQ-21, RQ-22, RQ-23, RQ-26, RQ-36, RQ-43, RQ-44, IC-01, IC-02, IC-03, IC-05, IC-12, IC-15, IC-16, DC-44, DC-45, DC-46, M-01, M-02, M-04, M-07, M-13, M-17, M-18, M-30, M-31, M-33, M-34, RQ-34, RQ-35, IC-09, M-10, DC-16
+Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-14, RQ-15, RQ-21, RQ-22, RQ-23, RQ-24, RQ-26, RQ-36, RQ-43, RQ-44, IC-01, IC-02, IC-03, IC-05, IC-12, IC-15, IC-16, DC-44, DC-45, DC-46, M-01, M-02, M-04, M-07, M-13, M-17, M-18, M-19, M-30, M-31, M-33, M-34, RQ-34, RQ-35, IC-09, M-10, DC-16
+
+2026-11-11 참여 명령·설정 흐름 재개: 사용자 계속 요청으로 HEAD `1f5b28fff6763ff3efe9ce0f5dfbd62809ba830d`, `main...origin/main`의 clean 상태에서 시작했다. Claude의 자체 TUI 한 개와 private 임시 프로젝트에서 세션 쪽 로컬 참여/해제 요청, 부모 계보·공통 결합, 제외/재참여, 실제 `/clear` 이후 이전 결합 거절을 검증했다. 기존 hook 보존·중복 없는 setup·설치 중 설정 변경 보존·실행 중 적용 대기/관측·제거/재설치를 함께 확인했다. 모델 응답 자동 실행을 명시 설정과 prompt 차단으로 막고 신규 provider 입력/답변 0개로 최종 12개를 통과했다. 제품 registry/전송 담당자·다른 provider는 이 작업에 포함하지 않는다.
+
+- [x] 기존 hooks/설정 보존·설정 충돌·중복 설치/제거를 단위 검사한다. 기존 14개와 새 13개를 합쳐 27개 통과.
+- [x] 실제 세션 내부 명령의 부모 계보와 관제 초대의 동일 결합, 해제/새 가입 세대·오래된 요청 거절을 확인한다. 최종 로컬 shell 명령 6개.
+- [x] 같은 프로세스의 실제 대화 전환·이전 결합 차단과 hooks 적용/제거/재적용을 native 근거로 확인한다. 최종 12개 통과. 초기 `/clear` 미관측은 unverified로 보존.
+- [x] 소스/바이너리 해시·최소 입력 집계·자체 자원 정리를 기록하고 문서 네 종과 결과·현재 인계 상태를 동기화한다. 최종 근거는 `claude-session-flow-current.json`이며 Phase 0은 계속 진행 중이다.
 
 진입 조건: 네 문서의 초안과 제품 우선순위를 확인하고, IC-01·IC-02의 사용자 선호를 반영한다. 코드 작업을 기록할 정상 Git 환경을 확보한다. 사용자의 구현 계속 요청에 따라 독립 제품·기존 CLI 인증 우선안을 작업 가정으로 유지한다.
 
@@ -325,6 +332,9 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- 최신 후속(2026-11-11, `1f5b28f` 이후): 사용자의 다음 진행 요청으로 Claude 세션 내부 로컬 참여/해제·설정 보존/재적용·실제 `/clear` 대화 수명을 검증했다. 최종 native 12개·참여 단위 27개 통과, 자체 TUI/pane·서버와 임시 프로젝트/디렉터리 정리 true·CLI 해시 전후 일치다. 최종 로컬 명령은 6개이며 provider 입력/답변 0개다. 최초 미관측과 충돌 보강 전 성공을 별도 보고서로 보존했고, 최종 소스로 새 fixture를 실행했다. 이번 전체 로컬 shell 명령은 12개(성공 실행 두 번)이며 모델 입력 누적은 54개/47개를 유지한다. 상세는 RESULTS의 최신 절과 `claude-session-flow-current.json`을 읽는다. 후속 사용자 요청에 따라 이 검증 변경을 커밋·푸시하고 Codex/Antigravity 검증을 계속한다. 최종 저장점은 Git에서 확인한다.
+- `session-flow-summary-current.json`의 후속 대조에서 최종 실행 소스 6개/보고서 해시, 변경 Python 6개의 3.9 문법, 새 raw JSON 3개·입력 집계·파생 요약, 로컬 Markdown 링크 269개·기준 문서 ID 165개/참조를 확인했다. 세 실행의 자체 PID 6개 부재·명시한 자체 native UUID 11개의 assistant 기록 0개도 추가 모델 입력 없이 대조했다.
+- 새 실증 코드는 `spikes/participation/session_command.py`, `fixture_hook.py`, `hook_settings.py`, `session_flow_probe.py`와 단위 검사 두 파일이다. shell mode 안의 실제 자식 계보와 관제 초대의 공통 결합을 대조한다. 명령은 참여/해제 의도만 반환하고 가입 세대 변경·보류/재참여는 임시 fixture가 수행한다. 제품 registry/전송 담당자·일반 사용자 명령/설정 UI·설치 내역의 영속화는 미구현이다. 같은 프로세스 `/clear`에서 이전 native ID 결합 거절을 실제로 확인했지만 `/resume`과 다른 provider의 같은 경로는 남았다.
 - 2026-11-11 기존 pane 초대·세션 식별의 후속 결과를 갱신했다. Claude 13개·Codex 13개·Antigravity 12개의 실제 자체 pane 검사를 통과했다. 관제탑/세션/가입 세대·native 근거·실제 pane/server 교체를 대조했고 단위/회귀 51개·자원 정리·hook 복원을 확인했다. 가입 상태는 fixture 메모리이며 일반 사용자 참여 명령·설정 UX와 제품 registry는 미구현이다. Phase 0 진행 중이며 기반 완성도 우선·Phase 0 종료 후 중단 요청을 유지한다. 이전 native 통합의 raw unverified/후속 정리 확인 이력과 Ghostty 확인 대기는 유지한다.
 - 2026-11-06 후속(문서만): 이전 작업자가 `6d073046b60006c9f08d9c140a63b9c8f224ee7e` 커밋·push 뒤 ctxbin 저장 전에 중단했다. 다른 세션이 ctxbin `wmux/main`을 6d07304 기준으로 갱신했다. 이어서 사용자 보고에 따라 TUI 한글 조합 중 표시 문제의 원인 추정과 개선 방향을 REQUIREMENTS/DESIGN/IMPLEMENT/MANUAL_TEST_CHECKLIST/RESULTS에만 기록하고 커밋·push했다. 코드·바이너리 변경과 모델 호출은 없다. 이 문서 커밋의 SHA는 ctxbin 인계에 기록한다.
 - 이번 pane 참여 작업의 기준 커밋은 `913a419`이며 origin/main보다 4개 앞선 clean 상태에서 시작했다. 이전 신뢰 처리/종료 관측 수정·native 통합 근거는 해당 커밋에 저장됐다. 후속 사용자 요청에 따라 이번 참여 코드·근거·문서를 이번 커밋에 저장하고 기존 로컬 커밋과 함께 origin/main에 푸시한다. 최종 저장점과 원격 추적 브랜치와의 차이는 `git log -1 --format=%H`와 `git status --short --branch`로 확인한다. grouped view 기본안/기본 수명은 사용자 확정이다.
@@ -357,5 +367,5 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 - 저장/계획 유지: modernc.org/sqlite의 CGo 비활성 합성 DB 5개 검사와 두 대상 cross compile, 세 provider의 고정 가상 계획 반환 근거를 유지한다. Codex는 정확한 code_mode_host 비활성 알림/구성/해시만 예상 제한으로 분류한다. 실제 저장 스키마·migration·등록/위임·공유/예약 실행은 후속 제품 단계다.
 - 입력 집계는 확인 provider 입력 54개/종료 답변 47개다. 이전 native 통합 3개/3개에 이어 이번 Antigravity 진단 1개/1개를 추가했다. Claude/Codex pane 참여·Antigravity 가입 검사 자체·정리/회귀에는 모델 입력이 없다. `resume-input-ledger-current.json`에 각 범위와 추가 peer 0개·재전송 0개를 기록했다. 내부 HTTP 모델 요청 수는 측정하지 않았다. 기존 접수 불명 전송 1개는 제외한다.
 - 이번 자동 검사는 실제 자체 pane 38개와 단위/회귀 51개(참여 14·Antigravity 34·popup 3)다. 최종 소스 해시·38개 예상 이유·정리/바이너리·입력 집계를 통합 JSON으로 대조했다. Python 9개의 3.9 문법·JSON 8개·로컬 문서 링크 275개·문서 ID 165개/참조·whitespace도 확인했다. 자세한 근거는 RESULTS에 기록했다. 이전 등록 실패 6개·대화 결합 9개·bootstrap IPC 13개·장애 8개·TUI 17개/race/vet/build·Claude 29개·cron/Ghostty·tmux/루트/store의 근거도 유지한다.
-- 다음 작업은 식별 근거를 사용자 참여 명령·설정 보존/재적용 UX·native 대화 변경 수명과 연결하는 Phase 0 검증이다. 구조화 native 전송 ID/멱등성·상태/업무 완료 계약과 IC-03/IC-15/DC-46의 미결도 남았다. Ghostty 사용자 결과를 받으면 M-13에 반영한다. 제품 registry/전송 담당자의 Phase 1 구현에는 아직 진입하지 않는다. 다음 native 실증은 목적과 최소 입력 수를 정해 진행하며 Phase 0 종료 조건을 충족하면 문서를 동기화하고 멈춘다.
+- 다음 작업은 Codex/Antigravity의 세션 쪽 참여·필요 설정의 적용/해제 경로와 실제 native 대화 전환 수명, Claude의 `/resume`·사용자 명령 UX를 검증하는 것이다. 이번 Claude `/clear`·project hooks 결과를 다른 provider나 제품 기능으로 일반화하지 않는다. 구조화 native 전송 ID/멱등성·상태/업무 완료 계약과 IC-03/IC-15/DC-46의 미결도 남았다. Ghostty 사용자 결과를 받으면 M-13에 반영한다. 제품 registry/전송 담당자의 Phase 1 구현에는 아직 진입하지 않는다. 다음 native 실증은 목적과 최소 입력 수를 정해 진행하며 Phase 0 종료 조건을 충족하면 문서를 동기화하고 멈춘다.
 - 미결: IC-03 전체 기술/UX·IC-13 private 배포·IC-15 서비스별 지원/기본값·DC-46 실제 키/탑별 편집 상태 수명. 현재 합성 fixture와 일부 사용자 확인을 요구 44개·시나리오 25개·수동 검증 34개 전체 합격으로 표시하지 않는다.

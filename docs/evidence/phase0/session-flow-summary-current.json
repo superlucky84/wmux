@@ -1,0 +1,158 @@
+{
+  "schema_version": 1,
+  "status": "final_source_reports_and_cleanup_verified",
+  "baseline_commit": "1f5b28fff6763ff3efe9ce0f5dfbd62809ba830d",
+  "final_report": "claude-session-flow-current.json",
+  "final_native_checks": 12,
+  "final_local_shell_commands": 6,
+  "all_attempts_local_shell_commands": 12,
+  "additional_provider_fixture_inputs": 0,
+  "additional_ended_replies": 0,
+  "unit_tests": {
+    "command": "python3 -B -m unittest discover -s spikes/participation -p 'test_*.py'",
+    "tests": 27,
+    "result": "passed",
+    "evidence": "successful command before final native run; current source hashes below"
+  },
+  "source_sha256": {
+    "fixture_hook.py": "cc79a37fc69f40cb8aae79f56ef22c67de05db9f73c7c59696610670236bf21b",
+    "hook_settings.py": "dcbcdd9acd6ee9d66f80b7450061308c133944441703084bbaf2e7287914f8f3",
+    "session_command.py": "1095e72874315228579fcdf33cf26a195d570301d21f49cc8de2548d58dc0ff0",
+    "session_flow_probe.py": "26c85c42db0794dbdcbd680f647e380b2807b294ea04413042cb9ff466173332",
+    "test_hook_settings.py": "0a9454c2931f6bc9776dd6908e48f3e5c31d57c5645b6dc81f6adaaf569e399b",
+    "test_session_command.py": "2fcaf42ed59062ff6e07c284b59dbb4ae5ad001b43c2e165b3a1f639e0f17d65",
+    "binding.py": "33a710c2b4aaee26024deb5f5f2419d4b5e03efd5027ab418346f03439d2d47d",
+    "probe.py": "d32a5c621f35204de6ed8d844ca6484fe85dae55fc4fcf8e9faba9756fbdf084"
+  },
+  "report_sha256": {
+    "claude-session-flow-initial-current.json": "6ccefd9f672f5f467be06386a71a00ce82242fa804f192ecc8675e32cc44d545",
+    "claude-session-flow-command-enabled-current.json": "ff34d892126643ba8033a805d3527660067b077557765fd1cd2c9a5b8f42f103",
+    "claude-session-flow-current.json": "9a1293f4934f791622df3ac516a431ec97f7bebba162d59cc1a6d57489008469"
+  },
+  "intermediate_to_final_changed_runtime_sources": [
+    "hook_settings.py",
+    "session_flow_probe.py"
+  ],
+  "owned_pid_absence_postflight": [
+    {
+      "report": "claude-session-flow-initial-current.json",
+      "field": "pid",
+      "pid": 31197,
+      "absent": true
+    },
+    {
+      "report": "claude-session-flow-initial-current.json",
+      "field": "server_pid",
+      "pid": 31196,
+      "absent": true
+    },
+    {
+      "report": "claude-session-flow-command-enabled-current.json",
+      "field": "pid",
+      "pid": 35278,
+      "absent": true
+    },
+    {
+      "report": "claude-session-flow-command-enabled-current.json",
+      "field": "server_pid",
+      "pid": 35277,
+      "absent": true
+    },
+    {
+      "report": "claude-session-flow-current.json",
+      "field": "pid",
+      "pid": 39790,
+      "absent": true
+    },
+    {
+      "report": "claude-session-flow-current.json",
+      "field": "server_pid",
+      "pid": 39789,
+      "absent": true
+    }
+  ],
+  "owned_transcripts_postflight": [
+    {
+      "report": "claude-session-flow-initial-current.json",
+      "native_id": "6484243b-3a52-49ed-b993-311bde899135",
+      "transcript_files": 1,
+      "assistant_records": 0
+    },
+    {
+      "report": "claude-session-flow-command-enabled-current.json",
+      "native_id": "de2e5e94-9a92-4e99-9b3c-639cecefa7eb",
+      "transcript_files": 0,
+      "assistant_records": 0
+    },
+    {
+      "report": "claude-session-flow-command-enabled-current.json",
+      "native_id": "e822e05c-d293-432e-9507-9ad5f899e4c0",
+      "transcript_files": 1,
+      "assistant_records": 0
+    },
+    {
+      "report": "claude-session-flow-command-enabled-current.json",
+      "native_id": "3181058f-6eef-4c19-a2b1-41ab0bc95b18",
+      "transcript_files": 1,
+      "assistant_records": 0
+    },
+    {
+      "report": "claude-session-flow-command-enabled-current.json",
+      "native_id": "3f25e7c2-752c-4d4f-a109-71da349e919a",
+      "transcript_files": 1,
+      "assistant_records": 0
+    },
+    {
+      "report": "claude-session-flow-command-enabled-current.json",
+      "native_id": "718a89f6-b54c-4692-9071-f7bc2b21194a",
+      "transcript_files": 1,
+      "assistant_records": 0
+    },
+    {
+      "report": "claude-session-flow-current.json",
+      "native_id": "fa2c7839-e486-41c6-b698-5fc978ce016c",
+      "transcript_files": 0,
+      "assistant_records": 0
+    },
+    {
+      "report": "claude-session-flow-current.json",
+      "native_id": "3c512b9d-e80c-4816-872c-c470708257fd",
+      "transcript_files": 1,
+      "assistant_records": 0
+    },
+    {
+      "report": "claude-session-flow-current.json",
+      "native_id": "bf7ded78-acac-4ada-b065-54a72ccfde0b",
+      "transcript_files": 1,
+      "assistant_records": 0
+    },
+    {
+      "report": "claude-session-flow-current.json",
+      "native_id": "ee76b1da-8c73-46dd-9fb4-3dfc37a78852",
+      "transcript_files": 1,
+      "assistant_records": 0
+    },
+    {
+      "report": "claude-session-flow-current.json",
+      "native_id": "87960fcf-f4cb-4142-a07f-cb619de977e4",
+      "transcript_files": 1,
+      "assistant_records": 0
+    }
+  ],
+  "binary_sha256_unchanged_all_attempts": "85d8c08707fcfd1e78ffa0204eefbc6ec9e4fe22f375fb2767ef85d957ed3161",
+  "python39_ast_files": 6,
+  "new_report_json_files": 3,
+  "ledger_cumulative_provider_fixture_inputs": 54,
+  "ledger_cumulative_ended_replies": 47,
+  "ledger_sha256": "fefacba34d7301bfb9fbbbec5bcc378cd82f319f1091ea7e492fba0ab3897e80",
+  "product_membership_registry_verified": false,
+  "limits": [
+    "fixture join/leave intents and synthetic membership epochs",
+    "Claude /clear and project settings only",
+    "no product command UX, persistent setup receipt, registry or dispatch engine",
+    "HTTP model request count not measured"
+  ],
+  "local_markdown_links_verified": 269,
+  "canonical_document_ids_verified": 165,
+  "canonical_document_references_valid": true
+}

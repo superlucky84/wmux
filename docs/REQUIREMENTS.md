@@ -98,6 +98,10 @@
 - 2026-11-11 실제 캐시 1.5.1의 별도 TUI에서 bootstrap·peer·한글 초안 원문 제출의 입력/답변 3개씩을 결합했다. 최초 실행의 종료 판정은 미검증으로 보존하고, quit 응답 뒤 실제 TUI/worker 소멸과 hook 복원을 후속 검사로 확인했다. 임의 pane 참여·구조화 전송 ID·영속 복구는 계속 추적한다. [실제 실행](evidence/phase0/antigravity-native-integration-current.json), [후속 확인](evidence/phase0/antigravity-native-integration-postflight-current.json).
 - 기존 pane 초대 실증은 선택 당시의 tmux 서버/socket·pane/PID/시작 시각·provider/native 대화와 확인 시점을 대조한다. 제외된 가입과 다른 가입 세대의 요청은 실행 대상으로 승인하지 않는다. 같은 cwd만으로 대화를 선택하지 않는다. 공통 검증은 `spikes/participation/`에서 실증하며 제품 저장/전송 담당자는 후속 단계에서 다룬다(M-02, M-17, M-18, M-31).
 - 2026-11-11 Claude·Codex·Antigravity의 자체 실행 pane에서 초대 확인 38개를 통과했다. 같은 cwd의 Claude/Codex 두 대화를 구별하고 가입 범위/세대·실제 pane respawn/서버 교체를 재검사했다. 가입 상태는 메모리 fixture이며 일반 사용자 pane 참여 명령·설정 UX와 제품 registry의 완료는 별도다. [통합 근거](evidence/phase0/pane-participation-summary-current.json).
+- Phase 0 참여 흐름 검증 기준(2026-11-11): Claude의 자체 테스트 TUI에서 세션 쪽 로컬 참여·해제 명령을 실행하고 관제 초대와 같은 결합 검사에 연결한다. `TMUX`/`TMUX_PANE`만 믿지 않고 명령의 실제 부모 계보가 선택한 pane 프로세스에 닿는지 확인한다. 가입은 임시 fixture 상태이며 제품 명령 이름과 저장 계약을 확정하지 않는다(M-02, M-18).
+- setup은 기존 hooks와 다른 설정을 보존해 소유 handler만 추가·제거한다. 파일 저장과 실행 중 적용 확인을 구분하고, 실제 hook 관측 전에는 적용 대기로 남긴다. 설치 중 추가된 사용자 설정도 제거 뒤 보존한다(M-19).
+- 실제 `/clear`로 같은 Claude 프로세스의 native 대화가 바뀌면 이전 결합을 거절한다. 새로운 대화의 참여는 새 가입 세대와 명시적 참여로 확인하며 이전 요청을 자동 재실행하지 않는다. 다른 provider·`/resume`·제품 영속 복구는 별도다(M-02, M-17, M-18).
+- 부분 결과(2026-11-11): Claude 2.1.311의 자체 TUI에서 세션 내부 로컬 명령 6개로 참여/해제 의도·제외/재참여·실제 `/clear` 후 이전 결합 거절과 새 세대 참여를 확인했다. hooks 보존·중복 없는 setup·실행 중 적용/제거/재적용을 포함한 native 12개와 단위 27개를 통과했다. 새 provider 입력/답변은 0개다. 가입 반영은 임시 fixture이며 제품 참여 명령·영속 registry와 다른 provider의 같은 흐름은 미검증이다. [최종 실행](evidence/phase0/claude-session-flow-current.json).
 - 미정: 서비스별 연결 근거, 기존 세션에서 필요한 설정의 적용 시점과 초대 UI·명령의 세부 절차.
 
 ### RQ-03. 서로 다른 AI 서비스 연결

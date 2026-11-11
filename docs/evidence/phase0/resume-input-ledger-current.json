@@ -84,8 +84,26 @@
     "fixture-membership-epoch-and-native-proof-rechecks",
     "owned-pane-respawn-and-socket-path-server-replacement",
     "codex-status-parser-regressions",
-    "antigravity-cooperative-membership-checks-after-single-diagnostic"
+    "antigravity-cooperative-membership-checks-after-single-diagnostic",
+    "claude-session-shell-join-leave-and-fixture-rejoin",
+    "claude-live-project-hook-setup-remove-reapply",
+    "claude-real-clear-native-binding-lifetime",
+    "session-command-ancestry-file-and-prompt-gate-tests"
   ],
   "http_model_request_count": "not_measured",
-  "counters_are_inference_request_counts": false
+  "counters_are_inference_request_counts": false,
+  "session_flow_local_commands": {
+    "reports": [
+      "claude-session-flow-initial-current.json",
+      "claude-session-flow-command-enabled-current.json",
+      "claude-session-flow-current.json"
+    ],
+    "final_local_shell_commands": 6,
+    "all_attempts_local_shell_commands": 12,
+    "additional_confirmed_provider_fixture_inputs": 0,
+    "additional_ended_replies": 0,
+    "scope": "owned shell-mode commands only; false respondToBashCommands and explicit prompt gate; fixture membership",
+    "http_model_request_count": "not_measured",
+    "retry_of_unknown_provider_delivery": 0
+  }
 }
