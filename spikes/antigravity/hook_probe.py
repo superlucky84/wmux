@@ -18,7 +18,8 @@ import urllib.parse
 import urllib.request
 import uuid
 
-from local_bridge import call as bridge_call, checked_trajectory, matches_owned_socket, start_bridge, unlink_owned_socket
+from local_bridge import (BridgeBootstrapError, call as bridge_call, checked_trajectory, matches_owned_socket,
+                          reap_failed_worker, start_bridge, unlink_owned_socket)
 
 
 def loopback_endpoint(address):
@@ -44,6 +45,43 @@ def scoped_payload(payload, project):
         return str(uuid.UUID(payload.get("conversationId", ""))) == payload["conversationId"]
     except (ValueError, TypeError, AttributeError):
         return False
+
+
+def append_event(output, result):
+    record = (json.dumps(result) + "\n").encode()
+    descriptor = os.open(output, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        if os.write(descriptor, record) != len(record):
+            raise OSError("hook_event_short_write")
+    finally:
+        os.close(descriptor)
+
+
+def read_event_log(output):
+    """Return complete owned events plus integrity; cleanup can still proceed."""
+    try:
+        body = Path(output).read_bytes()
+    except FileNotFoundError:
+        return [], True
+    except OSError:
+        return [], False
+    rows, intact = [], True
+    for line in body.splitlines(keepends=True):
+        if not line.endswith(b"\n"):
+            intact = False
+            continue
+        try:
+            row = json.loads(line)
+            valid = (isinstance(row, dict) and row.get("owned_process_chain") is True
+                     and row.get("event") in ("SessionStart", "PreInvocation", "PostInvocation", "Stop", "PreToolUse", "CommandChild")
+                     and str(uuid.UUID(row.get("conversation_id", ""))) == row["conversation_id"])
+        except (ValueError, TypeError, AttributeError):
+            valid = False
+        if valid:
+            rows.append(row)
+        else:
+            intact = False
+    return rows, intact
 
 
 def collect(args):
@@ -125,11 +163,16 @@ def collect(args):
         result["bridge_pid"] = start_bridge(owner, local[0], local[1], csrf, os.environ.get("ANTIGRAVITY_AGENTAPI_EXE", ""),
                                              ready_record=registration)
         result.update(bridge_ready_verified=True, bridge_socket_identity=registration["socket_identity"])
-    descriptor = os.open(args.output, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
-        os.write(descriptor, (json.dumps(result) + "\n").encode())
-    finally:
-        os.close(descriptor)
+        append_event(args.output, result)
+    except OSError:
+        if not bridge_requested:
+            raise
+        worker_pid = result["bridge_pid"]
+        reaped = reap_failed_worker(worker_pid)
+        if reaped:
+            unlink_owned_socket(owner["bridge_socket"], registration["socket_identity"])
+        raise BridgeBootstrapError("bridge_registration_failed", worker_pid, reaped) from None
     if args.event == "PreToolUse":
         print(json.dumps({"decision": "auto_approve" if result["exact_command_allowed"] else "deny",
                           "reason": "wmux exact owned diagnostic command only"}))
@@ -268,7 +311,10 @@ def main():
             raise RuntimeError(reason)
 
         def events():
-            return [json.loads(line) for line in output.read_text().splitlines()] if output.exists() else []
+            rows, intact = read_event_log(output)
+            if not intact:
+                raise RuntimeError("hook_event_log_incomplete_or_invalid")
+            return rows
 
         try:
             hook_path.write_text(json.dumps(config))
@@ -474,7 +520,10 @@ def main():
                 except (OSError, subprocess.SubprocessError):
                     pass
         finally:
-            report["events"] = events()
+            report["events"], report["event_log_intact"] = read_event_log(output)
+            if not report["event_log_intact"]:
+                report["status"] = "unverified"
+                report.setdefault("reason", "hook_event_log_incomplete_or_invalid")
             if args.bridge_delivery:
                 cids = {row["conversation_id"] for row in report["events"]}
                 registrations = [row for row in report["events"] if row.get("bridge_ready_verified") is True]

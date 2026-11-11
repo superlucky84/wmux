@@ -645,3 +645,17 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - 첫 sandbox 실행은 자체 HTTP bind의 PermissionError로 case 0개에서 중단했다(`/tmp/wmux-hook-binding-before.json`은 이후 호스트 재현 결과로 대체). 호스트 실행과 구분하며 sandbox를 통과했다고 표시하지 않는다.
 - 모델/provider 입력 0회, 누적 입력/종료 답변 50개/43개를 유지한다. 합성 owner/collector 경로의 검증이며 native hook 전체·실제 pane 참여 UX·native dispatch ID/idempotency·영속 복구는 별도다. Phase 0 진행 중·Phase 1 미착수와 Ghostty 한글 조합 사용자 확인 대기를 유지한다.
 - 최종 점검: 변경 Python 3개의 Python 3.9 문법 파싱·증거 JSON 2개·로컬 Markdown 링크 234개·문서 ID 180개와 모든 기준 문서의 참조·whitespace를 확인했다. 수정 전 hook 해시는 HEAD의 코드와, 최종 보고서의 소스 해시는 현재 파일과 일치했다. 보고서의 9개 case·수정 전 worker 8개/수정 후 1개 회수·helper send/강제 종료 0·정리 조건·credential-value 필드 부재와 누적 입력/답변 50개/43개를 대조했다.
+
+## 3df40cc 이후 등록 실패 회수 — 2026-11-11
+
+사용자가 커밋 후 계속 진행하도록 요청해 이전 11개 파일을 `3df40ccf14541ddb9ccabfac372bbe1dbcfef3f7`에 저장했다. clean 작업 트리에서 후속 검증을 시작했다. 회사 PC의 Python 3.13.1·macOS arm64에서 자체 HTTP 서버·collector 자식·합성 helper·Unix socket을 사용했다.
+
+- 수정 전 collector는 bridge를 준비한 뒤 등록 파일을 열거나 쓸 때 예외가 나면 worker를 회수하지 않았다. `os.write`의 반환 길이도 확인하지 않았다. 출력 symlink/디렉터리·쓰기 오류·짧은 쓰기·socket 교체 후 쓰기 오류에서 worker 5개가 반환 뒤 살아 있었고 실증 도구가 직접 회수했다. 짧은 쓰기는 성공 반환과 부분 기록·완전한 등록 0개를 함께 관측했다. 정상 경로를 포함한 6개를 보존했다. [수정 전 결과](antigravity-hook-registration-initial-current.json).
+- `append_event`는 전체 NDJSON 기록 길이를 확인한다. 등록 파일 열기/쓰기 또는 짧은 쓰기가 실패하면 collector가 직접 시작한 자식을 회수하고 `bridge_registration_failed`를 반환한다. 정리는 처음 받은 socket identity에 한정한다. 이미 써진 부분 기록은 기존 기록과 함께 보존한다.
+- 부분 기록을 `events()`에서 바로 JSON으로 읽으면 native fixture finally의 시작에서 예외가 나 정리/설정 복원 경로가 건너뛰어질 수 있었다. `read_event_log`가 온전한 소유 event와 무결성 결과를 반환하도록 바꿨다. 실행 중에는 명시한 로그 오류로 중단하고 finally는 무결성 false·전체 unverified를 기록하며 정리를 이어간다. 단위 검사로 유효한 이전 event·줄바꿈 누락·잘린 JSON·잘못된 JSON/UTF-8/구조·읽기 실패를 대조했다.
+- `python3 -B -m unittest discover -s spikes/antigravity -p 'test_*.py'`에서 25개를 통과했다. 등록 실패의 자식 PID/socket identity 회수·기존 기록을 보존하는 짧은 쓰기/descriptor 닫기·bridge가 없는 event의 오류에서 자식을 종료하지 않는 검사·손상 로그 판독 회귀가 포함된다.
+- `python3 -B spikes/antigravity/hook_binding_probe.py --registration-faults --output docs/evidence/phase0/antigravity-hook-registration-current.json`에서 최종 6개를 통과했다. 실패 worker 5개는 collector 반환 전에 직접 회수됐고 정상 worker 1개는 snapshot/quit 뒤 회수됐다. 교체 socket·기존 출력 링크/디렉터리를 보존했고 부분 기록의 무결성 false·완전한 등록 0개를 확인했다. 실증 도구의 추가 회수와 helper send는 0개다. [최종 등록 실패 결과](antigravity-hook-registration-current.json).
+- 공통 collector 변경 후 기존 대화 결합 9개도 같은 최종 소스로 실행했다. 정상 결합과 환경/RPC 불일치의 worker 생성 전 거절이 유지됐고 자체 HTTP 서버/임시 디렉터리를 정리했다. [대화 결합 회귀](antigravity-hook-binding-after-registration-current.json).
+- 서버 재시작이 최종 검증 호출을 중단했다. 재개 시 커밋/작업 트리·보고서 해시를 확인했고, 최종 소스와 다른 기존 보고서 2개의 등록 6개/대화 결합 9개 실행을 완료해 갱신했다.
+- 모델/provider 입력 0회이며 누적 입력/종료 답변은 50개/43개다. 실제 native hook 전체의 종료/설정 복원과 pane 가입 UX·native dispatch ID/idempotency·영속 복구·Ghostty 한글 조합 확인은 후속 검증 항목이다. Phase 0은 진행 중이다.
+- 최종 점검에서 변경 Python 3개의 Python 3.9 문법·증거 JSON 3개·로컬 Markdown 링크 243개·문서 ID 180개와 기준 문서의 모든 참조·whitespace를 확인했다. 초기 보고서의 hook 해시는 3df40cc와, 최종 보고서 2개의 소스 해시는 현재 파일과 일치한다. 초기 실증 도구의 추가 회수 5개와 최종 collector 직접 회수 5개/실증 도구 추가 회수 0개·부분 기록 무결성 false·교체 socket/출력 보존·인증값 필드 부재·입력/답변 50개/43개를 대조했다.

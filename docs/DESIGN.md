@@ -1,7 +1,7 @@
 # wmux 설계 초안
 
 - 상태: 설계 초안과 Phase 0 진단·TUI·Codex 대기열 실증 도구 구현. 자동 전달·공유·예약의 제품 구현은 아직 없다. 문서·도움말·메타데이터 확인과 실제 작업 제어 검증을 구분한다.
-- 갱신: 2026-11-10
+- 갱신일 2026-11-11
 - 요구사항: [REQUIREMENTS.md](REQUIREMENTS.md)
 - 구현 계획: [IMPLEMENT.md](IMPLEMENT.md)
 - 검증 계획: [MANUAL_TEST_CHECKLIST.md](MANUAL_TEST_CHECKLIST.md)
@@ -214,6 +214,12 @@ bootstrap 재개 결과: [13개 실제 자체 IPC](evidence/phase0/antigravity-b
 2026-11-10 command-child 결합 검증 계획: `hook_probe.py`의 환경 대화 일치 기록을 bridge 시작 전 필수 조건으로 사용한다. 고정 CID와 `ANTIGRAVITY_CONVERSATION_ID`가 다르거나 없으면 RPC 요청 전에 차단한다. 소유 PID/시작 시각/포트·workspace 검사에 더해 HTTP 200 응답의 `trajectory.cascadeId`와 `steps` 구조를 공통 `checked_trajectory`로 검증한 경우에만 bridge를 시작한다. 잘못된 CID·구조·JSON·과도한 응답은 준비 완료로 인정하지 않는다. 합성 HTTP 서버의 소유 프로세스에서 실제 collector 자식을 실행해 거절 시 worker/socket/등록이 없고, 정상일 때 readiness 등록·snapshot/quit·자체 worker 회수가 결합되는지 모델 0회로 확인한다. native hook 실행·임의 pane 가입 UX·native dispatch 멱등성·제품 복구의 합격과는 구분한다. M-02, M-18, M-31.
 
 command-child 결합 결과: [수정 전](evidence/phase0/antigravity-hook-binding-initial-current.json)에는 환경 CID 불일치/누락과 잘못된 응답 5종에서 worker와 readiness 등록이 생성됐다. [수정 후 9개](evidence/phase0/antigravity-hook-binding-current.json)는 정상 경로의 환경/응답 CID·private readiness·snapshot·quit/worker 회수를 통과했고, 환경 불일치/누락은 RPC 전, 응답 불일치/누락/잘못된 steps/JSON/크기·401은 worker 생성 전에 거절했다. 거절 8개 모두 등록/socket이 없고 정상 worker 1개·자체 HTTP 서버/디렉터리를 정리했다. Python 3.13.1의 단위 21개 통과·모델/provider 입력 0회다. native hook 전체와 제품 가입/영속 복구의 합격은 별도다. M-02, M-18, M-31.
+
+2026-11-10 등록 실패 회수 계획(3df40cc 이후): command-child의 private readiness 이후 event 등록 파일을 열거나 쓰는 데 실패하면 `bridge_registration_failed`로 거절하고 직접 시작한 자식 PID를 waitpid/종료/회수한다. `os.write`가 전체 NDJSON record보다 적은 바이트를 반환해도 성공으로 처리하지 않는다. 자식이 회수된 뒤 최초 socket identity에 한정해 잔여 경로를 정리하며 교체된 socket/파일/링크는 남긴다. 이미 써진 부분 기록은 다른 hook writer와의 충돌을 피하려고 truncate하지 않는다. 불완전 기록을 ready 등록으로 읽거나 재전송의 근거로 사용하지 않는다. 자체 collector/HTTP/IPC에서 출력 symlink/디렉터리·쓰기 오류/짧은 쓰기·socket 경로 교체를 실증한다. collector 자체 강제 종료/전원 중단의 원자성·제품 가입 DB·영속 복구·실제 native hook의 합격은 별도다. M-02, M-18, M-31.
+
+등록 기록 판독 경계: 부분/손상 NDJSON은 정상 hook event로 승격하지 않는다. 실행 중에는 명시한 로그 무결성 오류로 중단하고, 종료 처리에서는 온전한 event만 받아 로그 무결성 false·전체 판정 unverified를 남긴 뒤 자체 fixture 정리와 hook 복원을 계속한다. 부분 기록을 읽는 예외 때문에 종료 처리의 첫 줄에서 정리가 건너뛰어지지 않도록 공통 판독 함수를 사용한다. native hook 전체의 정리 재실증과는 구분한다. M-18, M-31.
+
+2026-11-11 등록 실패 회수 결과. 수정 전 출력 symlink/디렉터리·쓰기 오류/짧은 쓰기·socket 교체 후 쓰기 오류에서 worker 5개가 collector 반환 뒤 살아 있었고, 실증 도구가 회수했다. 수정 후 같은 실패는 모두 `bridge_registration_failed`이며 collector가 직접 자식을 회수했다. 짧은 쓰기는 부분 기록을 보존하고 로그 무결성 false·완전한 등록 0개로 판정했다. 정상 경로의 등록/snapshot/quit과 교체 socket·기존 출력 보존도 통과했다. 단위 25개와 기존 대화 결합 9개를 통과했고 모델/provider 입력은 0회다. 실제 native hook 전체와 제품 가입/영속 복구는 후속 검증 항목이다. M-02, M-18, M-31. [수정 전 6개](evidence/phase0/antigravity-hook-registration-initial-current.json), [수정 후 6개](evidence/phase0/antigravity-hook-registration-current.json), [대화 결합 회귀 9개](evidence/phase0/antigravity-hook-binding-after-registration-current.json).
 
 ### 5.1. 어댑터의 공통 계약
 

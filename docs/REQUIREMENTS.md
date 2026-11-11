@@ -1,7 +1,7 @@
 # tmux 기반 AI 세션 관제 도구 — 요구사항
 
 - 상태: Phase 0 진단·TUI 실증 진행 중. 제품의 자동 전달·공유·예약 제어 구현과 필수 연동 검증은 아직 완료하지 않았다.
-- 최종 갱신: 2026-11-10
+- 최종 갱신일 2026-11-11
 - 프로젝트 이름: 미정
 - GitHub 저장소: `superlucky84/wmux` (private).
 - 문서 위치: `docs/REQUIREMENTS.md` — 사용자가 선택한 프로젝트 전체 요구사항의 기준 문서.
@@ -90,6 +90,9 @@
 - 설계안: pane과 네이티브 대화를 검증해 결합하고, 관제에서 초대하거나 기존 pane에서 참여하는 두 흐름을 제공한다. 상세 계약은 [설계](DESIGN.md)의 IC-05, IC-12와 세션 연결 절을 참조한다.
 - Phase 0 검증 기준: Antigravity command-child bridge는 고정한 대화 ID와 자식 환경의 대화 ID, 소유 RPC가 반환한 trajectory ID를 모두 대조한다. 불일치·필드 누락·응답 판독 불가는 가입 준비 완료로 인정하지 않는다. 합성 검증과 실제 기존 pane 참여 UX는 구분한다(M-02, M-18, M-31).
 - 부분 결과(2026-11-10): 실제 collector 자식·합성 HTTP/helper/IPC의 [결합 검사 9개](evidence/phase0/antigravity-hook-binding-current.json)를 통과했다. 환경 CID 불일치/누락은 RPC 0회, 잘못된 RPC 응답은 worker/등록 0개로 거절했다. native CLI·모델은 실행하지 않았으며 기존 pane 참여 UX의 제품 합격은 남았다.
+- Phase 0 등록 실패 기준: bridge 준비 이후 등록 파일의 열기·쓰기·짧은 쓰기가 실패하면 준비 완료로 반환하지 않고 collector가 시작한 worker를 회수한다. 정리는 최초 socket identity에 한정하며 교체된 파일/소켓/링크와 기존 기록은 보존한다. 프로세스 강제 중단·제품 영속 가입/복구는 별도다(M-02, M-18, M-31).
+- 손상/부분 등록은 정상 event로 승격하지 않으며 로그 판독 실패가 자체 fixture의 종료·설정 복원 경로를 건너뛰게 하지 않는다(M-18, M-31).
+- 2026-11-11 등록 실패 검사 6개에서 실패 worker 5개가 collector 반환 전에 회수됐고 교체 socket과 기존 출력이 보존됐다. 부분 기록은 로그 무결성 오류로 표시한다. M-02, M-18, M-31의 부분 근거를 추가했다. [등록 실패 결과](evidence/phase0/antigravity-hook-registration-current.json).
 - 미정: 서비스별 연결 근거, 기존 세션에서 필요한 설정의 적용 시점과 초대 UI·명령의 세부 절차.
 
 ### RQ-03. 서로 다른 AI 서비스 연결

@@ -7,7 +7,8 @@ import tempfile
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from hook_probe import collect, exact_command_allowed, field_at, loopback_endpoint, response_path, scoped_payload
+from hook_probe import append_event, collect, exact_command_allowed, field_at, loopback_endpoint, read_event_log, response_path, scoped_payload
+from local_bridge import BridgeBootstrapError
 
 
 class HookScopeTests(unittest.TestCase):
@@ -58,6 +59,68 @@ class HookScopeTests(unittest.TestCase):
                 request.assert_called_once()
                 starter.assert_not_called()
                 self.assertFalse(Path(args.output).exists())
+
+    def test_registration_failure_reaps_started_worker_with_its_socket_identity(self):
+        with self.bridge_collector() as (args, unused_request, unused_response, starter):
+            def start(*unused, **kwargs):
+                kwargs["ready_record"].update(socket_identity=[7, 9])
+                return 43210
+            starter.side_effect = start
+            with patch("hook_probe.append_event", side_effect=OSError("synthetic-only")), \
+                    patch("hook_probe.reap_failed_worker", return_value=True) as reap, \
+                    patch("hook_probe.unlink_owned_socket") as unlink:
+                with self.assertRaisesRegex(BridgeBootstrapError, "^bridge_registration_failed$") as caught:
+                    collect(args)
+                self.assertEqual(43210, caught.exception.worker_pid)
+                self.assertTrue(caught.exception.worker_reaped)
+                reap.assert_called_once_with(43210)
+                unlink.assert_called_once_with(str(Path(args.project) / "b.sock"), [7, 9])
+
+    def test_short_write_is_failure_preserves_prior_records_and_closes_descriptor(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "events.jsonl"
+            previous = b'{"previous":"preserve"}\n'
+            path.write_bytes(previous)
+            real_write, observed = os.write, []
+            def short_write(descriptor, record):
+                observed.append(descriptor)
+                return real_write(descriptor, record[:5])
+            with patch("hook_probe.os.write", side_effect=short_write):
+                with self.assertRaisesRegex(OSError, "^hook_event_short_write$"):
+                    append_event(path, {"bridge_ready_verified": True})
+            self.assertEqual(previous + b'{"bri', path.read_bytes())
+            with self.assertRaises(OSError):
+                os.fstat(observed[0])
+
+    def test_event_without_bridge_does_not_signal_workers_on_registration_failure(self):
+        with self.bridge_collector() as (args, unused_request, unused_response, starter):
+            state = Path(args.state)
+            owner = json.loads(state.read_text())
+            owner.pop("bridge_socket")
+            state.write_text(json.dumps(owner))
+            with patch("hook_probe.append_event", side_effect=OSError("synthetic-only")), \
+                    patch("hook_probe.reap_failed_worker") as reap:
+                with self.assertRaises(OSError):
+                    collect(args)
+                starter.assert_not_called()
+                reap.assert_not_called()
+
+    def test_event_log_retains_complete_owned_events_without_promoting_corrupt_rows(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "events.jsonl"
+            row = {"event": "CommandChild", "owned_process_chain": True,
+                   "conversation_id": "11111111-1111-4111-8111-111111111111"}
+            complete = json.dumps(row).encode() + b"\n"
+            self.assertEqual(([], True), read_event_log(path))
+            path.write_bytes(complete)
+            self.assertEqual(([row], True), read_event_log(path))
+            for tail in (complete[:-1], b'{"bridge_ready_verified":', b"{\n", b"[]\n", b"\xff\n",
+                         b'{"event":"CommandChild"}\n', json.dumps(dict(row, owned_process_chain=False)).encode() + b"\n"):
+                with self.subTest(tail=tail):
+                    path.write_bytes(complete + tail)
+                    self.assertEqual(([row], False), read_event_log(path))
+                    self.assertEqual(complete + tail, path.read_bytes())
+            self.assertEqual(([], False), read_event_log(Path(temporary)))
 
     def test_response_field_uses_primary_reply_and_rejects_conflicting_rendering(self):
         step = {"type": "CORTEX_STEP_TYPE_PLANNER_RESPONSE", "plannerResponse": {"response": "DONE", "thinking": "other"}}

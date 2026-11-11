@@ -105,6 +105,12 @@ python3 -B spikes/antigravity/bridge_fault_probe.py --output /tmp/wmux-agy-bridg
 python3 -B spikes/antigravity/hook_binding_probe.py --output /tmp/wmux-agy-hook-binding.json
 ```
 
+등록 파일 오류와 짧은 쓰기에서 worker 회수까지 확인하려면 `--registration-faults`를 사용합니다. 준비된 worker를 collector가 직접 회수하고, 교체된 socket·기존 출력·부분 기록 보존을 대조하는 6개 검사를 실행합니다.
+
+```sh
+python3 -B spikes/antigravity/hook_binding_probe.py --registration-faults --output /tmp/wmux-agy-hook-registration.json
+```
+
 `metadata.py`는 명령 전후 실행 파일 해시도 대조합니다. 실제 조회 과정에서 1.5.0 캐시가 공식 1.5.1 archive와 같은 바이너리로 바뀐 것을 관측했습니다. 바뀐 파일을 같은 버전의 성공 근거로 사용하지 않으며 `metadata_artifact_changed`로 분류합니다. 현재 캐시 1.5.1은 별도 공식 archive 검증과 조회 전후 해시 대조를 통과했습니다. PATH의 설치 CLI는 1.4.5 그대로이며, 모델 목록 성공으로 로그인 준비를 확정하지 않습니다.
 
 메타데이터 자식에는 `AGY_CLI_DISABLE_AUTO_UPDATE=true`를 적용하고 명령 allowlist·archive/전후 바이너리 해시 검사도 유지합니다. shell 설정을 바꾸는 작업은 아닙니다. 인증 경로 감사는 공개 도움말에 실제 광고된 명령만 확인합니다.
