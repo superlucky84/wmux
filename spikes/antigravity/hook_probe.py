@@ -366,6 +366,8 @@ def main():
                         help="with --command-child: one peer send and intact draft submission, three fixture inputs total")
     parser.add_argument("--during-work", action="store_true",
                         help="with --bridge-delivery: add one active direct input and require RUNNING before peer send (four inputs)")
+    parser.add_argument("--probe-participation", action="store_true",
+                        help="with --command-child only: validate admission/epoch/pane replacement after one owned diagnostic input")
     parser.add_argument("--collect", action="store_true")
     parser.add_argument("--event", choices=("SessionStart", "PreInvocation", "PostInvocation", "Stop", "PreToolUse", "CommandChild"))
     parser.add_argument("--state")
@@ -379,6 +381,8 @@ def main():
         parser.error("--bridge-delivery requires --command-child")
     if args.during_work and not args.bridge_delivery:
         parser.error("--during-work requires --bridge-delivery")
+    if args.probe_participation and (not args.command_child or args.bridge_delivery):
+        parser.error("--probe-participation requires --command-child without --bridge-delivery")
     project = Path(args.project).resolve(strict=True)
     binary = str(Path(args.binary).resolve(strict=True))
     hook_path = project / ".agents" / "hooks.json"
@@ -522,6 +526,13 @@ def main():
             if len({row["conversation_id"] for row in rows}) != 1:
                 report["status"] = "unverified"
                 raise RuntimeError("fixture_conversation_ambiguous")
+            if args.probe_participation:
+                report["status"] = "unverified"
+                sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "participation"))
+                from cooperative import check_antigravity_fixture
+                report["participation"] = check_antigravity_fixture(tmux, sock, project, pid, start, events)
+                report["participation"]["source_sha256"]["hook_probe.py"] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+                report["status"] = "native_cooperative_participation_verified"
             if args.bridge_delivery:
                 report["status"] = "unverified"
                 cid = rows[0]["conversation_id"]

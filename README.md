@@ -99,6 +99,17 @@ python3 -B -m unittest discover -s spikes/antigravity -p 'test_*.py'
 
 2026-11-11 실제 1.5.1 통합 실행에서 입력/답변 3개씩과 초안 보존·원문 제출을 확인했습니다. 실행 당시 종료 판독은 미검증으로 남았고 quit 응답 뒤의 후속 검사에서 실제 worker/TUI 종료와 hook 복원을 확인했습니다. 종료 관측 사이에 프로세스가 사라지는 경계는 모델 입력 없이 재현·수정했습니다. [실제 실행](docs/evidence/phase0/antigravity-native-integration-current.json), [후속 정리 확인](docs/evidence/phase0/antigravity-native-integration-postflight-current.json).
 
+`spikes/participation/`은 자체 실행 pane의 초대 확인 실증입니다. Claude는 정확한 PID registry, Codex는 자체 빈 입력창의 `/status`를 사용해 CLI가 생성한 대화 ID를 확인합니다. 같은 cwd의 두 pane, 관제탑/세션/가입 세대, 실제 pane respawn과 같은 socket 경로의 서버 교체를 검사하며 모델 입력은 없습니다. Codex는 이미 실행 중인 공유 daemon을 유지합니다. 로그인·테스트 폴더 신뢰를 준비한 호스트에서 실행합니다.
+
+```sh
+python3 -B spikes/participation/probe.py --provider claude --project DIR --output /tmp/wmux-claude-participation.json
+python3 -B spikes/participation/probe.py --provider codex --project DIR --output /tmp/wmux-codex-participation.json
+python3 -B -m unittest discover -s spikes/participation -p 'test_*.py'
+env AGY_CLI_DISABLE_AUTO_UPDATE=true python3 -B spikes/antigravity/hook_probe.py --binary .cache/antigravity/agy --project DIR --allow-fixture-trust --allow-model-calls --command-child --probe-participation --output /tmp/wmux-agy-participation.json
+```
+
+Antigravity는 진단 입력/답변 1개씩으로 명령 자식의 환경/RPC CID를 확인한 뒤 같은 pane에서 공통 검사를 수행합니다. `--probe-participation`은 `--command-child`가 필요하며 `--bridge-delivery`와 함께 실행하지 않습니다. 세 경로의 38개 실행·51개 단위/회귀와 정리를 확인했습니다. 가입 상태는 메모리 fixture이고 native ID 변경은 근거 변조 검사입니다. 사용자 pane 참여 명령·설정 UX·제품 registry와 실제 native 대화 전환은 후속 검증입니다. [통합 근거](docs/evidence/phase0/pane-participation-summary-current.json).
+
 모델 없는 bridge 장애 실증은 실제 CLI 대신 자체 loopback trajectory 서버·합성 helper·Unix socket worker를 사용합니다. helper 시간 초과 사례는 약 20초가 걸립니다.
 
 ```sh

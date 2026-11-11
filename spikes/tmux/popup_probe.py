@@ -74,10 +74,10 @@ def intent_key(intent):
     return (kind, intent.get("tower_id"), intent.get("session_id", ""))
 
 
-def tmux_for(directory):
+def tmux_for(directory, env=None):
     def command(*args, timeout=10):
         return subprocess.check_output(["tmux", "-S", str(directory / "tmux.sock"), "-f", "/dev/null", *args],
-                                       text=True, stderr=subprocess.PIPE, timeout=timeout)
+                                       text=True, stderr=subprocess.PIPE, timeout=timeout, env=env)
     return command
 
 

@@ -688,3 +688,39 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - `python3 -B -m unittest discover -s spikes/antigravity -p 'test_*.py'`에서 최종 34개를 통과했다. 새 회귀는 정확한 폴더/선택 항목/PID/시작 시각에 한정한 신뢰 처리와 signal 0→ps 사이 소멸을 포함한다. 실제 자원 검사도 자체 worker/tmux만 사용했다.
 - `resume-input-ledger-current.json`에 새 입력/답변 3개씩을 추가해 누적 53개/46개로 갱신했다. native 구조화 dispatch ID/멱등성·임의 pane 가입·일반 권한/질문/업무 완료·영속 복구와 Ghostty 조합 표시는 계속 추적한다.
 - 최종 점검에서 변경 Python 3개의 Python 3.9 문법·새/변경 JSON 6개·로컬 Markdown 링크 257개·문서 ID 180개와 기준 문서의 참조·whitespace를 확인했다. 원본 unverified/해시와 후속 보고서의 연결·실행/후속 소스 해시·준비 시도 PID 부재·3개 입력/답변 순서·누적 53개/46개·인증값 필드 부재를 대조했다. 후속 소스에서 종료 경합 재확인 부분을 제외하면 실제 실행 시점의 소스 해시와 일치했다.
+
+## 기존 pane 초대·가입 세대와 native 식별 후속 실증 — 2026-11-11
+
+사용자가 기존 pane 참여·세션 식별 검증을 계속하도록 요청했다. clean HEAD `913a419`, origin/main보다 4개 앞선 상태에서 시작했다. 회사 PC의 Python 3.13.1·tmux 3.5a·macOS arm64와 승인된 테스트 폴더 `.cache/phase0-codex/proj`를 사용했다. 사용자 tmux 대신 각 fixture의 private 서버를 만들었다. 가입 상태는 메모리 fixture이며 제품 registry/DB·전송 담당자는 구현하지 않았다. 요구사항·설계의 결합/가입 세대 계약을 먼저 기록한 뒤 `spikes/participation/`을 추가했다.
+
+`binding.py`는 관제탑/불변 session ID/가입 세대·활성 여부와 socket 경로/dev/inode·서버 PID/시작 시각·pane ID/PID/시작 시각·프로젝트·provider/native ID를 불변 결합으로 보관한다. 확인 순서는 가입→pane→native 근거→pane→가입이다. 같은 cwd만으로 대화를 고르지 않는다. 잘못된 가입/이미 교체된 pane은 native 조회 전에 막으며 이 전후 관측을 원자적 native 전송 보장으로 취급하지 않는다.
+
+| 실제 경로 | 식별 근거 | 실행 결과 |
+| --- | --- | --- |
+| Claude 2.1.311 | 실행 pane의 정확한 PID registry만 읽어 PID/cwd/프로세스 시작 이후 기록·session ID·peerProtocol 1 확인. 해당 PID가 소유한 Unix socket과 dev/inode 대조 | 같은 cwd의 자체 pane 두 개를 CLI 생성 ID로 구별. 13개 통과·모델 입력/peer 전송 0개. [보고서](claude-pane-participation-current.json) |
+| Codex CLI/공유 daemon 0.167.1 | 이미 실행 중인 daemon의 version/socket 상태와 자체 빈 입력창의 `/status` 단일 명시 Session UUID를 pane/PID/시작 시각에 결합 | 같은 cwd의 자체 pane 두 개 구별·공유 daemon 유지. 13개 통과·모델 입력/전송 0개. 사용자 pane에 키를 주입하는 절차는 아님. [보고서](codex-pane-participation-current.json) |
+| 캐시 Antigravity 1.5.1 | 자체 진단 명령 자식의 부모 PID/시작 시각/workspace·환경 CID·소유 RPC trajectory CID. 명령 1개만 일회 승인 | 실제 command-child 근거 이후 같은 native pane에서 12개 통과. 진단 입력/종료 답변 1개씩·추가 peer/초안 제출 0개. [보고서](antigravity-pane-participation-current.json) |
+
+Claude/Codex의 session ID는 시작 인자로 지정하지 않았다. 두 pane의 cwd는 같고 native ID는 달랐다. Claude는 키/대화 내용을 읽지 않았고 Codex는 공유 daemon의 시작/종료·사용자 thread 열거/구독/보관을 하지 않았다. CLI/daemon 상태 출력은 boolean과 공개 버전/socket 필드만 기록했다.
+
+공통 결과는 정상 확인·다른 관제탑/불변 session·제외·재가입 뒤 이전 세대 거절·새 세대 확인·native 근거 변조·native 조회 중 가입 세대 변경·실제 pane respawn·같은 socket 경로/같은 pane ID의 새 서버 거절이다. Claude/Codex는 두 native pane 구별을 포함해 각 13개다. Antigravity는 native command-child 확인 후 다른 pane을 합성 Python sleeper로 만들어 12개를 검사했으며 두 Antigravity 대화 구별을 실증한 것은 아니다. 제외/재가입까진 원래 프로세스를 유지했고 교체 검사에서만 자체 pane/서버를 재시작했다. 다른 가입/이미 교체된 pane/서버의 native 조회는 0개다. native ID 변경과 가입 세대 경합은 합성 값 변경이며 native UI의 실제 대화 전환·제품 가입/제외의 영속성은 미검증이다.
+
+Codex 초기 판독 이력은 통과로 바꾸지 않았다. [첫 실행](codex-pane-participation-initial-current.json)은 가입 변경 검사에서 예상 `membership_epoch_changed` 대신 status 판독 오류를 받아 실패했다. [기록 범위 변경 시도](codex-pane-participation-history-initial-current.json)와 [명령 대기 진단](codex-pane-participation-pending-initial-current.json)은 case 진입 전 판독 불가로 남았다. 후속 실행의 계정값을 지운 진단에서 기존/관측 Session 행은 각각 2개·서로 다른 ID는 1개·명령 대기 false인데 같은 상태 카드가 다시 표시됨을 확인했다. 최종 parser는 과거 `› /status` 대신 맨 아래 입력창을 확인하고 명령 소비 뒤 동일 카드도 허용하며 시작 시 화면 안정화를 기다린다. 이 후속 진단 원본 JSON은 별도로 보존하지 않았고 세 초기 파일의 원인을 모두 같다고 단정하지 않는다. 판독 실패 뒤 해당 fixture에서 status를 재입력하지 않으며 실패 시도를 종료한 후 새 fixture에서 수정 코드를 실행했다. 모델 재호출은 없었다.
+
+실행 명령:
+
+```sh
+python3 -B spikes/participation/probe.py --provider claude --project .cache/phase0-codex/proj --output docs/evidence/phase0/claude-pane-participation-current.json
+python3 -B spikes/participation/probe.py --provider codex --project .cache/phase0-codex/proj --output docs/evidence/phase0/codex-pane-participation-current.json
+env AGY_CLI_DISABLE_AUTO_UPDATE=true python3 -B spikes/antigravity/hook_probe.py --binary .cache/antigravity/agy --project .cache/phase0-codex/proj --allow-fixture-trust --allow-model-calls --command-child --probe-participation --output docs/evidence/phase0/antigravity-pane-participation-current.json
+python3 -B -m unittest discover -s spikes/participation -p 'test_*.py'
+python3 -B -m unittest discover -s spikes/antigravity -p 'test_*.py'
+python3 -B -m unittest discover -s spikes/tmux -p 'test_popup.py'
+```
+
+- 실제 fixture 38개와 단위/회귀 51개(참여 14·Antigravity 34·popup 3)를 통과했다. 단위 검사는 가입/서버/PID/시작 시각·native ID/소유 endpoint/source 변경·조회 중 변경·registry freshness/cwd/소유 socket·symlink 보존·Codex 명시 ID/같은 카드/불명·flag 조합을 검사했다. `popup_probe.tmux_for`의 선택적 자식 환경 인자는 기본 동작을 유지한다.
+- 최종 Claude/Codex 보고서의 자체 pane/서버 종료·임시 디렉터리 제거는 모두 true다. 공유 Codex daemon을 유지했고 초기 실패도 같은 정리 조건을 확인했다. Antigravity 원본은 `cleanup_complete=true`, event log 무결성·fixture 종료·hook 복원·자체 hook 디렉터리 정리 true다. 후속 검사에서 관측한 자체 pane/서버 PID 총 6개가 모두 없었다.
+- Antigravity archive SHA512와 추출 바이너리 SHA256 `5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f`가 실행 전/후 일치했다. 자식 환경에 update opt-out을 전달했다. Claude SHA256 `85d8c08707fcfd1e78ffa0204eefbc6ec9e4fe22f375fb2767ef85d957ed3161`, Codex `ebabe5f0d79145a9e61274ce9ecf7c02c9021b7b04bfa59b7e61ad4461c32b0b`도 실행 전/후 같았다. 최종 실행 소스 해시와 원본 보고서 해시는 [통합 대조](pane-participation-summary-current.json)에 연결했다.
+- Antigravity 진단의 같은 CID·입력 해시·`fullyIdle=true` Stop 1개를 대조했다. 가입 검사 자체의 추가 모델 입력은 0개다. [입력 집계](resume-input-ledger-current.json)에 1개/1개를 추가해 누적 확인 provider 입력/종료 답변은 54개/47개다. 내부 HTTP 추론 요청 수는 측정하지 않았다. 자동 재전송은 0개다.
+- 제품 사용자 참여 명령·setup/설정 보존/재적용 UX·실제 native 대화 변경 수명·가입 registry·일반 상태/업무 완료·native dispatch 멱등성/영속 복구와 Ghostty 한글 조합 확인은 계속 남았다. Phase 0은 진행 중이며 Phase 1에는 진입하지 않았다. M-02/M-17/M-18/M-31 전체 합격으로 표시하지 않는다. 후속 사용자 요청에 따라 이번 실증 코드·근거·문서를 커밋·푸시하는 범위로 저장한다.
+- 최종 정적 대조에서 변경/추가 Python 9개의 Python 3.9 문법·증거 JSON 8개·로컬 Markdown 링크 275개·기준 문서 ID 165개와 참조·whitespace를 확인했다. 최종 소스/원본 보고서 해시·38개 예상 거절 이유와 조회 전 차단의 native 조회 0개·두 pane의 상이한 CLI 생성 ID·정리·인증값 필드 부재·누적 입력/답변 54개/47개도 대조했다. 이전 실증 보고서/미검증 이력의 판정은 바꾸지 않았다.

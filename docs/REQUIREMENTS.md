@@ -5,7 +5,7 @@
 - 프로젝트 이름: 미정
 - GitHub 저장소: `superlucky84/wmux` (private).
 - 문서 위치: `docs/REQUIREMENTS.md` — 사용자가 선택한 프로젝트 전체 요구사항의 기준 문서.
-- 관련 코드 범위: 현재 `cmd/wmux/`, `internal/probe/`(진단·Codex 격리 실시간 실증 포함), `spikes/tui/`, `spikes/tmux/`, `spikes/claude/`, `spikes/antigravity/`, `spikes/planner/`, `spikes/auth/`, `spikes/store/`에 실증 코드를 구현했다. 나머지 제품 경계는 설계 문서의 후보 구조다.
+- 관련 코드 범위: 현재 `cmd/wmux/`, `internal/probe/`(진단·Codex 격리 실시간 실증 포함), `spikes/tui/`, `spikes/tmux/`, `spikes/claude/`, `spikes/antigravity/`, `spikes/participation/`, `spikes/planner/`, `spikes/auth/`, `spikes/store/`에 실증 코드를 구현했다. 나머지 제품 경계는 설계 문서의 후보 구조다.
 - 연결 문서: [설계 초안](DESIGN.md), [구현 계획](IMPLEMENT.md), [수동 검증 계획](MANUAL_TEST_CHECKLIST.md).
 
 ## 1. 배경과 목적
@@ -96,6 +96,8 @@
 - Phase 0 종료 처리에서 bridge 확인/종료 오류가 발생해도 자체 tmux 서버 종료와 hook 복원을 각각 시도한다. 확인 불가 프로세스·변경된 hook 설정은 보존하며 정리 실패를 전체 판정에 반영한다(M-18, M-31).
 - 2026-11-11 종료 처리 보강을 포함한 31개 검사를 통과했다. 자체 tmux 서버·worker의 정상 정리와 프로세스 조회 오류 뒤 서버 종료/hook 복원, 변경된 설정 보존을 확인했다. M-18, M-31의 부분 근거를 실증 기록에 추가했다.
 - 2026-11-11 실제 캐시 1.5.1의 별도 TUI에서 bootstrap·peer·한글 초안 원문 제출의 입력/답변 3개씩을 결합했다. 최초 실행의 종료 판정은 미검증으로 보존하고, quit 응답 뒤 실제 TUI/worker 소멸과 hook 복원을 후속 검사로 확인했다. 임의 pane 참여·구조화 전송 ID·영속 복구는 계속 추적한다. [실제 실행](evidence/phase0/antigravity-native-integration-current.json), [후속 확인](evidence/phase0/antigravity-native-integration-postflight-current.json).
+- 기존 pane 초대 실증은 선택 당시의 tmux 서버/socket·pane/PID/시작 시각·provider/native 대화와 확인 시점을 대조한다. 제외된 가입과 다른 가입 세대의 요청은 실행 대상으로 승인하지 않는다. 같은 cwd만으로 대화를 선택하지 않는다. 공통 검증은 `spikes/participation/`에서 실증하며 제품 저장/전송 담당자는 후속 단계에서 다룬다(M-02, M-17, M-18, M-31).
+- 2026-11-11 Claude·Codex·Antigravity의 자체 실행 pane에서 초대 확인 38개를 통과했다. 같은 cwd의 Claude/Codex 두 대화를 구별하고 가입 범위/세대·실제 pane respawn/서버 교체를 재검사했다. 가입 상태는 메모리 fixture이며 일반 사용자 pane 참여 명령·설정 UX와 제품 registry의 완료는 별도다. [통합 근거](evidence/phase0/pane-participation-summary-current.json).
 - 미정: 서비스별 연결 근거, 기존 세션에서 필요한 설정의 적용 시점과 초대 UI·명령의 세부 절차.
 
 ### RQ-03. 서로 다른 AI 서비스 연결

@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "status": "owned_pane_participation_fixture_verified",
+  "fixture_only": true,
+  "observed_at": "2026-11-11T03:25:27.470245+00:00",
+  "starting_commit": "913a419",
+  "reports": {
+    "claude": {
+      "file": "claude-pane-participation-current.json",
+      "sha256": "227063b8d502622c49a7a06abfa3019ac6780cc1336a0f80a222783805a7a275",
+      "status": "claude_existing_pane_invitation_verified",
+      "case_count": 13
+    },
+    "codex": {
+      "file": "codex-pane-participation-current.json",
+      "sha256": "7a9b4f3aaf635200567ac9dc54c5a6923914009114d2a6b57208b00ac1796135",
+      "status": "codex_existing_pane_invitation_verified",
+      "case_count": 13
+    },
+    "antigravity": {
+      "file": "antigravity-pane-participation-current.json",
+      "sha256": "82fc14414b851aac8f0632ee3bd4ef4cc61f968241c6acfc774bb027555ca624",
+      "status": "native_cooperative_participation_verified",
+      "case_count": 12
+    }
+  },
+  "runtime_case_count": 38,
+  "unit_test_counts": {
+    "participation": 14,
+    "antigravity": 34,
+    "tmux_popup": 3
+  },
+  "confirmed_provider_fixture_inputs": 1,
+  "ended_replies": 1,
+  "claude_model_inputs": 0,
+  "codex_model_inputs": 0,
+  "antigravity_model_inputs": 1,
+  "antigravity_fully_idle_stops": 1,
+  "automatic_resends": 0,
+  "antigravity_postflight": {
+    "owned_pid_absence": {
+      "51324": true,
+      "53212": true,
+      "53221": true,
+      "53235": true,
+      "51323": true,
+      "53234": true
+    },
+    "all_owned_observed_pids_absent": true,
+    "fixture_stopped": true,
+    "fixture_hooks_restored": true,
+    "fixture_hook_directory_cleaned": true,
+    "event_log_intact": true,
+    "cleanup_complete": true,
+    "archive_sha512_verified": true,
+    "archive_binary_sha256": "5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f",
+    "binary_sha256_before": "5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f",
+    "binary_sha256_after": "5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f",
+    "binary_unchanged": true
+  },
+  "scope": {
+    "product_membership_registry_verified": false,
+    "membership_state": "in-memory fixture",
+    "native_id_change_case": "synthetic evidence mutation; native conversation switching not tested",
+    "pane_respawn": "actual owned pane replacement",
+    "server_replacement": "actual own server restart at same socket path",
+    "codex_status_input": "owned empty fixture composers only; shared daemon maintained",
+    "antigravity_other_pane": "owned Python sleeper, not a second Antigravity conversation",
+    "rechecks_are_atomic_native_send_guarantee": false
+  }
+}

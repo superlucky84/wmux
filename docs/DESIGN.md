@@ -84,7 +84,7 @@ SQLite WAL은 로컬 저장의 동시 읽기와 쓰기를 위한 후보이며, �
 
 저장 드라이버 후보는 database/sql의 modernc.org/sqlite를 별도 `spikes/store/` 모듈에서 검증한다. CGo 없는 배포 빌드를 우선하되 현재 런타임 통과 환경은 macOS arm64로 제한한다. 버전을 고정하고 트랜잭션 rollback/재열기·foreign key/중복 ID·WAL의 읽기 snapshot/쓰기 병행·commit 뒤 프로세스 강제 종료와 재열기를 확인한다. 합성 상태 dispatching이 살아남는 것은 확인 가능하지만 외부 전송과 DB commit의 원자성을 뜻하지 않으므로, 재시작 때 이를 자동 재전송하는 코드는 실증에 넣지 않는다. driver의 libc 의존 버전은 해당 go.mod의 고정을 따른다. [driver 문서](https://pkg.go.dev/modernc.org/sqlite).
 
-후보 제품 코드 경계는 다음과 같다. 현재는 `cmd/wmux/`와 `internal/probe/`에 표준 라이브러리 기반 진단·실증 도구를, 별도 모듈 `spikes/tui/`에 데모 UI를 구현했다. 나머지는 아직 제품 구현이 아니다. 스택 확정 시 경로를 동기화한다.
+후보 제품 코드 경계는 다음과 같다. 현재는 `cmd/wmux/`와 `internal/probe/`에 표준 라이브러리 기반 진단·실증 도구를, 별도 모듈 `spikes/tui/`에 데모 UI를 구현했다. `spikes/participation/`은 Python 기반 초대 결합·가입 세대 검증 fixture다. 나머지는 아직 제품 구현이 아니다. 스택 확정 시 경로를 동기화한다.
 
 ```text
 cmd/wmux/                  CLI 진입점
@@ -287,6 +287,24 @@ pane 발견 단계에서는 초대 후보의 최소 메타데이터만 읽는다
 ### 6.2. 기존 세션
 
 관제 UI에서 pane을 선택해 초대할 수 있고, 기존 세션 쪽에서 참여 명령을 실행하는 흐름도 설계에 포함한다. 후자는 `TMUX_PANE` 등 현재 위치와 실제 provider 대화를 대조해 결합한다. 기존 대화를 복제하거나 별도 headless 대화로 바꾸어 연결한 것으로 처리하지 않는다.
+
+2026-11-11 초대 결합 실증 계획. `spikes/participation/`에서 선택 당시의 불변 결합을 만들고 확인 직전에 가입 범위·현재 pane·native 근거를 다시 읽는다. 결합은 관제탑/불변 session ID/가입 세대와 서버 socket dev/inode·서버 PID/시작 시각·pane ID/PID/시작 시각·프로젝트·provider/native ID를 포함한다. 제외/재가입은 fixture의 합성 가입 상태로 검증하며 제품 registry/DB를 구현하지 않는다. 가입과 pane은 native 근거를 읽기 전과 후에 대조하며 관측 재검사를 원자적 전송 보장으로 취급하지 않는다.
+
+첫 native 경로는 이미 실행된 테스트 Claude pane의 정확한 PID registry에서 CLI가 생성한 session ID/cwd를 읽는다. 같은 프로젝트의 두 pane을 구별하고 오래된 초대·다른 관제탑/세션·제외/재가입 세대·실제 pane respawn/서버 교체를 거절한다. registry 밖의 세션·대화 내용·메시징 key는 읽지 않는다. Codex의 explicit /status 결합과 Antigravity의 command-child CID 근거는 기존 실증과 연결해 참여 경로의 검증 범위를 기록한다. M-02, M-17, M-18, M-31.
+
+Codex 추가 실증은 이미 실행 중인 shared daemon의 버전/socket 메타데이터만 확인하고 자체 tmux의 새 TUI 두 개를 연결한다. 입력이 비어 있는 자체 fixture에서 `/status`의 명시 UUID를 확인하며 불명/중복 ID를 cwd나 생성 순서로 대체하지 않는다. status 입력을 시작한 뒤 판독이 실패하면 반복 입력하지 않는다. 이 경로의 UI 조작은 자체 fixture에 한정하며 일반 사용자 pane의 자동 키 주입 절차로 제공하지 않는다. 공유 daemon과 비가입 대화를 그대로 보존한다. M-02, M-18, M-31.
+
+Antigravity 추가 실증은 기존 `hook_probe.py --command-child`의 자체 진단 입력 1개로 환경/RPC CID가 일치하는 command-child 근거를 받고 `--probe-participation`에서 공통 초대 검사를 연결한다. peer 전달을 추가하지 않고 같은 native 대화가 이미 실행된 시점에 가입 범위/세대·pane/server 교체를 대조한다. native CID 변경은 근거 변조로 별도 표시하며 native UI의 대화 전환 실증으로 승격하지 않는다. 실제 가입/제외 상태는 fixture 메모리이고 제품 registry/DB는 후속 단계다. M-02, M-17, M-18, M-31.
+
+2026-11-11 실행 결과: 자체 tmux 3.5a 서버에서 총 38개를 통과했다. 가입 제외/재가입까지 원래 CLI 프로세스와 대화를 유지했고 이후 교체 검사에서만 자체 pane과 서버를 재시작했다.
+
+| 경로 | 현재 대화 근거와 확인 범위 | 결과·모델 입력 |
+| --- | --- | --- |
+| Claude 2.1.311 | 정확한 pane PID registry의 생성 시각·cwd·CLI 생성 session ID, peerProtocol 1 socket의 소유권/dev/inode. 시작 인자로 session ID를 지정하지 않은 같은 cwd의 두 pane | 13개 통과·입력 0개. key·transcript는 읽지 않음. [근거](evidence/phase0/claude-pane-participation-current.json) |
+| Codex CLI/daemon 0.167.1 | 자체 빈 입력창의 `/status` 단일 명시 Session UUID와 pane/PID/시작 시각. 같은 cwd의 두 pane을 구별하고 공유 daemon 버전/socket 유지 | 13개 통과·모델 입력 0개. 사용자 pane 자동 키 주입은 미구현. [근거](evidence/phase0/codex-pane-participation-current.json) |
+| Antigravity 1.5.1 | 실제 진단 명령 자식의 부모 PID/시작 시각/workspace·환경 CID·소유 RPC trajectory CID. 같은 native pane을 공통 검사에 연결 | 12개 통과·진단 입력/종료 답변 1개씩. 다른 pane은 합성 sleeper이며 두 native 대화 구별의 실증은 아님. [근거](evidence/phase0/antigravity-pane-participation-current.json) |
+
+다른 관제탑/불변 세션·제외·이전 가입 세대·이미 바뀐 pane/서버는 native 근거를 읽기 전에 거절했다. native 조회 중 가입 세대 변경은 합성 상태 변경으로, pane 교체는 실제 respawn으로 재검사했다. native ID 변경 거절은 근거 변조 검사이며 실제 CLI 대화 전환은 미실증이다. Codex 판독은 맨 아래 입력창과 명령 소비를 확인하고, 반복 `/status`가 동일한 카드를 반환해도 하나의 명시 ID이면 허용한다. 이전 판독 실패는 미검증 이력으로 유지한다. 단위/회귀 51개와 자체 자원 정리·Antigravity archive/바이너리·입력 집계를 [통합 근거](evidence/phase0/pane-participation-summary-current.json)에 대조했다. 제품 가입/제외 저장·사용자 참여 명령·설정 UX·전송 담당자는 미구현이며 이 재검사가 native 전송의 원자성을 보장하지 않는다.
 
 hooks·네이티브 연결 설정의 추가는 별도 setup 흐름으로 안내한다. 기존 설정을 보존하고 wmux 소유 항목만 추가·제거한다. 이미 실행 중인 세션에서 설정 재적용이 필요한 경우 연결 상태에 그 사실을 표시한다.
 

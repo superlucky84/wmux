@@ -74,6 +74,7 @@
 
 - 세부 근거는 실증 기록에 둔다. [실증 기록](evidence/phase0/RESULTS.md).
 - M-02, M-04, M-07, M-18, M-31의 실제 통합 부분 근거. 캐시 1.5.1의 자체 TUI에서 환경/RPC CID·readiness·bootstrap/peer/한글 초안의 입력/답변 3개씩을 확인했다. raw 종료 판정은 unverified로 보존했고, quit 응답 뒤 실제 worker/TUI 소멸과 원래 hook 상태 복원을 후속 검사로 확인했다. 추가 모델 입력 0개로 종료 관측 경합을 재현·수정했으며 자동 검사 34개를 통과했다. 실제 실행 당시 RuntimeError의 세부 분기는 미기록이다. [실제 실행](evidence/phase0/antigravity-native-integration-current.json), [후속 검사](evidence/phase0/antigravity-native-integration-postflight-current.json).
+- M-02, M-17, M-18, M-31의 pane 초대 부분 근거(2026-11-11). 자체 실행 Claude 2.1.311 13개·Codex 0.167.1 13개·Antigravity 1.5.1 12개가 통과했다. 같은 cwd의 두 Claude/Codex 대화 식별·잘못된 관제탑/세션·제외/재가입 세대·조회 중 변경·실제 pane respawn/동일 socket 경로의 서버 교체를 확인했다. native ID 변경은 합성 근거 변조다. 가입 상태는 메모리 fixture이며 예약/공유 항목의 제품 보류 UI·실제 참여 명령은 미검증이다. Claude/Codex 모델 입력 0개, Antigravity 진단 입력/답변 1개씩·추가 peer 0개다. 단위/회귀 51개·자체 자원 정리·hook 복원도 통과했다. [통합 근거](evidence/phase0/pane-participation-summary-current.json).
 
 ## 첫 대체 버전
 
@@ -203,6 +204,8 @@ Refs: RQ-02, RQ-10, RQ-15, RQ-34, UC-07
 - 합격 기준: 기존 CLI는 계속 사용할 수 있다. 이전 가입 세대의 미전달 항목이 자동 실행되지 않으며 보류 항목·이유가 보인다.
 
 ### M-18. tmux 서버·pane 재사용·대상 바뀜
+
+- 2026-11-11 부분 결과: 세 provider의 자체 pane에서 실제 respawn/서버 재시작 뒤 오래된 초대를 거절했고 native 근거 조회 0개를 확인했다. 가입 상태와 native ID 변조는 fixture 검사이며 제품 별칭/가입 저장·모든 서버 연결 실패 분기의 전체 합격은 아니다. [38개 실행 결과](evidence/phase0/pane-participation-summary-current.json).
 
 Refs: RQ-02, RQ-04, RQ-13, RQ-26, UC-01, UC-13
 
