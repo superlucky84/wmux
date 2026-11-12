@@ -1,7 +1,7 @@
 # wmux 설계 초안
 
 - 상태: 설계 초안과 Phase 0 진단·TUI·Codex 대기열 실증 도구 구현. 자동 전달·공유·예약의 제품 구현은 아직 없다. 문서·도움말·메타데이터 확인과 실제 작업 제어 검증을 구분한다.
-- 갱신일 2026-11-11
+- 갱신일 2026-11-12
 - 요구사항: [REQUIREMENTS.md](REQUIREMENTS.md)
 - 구현 계획: [IMPLEMENT.md](IMPLEMENT.md)
 - 검증 계획: [MANUAL_TEST_CHECKLIST.md](MANUAL_TEST_CHECKLIST.md)
@@ -317,6 +317,14 @@ hook 설정 실증은 JSON의 기존 이벤트 배열에 소유 handler만 추�
 모델 입력을 추가하지 않는 경로로 먼저 실증한다. [Claude 공식 interactive mode](https://code.claude.com/docs/en/interactive-mode#shell-mode-with--prefix)의 `!` 명령은 출력 후 모델 응답이 기본으로 발생할 수 있으므로 자체 fixture의 명시적 settings에서 `respondToBashCommands=false`를 지정하고 UserPromptSubmit 차단 hook을 함께 둔다. [SessionStart 문서](https://code.claude.com/docs/en/hooks#sessionstart)의 clear 이벤트와 실제 관측을 대조한다. 일반 사용자 pane에는 키를 보내지 않으며 모델 실행이나 기존 대화 이어받기 성공을 이 로컬 명령 실증으로 주장하지 않는다.
 
 실행 결과: Claude 2.1.311·tmux 3.5a에서 최종 12개를 통과했다. `session_command.py`는 세션의 실제 자식 계보와 공통 결합을 검증한 참여/해제 의도만 반환하며, harness가 fixture 가입 세대를 1→2(제외)→3(재참여)→4(대화 변경 뒤 보류)→5(새 대화 명시 참여)로 반영한다. 같은 pane/PID/시작 시각에서 `/clear`로 ID가 바뀌어 이전 결합을 `native_binding_changed`로 거절했다. 원래 hook과 설치 중 추가된 사용자 hook/설정을 제거 후에도 보존하고 재설치의 실제 SessionStart를 확인했다. 파일 저장 직후 pending과 runtime 관측 후 observed는 보고서의 판정이며 제품 상태 UI는 아니다. 최종 소스·소유 hook 수정/중복/누락 충돌·부모 계보·gate/파일 보호의 단위 27개·정리/바이너리와 [최종 실행](evidence/phase0/claude-session-flow-current.json)을 대조한다. `/resume`·다른 provider·영속 가입·제품 명령/installer는 남았다.
+
+`7b63e4f` 이후 Codex/Antigravity 계획: 먼저 자체 fixture의 native 도움말/명령 목록으로 로컬 shell 경로를 확인하고, 자체 자식이 기록하는 최소 메타데이터를 대조한다. Codex는 기존 공유 daemon을 유지한 채 TUI의 명시 `/status` ID와 command-child의 현재 대화 ID, 실제 daemon 프로세스 계보/소유 Unix socket을 결합하는 후보를 검증한다. TUI PID와 daemon PID를 동일시하지 않는다. Antigravity는 검증한 캐시 바이너리·소유 프로세스·환경 CID/로컬 RPC를 기존 기준으로 유지한다. 연결 필드나 대화 ID가 없으면 모델 없는 참여를 확인 불가로 남기고 추측하지 않는다.
+
+새 대화 전환은 자체 빈 입력창에서 실제 제공되는 `/new` 등의 native 명령만 사용한다. 기존 요청의 native ID와 가입 세대를 자동 갱신하지 않으며 제외/명시 참여를 구분한다. 로컬 명령은 자체 진단/참여에 한정하고 모델 prompt·provider 전송을 자동 추가하지 않는다. Codex hooks는 [공식 hooks 문서](https://learn.chatgpt.com/docs/hooks)의 정의별 신뢰 검토와 project config 계층을 구분하며, 신뢰 미승인/재적용 대기는 실제 실행과 별도로 기록한다. [공식 app-server 문서](https://learn.chatgpt.com/docs/app-server)의 user-initiated shell 명령과 모델 지시를 구분한다. 제품 hooks 설치·registry/DB·전송 담당자는 구현하지 않는다. M-02, M-17, M-18, M-19.
+
+2026-11-12 중간 구현: `codex_session_command.py`는 명시 `/status` 결합과 shell 자식의 `CODEX_THREAD_ID`, daemon 실행 계보·현재 cwd, 가입/pane/endpoint 전후 관측을 대조하는 후보 코드다. 공유 daemon의 공개 socket 경로는 실제 Unix socket의 symlink였으므로 alias와 실제 socket의 경로/dev/inode를 모두 고정한다. macOS SDK `sys/un.h`의 `SOL_LOCAL=0`/`LOCAL_PEERPID=2`로 지정 endpoint의 peer PID를 읽고 PID/시작 시각/UID를 고정한다. 이 kernel peer PID 조회 자체는 호스트에서 확인했다. shell 자식이 실제로 이 daemon의 자손이며 현재 ID를 제공하는지는 아직 검증하지 못했으므로 참여 지원으로 표시하지 않는다.
+
+`codex_session_flow_probe.py`의 실제 세 시도는 `shell_command_not_visible`로 제출 전에 중단됐다. 별도 진단에서 자체 명령/결과 파일 표식은 화면에 있었지만 아래의 빈 줄 때문에 마지막 20줄 판독에서 빠진 것을 확인했다. 현재 판독은 `rstrip()` 후 마지막 20줄을 검사한다. 수정본 native 실행은 중단됐고 최종 성공 보고서는 없다. 합성 단위 5개를 추가한 참여 검사 총 32개 통과와 실제 native 참여/대화 전환의 미검증을 구분한다. hooks 신뢰/설정 설치·Antigravity 후속 실증은 아직 시작하지 않았다.
 
 제외는 가입 세대를 변경하고 새로운 전달 권한을 해제한다. 실행 중인 에이전트는 계속 사용한다. 제외된 대상을 참조하는 미전달 지시와 규칙은 이유를 표시해 보류한다. 이전 가입에서 생성한 전송은 재초대 후 자동 실행하지 않는다. 이미 공급자에 접수된 작업은 회수 성공을 확인하지 않는 한 취소됐다고 표시하지 않는다.
 

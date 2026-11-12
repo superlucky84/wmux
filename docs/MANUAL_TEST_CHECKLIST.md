@@ -1,7 +1,7 @@
 # wmux 수동 검증 체크리스트
 
 - 상태: 제품 수동 검증 미완료. Phase 0 부분 실증과 자동 검사 근거를 별도 기록하며, 아래 항목을 전체 합격으로 체크하지 않는다.
-- 갱신일 2026-11-11
+- 갱신일 2026-11-12
 - 연결 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [구현 계획](IMPLEMENT.md)
 - 첫 버전 항목은 출시 전 필수이며, 다음 단계·이후 확장은 해당 기능의 출시 전에 적용한다.
 
@@ -78,6 +78,8 @@
 
 2026-11-11 최신 부분 근거(M-02, M-17, M-18, M-19): Claude 2.1.311의 자체 TUI에서 세션 내부 참여/해제 의도·fixture 가입 세대·실제 `/clear`의 이전 결합 거절과 hooks 보존/제거/재적용을 최종 12개로 확인했다. 로컬 shell 명령 6개·provider 입력/assistant 답변 0개이며 단위 27개·자체 pane/server/임시 프로젝트 정리·전후 CLI 해시가 통과했다. 제품 registry·일반 사용자 UX와 다른 provider·`/resume`·설치 동시 쓰기/복구는 별도다. [최종 실행](evidence/phase0/claude-session-flow-current.json). [초기 미관측](evidence/phase0/claude-session-flow-initial-current.json)은 unverified로 보존한다.
 
+2026-11-12 중간 상태(M-02, M-18, M-19): Codex 후보 코드의 합성 단위 5개를 추가해 참여 검사 32개를 통과했다. 실제 TUI 시도 3개는 shell 입력 표시 판독에서 제출 전에 중단됐으며 각 자체 pane/server/디렉터리 정리와 공유 daemon/CLI 해시 보존은 true다. 빈 줄을 제외한 최종 판독 수정은 아직 native 재실행하지 않았다. 실제 shell 자식의 현재 ID·daemon 계보와 `/new`, hooks 설치/신뢰/재적용·Antigravity 후속 경로는 미검증으로 유지한다.
+
 ## 첫 대체 버전
 
 ### M-01. 메인 에이전트 선택과 자연어 지시
@@ -93,6 +95,7 @@ Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-15, UC-01, UC-05, UC-07
 
 - [ ] Claude·Codex·Antigravity 각각 이미 실행 중인 테스트 대화를 관제에서 초대하고, 기존 pane에서 참여하는 흐름도 확인한다.
 - [x] Claude 자체 TUI의 로컬 참여·해제 명령에서 tmux 환경과 실제 부모 계보를 대조한다. 관제 초대와 같은 native 결합·가입 세대를 확인하고 제외/재참여 뒤 이전 요청을 거절한다. 실제 `/clear` 이후에는 새 대화를 명시적으로 참여시킨다. 임시 가입 fixture와 제품 기능의 합격을 구분한다.
+- [ ] Codex 공유 daemon/Antigravity 자체 TUI의 실제 로컬 명령에서 대화 ID·실행 주체·소유 endpoint를 대조한다. TUI와 명령 실행 주체가 다르면 그 관계를 별도로 입증한다. 실제 새 대화 전환 뒤 오래된 참여를 거절하고 새 가입 세대의 명시 참여를 확인한다.
 - [ ] Codex 공유 daemon에서 같은 cwd의 테스트 pane 두 개를 열고, pane의 명시적 대화 ID와 PID·시작 시각으로 결합한다. 선택한 thread만 조회·전달·보관하며 다른 pane·사용 중인 세션과 daemon은 유지되는지 확인한다.
 - 합격 기준: 원래 대화·pane과 같은 대상으로 결합되고 선택하지 않은 세션 내용은 수집하지 않는다. 새 대화로 복제해 연결한 것으로 표시하지 않는다.
 

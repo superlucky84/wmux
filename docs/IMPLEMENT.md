@@ -1,7 +1,7 @@
 # wmux 구현 계획
 
 - 상태: Phase 0 진행 중. 실행 가능한 진단·프로토콜·UI 실증 코드를 작성하며, 후속 제품 구현 단계는 미착수다. 실제 검증 결과와 미실행 항목을 구분해 기록한다.
-- 갱신일 2026-11-11
+- 갱신일 2026-11-12
 - 기준 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [수동 검증](MANUAL_TEST_CHECKLIST.md)
 - 스택과 서비스별 연동 가능성은 Phase 0의 검증 항목이다. 이후 후보 코드 경로는 선정 결과에 따라 갱신한다.
 
@@ -25,6 +25,15 @@ Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-14, RQ-15, RQ-21, RQ-22, RQ-23, RQ-24, RQ-2
 - [x] 실제 세션 내부 명령의 부모 계보와 관제 초대의 동일 결합, 해제/새 가입 세대·오래된 요청 거절을 확인한다. 최종 로컬 shell 명령 6개.
 - [x] 같은 프로세스의 실제 대화 전환·이전 결합 차단과 hooks 적용/제거/재적용을 native 근거로 확인한다. 최종 12개 통과. 초기 `/clear` 미관측은 unverified로 보존.
 - [x] 소스/바이너리 해시·최소 입력 집계·자체 자원 정리를 기록하고 문서 네 종과 결과·현재 인계 상태를 동기화한다. 최종 근거는 `claude-session-flow-current.json`이며 Phase 0은 계속 진행 중이다.
+
+2026-11-11 Codex/Antigravity 재개: 사용자의 커밋·푸시 후 다음 대상 진행 요청으로 Claude 변경 16개를 `7b63e4f`에 저장하고 origin/main에 푸시했다. HEAD=origin/main·작업 트리 clean에서 시작한다. 자체 native 로컬 명령/현재 대화 근거부터 확인하며 기존 공유 daemon과 전역 설정을 유지한다.
+
+2026-11-12 중간 저장: 사용자 요청으로 Codex 후보 코드·단위 검사·실패 이력·문서를 커밋·푸시하고 ctxbin에 인계한다. 참여 단위 32개 통과, native 시도 3개는 입력 표시 판독에서 제출 전에 unverified다. `rstrip()` 수정은 파일에 반영됐지만 서버 재시작/실행 요청 중단 이후 최종 native 실행·보고서는 없다. Antigravity는 후속 문서 계획과 기존 코드/근거 확인까지이며 새로운 native 검증을 하지 않았다. 이번 저장 요청만으로 새 실증을 시작하지 않는다.
+
+- [ ] 자체 Codex/Antigravity TUI의 실제 로컬 명령 경로와 최소 command-child 메타데이터를 모델 입력 없이 확인한다.
+- [ ] 확인한 provider별 근거를 참여·해제/재참여·실제 native 대화 전환 뒤 오래된 요청 차단과 연결한다. 근거가 부족한 경로는 미검증으로 보존한다.
+- [ ] hooks 설치/신뢰/적용 시점과 기존 설정 보존·제거/재적용의 가능한 경로를 구분해 기록한다.
+- [ ] 최소 입력 집계·바이너리/소스·자체 자원 정리와 단위 검사·문서/인계 상태를 동기화한다. Phase 0은 계속 진행하며 Phase 1에는 진입하지 않는다.
 
 진입 조건: 네 문서의 초안과 제품 우선순위를 확인하고, IC-01·IC-02의 사용자 선호를 반영한다. 코드 작업을 기록할 정상 Git 환경을 확보한다. 사용자의 구현 계속 요청에 따라 독립 제품·기존 CLI 인증 우선안을 작업 가정으로 유지한다.
 
@@ -332,6 +341,12 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- 최신 중간 인계(2026-11-12, `7b63e4f` 이후): 사용자가 중간 커밋·푸시와 ctxbin 저장을 요청했다. 이전 Claude 검증은 `7b63e4f59ae02d37c988a6082ef416f3c9797b6f`로 origin/main에 반영됐다. 이후 Codex 후보 코드 3개와 문서/실패 근거를 이번 커밋에 저장한다. 최종 SHA·원격 반영/clean 여부는 Git과 ctxbin 인계에 기록한다. Phase 0 진행 중·Phase 1 미착수이며 이 저장을 위해 새 native fixture를 실행하지 않았다.
+- Codex WIP: `codex_session_command.py`, `codex_session_flow_probe.py`, `test_codex_session_command.py`. 공개 daemon socket의 symlink/실제 socket과 macOS kernel peer PID를 고정하는 조회는 확인했다. 현재 대화 ID·명령 실행 계보·가입/pane/endpoint 전후 검사를 합성 단위 5개로 추가해 참여 단위 총 32개 통과다. 실제 shell 자식의 `CODEX_THREAD_ID`/daemon 자손 근거, 참여·해제·재참여·`/new` 뒤 이전 결합 거절은 아직 native로 확인하지 못했다.
+- 실제 시도 3개는 `shell_command_not_visible`로 제출 전에 중단됐다. `codex-session-flow-initial-current.json`, `codex-session-flow-shell-visible-current.json`, `codex-session-flow-input-diagnostic-current.json`을 unverified로 보존한다. 각 보고서의 자체 pane/server 종료·임시 디렉터리 제거·CLI 해시/공유 daemon 보존은 true다. 2026-11-12 저장 전 `/tmp/wmux-codex-flow-*`가 없고 최종 `codex-session-flow-current.json`도 없음을 확인했다. 새 로컬 shell 제출/provider 입력/답변은 0개이며 누적 54개/47개를 유지한다.
+- 저장 전 `codex-session-flow-wip-current.json`에 현재 Python 3개와 원본 보고서 3개의 해시·단위 32개 통과·최종 native 미실행을 대조했다. Python 3.9 문법 3개·원본/파생 JSON 4개·로컬 문서 링크 274개·기준 문서 ID 165개/참조·whitespace를 확인했다.
+- 진단에서는 자체 명령/결과 파일 표식이 화면에 있었지만 아래 빈 줄 때문에 마지막 20줄 검사에서 제외됐다. 최종 소스는 `screen().rstrip().splitlines()[-20:]`로 수정했다. 수정 직후 실행 요청은 중단됐고, 서버 복구 후 재요청도 중단돼 실제 실행 완료 근거가 없다. 같은 fixture에 명령을 재입력하지 않았으며 다음에는 현재 daemon/endpoint/PID를 새로 관측한 새 fixture에서 한 번 실행한다. 과거 PID/endpoint를 서버 재시작 뒤 재사용하지 않는다.
+- 다음 구체 작업은 Codex 수정본의 첫 로컬 shell 제출/자식 근거를 확인하는 것이다. 근거가 부족하면 현재 대화 결합을 성공으로 처리하지 않는다. 확인 후 fixture 참여·해제/새 세대·실제 `/new` 수명, hooks 신뢰/적용 시점을 검증한다. Antigravity 후속 경로는 아직 시작하지 않았다. 이전 Claude/세 provider pane 검사·Antigravity native 통합을 이유 없이 반복하지 않는다. 최신 사용자 요청은 중간 저장이므로 저장 후 추가 실증은 시작하지 않는다.
 - 최신 후속(2026-11-11, `1f5b28f` 이후): 사용자의 다음 진행 요청으로 Claude 세션 내부 로컬 참여/해제·설정 보존/재적용·실제 `/clear` 대화 수명을 검증했다. 최종 native 12개·참여 단위 27개 통과, 자체 TUI/pane·서버와 임시 프로젝트/디렉터리 정리 true·CLI 해시 전후 일치다. 최종 로컬 명령은 6개이며 provider 입력/답변 0개다. 최초 미관측과 충돌 보강 전 성공을 별도 보고서로 보존했고, 최종 소스로 새 fixture를 실행했다. 이번 전체 로컬 shell 명령은 12개(성공 실행 두 번)이며 모델 입력 누적은 54개/47개를 유지한다. 상세는 RESULTS의 최신 절과 `claude-session-flow-current.json`을 읽는다. 후속 사용자 요청에 따라 이 검증 변경을 커밋·푸시하고 Codex/Antigravity 검증을 계속한다. 최종 저장점은 Git에서 확인한다.
 - `session-flow-summary-current.json`의 후속 대조에서 최종 실행 소스 6개/보고서 해시, 변경 Python 6개의 3.9 문법, 새 raw JSON 3개·입력 집계·파생 요약, 로컬 Markdown 링크 269개·기준 문서 ID 165개/참조를 확인했다. 세 실행의 자체 PID 6개 부재·명시한 자체 native UUID 11개의 assistant 기록 0개도 추가 모델 입력 없이 대조했다.
 - 새 실증 코드는 `spikes/participation/session_command.py`, `fixture_hook.py`, `hook_settings.py`, `session_flow_probe.py`와 단위 검사 두 파일이다. shell mode 안의 실제 자식 계보와 관제 초대의 공통 결합을 대조한다. 명령은 참여/해제 의도만 반환하고 가입 세대 변경·보류/재참여는 임시 fixture가 수행한다. 제품 registry/전송 담당자·일반 사용자 명령/설정 UI·설치 내역의 영속화는 미구현이다. 같은 프로세스 `/clear`에서 이전 native ID 결합 거절을 실제로 확인했지만 `/resume`과 다른 provider의 같은 경로는 남았다.
