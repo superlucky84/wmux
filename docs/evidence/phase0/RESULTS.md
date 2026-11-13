@@ -776,3 +776,33 @@ python3 -B spikes/participation/session_flow_probe.py --project .cache/phase0-co
 - 저장 전 현재 Python 3개의 Python 3.9 문법·원본/파생 JSON 4개·로컬 문서 링크 274개·기준 문서 ID 165개/참조·whitespace를 확인했다. 새 결과를 성공으로 변경하지 않았고 입력 집계는 54개/47개로 대조했다.
 - Codex의 실제 shell 참여/현재 ID·실행 계보·`/new`, hooks 설치/신뢰/재적용은 미검증이다. Antigravity는 후속 계획과 기존 코드/캐시/과거 근거 확인까지이며 새 native 실행을 시작하지 않았다. 이번 local shell/provider 입력/답변 추가는 0개, 기존 누적 provider 입력/종료 답변은 54개/47개 유지다. 내부 HTTP 모델 요청 수는 측정하지 않았다. 접수 불명 전송을 재시도하지 않았다.
 - 재개 시 현재 daemon/PID/endpoint를 새로 고정한 새 자체 fixture에서 수정된 판독으로 첫 shell 제출을 확인한다. 실제 child 근거가 예상과 다르면 unverified로 보존하고 근거 없이 참여를 승인하지 않는다. 이전 세 provider의 pane 38개·Claude native 12개를 다시 실행할 필요는 없다. 제품 registry/전송 담당자·Phase 1은 미착수이며 Phase 0은 진행 중이다.
+
+## f3c7b19 이후 Codex 실제 세션 참여와 대화 전환 — 2026-11-13
+
+사용자의 이후 작업 진행 요청으로 `f3c7b194da83ead03fd474e66b539b487e5ab04d`·`main...origin/main`·clean 상태에서 재개했다. 현재 CLI와 이미 실행 중인 공유 daemon은 모두 0.167.2였다. 새로 읽은 공개 socket alias/실제 socket·kernel peer PID/시작 시각/UID를 고정했고 이전 fixture 잔여물과 최종 보고서가 없음을 확인한 뒤 실행했다. 공유 daemon 시작/종료·사용자 thread 열거/구독/보관·전역 설정 변경은 하지 않았다.
+
+- 빈 줄을 제외한 shell 판독으로 실제 명령 자식을 처음 확인했다. `/status`의 명시 ID와 자식의 `CODEX_THREAD_ID`가 같고, 실제 프로세스 부모 계보가 지정 socket의 소유 daemon에 닿았다. cwd·가입/pane/endpoint 전후 검사와 함께 확인했으며 환경 변수만으로 승인하지 않았다.
+- [첫 실행](codex-session-flow-new-status-initial-current.json)은 shell 5개·native 3개를 통과한 뒤 `/new` 후 `codex_status_command_not_visible`로 unverified다. [모델/shell 없는 진단](codex-native-switch-diagnostic-current.json)에서 `/new`가 실행 위치 선택창을 열고 숫자 선택 행에도 `›`가 있음을 확인했다. 진단 당시 선택창을 입력창으로 오인했으며 `/status` 표시를 확인하지 못해 Enter는 보내지 않았다. 진단용 일회 스크립트는 `/tmp/wmux-codex-switch-diagnostic.py`였고 소스 해시는 보고서에 기록했다. 이 경로는 다른 PC에서 사용할 수 있다고 가정하지 않는다.
+- 설치 바이너리의 고정 문구와 자체 화면 구조를 대조해 `Where should the new conversation run?`·선택된 `Use current Git worktree`·현재 디렉터리 유지 설명을 모두 확인한 경우에만 선택하도록 보강했다. 숫자가 붙은 선택 행을 composer로 인정하지 않는다. 이전 ID가 화면에서 사라진 실제 입력창을 확인한 다음 `/status`를 한 번 제출한다. 새로운 worktree를 만들거나 임의 사용자 pane을 조작하는 절차가 아니다.
+
+| 최종 native 검사 | 관측 결과 |
+| --- | --- |
+| 세션 참여 | 실제 shell ID·daemon 계보·cwd와 명시 status 결합 일치 |
+| 해제/제외 | 해제 의도 뒤 fixture 세대 2/비활성, 같은 프로세스에서 이전 요청 거절 |
+| 명시 재참여 | 이전 세대 거절, 세대 3의 새 요청만 같은 native ID로 확인 |
+| 실제 `/new` | 현재 Git worktree 유지, 같은 pane/PID/시작 시각에서 native ID 변경·관제와 세션 양쪽의 이전 결합 거절 |
+| 변경 후 보류 | fixture 세대 4/비활성에서 요청 거절 |
+| 새 대화 참여 | 세대 5·새 ID의 명시 요청만 확인 |
+| 공유 daemon 보존 | 최초/명령 후/정리 후 소유 socket·PID/시작 시각과 버전 일치 |
+
+```sh
+python3 -B -m unittest discover -s spikes/participation -p 'test_*.py'
+python3 -B spikes/participation/codex_session_flow_probe.py --project .cache/phase0-codex/proj --output docs/evidence/phase0/codex-session-flow-current.json
+```
+
+- [최종 실행](codex-session-flow-current.json)은 native 7개·shell 8개를 통과했다. 회귀 2개는 선택창의 composer 거절·해당 화면에서 status 무입력·정확한 선택 항목 확인을 검증했고, 참여 단위는 총 34개 통과했다. 소스 6개가 최종 보고서 해시와 일치한다. 제품 registry/DB·일반 사용자 참여 명령/설정 UI와 native 전송의 원자적 잠금을 검증한 것은 아니다.
+- 이번 shell 전체는 첫 실행 5개+최종 8개=13개다. 진단과 이전 표시 실패 3개는 shell 0개다. 관측한 자체 UUID 7개 중 rollout이 있는 3개에서 user prompt 이벤트·assistant response item·agent message는 모두 0개였다. shell 결과는 user-role response item 13개로 기록됐다. 이 기록과 `task_complete`를 provider 입력/assistant 업무 완료로 집계하지 않는다. 누적 provider 입력/종료 답변은 54개/47개로 유지하고 내부 HTTP 모델 요청 수는 미측정이다. 결과 불명 전송을 재시도하지 않았다. [입력 집계](resume-input-ledger-current.json).
+- 최종/실패/진단의 자체 pane/server 종료·임시 디렉터리 제거·CLI 해시 일치/공유 daemon 보존은 모두 true다. 보고서에 PID가 기록된 10개의 부재도 후속 확인했다. 현재 CLI 전후 SHA256은 `97bc82fd46f117cf10efb95e6ff0c81dc4784f5797bcdc2cb75093ba09e4def0`이다. 초기 미검증 보고서 3개와 WIP 대조를 덮어쓰지 않았다. [후속 대조](codex-session-flow-summary-current.json)에 원본 보고서 6개/최종 소스·입력 집계 해시·정리·자체 기록·Python 3.9 문법을 남겼다.
+- 마무리 검사에서 변경 Python 3개의 Python 3.9 문법, 원본/파생·입력 집계 JSON 5개, 로컬 Markdown 링크 286개, 기준 문서 ID 165개의 정의/참조와 whitespace를 확인했다. Phase 0 종료 전이므로 `Files:` 블록은 추가하지 않았다.
+- [공식 hooks 문서](https://learn.chatgpt.com/docs/hooks)의 정의별 신뢰와 [공식 app-server 문서](https://learn.chatgpt.com/docs/app-server)의 명시적 user shell 경로를 다시 확인했다. 0.167.2에서 생성한 schema의 `hooks/list`는 `currentHash`/`trustStatus`/`sourcePath` 등의 메타데이터를 제공한다. schema 생성은 실행·신뢰 완료 근거가 아니다. 진단 schema는 `/tmp/wmux-codex-schema-20261113`이며 다른 PC에는 필요 시 `codex app-server generate-json-schema --experimental --out <임시 경로>`로 다시 만든다. 기존 hooks의 포괄적 신뢰 우회로 실제 검증을 대체하지 않는다.
+- 다음 범위는 Codex의 소유 hook 정의별 검토/신뢰·설정 보존·실행 중 적용/제거/재적용과 Antigravity의 모델 없는 세션 명령·실제 대화 전환이다. Claude `/resume`·제품 영속 가입/보류·native dispatch ID/멱등성·상태/논리적 업무 완료/재시작 복구와 Ghostty 사용자 확인도 남아 있다. Phase 0은 계속 진행 중이며 Phase 1에는 진입하지 않았다.

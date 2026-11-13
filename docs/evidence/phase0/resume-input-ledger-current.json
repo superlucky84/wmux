@@ -88,7 +88,11 @@
     "claude-session-shell-join-leave-and-fixture-rejoin",
     "claude-live-project-hook-setup-remove-reapply",
     "claude-real-clear-native-binding-lifetime",
-    "session-command-ancestry-file-and-prompt-gate-tests"
+    "session-command-ancestry-file-and-prompt-gate-tests",
+    "codex-owned-shell-daemon-chain-and-membership-epochs",
+    "codex-real-new-same-worktree-binding-lifetime",
+    "codex-native-switch-menu-diagnostic",
+    "codex-location-choice-composer-regressions"
   ],
   "http_model_request_count": "not_measured",
   "counters_are_inference_request_counts": false,
@@ -103,6 +107,23 @@
     "additional_confirmed_provider_fixture_inputs": 0,
     "additional_ended_replies": 0,
     "scope": "owned shell-mode commands only; false respondToBashCommands and explicit prompt gate; fixture membership",
+    "http_model_request_count": "not_measured",
+    "retry_of_unknown_provider_delivery": 0
+  },
+  "codex_session_flow_local_commands": {
+    "reports": [
+      "codex-session-flow-initial-current.json",
+      "codex-session-flow-shell-visible-current.json",
+      "codex-session-flow-input-diagnostic-current.json",
+      "codex-session-flow-new-status-initial-current.json",
+      "codex-native-switch-diagnostic-current.json",
+      "codex-session-flow-current.json"
+    ],
+    "final_local_shell_commands": 8,
+    "all_attempts_local_shell_commands": 13,
+    "additional_confirmed_provider_fixture_inputs": 0,
+    "additional_ended_replies": 0,
+    "scope": "owned shell-mode commands and actual /new; fixture membership only; no provider prompt or peer send",
     "http_model_request_count": "not_measured",
     "retry_of_unknown_provider_delivery": 0
   }

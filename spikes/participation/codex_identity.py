@@ -6,6 +6,12 @@ from binding import BindingError, NativeIdentity, check_native
 
 
 SESSION = re.compile(r"(?m)^\s*Session:\s*([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\s*$")
+NEW_LOCATION_PROMPT = "Where should the new conversation run?"
+
+
+def current_worktree_choice(screen):
+    return (NEW_LOCATION_PROMPT in screen
+            and re.search(r"(?m)^\s*›\s*1\. Use current Git worktree\s{2,}Keep using the current working directory\s*$", screen) is not None)
 
 
 def status_id(screen):
@@ -16,9 +22,13 @@ def status_id(screen):
 
 
 def composer(screen):
+    if NEW_LOCATION_PROMPT in screen or "Where should the forked conversation run?" in screen:
+        return ""
     lines = screen.rstrip().splitlines()
     for index in range(len(lines) - 1, max(-1, len(lines) - 11), -1):
         if lines[index].lstrip().startswith("›"):
+            if re.match(r"\s*›\s*\d+\.\s", lines[index]):
+                return ""
             return "\n".join(lines[index:])
     return ""
 

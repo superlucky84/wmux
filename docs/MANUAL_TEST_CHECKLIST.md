@@ -1,7 +1,7 @@
 # wmux 수동 검증 체크리스트
 
 - 상태: 제품 수동 검증 미완료. Phase 0 부분 실증과 자동 검사 근거를 별도 기록하며, 아래 항목을 전체 합격으로 체크하지 않는다.
-- 갱신일 2026-11-12
+- 갱신일 2026-11-13
 - 연결 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [구현 계획](IMPLEMENT.md)
 - 첫 버전 항목은 출시 전 필수이며, 다음 단계·이후 확장은 해당 기능의 출시 전에 적용한다.
 
@@ -79,6 +79,8 @@
 2026-11-11 최신 부분 근거(M-02, M-17, M-18, M-19): Claude 2.1.311의 자체 TUI에서 세션 내부 참여/해제 의도·fixture 가입 세대·실제 `/clear`의 이전 결합 거절과 hooks 보존/제거/재적용을 최종 12개로 확인했다. 로컬 shell 명령 6개·provider 입력/assistant 답변 0개이며 단위 27개·자체 pane/server/임시 프로젝트 정리·전후 CLI 해시가 통과했다. 제품 registry·일반 사용자 UX와 다른 provider·`/resume`·설치 동시 쓰기/복구는 별도다. [최종 실행](evidence/phase0/claude-session-flow-current.json). [초기 미관측](evidence/phase0/claude-session-flow-initial-current.json)은 unverified로 보존한다.
 
 2026-11-12 중간 상태(M-02, M-18, M-19): Codex 후보 코드의 합성 단위 5개를 추가해 참여 검사 32개를 통과했다. 실제 TUI 시도 3개는 shell 입력 표시 판독에서 제출 전에 중단됐으며 각 자체 pane/server/디렉터리 정리와 공유 daemon/CLI 해시 보존은 true다. 빈 줄을 제외한 최종 판독 수정은 아직 native 재실행하지 않았다. 실제 shell 자식의 현재 ID·daemon 계보와 `/new`, hooks 설치/신뢰/재적용·Antigravity 후속 경로는 미검증으로 유지한다.
+
+2026-11-13 부분 결과(M-02, M-18): Codex 0.167.2의 자체 TUI에서 실제 shell의 현재 ID·소유 daemon 계보·프로젝트를 확인하고 참여/해제·제외/새 세대 재참여·같은 프로세스의 실제 `/new` 후 이전 결합 거절과 새 대화 명시 참여를 7개로 통과했다. 위치 선택은 정확한 현재 Git worktree 유지 항목만 허용했고 선택 메뉴에는 `/status`를 입력하지 않는 회귀를 추가했다. 최종 shell 8개·전체 시도 13개, provider 입력/assistant 응답 추가 0개다. 단위 34개·최종 소스 일치·전체 자체 자원 정리/공유 daemon 보존을 확인했다. 초기 3개 표시 실패와 이번 위치 선택 진단/실패는 unverified 이력으로 보존한다. 제품 registry·일반 사용자 참여 UX·Codex hooks 신뢰/적용/제거·Antigravity 후속과 M-19 전체는 남았다. [최종 실행](evidence/phase0/codex-session-flow-current.json), [후속 대조](evidence/phase0/codex-session-flow-summary-current.json).
 
 ## 첫 대체 버전
 

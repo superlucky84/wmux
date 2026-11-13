@@ -4,10 +4,32 @@ from unittest.mock import Mock
 import uuid
 
 from binding import BindingError, PaneIdentity
-from codex_identity import read_codex_identity, status_id, status_shapes
+from codex_identity import composer, current_worktree_choice, read_codex_identity, status_id, status_shapes
 
 
 class CodexIdentityTests(unittest.TestCase):
+    def test_native_location_dialog_is_not_a_composer_and_never_receives_status_input(self):
+        screen = ("Where should the new conversation run?\n"
+                  "› 1. Use current Git worktree  Keep using the current working directory\n"
+                  "  2. Create new Git worktree   Create a separate checkout\n\n  Enter select · Esc back\n")
+        self.assertTrue(current_worktree_choice(screen))
+        self.assertEqual("", composer(screen))
+        pane = PaneIdentity("/owned/socket", 1, 2, 40, "server", "%0", 42, "process", "/owned")
+        tmux = Mock(return_value=screen)
+        with self.assertRaisesRegex(BindingError, "^codex_fixture_composer_not_ready$"):
+            read_codex_identity(pane, tmux)
+        self.assertTrue(all(call.args[0] == "capture-pane" for call in tmux.call_args_list))
+
+    def test_location_confirmation_requires_known_prompt_and_selected_current_worktree(self):
+        selected = "› 1. Use current Git worktree  Keep using the current working directory"
+        for screen in (selected, "Where should the new conversation run?\n  " + selected.lstrip("› "),
+                       "Where should the forked conversation run?\n" + selected,
+                       "Where should the new conversation run?\n› 2. Create new Git worktree"):
+            with self.subTest(screen=screen):
+                self.assertFalse(current_worktree_choice(screen))
+                self.assertEqual("", composer(screen))
+        self.assertIn("› /status", composer("› /status\n\n  shortcuts\n" + "\n" * 30))
+
     def test_status_diagnostics_preserve_format_without_values(self):
         native_id = str(uuid.uuid4())
         shape = status_shapes("│ Session: " + native_id + " private@example.com token-secret │")[0]

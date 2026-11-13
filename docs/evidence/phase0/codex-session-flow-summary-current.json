@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "status": "codex_session_flow_and_postflight_verified",
+  "fixture_only": true,
+  "native_case_count": 7,
+  "participation_unit_tests": {
+    "command": "python3 -B -m unittest discover -s spikes/participation -p 'test_*.py'",
+    "passed": 34
+  },
+  "final_source_sha256": {
+    "binding.py": "33a710c2b4aaee26024deb5f5f2419d4b5e03efd5027ab418346f03439d2d47d",
+    "codex_identity.py": "db13e0ca1a0eb3d8c13ed41fbcc9101b89b6a18bae6930ea70fa6d218f5731a3",
+    "codex_session_command.py": "c3460866cc1044fbe5589d73e44807885064f0744979a880e51319a653462ddd",
+    "codex_session_flow_probe.py": "75ef5a4562fd8df3d50157f1819741e43decd2b966f6868a2e789a27be05d0b0",
+    "session_command.py": "1095e72874315228579fcdf33cf26a195d570301d21f49cc8de2548d58dc0ff0",
+    "probe.py": "d32a5c621f35204de6ed8d844ca6484fe85dae55fc4fcf8e9faba9756fbdf084"
+  },
+  "raw_report_sha256": {
+    "codex-session-flow-initial-current.json": "11c5fa7ff735f0a1f640bd9681d00557bd610902f0934af3e8f8e2623e9b3db0",
+    "codex-session-flow-shell-visible-current.json": "4d302249fe1f0efbddba28536af843f8197cc8ea378aed24743f3e8e87787a32",
+    "codex-session-flow-input-diagnostic-current.json": "3116be928ed1b992d2d1c3a1d9604e45bb3a5aebc58163640816e0bc5e285edc",
+    "codex-session-flow-new-status-initial-current.json": "72ab2b5b6ee654cef9afa93434cc51b364150a522a8649d356f7031403295f24",
+    "codex-native-switch-diagnostic-current.json": "344ba2f955807da0e471f8c9da4f7874a80b237180aef4f1fd8f5df7d3907cef",
+    "codex-session-flow-current.json": "ae1df9977735c97191a9d1ab00cb766295501c8237412957964357f57d35602e"
+  },
+  "final_local_shell_commands": 8,
+  "all_attempts_local_shell_commands": 13,
+  "provider_submissions": 0,
+  "new_ended_assistant_replies": 0,
+  "cumulative_confirmed_provider_fixture_inputs": 54,
+  "cumulative_ended_replies": 47,
+  "http_model_request_count": "not_measured",
+  "input_ledger_sha256": "a98de43776e96773cc3b88900dc0830c00e653c1ece8510caef75a6f7f1d6d48",
+  "binary_sha256": "97bc82fd46f117cf10efb95e6ff0c81dc4784f5797bcdc2cb75093ba09e4def0",
+  "binary_and_shared_daemon_preserved_all_attempts": true,
+  "owned_cleanup_verified_all_attempts": true,
+  "owned_pids_absent_postflight": [
+    4085,
+    4087,
+    25746,
+    25747,
+    30472,
+    30473,
+    57735,
+    57736,
+    88208,
+    88209
+  ],
+  "fixture_transcript_counts": [
+    {
+      "native_id": "01a1c9f1-dea5-73d0-80b7-10444244f801",
+      "transcript_files": 0,
+      "assistant_response_items": 0,
+      "user_prompt_events": 0,
+      "agent_message_events": 0,
+      "user_role_response_items": 0
+    },
+    {
+      "native_id": "01a1c9f5-296c-74d0-8c48-89fefad33a81",
+      "transcript_files": 0,
+      "assistant_response_items": 0,
+      "user_prompt_events": 0,
+      "agent_message_events": 0,
+      "user_role_response_items": 0
+    },
+    {
+      "native_id": "01a1c9f7-75af-76c3-913d-35659dbf409b",
+      "transcript_files": 0,
+      "assistant_response_items": 0,
+      "user_prompt_events": 0,
+      "agent_message_events": 0,
+      "user_role_response_items": 0
+    },
+    {
+      "native_id": "01a1d285-ad0a-7392-a3d7-ef889a61dc66",
+      "transcript_files": 1,
+      "assistant_response_items": 0,
+      "user_prompt_events": 0,
+      "agent_message_events": 0,
+      "user_role_response_items": 5
+    },
+    {
+      "native_id": "01a1d286-ef57-7920-84a7-68ce3f0f94b2",
+      "transcript_files": 0,
+      "assistant_response_items": 0,
+      "user_prompt_events": 0,
+      "agent_message_events": 0,
+      "user_role_response_items": 0
+    },
+    {
+      "native_id": "01a1d297-099e-7c51-b72f-68738056d8f5",
+      "transcript_files": 1,
+      "assistant_response_items": 0,
+      "user_prompt_events": 0,
+      "agent_message_events": 0,
+      "user_role_response_items": 5
+    },
+    {
+      "native_id": "01a1d297-204c-7a30-93bb-4b50e0f14dcb",
+      "transcript_files": 1,
+      "assistant_response_items": 0,
+      "user_prompt_events": 0,
+      "agent_message_events": 0,
+      "user_role_response_items": 3
+    }
+  ],
+  "transcript_count_scope": "exact observed native IDs only; empty no-shell fixtures may have no rollout; local shell results are user-role messages, not provider prompt events",
+  "python39_ast_checked": [
+    "spikes/participation/codex_identity.py",
+    "spikes/participation/codex_session_flow_probe.py",
+    "spikes/participation/test_codex_identity.py"
+  ],
+  "product_membership_registry_verified": false,
+  "hooks_trust_and_runtime_verified": false,
+  "antigravity_session_flow_verified": false,
+  "phase1_started": false,
+  "document_checks": {
+    "local_markdown_links": 286,
+    "defined_ids": 165,
+    "all_id_references_resolve": true,
+    "checked_json_files": [
+      "codex-native-switch-diagnostic-current.json",
+      "codex-session-flow-current.json",
+      "codex-session-flow-new-status-initial-current.json",
+      "codex-session-flow-summary-current.json",
+      "resume-input-ledger-current.json"
+    ],
+    "git_diff_check": "passed"
+  }
+}

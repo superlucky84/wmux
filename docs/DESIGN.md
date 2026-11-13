@@ -1,7 +1,7 @@
 # wmux 설계 초안
 
 - 상태: 설계 초안과 Phase 0 진단·TUI·Codex 대기열 실증 도구 구현. 자동 전달·공유·예약의 제품 구현은 아직 없다. 문서·도움말·메타데이터 확인과 실제 작업 제어 검증을 구분한다.
-- 갱신일 2026-11-12
+- 갱신일 2026-11-13
 - 요구사항: [REQUIREMENTS.md](REQUIREMENTS.md)
 - 구현 계획: [IMPLEMENT.md](IMPLEMENT.md)
 - 검증 계획: [MANUAL_TEST_CHECKLIST.md](MANUAL_TEST_CHECKLIST.md)
@@ -325,6 +325,10 @@ hook 설정 실증은 JSON의 기존 이벤트 배열에 소유 handler만 추�
 2026-11-12 중간 구현: `codex_session_command.py`는 명시 `/status` 결합과 shell 자식의 `CODEX_THREAD_ID`, daemon 실행 계보·현재 cwd, 가입/pane/endpoint 전후 관측을 대조하는 후보 코드다. 공유 daemon의 공개 socket 경로는 실제 Unix socket의 symlink였으므로 alias와 실제 socket의 경로/dev/inode를 모두 고정한다. macOS SDK `sys/un.h`의 `SOL_LOCAL=0`/`LOCAL_PEERPID=2`로 지정 endpoint의 peer PID를 읽고 PID/시작 시각/UID를 고정한다. 이 kernel peer PID 조회 자체는 호스트에서 확인했다. shell 자식이 실제로 이 daemon의 자손이며 현재 ID를 제공하는지는 아직 검증하지 못했으므로 참여 지원으로 표시하지 않는다.
 
 `codex_session_flow_probe.py`의 실제 세 시도는 `shell_command_not_visible`로 제출 전에 중단됐다. 별도 진단에서 자체 명령/결과 파일 표식은 화면에 있었지만 아래의 빈 줄 때문에 마지막 20줄 판독에서 빠진 것을 확인했다. 현재 판독은 `rstrip()` 후 마지막 20줄을 검사한다. 수정본 native 실행은 중단됐고 최종 성공 보고서는 없다. 합성 단위 5개를 추가한 참여 검사 총 32개 통과와 실제 native 참여/대화 전환의 미검증을 구분한다. hooks 신뢰/설정 설치·Antigravity 후속 실증은 아직 시작하지 않았다.
+
+2026-11-13 Codex 0.167.2 보강 기준: 첫 shell 참여/해제·재참여의 실제 ID/daemon 계보를 확인했지만 `/new`의 실행 위치 선택을 입력창으로 오인해 후속 `/status` 표시 확인에서 중단됐다. 자체 fixture의 `Where should the new conversation run?`와 선택된 `Use current Git worktree`/현재 디렉터리 유지 설명을 모두 확인한 경우에만 Enter로 현재 작업 위치를 유지한다. 숫자가 붙은 선택 행은 composer로 인정하지 않고, 이전 status ID가 화면에서 사라진 실제 새 입력창을 확인한 뒤 새 `/status`를 한 번 제출한다. 임의 사용자 pane 자동 선택·worktree 생성·전역 설정 변경에는 사용하지 않는다. 초기 실패와 모델 없는 별도 진단은 보존한다. M-02, M-18.
+
+보강 후 [최종 native 실행](evidence/phase0/codex-session-flow-current.json)은 7개를 통과했다. 명시 `/status`와 실제 shell의 `CODEX_THREAD_ID`/daemon 자손 계보·cwd·가입/pane/소유 endpoint 전후 검사를 연결했다. 같은 pane/PID/시작 시각에서 실제 `/new` 뒤 이전 결합은 관제 측과 세션 명령 모두 `native_binding_changed`로 거절했다. fixture 세대 2/비활성·3/재참여·4/대화 변경 후 보류·5/새 대화 명시 참여를 확인했다. 숫자 선택 행·정확한 현재 worktree 선택·선택창에서 status 무입력의 회귀 2개를 추가해 단위 34개 통과다. 최종 shell 8개, 실패 실행까지 전체 13개이며 자체 기록의 prompt 이벤트/assistant 응답은 0개다. shell 결과는 user-role 기록으로 남으므로 이를 provider 입력으로 집계하지 않는다. 소스/보고서·바이너리·정리·입력 집계는 [후속 대조](evidence/phase0/codex-session-flow-summary-current.json)를 따른다. hooks의 정의별 신뢰/실행 중 적용·제거/재적용과 Antigravity 후속 흐름은 미검증이다. M-02, M-18, M-19.
 
 제외는 가입 세대를 변경하고 새로운 전달 권한을 해제한다. 실행 중인 에이전트는 계속 사용한다. 제외된 대상을 참조하는 미전달 지시와 규칙은 이유를 표시해 보류한다. 이전 가입에서 생성한 전송은 재초대 후 자동 실행하지 않는다. 이미 공급자에 접수된 작업은 회수 성공을 확인하지 않는 한 취소됐다고 표시하지 않는다.
 

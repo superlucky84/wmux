@@ -16,7 +16,7 @@ import time
 import uuid
 
 from binding import BindingError, Membership, capture_pane, make_binding, recheck
-from codex_identity import composer, read_codex_identity
+from codex_identity import composer, current_worktree_choice, read_codex_identity
 from codex_session_command import endpoint_owner
 from probe import file_digest, private_json, process_stopped, tmux_for
 from session_command import read_private, write_result
@@ -149,8 +149,14 @@ def main():
                 tmux("send-keys", "-t", pane_id, "-l", "--", "/new")
                 wait(lambda: "/new" in composer(screen()), "new_command_not_visible", 5)
                 tmux("send-keys", "-t", pane_id, "Enter")
-                wait(lambda: "/new" not in composer(screen()) and ready(), "new_command_not_consumed")
-                time.sleep(1)
+                wait(lambda: current_worktree_choice(screen()) or (native.native_id not in screen() and ready()),
+                     "new_location_or_fresh_composer_not_observed")
+                if current_worktree_choice(screen()):
+                    if pane() != initial_pane:
+                        raise BindingError("owned_keyboard_target_changed")
+                    tmux("send-keys", "-t", pane_id, "Enter")
+                    report["new_location_selection"] = "current_git_worktree"
+                wait(lambda: native.native_id not in screen() and ready(), "new_composer_not_ready")
                 changed = status()
                 if changed.native_id == native.native_id or pane() != initial_pane:
                     raise BindingError("new_conversation_not_distinct_in_same_process")
