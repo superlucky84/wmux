@@ -1,7 +1,7 @@
 # wmux 수동 검증 체크리스트
 
 - 상태: 제품 수동 검증 미완료. Phase 0 부분 실증과 자동 검사 근거를 별도 기록하며, 아래 항목을 전체 합격으로 체크하지 않는다.
-- 갱신일 2026-11-13
+- 갱신일 2026-11-15
 - 연결 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [구현 계획](IMPLEMENT.md)
 - 첫 버전 항목은 출시 전 필수이며, 다음 단계·이후 확장은 해당 기능의 출시 전에 적용한다.
 
@@ -81,6 +81,8 @@
 2026-11-12 중간 상태(M-02, M-18, M-19): Codex 후보 코드의 합성 단위 5개를 추가해 참여 검사 32개를 통과했다. 실제 TUI 시도 3개는 shell 입력 표시 판독에서 제출 전에 중단됐으며 각 자체 pane/server/디렉터리 정리와 공유 daemon/CLI 해시 보존은 true다. 빈 줄을 제외한 최종 판독 수정은 아직 native 재실행하지 않았다. 실제 shell 자식의 현재 ID·daemon 계보와 `/new`, hooks 설치/신뢰/재적용·Antigravity 후속 경로는 미검증으로 유지한다.
 
 2026-11-13 부분 결과(M-02, M-18): Codex 0.167.2의 자체 TUI에서 실제 shell의 현재 ID·소유 daemon 계보·프로젝트를 확인하고 참여/해제·제외/새 세대 재참여·같은 프로세스의 실제 `/new` 후 이전 결합 거절과 새 대화 명시 참여를 7개로 통과했다. 위치 선택은 정확한 현재 Git worktree 유지 항목만 허용했고 선택 메뉴에는 `/status`를 입력하지 않는 회귀를 추가했다. 최종 shell 8개·전체 시도 13개, provider 입력/assistant 응답 추가 0개다. 단위 34개·최종 소스 일치·전체 자체 자원 정리/공유 daemon 보존을 확인했다. 초기 3개 표시 실패와 이번 위치 선택 진단/실패는 unverified 이력으로 보존한다. 제품 registry·일반 사용자 참여 UX·Codex hooks 신뢰/적용/제거·Antigravity 후속과 M-19 전체는 남았다. [최종 실행](evidence/phase0/codex-session-flow-current.json), [후속 대조](evidence/phase0/codex-session-flow-summary-current.json).
+
+2026-11-15 hooks 부분 결과(M-02, M-18, M-19): 별도 CLI 0.167.2 app-server에서 정확한 요청별 hook 신뢰·정의 변경 뒤 차단/재검토·실행 중 파일 편집 후 새 thread 적용·기존/추가 hook과 설정 보존·제거/재적용·비활성화를 11개로 확인했다. SessionStart 완료 16개와 prompt 차단 10개를 native/collector 양쪽에서 대조했다. 로컬 모델 목록 GET 11개·추론 요청 0개, 외부 provider 입력/답변 추가 0개다. 단위 42개·전역 설정 보존·소유 app-server/HTTP 서버 종료·소유 프로젝트 설정/임시 디렉터리 제거·공유 daemon 0.169.0 보존을 확인했다. CLI `/hooks` 조작·영속 신뢰/설치 복구·같은 loaded thread 갱신·공유 0.169.0의 hooks와 Antigravity는 합격 범위에 포함하지 않는다. [최종 실행](evidence/phase0/codex-hooks-runtime-current.json), [후속 대조](evidence/phase0/codex-hooks-summary-current.json).
 
 ## 첫 대체 버전
 
@@ -226,6 +228,7 @@ Refs: RQ-03, RQ-24, RQ-32, UC-16
 
 - [ ] 정상 설치, CLI 누락, hooks 미설정, 적용 대기, tmux 연결 실패를 확인한다. 기존 사용자 hooks가 있는 설정에서 setup과 제거를 수행한다.
 - [x] 자체 Claude 프로젝트에서 hooks 추가·중복 설치·실행 중 적용 관측·제거·재설치를 확인한다. 설치 중 추가된 사용자 설정과 hook을 제거 뒤에도 보존하고, 기억한 설치 내역의 수정/누락/중복된 소유 handler와 잘못된 설정은 충돌로 남긴다. 파일 저장만으로 적용 완료를 표시하지 않는다.
+- [x] 자체 Codex 0.167.2 app-server의 요청별 신뢰 경로에서 미신뢰 보류·정확한 hash 실행·변경 후 재검토·제거/재적용과 기존 설정 보존을 확인한다. 소유 loopback provider와 native prompt 차단을 대조하며 CLI의 영속 신뢰 UX와 구분한다.
 - 합격 기준: 원인·조치가 구분되고 wmux 소유 항목만 변경한다. 기존 설정과 대화를 지우지 않는다.
 
 ### M-20. Homebrew private 설치

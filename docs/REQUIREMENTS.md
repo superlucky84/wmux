@@ -1,7 +1,7 @@
 # tmux 기반 AI 세션 관제 도구 — 요구사항
 
 - 상태: Phase 0 진단·TUI 실증 진행 중. 제품의 자동 전달·공유·예약 제어 구현과 필수 연동 검증은 아직 완료하지 않았다.
-- 최종 갱신일 2026-11-13
+- 최종 갱신일 2026-11-15
 - 프로젝트 이름: 미정
 - GitHub 저장소: `superlucky84/wmux` (private).
 - 문서 위치: `docs/REQUIREMENTS.md` — 사용자가 선택한 프로젝트 전체 요구사항의 기준 문서.
@@ -105,6 +105,7 @@
 - Codex/Antigravity 후속 기준: 자체 TUI가 제공하는 로컬 명령 경로부터 모델 입력 없이 확인한다. Codex 공유 daemon의 명령 자식은 TUI의 직접 자손이 아닐 수 있으므로 실제 실행 주체·현재 대화 ID·소유 endpoint를 함께 대조한다. 환경 변수만으로 참여를 승인하지 않는다. 실제 대화 전환 뒤 이전 요청은 거절하고 명시적 새 참여를 확인한다. hooks의 신뢰/적용 대기와 native 실행 확인을 구분하며 기존 전역 설정·공유 daemon을 보존한다(M-02, M-18, M-19).
 - 2026-11-12 중간 상태: Codex 명령의 현재 대화 ID·daemon 실행 계보·소유 endpoint·가입 세대를 검증하는 fixture 코드와 합성 단위 검사를 추가했다. 참여 단위 32개는 통과했지만 실제 TUI 세 번은 shell 입력 표시 판독에서 제출 전에 중단됐다. 화면 아래 빈 줄을 제외하도록 수정한 최종 판독 코드는 아직 native 재실행하지 않았다. 실제 참여·`/new`·hooks 적용/제거와 Antigravity 후속 경로는 미검증이다. [중간 실증 기록](evidence/phase0/RESULTS.md).
 - 2026-11-13 부분 결과: Codex CLI/공유 daemon 0.167.2에서 실제 shell 자식의 현재 ID·소유 daemon 계보를 대조하고 참여/해제·제외/새 가입 세대·같은 프로세스의 실제 `/new` 후 이전 결합 거절을 native 7개로 확인했다. `/new`의 실행 위치 선택은 자체 fixture에서 현재 Git worktree 유지로 한정했다. 최종 로컬 shell 명령 8개·provider 입력/assistant 응답 추가 0개이며 단위 34개·자원 정리·공유 daemon/CLI 해시 보존을 확인했다. 가입 상태는 fixture이고 제품 registry·hooks 신뢰/적용·Antigravity 후속 경로는 별도다. [최종 실행](evidence/phase0/codex-session-flow-current.json), [후속 대조](evidence/phase0/codex-session-flow-summary-current.json).
+- 2026-11-15 hooks 부분 결과: 별도 Codex CLI 0.167.2 app-server에서 요청별 정확한 hook key/hash 신뢰·미신뢰 보류·설치/중복 방지·정의 변경 후 차단/재검토·기존/추가 hook과 설정 보존·제거/재적용·요청별 비활성화를 11개로 확인했다. 실제 SessionStart 16개·UserPromptSubmit 차단 10개와 실제 자식 계보/cwd를 대조했다. 인증 없는 소유 loopback 거절 provider에서 모델 목록 GET 11개·추론 요청 0개였고 외부 provider 입력/답변 추가는 0개다. 단위 42개·설정 보존/소유 서버 정리·공유 daemon 0.169.0 보존을 확인했다. CLI `/hooks` 조작·영속 신뢰 설치/복구·이미 로드된 같은 thread의 갱신은 별도이며, 이 결과를 공유 daemon 0.169.0 hooks 합격으로 표시하지 않는다. [최종 실행](evidence/phase0/codex-hooks-runtime-current.json), [후속 대조](evidence/phase0/codex-hooks-summary-current.json).
 - 미정: 서비스별 연결 근거, 기존 세션에서 필요한 설정의 적용 시점과 초대 UI·명령의 세부 절차.
 
 ### RQ-03. 서로 다른 AI 서비스 연결

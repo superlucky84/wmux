@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-15",
+  "status": "codex_hooks_runtime_and_postflight_verified",
+  "fixture_only": true,
+  "scope": "private CLI 0.167.2 stdio runtime and request-scoped hook hashes; not shared daemon 0.169.0 hooks or CLI trust UI",
+  "checks": 11,
+  "unit_tests": {
+    "command": "python3 -B -m unittest discover -s spikes/participation -p 'test_*.py'",
+    "passed": 42,
+    "test_source_sha256": "01b4c9bed398cd5cef18d2be5d90c4727a65b160260a5ce2bece2787566ef909"
+  },
+  "final_source_sha256": {
+    "codex_hooks_probe.py": "e53463375b014a6818b13961688e394455b4cbb1e1b269f0e728e7539e514819",
+    "codex_hooks_runtime.py": "6c78527055cb08f0a92a8bde92a3ab24b99730dc607273501fee53139a21b399",
+    "codex_fixture_hook.py": "9ac012d56c31856b121f2563152767a4268dc8975ba6055a4503b20ff29c6d5a",
+    "hook_settings.py": "dcbcdd9acd6ee9d66f80b7450061308c133944441703084bbaf2e7287914f8f3",
+    "session_command.py": "1095e72874315228579fcdf33cf26a195d570301d21f49cc8de2548d58dc0ff0",
+    "codex_session_command.py": "c3460866cc1044fbe5589d73e44807885064f0744979a880e51319a653462ddd",
+    "codex_session_flow_probe.py": "75ef5a4562fd8df3d50157f1819741e43decd2b966f6868a2e789a27be05d0b0",
+    "probe.py": "d32a5c621f35204de6ed8d844ca6484fe85dae55fc4fcf8e9faba9756fbdf084"
+  },
+  "raw_report_sha256": {
+    "codex-hooks-metadata-current.json": "49a1177495d5ad33bfdf77efbb6552db512867383404361bda7fea6e7bc1a8c9",
+    "codex-hooks-runtime-initial-current.json": "bcca785eb843fca23f38efcacee19e2f395120b3c1ef18cc09fda5b6d5424c8b",
+    "codex-hooks-runtime-diagnostic-current.json": "3416232914eb9eb4dc5e13aecc544e2927e625c06310c55763e108c507cf974b",
+    "codex-hooks-runtime-nested-current.json": "1bcfb4a0d977982ebab1a35c1c61422f09a71380bbc262bff04c2060bda4adff",
+    "codex-hooks-runtime-shell-current.json": "e139449e7aacfb3007c1b93719e49deed96a5460ca033b6931961767a4fb8f8f",
+    "codex-hooks-runtime-guarded-current.json": "062e6c56a23536839e3894c230f30135e6261cb25c9081925035d3cb8f17b4f4",
+    "codex-hooks-resume-preflight-current.json": "303b0624674a7a6f04572dd4894a5587e18df18e457d4fa4c1c0261d8797f711",
+    "codex-hooks-runtime-current.json": "189695ebcc9bda27ee505c08cc6a132c5782f695ea3b315004aeea8a25926319"
+  },
+  "input_ledger_sha256": "4247de5f0d2ae32adc645572f1a0cff7efa92d125de88c24db94cf9dcfc3992c",
+  "final_guarded_turn_requests": 10,
+  "all_attempts_guarded_turn_requests": 20,
+  "all_attempts_local_shell_commands_submitted": 2,
+  "native_prompt_blocked_count": 10,
+  "native_session_start_completed_count": 16,
+  "final_local_http_routes": {
+    "GET /v1/models": 11
+  },
+  "final_local_inference_requests": 0,
+  "earlier_guarded_http_routes": "unrecorded; original unverified status preserved",
+  "provider_submissions": 0,
+  "new_ended_assistant_replies": 0,
+  "cumulative_confirmed_provider_fixture_inputs": 54,
+  "cumulative_ended_replies": 47,
+  "http_model_request_count": "not_measured_globally",
+  "owned_server_pids_absent_postflight": [
+    11751,
+    29756,
+    47169,
+    64148,
+    77160,
+    91161,
+    96864
+  ],
+  "own_temporary_directories_and_project_config_removed": true,
+  "global_settings_preserved_each_attempt": true,
+  "final_global_setting_sha256": {
+    "/Users/n250109005/.codex/config.toml": "691eee8b5c0bc814b7356a7ad5da2795f0779c24492e7aea4524c617b3a39447",
+    "/Users/n250109005/.codex/hooks.json": "c3a29925bd56b152cae134c28fba0092582b7031b41ebe455ddbc97a99853f65"
+  },
+  "final_binary_sha256": "97bc82fd46f117cf10efb95e6ff0c81dc4784f5797bcdc2cb75093ba09e4def0",
+  "shared_daemon_preserved_each_attempt": true,
+  "final_private_cli_version": "codex-cli 0.167.2",
+  "final_monitored_shared_daemon_version": {
+    "status": "running",
+    "socketPath": "/Users/n250109005/.codex/app-server-control/app-server-control.sock",
+    "cliVersion": "0.167.2",
+    "appServerVersion": "0.169.0"
+  },
+  "python39_ast_checked": [
+    "codex_hooks_probe.py",
+    "codex_hooks_runtime.py",
+    "codex_fixture_hook.py",
+    "test_codex_hooks.py"
+  ],
+  "cli_hooks_ui_verified": false,
+  "persistent_trust_installation_verified": false,
+  "same_loaded_thread_reconfiguration_verified": false,
+  "production_membership_registry_verified": false,
+  "phase1_started": false,
+  "document_checks": {
+    "local_markdown_links": 304,
+    "defined_ids": 165,
+    "all_references_resolve": true,
+    "checked_json_files": [
+      "docs/evidence/phase0/resume-input-ledger-current.json",
+      "docs/evidence/phase0/codex-hooks-metadata-current.json",
+      "docs/evidence/phase0/codex-hooks-resume-preflight-current.json",
+      "docs/evidence/phase0/codex-hooks-runtime-current.json",
+      "docs/evidence/phase0/codex-hooks-runtime-diagnostic-current.json",
+      "docs/evidence/phase0/codex-hooks-runtime-guarded-current.json",
+      "docs/evidence/phase0/codex-hooks-runtime-initial-current.json",
+      "docs/evidence/phase0/codex-hooks-runtime-nested-current.json",
+      "docs/evidence/phase0/codex-hooks-runtime-shell-current.json",
+      "docs/evidence/phase0/codex-hooks-summary-current.json"
+    ],
+    "git_diff_check": "passed"
+  }
+}

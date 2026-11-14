@@ -92,7 +92,11 @@
     "codex-owned-shell-daemon-chain-and-membership-epochs",
     "codex-real-new-same-worktree-binding-lifetime",
     "codex-native-switch-menu-diagnostic",
-    "codex-location-choice-composer-regressions"
+    "codex-location-choice-composer-regressions",
+    "codex-hook-metadata-and-definition-hash-review",
+    "codex-private-request-scoped-hook-runtime-and-config-preservation",
+    "codex-prompt-gate-with-denied-local-provider",
+    "codex-private-runtime-keeps-different-version-shared-daemon"
   ],
   "http_model_request_count": "not_measured",
   "counters_are_inference_request_counts": false,
@@ -125,6 +129,30 @@
     "additional_ended_replies": 0,
     "scope": "owned shell-mode commands and actual /new; fixture membership only; no provider prompt or peer send",
     "http_model_request_count": "not_measured",
+    "retry_of_unknown_provider_delivery": 0
+  },
+  "codex_hooks_flow": {
+    "reports": [
+      "codex-hooks-metadata-current.json",
+      "codex-hooks-runtime-initial-current.json",
+      "codex-hooks-runtime-diagnostic-current.json",
+      "codex-hooks-runtime-nested-current.json",
+      "codex-hooks-runtime-shell-current.json",
+      "codex-hooks-runtime-guarded-current.json",
+      "codex-hooks-resume-preflight-current.json",
+      "codex-hooks-runtime-current.json"
+    ],
+    "final_checks": 11,
+    "final_guarded_native_turn_requests": 10,
+    "all_attempts_guarded_native_turn_requests": 20,
+    "all_attempts_local_shell_commands_submitted": 2,
+    "additional_confirmed_provider_fixture_inputs": 0,
+    "additional_ended_replies": 0,
+    "final_local_model_catalog_get_requests": 11,
+    "final_local_inference_requests": 0,
+    "earlier_guarded_attempt_local_http_requests_with_unrecorded_routes": 11,
+    "scope": "own ephemeral threads; exact request config trust; native prompt gate; auth-free denied loopback provider; no CLI trust UI or persisted trust",
+    "http_model_request_count": "not_measured_globally",
     "retry_of_unknown_provider_delivery": 0
   }
 }

@@ -1,7 +1,7 @@
 # wmux 설계 초안
 
 - 상태: 설계 초안과 Phase 0 진단·TUI·Codex 대기열 실증 도구 구현. 자동 전달·공유·예약의 제품 구현은 아직 없다. 문서·도움말·메타데이터 확인과 실제 작업 제어 검증을 구분한다.
-- 갱신일 2026-11-13
+- 갱신일 2026-11-15
 - 요구사항: [REQUIREMENTS.md](REQUIREMENTS.md)
 - 구현 계획: [IMPLEMENT.md](IMPLEMENT.md)
 - 검증 계획: [MANUAL_TEST_CHECKLIST.md](MANUAL_TEST_CHECKLIST.md)
@@ -329,6 +329,16 @@ hook 설정 실증은 JSON의 기존 이벤트 배열에 소유 handler만 추�
 2026-11-13 Codex 0.167.2 보강 기준: 첫 shell 참여/해제·재참여의 실제 ID/daemon 계보를 확인했지만 `/new`의 실행 위치 선택을 입력창으로 오인해 후속 `/status` 표시 확인에서 중단됐다. 자체 fixture의 `Where should the new conversation run?`와 선택된 `Use current Git worktree`/현재 디렉터리 유지 설명을 모두 확인한 경우에만 Enter로 현재 작업 위치를 유지한다. 숫자가 붙은 선택 행은 composer로 인정하지 않고, 이전 status ID가 화면에서 사라진 실제 새 입력창을 확인한 뒤 새 `/status`를 한 번 제출한다. 임의 사용자 pane 자동 선택·worktree 생성·전역 설정 변경에는 사용하지 않는다. 초기 실패와 모델 없는 별도 진단은 보존한다. M-02, M-18.
 
 보강 후 [최종 native 실행](evidence/phase0/codex-session-flow-current.json)은 7개를 통과했다. 명시 `/status`와 실제 shell의 `CODEX_THREAD_ID`/daemon 자손 계보·cwd·가입/pane/소유 endpoint 전후 검사를 연결했다. 같은 pane/PID/시작 시각에서 실제 `/new` 뒤 이전 결합은 관제 측과 세션 명령 모두 `native_binding_changed`로 거절했다. fixture 세대 2/비활성·3/재참여·4/대화 변경 후 보류·5/새 대화 명시 참여를 확인했다. 숫자 선택 행·정확한 현재 worktree 선택·선택창에서 status 무입력의 회귀 2개를 추가해 단위 34개 통과다. 최종 shell 8개, 실패 실행까지 전체 13개이며 자체 기록의 prompt 이벤트/assistant 응답은 0개다. shell 결과는 user-role 기록으로 남으므로 이를 provider 입력으로 집계하지 않는다. 소스/보고서·바이너리·정리·입력 집계는 [후속 대조](evidence/phase0/codex-session-flow-summary-current.json)를 따른다. hooks의 정의별 신뢰/실행 중 적용·제거/재적용과 Antigravity 후속 흐름은 미검증이다. M-02, M-18, M-19.
+
+`478807e` 이후 Codex hooks 검증 계획: 기존 신뢰 테스트 폴더의 소유 `.codex` 설정에 한정해 기존 역할/소유 역할 hook을 구분하고, metadata의 key/currentHash와 검토한 고정 명령을 대조한다. 먼저 미신뢰 정의의 실행 보류를 확인하고 정확한 소유 정의만 신뢰한다. 전역 `hooks.state`·기존 hook/인증·공유 daemon을 보존한다. 가능한 경우 자체 app-server 프로세스/소유 thread와 요청별 config를 사용해 신뢰 상태를 격리하고, CLI `/hooks`의 사용자 조작과 native 실행 근거를 구분한다. SessionStart의 최소 ID/cwd·실제 부모 계보를 기록하며 파일 저장·metadata trusted·실제 이벤트 실행을 별도 판정한다. 제거/재적용·정의 해시 변경 뒤 재검토·기존 설정 보존을 모델 입력 없이 검증한다. 초기 경로가 지원되지 않으면 미검증 근거를 보존하고 신뢰 조건을 느슨하게 하지 않는다. M-02, M-18, M-19.
+
+후속 관측에 따라 fixture 경로를 보강한다. thread 생성과 고정 로컬 shell만으로는 trusted SessionStart의 실제 실행을 관측하지 못했다. 일반 입력 경로 검사는 별도 app-server의 provider를 인증 없는 소유 loopback 거절 서버로 고정하고, 검토한 UserPromptSubmit 차단 hook의 정확한 hash/신뢰 상태를 확인한 소유 thread에만 고정 진단 입력을 허용한다. 외부 모델 provider와 인증을 사용하지 않는다. 로컬 HTTP는 고정한 모델 목록 GET 경로와 추론/알 수 없는 경로를 대조하며 추론/알 수 없는 접수는 0개여야 합격이다. 차단된 native turn 요청 수·로컬 shell 수·provider 입력 수를 구분한다. 차단 hook의 기록 실패와 무관하게 block 결정을 반환하고, 다른 RPC/입력/대화·공유 daemon에는 이 경로를 허용하지 않는다.
+
+2026-11-15 서버 복구 후 전제: 설치 CLI 0.167.2와 공유 daemon 0.169.0이 다르다. 원래 공유 TUI 참여 probe의 동일 버전 조건은 유지한다. hooks의 별도 stdio app-server는 설치 CLI 바이너리로 실행하므로 공유 daemon과 같은 버전을 요구하지 않고, 공유 socket/소유 PID·시작 시각/버전의 전후 보존을 확인한다. 이 결과를 공유 daemon 0.169.0의 hooks 검증으로 표시하지 않으며 재시작/다운그레이드하지 않는다.
+
+실행 결과: [최종 hooks 실행](evidence/phase0/codex-hooks-runtime-current.json)의 native/config 11개·단위 42개를 통과했다. `thread/start.config`는 JSON의 중첩 `hooks.state`로 정확한 key/hash를 전달해야 했고 CLI용 dotted 문자열을 JSON 키로 전달한 초기 시도는 신뢰되지 않았다. 전역 상태를 쓰지 않고 소유 요청의 상태만 바꾸며, 상속된 사용자 hooks는 그 요청에서만 비활성화했다. 하나의 private app-server가 실행 중인 동안 프로젝트 설정을 바꾸고 새 ephemeral thread마다 적용을 확인했다. 미신뢰/이전 hash는 실행하지 않고 검토한 hash의 SessionStart만 실제 계보·cwd·native ID와 함께 기록했다. 수정된 소유 정의의 제거 충돌과 새 key의 재검토, 설치 중 추가한 fixture 사용자 hook/설정의 보존을 확인했다. 파일 저장·신뢰 metadata·실제 이벤트를 같은 의미로 다루지 않았다.
+
+일반 입력은 소유 provider와 정확한 차단 hook을 확인한 소유 thread에 고정 문자열만 허용한다. 최종 native UserPromptSubmit `blocked` 10개·SessionStart `completed` 16개와 collector 기록 26개를 대조했다. 로컬 HTTP는 `GET /v1/models` 11개이며 추론/알 수 없는 요청은 0개였다. 이전 guarded 실행은 11개 시나리오를 확인했지만 HTTP 경로를 기록하지 않아 unverified를 유지한다. 현재 결과로 이전 HTTP 경로를 추정하지 않는다. 최종 소스 8개·원본/중간 근거·입력 집계·설정/서버 정리는 [후속 대조](evidence/phase0/codex-hooks-summary-current.json)를 따른다. CLI `/hooks`의 영속 신뢰 UX·installer 동시 쓰기/중단 복구·같은 loaded thread의 즉시 재설정과 Antigravity 후속 경로는 남았다. M-02, M-18, M-19.
 
 제외는 가입 세대를 변경하고 새로운 전달 권한을 해제한다. 실행 중인 에이전트는 계속 사용한다. 제외된 대상을 참조하는 미전달 지시와 규칙은 이유를 표시해 보류한다. 이전 가입에서 생성한 전송은 재초대 후 자동 실행하지 않는다. 이미 공급자에 접수된 작업은 회수 성공을 확인하지 않는 한 취소됐다고 표시하지 않는다.
 

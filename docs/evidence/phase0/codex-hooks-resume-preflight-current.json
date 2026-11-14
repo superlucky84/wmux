@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "status": "unverified",
+  "date": "2026-11-15",
+  "fixture_started": false,
+  "reason": "shared_cli_daemon_version_mismatch",
+  "public_daemon_metadata": {
+    "status": "running",
+    "cliVersion": "0.167.2",
+    "appServerVersion": "0.169.0",
+    "socketPath": "/Users/n250109005/.codex/app-server-control/app-server-control.sock"
+  },
+  "source_sha256_before_preflight_fix": "83a300e68953a38aa7ce8dd75dd0e67cced07f61d01ae3dfdf05efd971105b65",
+  "provider_submissions": 0,
+  "guarded_turn_requests": 0,
+  "local_shell_commands_submitted": 0,
+  "final_runtime_report_created": false,
+  "owned_fixture_directories_observed": 0,
+  "owned_project_config_observed": false
+}

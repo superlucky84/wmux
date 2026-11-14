@@ -806,3 +806,41 @@ python3 -B spikes/participation/codex_session_flow_probe.py --project .cache/pha
 - 마무리 검사에서 변경 Python 3개의 Python 3.9 문법, 원본/파생·입력 집계 JSON 5개, 로컬 Markdown 링크 286개, 기준 문서 ID 165개의 정의/참조와 whitespace를 확인했다. Phase 0 종료 전이므로 `Files:` 블록은 추가하지 않았다.
 - [공식 hooks 문서](https://learn.chatgpt.com/docs/hooks)의 정의별 신뢰와 [공식 app-server 문서](https://learn.chatgpt.com/docs/app-server)의 명시적 user shell 경로를 다시 확인했다. 0.167.2에서 생성한 schema의 `hooks/list`는 `currentHash`/`trustStatus`/`sourcePath` 등의 메타데이터를 제공한다. schema 생성은 실행·신뢰 완료 근거가 아니다. 진단 schema는 `/tmp/wmux-codex-schema-20261113`이며 다른 PC에는 필요 시 `codex app-server generate-json-schema --experimental --out <임시 경로>`로 다시 만든다. 기존 hooks의 포괄적 신뢰 우회로 실제 검증을 대체하지 않는다.
 - 다음 범위는 Codex의 소유 hook 정의별 검토/신뢰·설정 보존·실행 중 적용/제거/재적용과 Antigravity의 모델 없는 세션 명령·실제 대화 전환이다. Claude `/resume`·제품 영속 가입/보류·native dispatch ID/멱등성·상태/논리적 업무 완료/재시작 복구와 Ghostty 사용자 확인도 남아 있다. Phase 0은 계속 진행 중이며 Phase 1에는 진입하지 않았다.
+
+## 478807e 이후 Codex 요청별 hook 신뢰와 실제 적용 — 2026-11-15
+
+사용자 요청으로 앞선 Codex 참여 검증 변경 13개를 `478807e` (`test: verify Codex session participation and native switch`)에 커밋했다. 원격보다 1개 앞선 clean 상태에서 hooks 후속을 시작했고 push는 요청되지 않았다. 로컬 `doc-driven-designer-v1`·공식 [hooks](https://learn.chatgpt.com/docs/hooks), [custom provider 설정](https://learn.chatgpt.com/docs/config-file/config-advanced), [인증 없는 provider](https://learn.chatgpt.com/docs/auth)를 대조했다.
+
+이번 범위는 별도 CLI 0.167.2 stdio app-server의 프로젝트 hook 설정과 요청별 정확한 key/hash 신뢰다. 기존 신뢰 테스트 폴더에 원래 `.codex`가 없을 때만 소유 설정을 생성하고, 설치한 파일의 현재 내용이 소유 값과 같을 때만 제거한다. 실제 사용자 전역 설정은 해시로 전후 보존을 확인했다. fixture의 기존 역할/설치 중 추가 역할 hook을 구분하고 상속된 사용자 hooks는 소유 요청에서만 비활성화했다. account 인증 파일·대화 내용은 직접 읽지 않았고 key/token을 저장하지 않았다. native `/hooks` 화면 조작이나 영속 신뢰 installer를 구현한 것은 아니다.
+
+- [메타데이터](codex-hooks-metadata-current.json) 조회는 별도 app-server에서 성공했고 공유 daemon/전역 설정을 유지했다. [초기](codex-hooks-runtime-initial-current.json), [진단](codex-hooks-runtime-diagnostic-current.json), [JSON 중첩 config](codex-hooks-runtime-nested-current.json), [로컬 shell](codex-hooks-runtime-shell-current.json)은 `owned_hook_runtime_events_missing`으로 unverified다. CLI용 dotted 키를 JSON config 키로 전달한 시도는 신뢰되지 않았고, 중첩 `hooks.state`로는 trusted가 관측됐다. 빈 thread 생성과 고정 `/usr/bin/true` 두 번만으로 SessionStart 실행을 관측하지 못했으며 해당 fixture를 다시 제출하지 않았다.
+- 일반 입력 경로는 별도 프로세스의 provider를 인증 없는 소유 loopback 거절 서버로 고정했다. 실제 thread 응답의 model/provider가 고정 값인지 확인하고, 정확한 신뢰 hash의 UserPromptSubmit guard가 활성인 소유 thread에만 `WMUX_OWNED_HOOK_GATE`를 허용한다. guard는 metadata 수집이 실패해도 block JSON을 반환한다. guard의 실제 native `blocked`까지 확인하고 로컬 provider의 추론/알 수 없는 HTTP 접수는 0개여야 합격이다. 모델 목록 GET과 추론 요청을 합산해 모델 실행으로 세지 않는다.
+- [guarded 중간 실행](codex-hooks-runtime-guarded-current.json)은 시나리오 11개·collector 이벤트 26개를 관측했으나 HTTP 11개의 경로를 남기지 않아 전체 unverified다. 이후 native hook 완료 상태·HTTP method/고정 route 분류를 추가했다. 서버 중단으로 실행 요청이 끝나지 않았고, 복구 시 최종 파일·임시 디렉터리·프로젝트 설정 부재와 과거 자체 PID 6개 부재를 확인했다. 최종 실행이 이미 완료됐다고 추정하지 않았다.
+- 복구 후 CLI 0.167.2·공유 daemon 0.169.0의 차이로 기존 동일 버전 전제가 fixture 시작 전에 차단됐다. [전제 확인](codex-hooks-resume-preflight-current.json)에 실제 공개 응답과 소스 해시·미실행을 기록했다. 공유 TUI 참여 probe의 동일 버전 조건은 유지하고, 별도 hooks app-server에서는 공유 daemon의 endpoint/PID/시작 시각/버전 보존만 감시하도록 분리했다. 공유 daemon을 시작/종료하거나 버전을 되돌리지 않았다.
+
+| 최종 native/config 검사 | 관측 결과 |
+| --- | --- |
+| 미신뢰 정의 | 기존 역할 SessionStart가 실행되지 않고 untrusted 유지 |
+| 검토한 hash | 정확한 key/hash만 trusted, 실제 자식 계보·cwd·native ID 일치 |
+| 실행 중 setup | 기존 역할 유지, 새 소유 hook은 검토 전 보류 |
+| 신뢰 후 적용 | 같은 private app-server의 새 thread에서 기존/소유 역할 모두 실행 |
+| 반복 setup | 동일 소유 group과 metadata entry가 하나씩 유지 |
+| 정의 변경 | 이전 hash는 modified로 보류, 이전 설치 내역의 제거는 충돌로 보존 |
+| 변경 후 재검토 | 새 hash를 검토한 요청에서만 수정된 hook 실행 |
+| 제거 | 설치 중 바뀐 fixture 사용자 설정·추가 hook 유지, 소유 hook 실행 0개 |
+| 재적용 대기 | 위치 변경으로 달라진 key는 새 검토 전 실행하지 않음 |
+| 재적용 후 실행 | 기존/추가/소유 역할 모두 실제 실행 |
+| 요청별 비활성화 | 소유 hook은 비활성, fixture 사용자 역할은 계속 실행 |
+
+```sh
+python3 -B -m unittest discover -s spikes/participation -p 'test_*.py'
+python3 -B spikes/participation/codex_hooks_probe.py --project .cache/phase0-codex/proj --output docs/evidence/phase0/codex-hooks-runtime-current.json
+```
+
+- [최종 실행](codex-hooks-runtime-current.json)은 native/config 11개를 통과했다. 새 ephemeral thread 10개에서 native SessionStart `completed` 16개·UserPromptSubmit `blocked` 10개와 collector 기록 26개를 대조했다. 모두 소유 server PID/시작 시각의 실제 자손이며 해당 프로젝트/native ID와 일치했다. `GET /v1/models` 11개는 로컬 거절 서버의 모델 목록 조회였고 추론/알 수 없는 요청은 0개였다. 현재 route 결과로 중간 실행의 미기록 HTTP 경로를 추정하지 않는다.
+- 단위 검사는 기존 34개+신규 8개=42개 통과다. 외부 thread/일반 모델·로그인·임의 shell RPC 차단, 정확한 JSON key/hash, 잘못된 source/command/hash 거절, 실제 부모 계보/cwd/프로세스 변경, symlink/짧은 로그 쓰기, 기존 프로젝트 설정 보존, metadata 실패 시에도 prompt 차단과 다른 버전 공유 daemon의 읽기 전용 감시를 검증했다.
+- 최종 guarded turn 요청은 10개, 두 guarded 시도 전체는 20개다. 앞선 shell 진단의 로컬 명령 제출은 2개다. 이 수를 실제 provider 입력/답변과 구분한다. 외부 provider 입력/종료 답변 추가 0개·기존 누적 54개/47개를 유지한다. 전체 세션의 내부 HTTP 모델 요청 수는 여전히 미측정이며 이번 최종 소유 loopback 추론 요청 0개만 별도로 확인했다. 결과 불명 provider 전달을 재시도하지 않았다. [입력 집계](resume-input-ledger-current.json).
+- 최종 private CLI는 0.167.2이며 바이너리 전후 SHA256은 `97bc82fd46f117cf10efb95e6ff0c81dc4784f5797bcdc2cb75093ba09e4def0`로 같다. 공유 daemon 0.169.0의 alias/실제 socket·소유 PID/시작 시각과 버전을 전후 보존했다. 각 실행의 전역 config/hooks 해시도 유지했다. 최종 자체 app-server와 HTTP 서버 종료·프로젝트 `.codex`/임시 디렉터리 제거를 확인하고, 원본들에 남은 자체 app-server PID 7개의 부재를 후속 대조했다. 사용자 pane/thread를 열거·구독·보관하지 않았다.
+- [후속 대조](codex-hooks-summary-current.json)는 최종 소스 8개와 원본/중간 근거 8개·입력 집계 해시, native 상태/collector 기록·설정/서버 정리·Python 3.9 문법을 확인한다. 이전 `codex-session-flow-summary-current.json`의 ledger 해시는 당시 파일을 기록한 이력이며, 이번에 확장한 현재 ledger의 해시는 새 hooks 요약을 따른다.
+- 마무리 검사에서 새 Python 4개의 Python 3.9 문법·변경 JSON 10개·기준 문서의 로컬 Markdown 링크 304개·정의 ID 165개와 모든 참조·whitespace를 확인했다. Phase 0 종료 전이므로 `Files:` 블록과 formal review를 시작하지 않았다.
+- CLI `/hooks`의 실제 조작과 영속 신뢰/설치 중단 복구·이미 로드된 같은 thread의 즉시 재설정·공유 daemon 0.169.0의 hooks·Antigravity 세션 쪽 모델 없는 명령/실제 대화 전환은 남았다. 제품 registry/영속 가입·native dispatch 멱등성·상태/논리적 업무 완료/재시작 복구, Claude `/resume`, Ghostty 사용자 확인도 별도다. Phase 0 진행 중·Phase 1 미착수·Phase 0 종료 후 중단 방침을 유지한다.
