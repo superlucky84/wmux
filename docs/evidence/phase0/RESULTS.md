@@ -844,3 +844,41 @@ python3 -B spikes/participation/codex_hooks_probe.py --project .cache/phase0-cod
 - [후속 대조](codex-hooks-summary-current.json)는 최종 소스 8개와 원본/중간 근거 8개·입력 집계 해시, native 상태/collector 기록·설정/서버 정리·Python 3.9 문법을 확인한다. 이전 `codex-session-flow-summary-current.json`의 ledger 해시는 당시 파일을 기록한 이력이며, 이번에 확장한 현재 ledger의 해시는 새 hooks 요약을 따른다.
 - 마무리 검사에서 새 Python 4개의 Python 3.9 문법·변경 JSON 10개·기준 문서의 로컬 Markdown 링크 304개·정의 ID 165개와 모든 참조·whitespace를 확인했다. Phase 0 종료 전이므로 `Files:` 블록과 formal review를 시작하지 않았다.
 - CLI `/hooks`의 실제 조작과 영속 신뢰/설치 중단 복구·이미 로드된 같은 thread의 즉시 재설정·공유 daemon 0.169.0의 hooks·Antigravity 세션 쪽 모델 없는 명령/실제 대화 전환은 남았다. 제품 registry/영속 가입·native dispatch 멱등성·상태/논리적 업무 완료/재시작 복구, Claude `/resume`, Ghostty 사용자 확인도 별도다. Phase 0 진행 중·Phase 1 미착수·Phase 0 종료 후 중단 방침을 유지한다.
+
+## e7a7530 이후 Antigravity 로컬 명령·설정 목록·대화 ID 감사 — 2026-11-16
+
+사용자 계속 요청으로 HEAD=origin/main=`e7a7530`·clean 상태에서 시작했다. 저장된 ctx의 미푸시 두 커밋 기록과 현재 Git의 차이를 확인했다. 로컬 `doc-driven-designer-v1`과 [공식 사용법](https://antigravity.google/docs/cli/using), [hooks](https://antigravity.google/docs/hooks), [statusLine](https://antigravity.google/docs/cli/statusline/)을 대조하고 기준 문서에 범위를 먼저 기록했다. Python 3.13.1·tmux 3.5a·macOS arm64와 기존 신뢰 폴더 `.cache/phase0-codex/proj`에서 자체 TUI/private tmux 서버만 사용했다. 모델 prompt·peer 전달·추가 로그인/로그아웃은 요청하지 않았다.
+
+캐시 1.5.1은 기존 공식 archive의 SHA512와 추출 바이너리 SHA256 `5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f`를 새로 대조했다. 자식 환경의 `AGY_CLI_DISABLE_AUTO_UPDATE=true`와 전후 해시를 유지했다. PATH 설치본이나 전역 계정 설정을 교체하지 않았다. `--settings`로 strict 권한·알림 비활성화·statusLine만 해당 자체 세션에 적용했다. statusLine의 원본 payload를 저장하지 않고 실제 부모 계보·cwd·시작 시각·허용한 상태/CID만 수집했다. 대화 내용·계정·CSRF 값은 근거에 저장하지 않았다.
+
+`spikes/participation/antigravity_session_command.py`는 실제 `!` 자식의 tmux/pane 결합·부모 계보를 확인한다. 현재 환경의 CID와 소유 포트/RPC trajectory를 모두 얻은 경우에만 기존 공통 결합을 사용할 수 있게 작성했다. 현재 CID가 없을 때 부모 요청/과거 hook CID로 보완하지 않는다. 두 실제 자식 모두 `ANTIGRAVITY_CONVERSATION_ID`·`ANTIGRAVITY_LS_ADDRESS`·`ANTIGRAVITY_CSRF_TOKEN`·`ANTIGRAVITY_AGENTAPI_EXE`가 없었으므로 참여 의도는 승인하지 않았다. 이 결과는 이전 모델 run_command 자식의 환경/RPC 결합 근거를 취소하거나 모델 없는 경로에 복사하는 것이 아니다.
+
+| 최종 감사 항목 | 관측 결과 |
+| --- | --- |
+| 자체 `!` 자식 | 실제 pane 계보/cwd 일치. CID·연결 필드 부재로 native 결합 미검증 |
+| 기존 hook | `/hooks`의 PreInvocation 목록에 기존 fixture group 표시 |
+| 실행 중 setup | 파일 저장 성공, 새 group의 native 목록 반영 미검증 |
+| 중복 setup | 같은 group 하나 유지 |
+| 설치 후 추가 사용자 hook | 파일 보존, native 목록 반영 미검증 |
+| 소유 hook 제거 | 기존/추가 사용자 hook 파일 보존, runtime 제거 미검증 |
+| 재적용 | 파일 저장 성공, native 목록 반영 미검증 |
+| 실제 `/clear` | 같은 pane/PID/시작 시각 유지·이전 출력 제거·statusLine의 CID 변경 |
+| 새 대화의 `!` | statusLine의 새 canonical CID 확인, shell 연결 필드는 여전히 부재 |
+| `/clear` 뒤 hook 목록 | 저장한 group의 목록 반영 미검증 |
+
+최종 10개 항목 중 6개 부분 조건을 확인하고 목록 반영 4개는 미검증으로 남겼다. `status=local_interface_audited_with_limits`는 감사 종료이며 참여/installer 합격이 아니다. statusLine은 처음 빈 CID, 첫 shell 뒤 실제 CID, `/clear` 뒤 새 CID를 반환했다. 새 ID가 즉시 생길 수 있으므로 반드시 빈 값으로 전환한다고 가정하지 않는다. statusLine ID 변화는 TUI 대화 수명의 부분 근거이며 인증된 RPC 결합·가입 세대/오래된 요청 거절의 전체 검증이 아니다.
+
+1.5.1의 native hook 화면에는 PreToolUse·PostToolUse·PreInvocation·PostInvocation·Stop 다섯 종류가 표시됐고 SessionStart는 없었다. 이는 해당 화면 관측이며 runtime 지원 여부의 단정이 아니다. 실제 hook 이벤트는 0개였다. 실행 중 파일 변경은 `/hooks`를 다시 열거나 `/clear` 후에도 목록에 반영되지 않았다. setup 파일 저장과 실제 적용을 구분하고 runtime 적용/제거/재적용을 보류한다. 기존 fixture hook을 바꾸거나 광범위한 신뢰/권한 우회로 합격시키지 않았다.
+
+```sh
+python3 -B -m unittest discover -s spikes/participation -p 'test_*.py'
+python3 -B -m unittest discover -s spikes/antigravity -p 'test_*.py'
+python3 -B spikes/participation/antigravity_session_flow_probe.py --project .cache/phase0-codex/proj --binary .cache/antigravity/agy --manifest .cache/antigravity/observed-manifest.json --archive .cache/antigravity/cli_mac_arm64-1.5.1.tar.gz --output docs/evidence/phase0/antigravity-local-interface-current.json
+```
+
+- [최종 감사](antigravity-local-interface-current.json)와 원본/중간 총 9개를 보존했다. [최초](antigravity-local-shell-initial-current.json)는 시작 화면 판독 실패로 명령 0개이며 즉시 pane 종료 확인 false를 그대로 유지한다. [shell 진단](antigravity-local-shell-diagnostic-current.json)은 실제 필드 부재, [statusLine 초기](antigravity-local-interface-initial-current.json)는 custom 표시가 bash 모드 힌트를 가려 제출 전 중단됐다. `stack_with_default=true`로 기본 표시를 보존했다.
+- [stacked](antigravity-local-interface-stacked-current.json)·[메뉴 진단](antigravity-local-interface-menu-current.json)은 SessionStart를 native 목록에 있다고 가정한 판독 실패다. 메뉴 진단에는 native 메뉴 표식만 보존하고 계정 배너는 제거했다. [선택 위치](antigravity-local-interface-selection-current.json)는 재개방 시 이전 선택을 기억하는 동작을 확인했고, 현재 선택에서 PreInvocation으로 이동하는 회귀를 추가했다. [실시간 재적용](antigravity-local-interface-reload-current.json)은 저장 파일과 목록의 불일치, [clear 판독](antigravity-local-interface-clear-current.json)은 빈 CID만 예상한 판독 실패다. clear 원본의 전체 상태 기록에는 새 CID가 있으며 원본 unverified는 변경하지 않았다.
+- 참여 51개(기존 42+신규 9)·Antigravity 34개, 총 85개를 통과했다. CID/연결 필드 부재의 RPC 미실행·소유 포트 정확한 대조·다른 trajectory/응답 크기 차단·부모 계보/소유 pane·기록 실패 시 prompt 차단·기존/추가 hook 보존과 충돌 거절·statusLine 계정/제목 비수집·메뉴 선택 수명을 검사했다. 기존 Antigravity Unix socket 정리 2개는 sandbox에서 차단됐고 호스트 권한의 34개 재검사에서 통과했다.
+- 최종 로컬 shell 2개·모든 시도 합계 8개다. 추가 provider 입력/종료 답변은 0개이며 누적 54개/47개를 유지한다. 내부 HTTP 모델 요청 수를 측정한 집계는 아니다. 미확인 provider 전송을 재시도하지 않았다. [입력 집계](resume-input-ledger-current.json).
+- 각 실행의 전후 CLI 해시/전역 settings/hooks 해시·원래 프로젝트 hook 보존을 확인했다. 최종 자체 pane/server 종료·임시 디렉터리/소유 hook 디렉터리 정리는 true다. 최초 raw의 즉시 PID 확인 false와 후속 실제 부재를 구분해 [후속 대조](antigravity-local-interface-summary-current.json)에 연결했다. 사용자 pane/대화를 열거하거나 다른 CLI daemon을 변경하지 않았다.
+- 후속 대조는 최종 소스/원본 보고서/현재 ledger 해시·85개 검사·Python 3.9 문법·문서 링크/whitespace와 실제 소유 프로세스 부재를 확인한다. 이전 Codex/Claude 요약의 ledger 해시는 당시 버전의 이력이다. Phase 0은 진행 중이며 Phase 1·formal review·다중 에이전트는 시작하지 않았다. 다음은 공식 설정 reload/재시작 적용·소유 대화 resume와 현재 CID/인증된 RPC 결합 대안이다. 이번 필드 부재/목록 미반영 실증을 이유 없이 반복하지 않는다.

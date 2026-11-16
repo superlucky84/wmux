@@ -1,7 +1,7 @@
 # wmux 수동 검증 체크리스트
 
 - 상태: 제품 수동 검증 미완료. Phase 0 부분 실증과 자동 검사 근거를 별도 기록하며, 아래 항목을 전체 합격으로 체크하지 않는다.
-- 갱신일 2026-11-15
+- 갱신일 2026-11-16
 - 연결 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [구현 계획](IMPLEMENT.md)
 - 첫 버전 항목은 출시 전 필수이며, 다음 단계·이후 확장은 해당 기능의 출시 전에 적용한다.
 
@@ -84,6 +84,8 @@
 
 2026-11-15 hooks 부분 결과(M-02, M-18, M-19): 별도 CLI 0.167.2 app-server에서 정확한 요청별 hook 신뢰·정의 변경 뒤 차단/재검토·실행 중 파일 편집 후 새 thread 적용·기존/추가 hook과 설정 보존·제거/재적용·비활성화를 11개로 확인했다. SessionStart 완료 16개와 prompt 차단 10개를 native/collector 양쪽에서 대조했다. 로컬 모델 목록 GET 11개·추론 요청 0개, 외부 provider 입력/답변 추가 0개다. 단위 42개·전역 설정 보존·소유 app-server/HTTP 서버 종료·소유 프로젝트 설정/임시 디렉터리 제거·공유 daemon 0.169.0 보존을 확인했다. CLI `/hooks` 조작·영속 신뢰/설치 복구·같은 loaded thread 갱신·공유 0.169.0의 hooks와 Antigravity는 합격 범위에 포함하지 않는다. [최종 실행](evidence/phase0/codex-hooks-runtime-current.json), [후속 대조](evidence/phase0/codex-hooks-summary-current.json).
 
+2026-11-16 Antigravity 부분 결과(M-02, M-18, M-19): 캐시 1.5.1의 실제 `!` 자식 계보/cwd와 세션 한정 statusLine의 같은 pane/PID/시작 시각 `/clear` 전후 ID 변경을 확인했다. shell 자식에는 CID/RPC 필드가 없고 참여 승인은 미검증이다. 기존 hook 표시와 추가/제거 시 사용자 hook 파일 보존·중복 방지/충돌 거절은 확인했지만 실행 중 설정 및 `/clear` 뒤 목록 반영 4개와 hook runtime은 미검증이다. 최종 shell 2개·전체 8개, provider 입력/답변 추가 0개·단위/회귀 85개 통과·전역 설정/바이너리 보존·자체 자원 정리를 확인했다. M-02/M-18/M-19 전체를 체크하지 않는다. [최종 감사](evidence/phase0/antigravity-local-interface-current.json), [후속 대조](evidence/phase0/antigravity-local-interface-summary-current.json).
+
 ## 첫 대체 버전
 
 ### M-01. 메인 에이전트 선택과 자연어 지시
@@ -100,6 +102,7 @@ Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-15, UC-01, UC-05, UC-07
 - [ ] Claude·Codex·Antigravity 각각 이미 실행 중인 테스트 대화를 관제에서 초대하고, 기존 pane에서 참여하는 흐름도 확인한다.
 - [x] Claude 자체 TUI의 로컬 참여·해제 명령에서 tmux 환경과 실제 부모 계보를 대조한다. 관제 초대와 같은 native 결합·가입 세대를 확인하고 제외/재참여 뒤 이전 요청을 거절한다. 실제 `/clear` 이후에는 새 대화를 명시적으로 참여시킨다. 임시 가입 fixture와 제품 기능의 합격을 구분한다.
 - [ ] Codex 공유 daemon/Antigravity 자체 TUI의 실제 로컬 명령에서 대화 ID·실행 주체·소유 endpoint를 대조한다. TUI와 명령 실행 주체가 다르면 그 관계를 별도로 입증한다. 실제 새 대화 전환 뒤 오래된 참여를 거절하고 새 가입 세대의 명시 참여를 확인한다.
+- [ ] Antigravity `!` 자식에서 CID/연결 필드의 실제 제공 여부를 확인한다. 과거 hook CID를 대신 주입하지 않고 부모 계보·현재 cwd·소유 RPC CID와 결합한다. `/clear` 뒤 새 CID 미관측은 미검증으로 남기며 모델 prompt로 보완하지 않는다.
 - [ ] Codex 공유 daemon에서 같은 cwd의 테스트 pane 두 개를 열고, pane의 명시적 대화 ID와 PID·시작 시각으로 결합한다. 선택한 thread만 조회·전달·보관하며 다른 pane·사용 중인 세션과 daemon은 유지되는지 확인한다.
 - 합격 기준: 원래 대화·pane과 같은 대상으로 결합되고 선택하지 않은 세션 내용은 수집하지 않는다. 새 대화로 복제해 연결한 것으로 표시하지 않는다.
 

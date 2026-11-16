@@ -96,7 +96,9 @@
     "codex-hook-metadata-and-definition-hash-review",
     "codex-private-request-scoped-hook-runtime-and-config-preservation",
     "codex-prompt-gate-with-denied-local-provider",
-    "codex-private-runtime-keeps-different-version-shared-daemon"
+    "codex-private-runtime-keeps-different-version-shared-daemon",
+    "antigravity-owned-shell-metadata-and-statusline-cid-lifetime",
+    "antigravity-hook-file-preservation-with-native-live-apply-unverified"
   ],
   "http_model_request_count": "not_measured",
   "counters_are_inference_request_counts": false,
@@ -153,6 +155,28 @@
     "earlier_guarded_attempt_local_http_requests_with_unrecorded_routes": 11,
     "scope": "own ephemeral threads; exact request config trust; native prompt gate; auth-free denied loopback provider; no CLI trust UI or persisted trust",
     "http_model_request_count": "not_measured_globally",
+    "retry_of_unknown_provider_delivery": 0
+  },
+  "antigravity_local_interface": {
+    "reports": [
+      "antigravity-local-shell-initial-current.json",
+      "antigravity-local-shell-diagnostic-current.json",
+      "antigravity-local-interface-initial-current.json",
+      "antigravity-local-interface-stacked-current.json",
+      "antigravity-local-interface-menu-current.json",
+      "antigravity-local-interface-selection-current.json",
+      "antigravity-local-interface-reload-current.json",
+      "antigravity-local-interface-clear-current.json",
+      "antigravity-local-interface-current.json"
+    ],
+    "final_local_shell_commands_submitted": 2,
+    "all_attempts_local_shell_commands_submitted": 8,
+    "additional_confirmed_provider_fixture_inputs": 0,
+    "additional_ended_replies": 0,
+    "scope": "owned ! shell metadata, session-only statusLine and actual /clear; hook file edits and native listings; participation and live hook runtime unverified",
+    "native_runtime_hook_events_observed": 0,
+    "native_rpc_conversation_binding_verified": false,
+    "http_model_request_count": "not_measured",
     "retry_of_unknown_provider_delivery": 0
   }
 }

@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "status": "postflight_verified_with_runtime_limits",
+  "provider": "antigravity",
+  "fixture_only": true,
+  "baseline_commit": "e7a7530add10dca99a79302c01027ef81c22447f",
+  "reports_sha256": {
+    "antigravity-local-shell-initial-current.json": "7e9e3489701e6c48a103d758234c11aea0e90982aa4a5d2db25eef3fc566bdd6",
+    "antigravity-local-shell-diagnostic-current.json": "9fa477a4362ae22b4d9d90d966f5e7c3fb8eb00a0f62bf460b2a5ceccab7dd1d",
+    "antigravity-local-interface-initial-current.json": "5a84f92e85c33c308794688d43f671ba6a59a4ae718dc6f85c3e094e862ec2bd",
+    "antigravity-local-interface-stacked-current.json": "72dc14f008253fc9a1247e1b0df85163fc6572b062eada91408514067b81c879",
+    "antigravity-local-interface-menu-current.json": "7e28c5f1e4784a639057a69d7dada3b34663c8f609b8cc779f999c4648e91217",
+    "antigravity-local-interface-selection-current.json": "ac0fefb61b2ea2c19cab9cabfbec14d258ab5b65294da4c7d7ca50cda697d47c",
+    "antigravity-local-interface-reload-current.json": "2dc3ffd834c072c0a2b77264d1e31bbaa89446cb5fcc256112f2d5c5e65521f4",
+    "antigravity-local-interface-clear-current.json": "380357bce8d387d557edbbbfb23045dca567f590f9f3c484351907e90a9c376a",
+    "antigravity-local-interface-current.json": "2ea1f8685d59559efc795ad20ef8f638e4b95bcd3042e0f2c21011df2b7d93b4"
+  },
+  "current_source_sha256": {
+    "spikes/participation/test_antigravity_session_command.py": "7c949a06bf4bf397b729b9ab30bc68a3e8ae3b34aaf93053201fd6744f37b0d8",
+    "spikes/participation/antigravity_session_flow_probe.py": "fe3f269851e5f42a820961912710ea4448893970c6822426e918096643e54631",
+    "spikes/participation/antigravity_session_command.py": "cd4ec77d24a1cc56c894fbc6cb451337252cc7fe32061417a75a912c764e7614"
+  },
+  "ledger_sha256": "2048ba4369ebd1f692477d83288f0cfbc3fe7e3ee6dc3da798a131e6e14c9d24",
+  "local_shell_commands_final": 2,
+  "local_shell_commands_all_attempts": 8,
+  "additional_confirmed_provider_inputs": 0,
+  "additional_ended_replies": 0,
+  "cumulative_confirmed_provider_inputs": 54,
+  "cumulative_ended_replies": 47,
+  "http_model_request_count": "not_measured",
+  "runtime_hook_events_observed": 0,
+  "native_statusline_id_changed": true,
+  "native_rpc_conversation_binding_verified": false,
+  "participation_status": "unverified_missing_shell_connection_metadata",
+  "live_hook_apply_status": "unverified_runtime_not_observed",
+  "native_case_results": {
+    "owned_shell_command_observed": {
+      "passed": true,
+      "native_identity_verified": false
+    },
+    "existing_hook_listed": {
+      "passed": true,
+      "runtime_observed": false
+    },
+    "setup_listed_while_running": {
+      "passed": false,
+      "file_saved": true,
+      "native_list_matches": false,
+      "runtime_observed": false
+    },
+    "setup_idempotent": {
+      "passed": true,
+      "owned_group_count": 1
+    },
+    "later_user_hook_listed": {
+      "passed": false,
+      "file_saved": true,
+      "native_list_matches": false,
+      "runtime_observed": false
+    },
+    "remove_preserves_user_hooks": {
+      "passed": true,
+      "native_list_matches": false,
+      "runtime_observed": false,
+      "scope": "file preservation; runtime removal unverified"
+    },
+    "reapply_listed": {
+      "passed": false,
+      "file_saved": true,
+      "native_list_matches": false,
+      "runtime_observed": false
+    },
+    "clear_command_consumed": {
+      "passed": true,
+      "statusline_id_changed_or_reset": true
+    },
+    "new_native_statusline_id": {
+      "passed": true,
+      "same_pane_process": true,
+      "source": "owned statusLine callback; local RPC not established"
+    },
+    "hook_list_after_clear": {
+      "passed": false,
+      "native_list_matches": false,
+      "runtime_observed": false
+    }
+  },
+  "tests": {
+    "participation": {
+      "passed": 51,
+      "exit_code": 0
+    },
+    "antigravity": {
+      "passed": 34,
+      "exit_code": 0
+    }
+  },
+  "python39_syntax_files": 3,
+  "local_markdown_links_checked": 320,
+  "whitespace_check_passed": true,
+  "owned_process_postflight": {
+    "469": {
+      "original_process_absent": true,
+      "pid_present": false
+    },
+    "468": {
+      "original_process_absent": true,
+      "pid_present": false
+    },
+    "29927": {
+      "original_process_absent": true,
+      "pid_present": false
+    },
+    "29926": {
+      "original_process_absent": true,
+      "pid_present": false
+    },
+    "42926": {
+      "original_process_absent": true,
+      "pid_present": false
+    },
+    "42925": {
+      "original_process_absent": true,
+      "pid_present": false
+    },
+    "59215": {
+      "original_process_absent": true,
+      "pid_present": false
+    },
+    "59214": {
+      "original_process_absent": true,
+      "pid_present": false
+    },
+    "82576": {
+      "original_process_absent": true,
+      "pid_present": false
+    },
+    "82573": {
+      "original_process_absent": true,
+      "pid_present": false
+    },
+    "18568": {
+      "original_process_absent": true,
+      "pid_present": false
+    },
+    "18567": {
+      "original_process_absent": true,
+      "pid_present": false
+    },
+    "58351": {
+      "original_process_absent": true,
+      "pid_present": false
+    },
+    "58350": {
+      "original_process_absent": true,
+      "pid_present": false
+    },
+    "61979": {
+      "original_process_absent": true,
+      "pid_present": false
+    },
+    "61978": {
+      "original_process_absent": true,
+      "pid_present": false
+    },
+    "78479": {
+      "original_process_absent": true,
+      "pid_present": false
+    },
+    "78478": {
+      "original_process_absent": true,
+      "pid_present": false
+    }
+  },
+  "initial_cleanup_scope": "initial report retained false immediate PID result; original process now confirmed absent",
+  "prior_ledger_hash_scope": "older Codex/Claude summaries retain hashes of their historical ledger versions"
+}

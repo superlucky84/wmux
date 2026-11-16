@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "provider": "antigravity",
+  "fixture_only": true,
+  "status": "unverified",
+  "provider_submissions": 0,
+  "assistant_responses": 0,
+  "local_shell_commands_submitted": 0,
+  "http_model_request_count": "not_measured",
+  "credential_files_read_directly": false,
+  "native_peer_messages_sent": 0,
+  "product_membership_registry_verified": false,
+  "binary_sha256_before": "5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f",
+  "archive_verified": true,
+  "archive_sha512": "078399b392c3bfce70bc5d9fb1a447a4b0a2a26bd40c36148f4944028b8f21e358890d5b9bedcde69296677b1da2c026b4e283ae918823429c13b91ddcb913ce",
+  "source_url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.1-4523430503120896/darwin-arm/cli_mac_arm64.tar.gz",
+  "source_sha256": {
+    "antigravity_session_command.py": "0c723207d096480e6c71272b87e447cd759b0f35c4dc27062c198aa1d7c1321a",
+    "antigravity_session_flow_probe.py": "36281cef53d51172eabf87c29abae51cf6d16ce3eb612dbe7896e182b819840c"
+  },
+  "commands": [],
+  "cases": {},
+  "global_settings_sha256_before": {
+    "/Users/n250109005/.gemini/antigravity-cli/settings.json": "263d590383ecbdfcf6c6e786d710b5ed177dc5cb948c544ae902c79514fddbb8",
+    "/Users/n250109005/.gemini/config/hooks.json": null
+  },
+  "provider_version": "1.5.1",
+  "pane": {
+    "socket_path": "/private/tmp/wmux-agy-flow-rgqjlxvx/tmux.sock",
+    "socket_device": 16777234,
+    "socket_inode": 235964809,
+    "server_pid": 468,
+    "server_started": "Mon Nov 16 15:50:39 2026",
+    "pane_id": "%0",
+    "pid": 469,
+    "process_started": "Mon Nov 16 15:50:39 2026",
+    "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+  },
+  "diagnostic_screen_markers": {
+    "shell": false,
+    "bash": false,
+    "WMUX_LOCAL_": false,
+    "WMUX_LOCAL_ONLY_GATE": false,
+    "Requesting permission": false,
+    "not found": false
+  },
+  "fixture_server_stop_requested": true,
+  "project_hooks_restored": true,
+  "reason": "native_tui_version_unverified",
+  "binary_sha256_after": "5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f",
+  "binary_preserved": true,
+  "global_settings_sha256_after": {
+    "/Users/n250109005/.gemini/antigravity-cli/settings.json": "263d590383ecbdfcf6c6e786d710b5ed177dc5cb948c544ae902c79514fddbb8",
+    "/Users/n250109005/.gemini/config/hooks.json": null
+  },
+  "global_settings_preserved": true,
+  "owned_pane_stopped": false,
+  "owned_server_stopped": true,
+  "temporary_directory_removed": true,
+  "cleanup_complete": false
+}

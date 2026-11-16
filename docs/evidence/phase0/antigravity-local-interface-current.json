@@ -1,0 +1,611 @@
+{
+  "schema_version": 1,
+  "provider": "antigravity",
+  "fixture_only": true,
+  "status": "local_interface_audited_with_limits",
+  "provider_submissions": 0,
+  "assistant_responses": 0,
+  "local_shell_commands_submitted": 2,
+  "http_model_request_count": "not_measured",
+  "credential_files_read_directly": false,
+  "native_peer_messages_sent": 0,
+  "product_membership_registry_verified": false,
+  "binary_sha256_before": "5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f",
+  "archive_verified": true,
+  "archive_sha512": "078399b392c3bfce70bc5d9fb1a447a4b0a2a26bd40c36148f4944028b8f21e358890d5b9bedcde69296677b1da2c026b4e283ae918823429c13b91ddcb913ce",
+  "source_url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.1-4523430503120896/darwin-arm/cli_mac_arm64.tar.gz",
+  "source_sha256": {
+    "antigravity_session_command.py": "cd4ec77d24a1cc56c894fbc6cb451337252cc7fe32061417a75a912c764e7614",
+    "antigravity_session_flow_probe.py": "fe3f269851e5f42a820961912710ea4448893970c6822426e918096643e54631"
+  },
+  "commands": [
+    {
+      "fixture_only": true,
+      "action": "inspect",
+      "status": "unverified",
+      "caller_descendant_verified": true,
+      "pane_pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj",
+      "environment_fields_present": {
+        "ANTIGRAVITY_CONVERSATION_ID": false,
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false
+      },
+      "reason": "shell_current_conversation_unavailable"
+    },
+    {
+      "fixture_only": true,
+      "action": "inspect",
+      "status": "unverified",
+      "caller_descendant_verified": true,
+      "pane_pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj",
+      "environment_fields_present": {
+        "ANTIGRAVITY_CONVERSATION_ID": false,
+        "ANTIGRAVITY_LS_ADDRESS": false,
+        "ANTIGRAVITY_CSRF_TOKEN": false,
+        "ANTIGRAVITY_AGENTAPI_EXE": false
+      },
+      "reason": "shell_current_conversation_unavailable"
+    }
+  ],
+  "cases": {
+    "owned_shell_command_observed": {
+      "passed": true,
+      "native_identity_verified": false
+    },
+    "existing_hook_listed": {
+      "passed": true,
+      "runtime_observed": false
+    },
+    "setup_listed_while_running": {
+      "passed": false,
+      "file_saved": true,
+      "native_list_matches": false,
+      "runtime_observed": false
+    },
+    "setup_idempotent": {
+      "passed": true,
+      "owned_group_count": 1
+    },
+    "later_user_hook_listed": {
+      "passed": false,
+      "file_saved": true,
+      "native_list_matches": false,
+      "runtime_observed": false
+    },
+    "remove_preserves_user_hooks": {
+      "passed": true,
+      "native_list_matches": false,
+      "runtime_observed": false,
+      "scope": "file preservation; runtime removal unverified"
+    },
+    "reapply_listed": {
+      "passed": false,
+      "file_saved": true,
+      "native_list_matches": false,
+      "runtime_observed": false
+    },
+    "clear_command_consumed": {
+      "passed": true,
+      "statusline_id_changed_or_reset": true
+    },
+    "new_native_statusline_id": {
+      "passed": true,
+      "same_pane_process": true,
+      "source": "owned statusLine callback; local RPC not established"
+    },
+    "hook_list_after_clear": {
+      "passed": false,
+      "native_list_matches": false,
+      "runtime_observed": false
+    }
+  },
+  "global_settings_sha256_before": {
+    "/Users/n250109005/.gemini/antigravity-cli/settings.json": "263d590383ecbdfcf6c6e786d710b5ed177dc5cb948c544ae902c79514fddbb8",
+    "/Users/n250109005/.gemini/config/hooks.json": null
+  },
+  "provider_version": "1.5.1",
+  "pane": {
+    "socket_path": "/private/tmp/wmux-agy-flow-f69fhsjj/tmux.sock",
+    "socket_device": 16777234,
+    "socket_inode": 235999785,
+    "server_pid": 78478,
+    "server_started": "Mon Nov 16 17:18:19 2026",
+    "pane_id": "%0",
+    "pid": 78479,
+    "process_started": "Mon Nov 16 17:18:19 2026",
+    "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+  },
+  "native_tui_version": "1.5.1",
+  "statusline_before_shell": {
+    "event": "StatusLine",
+    "conversation_id": null,
+    "session_id_matches": true,
+    "agent_state": "idle",
+    "owned_process_chain": true,
+    "observed_ns": 1794817103226401000,
+    "pid": 78479,
+    "process_started": "Mon Nov 16 17:18:19 2026",
+    "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+  },
+  "shell_mode_observed": true,
+  "local_shell_identity_status": "unverified",
+  "local_shell_identity_reason": "shell_current_conversation_unavailable",
+  "statusline_after_shell": {
+    "event": "StatusLine",
+    "conversation_id": "7702269f-2c7c-472e-b54f-ba6c7c6b2614",
+    "session_id_matches": true,
+    "agent_state": "idle",
+    "owned_process_chain": true,
+    "observed_ns": 1794817105021718000,
+    "pid": 78479,
+    "process_started": "Mon Nov 16 17:18:19 2026",
+    "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+  },
+  "native_hook_events_listed": {
+    "SessionStart": false,
+    "PreToolUse": true,
+    "PostToolUse": true,
+    "PreInvocation": true,
+    "PostInvocation": true,
+    "Stop": true
+  },
+  "last_hook_screen": [
+    "  ⎿  WMUX_LOCAL_UNVERIFIED",
+    " PreInvocation — Matchers",
+    "   [wmux-fixture-existing] wmux-fixture-existing    1 hook  (workspace)  [on/off]",
+    "   ↑/↓ Navigate · enter Select · e Toggle · backspace Delete · esc Back",
+    "WMUX_LOCAL_STATUS"
+  ],
+  "statusline_after_clear": {
+    "event": "StatusLine",
+    "conversation_id": "c9504005-58e7-4eb4-824c-642aeea3c4f7",
+    "session_id_matches": true,
+    "agent_state": "idle",
+    "owned_process_chain": true,
+    "observed_ns": 1794817171617868000,
+    "pid": 78479,
+    "process_started": "Mon Nov 16 17:18:19 2026",
+    "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+  },
+  "statusline_after_new_shell": {
+    "event": "StatusLine",
+    "conversation_id": "c9504005-58e7-4eb4-824c-642aeea3c4f7",
+    "session_id_matches": true,
+    "agent_state": "idle",
+    "owned_process_chain": true,
+    "observed_ns": 1794817172500816000,
+    "pid": 78479,
+    "process_started": "Mon Nov 16 17:18:19 2026",
+    "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+  },
+  "native_statusline_id_changed": true,
+  "native_rpc_conversation_binding_verified": false,
+  "participation_status": "unverified_missing_shell_connection_metadata",
+  "live_hook_apply_status": "unverified_runtime_not_observed",
+  "audit_completed": true,
+  "diagnostic_screen_markers": {
+    "shell": false,
+    "bash": false,
+    "WMUX_LOCAL_": true,
+    "WMUX_LOCAL_ONLY_GATE": false,
+    "Requesting permission": false,
+    "not found": false
+  },
+  "statusline_observations": [
+    {
+      "event": "StatusLine",
+      "conversation_id": null,
+      "session_id_matches": true,
+      "agent_state": "authenticating",
+      "owned_process_chain": true,
+      "observed_ns": 1794817099878815000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": null,
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817100171846000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": null,
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817101174016000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": null,
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817101477526000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": null,
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817101802743000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": null,
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817102259690000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": null,
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817102587488000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": null,
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817102894936000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": null,
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817103226401000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": null,
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817104076092000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": null,
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817104397411000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "7702269f-2c7c-472e-b54f-ba6c7c6b2614",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817104683449000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "7702269f-2c7c-472e-b54f-ba6c7c6b2614",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817105021718000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "7702269f-2c7c-472e-b54f-ba6c7c6b2614",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817105907818000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "7702269f-2c7c-472e-b54f-ba6c7c6b2614",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817106210581000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "7702269f-2c7c-472e-b54f-ba6c7c6b2614",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817106891879000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "7702269f-2c7c-472e-b54f-ba6c7c6b2614",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817107161226000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "7702269f-2c7c-472e-b54f-ba6c7c6b2614",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817107464451000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "7702269f-2c7c-472e-b54f-ba6c7c6b2614",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817122920422000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "7702269f-2c7c-472e-b54f-ba6c7c6b2614",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817123222398000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "7702269f-2c7c-472e-b54f-ba6c7c6b2614",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817123515006000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "7702269f-2c7c-472e-b54f-ba6c7c6b2614",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817138859341000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "7702269f-2c7c-472e-b54f-ba6c7c6b2614",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817139160228000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "7702269f-2c7c-472e-b54f-ba6c7c6b2614",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817139427192000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "7702269f-2c7c-472e-b54f-ba6c7c6b2614",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817154959888000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "7702269f-2c7c-472e-b54f-ba6c7c6b2614",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817155224823000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "7702269f-2c7c-472e-b54f-ba6c7c6b2614",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817155531706000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "7702269f-2c7c-472e-b54f-ba6c7c6b2614",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817171033027000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "7702269f-2c7c-472e-b54f-ba6c7c6b2614",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817171289220000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "c9504005-58e7-4eb4-824c-642aeea3c4f7",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817171617868000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "c9504005-58e7-4eb4-824c-642aeea3c4f7",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817171901676000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "c9504005-58e7-4eb4-824c-642aeea3c4f7",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817172202775000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "c9504005-58e7-4eb4-824c-642aeea3c4f7",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817172500816000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "c9504005-58e7-4eb4-824c-642aeea3c4f7",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817173026639000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "c9504005-58e7-4eb4-824c-642aeea3c4f7",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817173325072000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    },
+    {
+      "event": "StatusLine",
+      "conversation_id": "c9504005-58e7-4eb4-824c-642aeea3c4f7",
+      "session_id_matches": true,
+      "agent_state": "idle",
+      "owned_process_chain": true,
+      "observed_ns": 1794817189157841000,
+      "pid": 78479,
+      "process_started": "Mon Nov 16 17:18:19 2026",
+      "project": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj"
+    }
+  ],
+  "hook_runtime_status": "not_observed",
+  "fixture_server_stop_requested": true,
+  "project_hooks_restored": true,
+  "binary_sha256_after": "5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f",
+  "binary_preserved": true,
+  "global_settings_sha256_after": {
+    "/Users/n250109005/.gemini/antigravity-cli/settings.json": "263d590383ecbdfcf6c6e786d710b5ed177dc5cb948c544ae902c79514fddbb8",
+    "/Users/n250109005/.gemini/config/hooks.json": null
+  },
+  "global_settings_preserved": true,
+  "owned_pane_stopped": true,
+  "owned_server_stopped": true,
+  "temporary_directory_removed": true,
+  "cleanup_complete": true
+}
