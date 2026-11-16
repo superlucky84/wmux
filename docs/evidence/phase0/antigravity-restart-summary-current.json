@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "status": "restart_postflight_verified_with_runtime_limits",
+  "fixture_only": true,
+  "baseline_commit": "ca9f2f7d478e47e2282208b536da471a27c9e3dc",
+  "source_report_sha256": "04284a93fe4cfe76cf39e1f563c39af0be1c70db090df0becc74c4ecce787e20",
+  "ledger_sha256": "08f63fff40a211c88f4d92d25bafe7d9fa5da562599055c0a1f53fa5e614175d",
+  "current_source_sha256": {
+    "spikes/participation/antigravity_restart_probe.py": "8d86c5121e4366cd16cfcedb4a6726a1e7a7c152ce2841db11b65904925ce31a",
+    "spikes/participation/test_antigravity_restart.py": "301c09b9a7e6fa42b69727209525a2b4b2243eda94be9176d394d24e0ec5d62c"
+  },
+  "native_checks": 7,
+  "owned_tui_processes": 4,
+  "local_shell_commands": 2,
+  "additional_provider_inputs": 0,
+  "additional_ended_replies": 0,
+  "cumulative_provider_inputs": 54,
+  "cumulative_ended_replies": 47,
+  "http_model_request_count": "not_measured",
+  "current_participation_tests_passed": 53,
+  "prior_antigravity_tests_retained": {
+    "count": 34,
+    "commit": "ca9f2f7",
+    "rerun": false
+  },
+  "native_runtime_hook_events": 0,
+  "disabled_runtime_verified": false,
+  "authenticated_rpc_verified": false,
+  "disabled_native_observation": {
+    "group_visible": true,
+    "explicit_disabled_text": false,
+    "file_enabled": false,
+    "runtime_verified": false
+  },
+  "own_cid_and_process_lifetimes_verified": true,
+  "owned_original_processes_absent": {
+    "89645": true,
+    "90382": true,
+    "90851": true,
+    "91234": true,
+    "89644": true
+  },
+  "binary_preserved": true,
+  "global_settings_preserved": true,
+  "project_hooks_restored": true,
+  "python39_syntax_files": 2,
+  "local_markdown_links_checked": 328,
+  "defined_document_ids": 175,
+  "all_document_references_resolved": true,
+  "whitespace_check_passed": true,
+  "prior_ledger_hashes_are_historical": true
+}

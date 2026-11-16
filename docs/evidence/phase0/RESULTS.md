@@ -882,3 +882,31 @@ python3 -B spikes/participation/antigravity_session_flow_probe.py --project .cac
 - 최종 로컬 shell 2개·모든 시도 합계 8개다. 추가 provider 입력/종료 답변은 0개이며 누적 54개/47개를 유지한다. 내부 HTTP 모델 요청 수를 측정한 집계는 아니다. 미확인 provider 전송을 재시도하지 않았다. [입력 집계](resume-input-ledger-current.json).
 - 각 실행의 전후 CLI 해시/전역 settings/hooks 해시·원래 프로젝트 hook 보존을 확인했다. 최종 자체 pane/server 종료·임시 디렉터리/소유 hook 디렉터리 정리는 true다. 최초 raw의 즉시 PID 확인 false와 후속 실제 부재를 구분해 [후속 대조](antigravity-local-interface-summary-current.json)에 연결했다. 사용자 pane/대화를 열거하거나 다른 CLI daemon을 변경하지 않았다.
 - 후속 대조는 최종 소스/원본 보고서/현재 ledger 해시·85개 검사·Python 3.9 문법·문서 링크/whitespace와 실제 소유 프로세스 부재를 확인한다. 이전 Codex/Claude 요약의 ledger 해시는 당시 버전의 이력이다. Phase 0은 진행 중이며 Phase 1·formal review·다중 에이전트는 시작하지 않았다. 다음은 공식 설정 reload/재시작 적용·소유 대화 resume와 현재 CID/인증된 RPC 결합 대안이다. 이번 필드 부재/목록 미반영 실증을 이유 없이 반복하지 않는다.
+
+## ca9f2f7 이후 Antigravity 재시작 설정과 소유 대화 명시 재개 — 2026-11-16
+
+사용자가 커밋·푸시 후 계속 진행하도록 요청했다. 위 로컬 명령 감사 19개 파일을 `ca9f2f7` (`test: audit Antigravity local session and hook reload limits`)에 커밋하고 origin/main에 푸시한 뒤 clean 상태에서 시작했다. 캐시 1.5.1의 기존 archive/바이너리 해시와 공개 `--conversation`·`--settings` 도움말을 다시 대조했다. 원래 테스트 프로젝트에는 이전 자체 `.agents`와 임시 flow 디렉터리가 없었다. [공식 CLI 명시 재개](https://antigravity.google/docs/cli/reference)·[hooks enabled 필드](https://antigravity.google/docs/hooks)의 계약을 기준 문서에 먼저 기록했다.
+
+`spikes/participation/antigravity_restart_probe.py`는 같은 private tmux server/socket/pane ID를 유지한다. 자체 TUI가 `/exit`로 종료되고 실제 PID 부재가 확인된 뒤에만 project hooks를 편집한다. 일반 사용자 pane/대화 picker/`--continue`는 사용하지 않는다. 최초 실제 `!` 명령 뒤 statusLine으로 확인한 CID만 메모리 허용 집합에 넣고 `--conversation <CID>`으로 재개한다. 계정 인증을 직접 읽거나 복사하지 않으며 statusLine 원본 payload·계정 배너·대화 내용·CSRF 값은 저장하지 않는다.
+
+| 검사 | 결과 |
+| --- | --- |
+| 최초 새 TUI | 기존/소유/guard hook이 workspace 목록에 표시 |
+| 자체 shell 대화 생성 | 현재 프로세스의 실제 canonical CID 관측 |
+| 명시 재개 뒤 이전 결합 | 같은 CID·pane ID여도 새 PID여서 `pane_binding_changed` 거절 |
+| 자체 CID 재개 | 새 프로세스의 statusLine이 정확한 자체 CID 반환 |
+| 재개한 shell | 같은 CID 유지, 연결 필드는 여전히 부재 |
+| 종료 후 제거·재개 | 소유 hook은 목록에서 없어지고 기존/추가 사용자 hook 유지 |
+| 종료 후 재적용·재개 | 소유 hook이 목록에 돌아오고 기존/추가 사용자 hook 유지 |
+
+[실제 실행](antigravity-restart-current.json)은 최초 TUI 1개와 명시 재개 3개에서 native 7개를 통과했다. 네 TUI의 PID는 서로 다르며 각 `/exit` 종료를 확인했다. 모델 prompt·peer·provider 입력/답변 추가는 0개이고 로컬 shell은 2개다. 이번 자체 CID 하나만 재개했으며 다른 사용자 대화를 조회하지 않았다. `enabled:false` 파일을 저장한 재개에서도 해당 group은 목록에 남았고 explicit disabled 텍스트는 없었다. `[on/off]` 조작 안내를 비활성 상태로 간주하지 않으며 실제 runtime 차단은 미검증이다. hook runtime 이벤트는 0개였다.
+
+```sh
+python3 -B -m unittest discover -s spikes/participation -p 'test_*.py'
+python3 -B spikes/participation/antigravity_restart_probe.py --project .cache/phase0-codex/proj --binary .cache/antigravity/agy --manifest .cache/antigravity/observed-manifest.json --archive .cache/antigravity/cli_mac_arm64-1.5.1.tar.gz --output docs/evidence/phase0/antigravity-restart-current.json
+```
+
+- 참여 검사 53개(기존 51+신규 2)가 통과했다. 재개 인자를 자체 관측 CID로 제한하고 빈 값/임의 CID/비정규 UUID를 거절하며 native 진단이 소유 workspace hook 행만 수집하는지 검사한다. 기존 Antigravity 34개는 ca9f2f7의 근거를 유지하며 이번 후속에서 이유 없이 다시 실행하지 않았다.
+- 바이너리 SHA256은 `5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f`로 같고 archive SHA512·process-only update opt-out을 유지했다. 전역 settings/hooks의 전후 해시와 원래 project hook을 보존했다. 자체 TUI PID 4개/server PID 1개 종료·임시 디렉터리/소유 hook 디렉터리 정리는 true다. 후속 대조도 같은 소유 PID만 조회한다.
+- [입력 집계](resume-input-ledger-current.json)는 이번 로컬 shell 2개를 별도로 기록하고 누적 확인 provider 입력/종료 답변 54개/47개를 유지한다. 내부 HTTP 모델 요청 수는 미측정이며 결과 불명 provider 전달을 재시도하지 않았다. 앞선 `antigravity-local-interface-summary-current.json` 및 Codex/Claude 요약의 ledger 해시는 각 저장 시점의 이력이다.
+- [후속 대조](antigravity-restart-summary-current.json)는 소스/원본/현재 ledger·native 7개·재개 CID/서버/pane/프로세스 수명·비밀 비수집·자체 자원 부재·Python 3.9 문법·문서 링크/ID/whitespace를 확인한다. runtime 비활성/실제 hook 실행·실시간 적용·인증된 RPC·제품 참여/영속 installer와 복구는 합격 범위가 아니다. Phase 0 진행 중·Phase 1 미착수와 종료 후 중단을 유지한다. 재시작 적용/명시 재개 결과를 실시간 적용이나 일반 사용자 참여로 확대하지 않는다.

@@ -86,6 +86,8 @@
 
 2026-11-16 Antigravity 부분 결과(M-02, M-18, M-19): 캐시 1.5.1의 실제 `!` 자식 계보/cwd와 세션 한정 statusLine의 같은 pane/PID/시작 시각 `/clear` 전후 ID 변경을 확인했다. shell 자식에는 CID/RPC 필드가 없고 참여 승인은 미검증이다. 기존 hook 표시와 추가/제거 시 사용자 hook 파일 보존·중복 방지/충돌 거절은 확인했지만 실행 중 설정 및 `/clear` 뒤 목록 반영 4개와 hook runtime은 미검증이다. 최종 shell 2개·전체 8개, provider 입력/답변 추가 0개·단위/회귀 85개 통과·전역 설정/바이너리 보존·자체 자원 정리를 확인했다. M-02/M-18/M-19 전체를 체크하지 않는다. [최종 감사](evidence/phase0/antigravity-local-interface-current.json), [후속 대조](evidence/phase0/antigravity-local-interface-summary-current.json).
 
+2026-11-16 재시작 부분 결과(M-02, M-18, M-19): 최초 TUI와 자체 CID의 명시 재개 3개에서 native 7개·참여 단위 53개를 통과했다. 새 프로세스의 이전 pane 결합 거절·재개 shell CID 유지·시작 전 hook 제거/재적용과 기존/추가 사용자 hook 보존을 확인했다. `enabled:false` 파일과 목록 존재는 관측했으나 비활성 실제 차단·runtime 이벤트는 미검증이다. 로컬 shell 2개·provider 입력/답변 추가 0개·소유 자원 정리/설정·바이너리 보존을 확인했다. 제품 참여·영속 installer·M-02/M-18/M-19 전체 합격은 아니다. [재시작 실행](evidence/phase0/antigravity-restart-current.json), [후속 대조](evidence/phase0/antigravity-restart-summary-current.json).
+
 ## 첫 대체 버전
 
 ### M-01. 메인 에이전트 선택과 자연어 지시
@@ -103,6 +105,7 @@ Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-15, UC-01, UC-05, UC-07
 - [x] Claude 자체 TUI의 로컬 참여·해제 명령에서 tmux 환경과 실제 부모 계보를 대조한다. 관제 초대와 같은 native 결합·가입 세대를 확인하고 제외/재참여 뒤 이전 요청을 거절한다. 실제 `/clear` 이후에는 새 대화를 명시적으로 참여시킨다. 임시 가입 fixture와 제품 기능의 합격을 구분한다.
 - [ ] Codex 공유 daemon/Antigravity 자체 TUI의 실제 로컬 명령에서 대화 ID·실행 주체·소유 endpoint를 대조한다. TUI와 명령 실행 주체가 다르면 그 관계를 별도로 입증한다. 실제 새 대화 전환 뒤 오래된 참여를 거절하고 새 가입 세대의 명시 참여를 확인한다.
 - [ ] Antigravity `!` 자식에서 CID/연결 필드의 실제 제공 여부를 확인한다. 과거 hook CID를 대신 주입하지 않고 부모 계보·현재 cwd·소유 RPC CID와 결합한다. `/clear` 뒤 새 CID 미관측은 미검증으로 남기며 모델 prompt로 보완하지 않는다.
+- [ ] Antigravity 자체 TUI의 종료를 확인한 뒤 hook을 비활성화/제거/재적용하고 새 프로세스의 native 목록을 대조한다. 같은 실증에서 만든 CID만 `--conversation`으로 재개하고 새 PID/시작 시각의 이전 pane 결합 거절을 확인한다. 파일 값/목록 표시를 실제 hook 실행으로 간주하지 않는다.
 - [ ] Codex 공유 daemon에서 같은 cwd의 테스트 pane 두 개를 열고, pane의 명시적 대화 ID와 PID·시작 시각으로 결합한다. 선택한 thread만 조회·전달·보관하며 다른 pane·사용 중인 세션과 daemon은 유지되는지 확인한다.
 - 합격 기준: 원래 대화·pane과 같은 대상으로 결합되고 선택하지 않은 세션 내용은 수집하지 않는다. 새 대화로 복제해 연결한 것으로 표시하지 않는다.
 

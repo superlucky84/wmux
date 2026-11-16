@@ -98,7 +98,9 @@
     "codex-prompt-gate-with-denied-local-provider",
     "codex-private-runtime-keeps-different-version-shared-daemon",
     "antigravity-owned-shell-metadata-and-statusline-cid-lifetime",
-    "antigravity-hook-file-preservation-with-native-live-apply-unverified"
+    "antigravity-hook-file-preservation-with-native-live-apply-unverified",
+    "antigravity-cold-hook-load-remove-reapply",
+    "antigravity-explicit-owned-cid-resume-and-old-pane-rejection"
   ],
   "http_model_request_count": "not_measured",
   "counters_are_inference_request_counts": false,
@@ -176,6 +178,20 @@
     "scope": "owned ! shell metadata, session-only statusLine and actual /clear; hook file edits and native listings; participation and live hook runtime unverified",
     "native_runtime_hook_events_observed": 0,
     "native_rpc_conversation_binding_verified": false,
+    "http_model_request_count": "not_measured",
+    "retry_of_unknown_provider_delivery": 0
+  },
+  "antigravity_restart_flow": {
+    "reports": [
+      "antigravity-restart-current.json"
+    ],
+    "native_checks": 7,
+    "owned_tui_processes": 4,
+    "local_shell_commands_submitted": 2,
+    "additional_confirmed_provider_fixture_inputs": 0,
+    "additional_ended_replies": 0,
+    "native_runtime_hook_events_observed": 0,
+    "scope": "own shell-only conversation explicitly resumed three times; cold project hook changes; disabled runtime and authenticated RPC remain unverified",
     "http_model_request_count": "not_measured",
     "retry_of_unknown_provider_delivery": 0
   }
