@@ -89,6 +89,10 @@ class OwnedRPC:
                 or params.get("threadId") not in self.guarded_threads
                 or params.get("input") != [{"type":"text", "text":"WMUX_OWNED_HOOK_GATE"}]):
             raise BindingError("hook_probe_turn_forbidden")
+        return self._request(method, params)
+
+    def _request(self, method, params):
+        """Transport only; callers must enforce their own method/target scope."""
         self.sequence += 1
         identifier = self.sequence
         self.process.stdin.write((json.dumps({"id": identifier, "method": method, "params": params})+"\n").encode())
@@ -124,7 +128,9 @@ class OwnedRPC:
             if reply.get("id") != identifier:
                 raise BindingError("hook_probe_rpc_reply_mismatch")
             if "error" in reply:
-                raise BindingError("hook_probe_rpc_error_"+str(reply["error"].get("code")))
+                error = BindingError("hook_probe_rpc_error_"+str(reply["error"].get("code")))
+                error.rpc_error = reply["error"]
+                raise error
             result = reply["result"]
             if method == "thread/start":
                 sid = result["thread"]["id"]

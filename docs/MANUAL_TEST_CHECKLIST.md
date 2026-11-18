@@ -1,7 +1,7 @@
 # wmux 수동 검증 체크리스트
 
 - 상태: 제품 수동 검증 미완료. Phase 0 부분 실증과 자동 검사 근거를 별도 기록하며, 아래 항목을 전체 합격으로 체크하지 않는다.
-- 갱신일 2026-11-16
+- 갱신일 2026-11-18
 - 연결 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [구현 계획](IMPLEMENT.md)
 - 첫 버전 항목은 출시 전 필수이며, 다음 단계·이후 확장은 해당 기능의 출시 전에 적용한다.
 
@@ -87,6 +87,20 @@
 2026-11-16 Antigravity 부분 결과(M-02, M-18, M-19): 캐시 1.5.1의 실제 `!` 자식 계보/cwd와 세션 한정 statusLine의 같은 pane/PID/시작 시각 `/clear` 전후 ID 변경을 확인했다. shell 자식에는 CID/RPC 필드가 없고 참여 승인은 미검증이다. 기존 hook 표시와 추가/제거 시 사용자 hook 파일 보존·중복 방지/충돌 거절은 확인했지만 실행 중 설정 및 `/clear` 뒤 목록 반영 4개와 hook runtime은 미검증이다. 최종 shell 2개·전체 8개, provider 입력/답변 추가 0개·단위/회귀 85개 통과·전역 설정/바이너리 보존·자체 자원 정리를 확인했다. M-02/M-18/M-19 전체를 체크하지 않는다. [최종 감사](evidence/phase0/antigravity-local-interface-current.json), [후속 대조](evidence/phase0/antigravity-local-interface-summary-current.json).
 
 2026-11-16 재시작 부분 결과(M-02, M-18, M-19): 최초 TUI와 자체 CID의 명시 재개 3개에서 native 7개·참여 단위 53개를 통과했다. 새 프로세스의 이전 pane 결합 거절·재개 shell CID 유지·시작 전 hook 제거/재적용과 기존/추가 사용자 hook 보존을 확인했다. `enabled:false` 파일과 목록 존재는 관측했으나 비활성 실제 차단·runtime 이벤트는 미검증이다. 로컬 shell 2개·provider 입력/답변 추가 0개·소유 자원 정리/설정·바이너리 보존을 확인했다. 제품 참여·영속 installer·M-02/M-18/M-19 전체 합격은 아니다. [재시작 실행](evidence/phase0/antigravity-restart-current.json), [후속 대조](evidence/phase0/antigravity-restart-summary-current.json).
+
+2026-11-18 runtime 검증 계획(M-02, M-18, M-19, M-31): 자체 TUI의 항상 활성인 guard만 모델 호출 직전 차단을 맡기고, 별도 관측 hook의 활성/비활성/제거/재적용 전후 실제 이벤트를 비교한다. 명시 flag·정확한 설정/소유 pane 대조 뒤 고정 입력을 한 번만 제출한다. 입력 hash·CID·계보·Stop 종료 이유와 비활성 관측의 부재/재적용 후 복귀를 확인하며, 어느 한 근거라도 없으면 미검증으로 남긴다. 사용자 hooks/전역 설정·바이너리 보존과 자체 프로세스 정리를 확인한다. runtime 관측은 인증된 RPC·일반 업무 완료·제품 참여 합격을 의미하지 않는다.
+
+2026-11-18 runtime 부분 결과(M-02, M-18, M-19, M-31): cold 활성/비활성/제거/재적용 4개·참여 단위 61개 통과. 최종 guard 차단 입력 4개/두 실행 전체 8개이며 추가 provider 입력/답변은 0개다. SessionStart 3개·PreInvocation 4개·Stop 13개에서 현재 CID/입력 hash·계보·차단 종료를 대조했다. 비활성/제거의 owned Stop 부재와 재적용 복귀·기존/추가 fixture hook 보존을 확인했다. 잘린 로그/서버 종료 실패 시에도 원래 hook 복원을 시도하는 단위 검사를 추가했고 자체 프로세스 정리/바이너리·전역 설정 보존도 통과했다. live reload·인증된 RPC·제품 참여/영속 installer와 M-02/M-18/M-19 전체는 미검증이다. [runtime 실행](evidence/phase0/antigravity-hook-runtime-current.json), [후속 대조](evidence/phase0/antigravity-hook-runtime-summary-current.json).
+
+2026-11-18 Claude 재개 검증 계획(M-02, M-17, M-18, M-19, M-31): 자체 TUI에서만 만든 CID를 `--resume`/`/resume`으로 명시 재개하고 새 PID·같은 프로세스의 전환을 구분한다. registry/계보·SessionStart(source=resume)·같은 CID를 대조하며 이전 PID 결합과 전환 전 가입 세대의 요청을 거절한다. 원래 CID로 복귀해도 자동 재가입하지 않고 새 세대의 명시 참여만 허용한다. 모델 응답 없는 로컬 shell과 prompt guard를 유지하며 사용자 picker/임의 CID는 열지 않는다. native 근거가 없으면 미검증으로 남긴다.
+
+2026-11-18 Claude 재개 부분 결과(M-02, M-17, M-18, M-19, M-31): 자체 CID `--resume`과 같은 PID의 `/resume <CID>`를 native 10개로 확인했다. 이전 PID/전환 전 결합·비활성/이전 가입 세대의 요청을 controller와 실제 shell에서 거절했고 새 세대 명시 참여만 허용했다. 합성 placeholder 판독 회귀 1개를 포함한 신규 단위 6개를 추가해 참여 검사 67개 통과. 최종 shell 7개/두 실행 전체 14개·provider 입력/실제 모델 답변 추가 0개·자체 PID 6개 부재/임시 경로 제거·전역 설정/바이너리 보존을 대조했다. 최초의 합성 assistant 오분류는 raw unverified로 보존하고 정확한 토큰 0 placeholder만 별도 집계한다. 일반 picker·미관측 전환·사용자 세션/제품 registry·installer/복구는 미검증이다. [최종 실행](evidence/phase0/claude-explicit-resume-current.json), [후속 대조](evidence/phase0/claude-explicit-resume-summary-current.json).
+
+2026-11-18 Codex 영속 설정 검증 계획(M-02, M-18, M-19, M-31): 명시한 자체 project config와 native expectedVersion만 사용해 검토한 hook key/hash를 저장한다. 새 자체 프로세스에서 같은 신뢰가 적용되는지, 변경된 정의의 이전 hash가 보류되는지, stale version 거절이 외부 변경을 보존하는지 확인한다. 응답 미관측 쓰기는 자동 재시도하지 않고 디스크/새 metadata를 대조한다. native guard 차단과 로컬 추론 요청 0개·공유 daemon/전역 설정 보존/자체 자원 정리를 대조하며 제품 installer·CLI `/hooks` 전체/전원 장애 복구는 별도로 남긴다.
+
+2026-11-18 Codex 전제 결과: native project batchWrite가 user config 제한으로 거절됐으므로 프로젝트 API 저장/CAS는 미검증이다. 자체 파일 fixture의 저장·재시작 reload·게시 전 관측한 변경 거절·게시 뒤 ack 전 중단/재대조를 별도 기록한다. 비협조적 writer의 원자성·제품 installer·CLI /hooks를 통과시키지 않는다.
+
+2026-11-18 Codex 최종 부분 결과(M-02, M-18, M-19, M-31): metadata/파일 8개·참여 단위 75개 통과. 새 private 프로세스의 project state 재로드·정의 hash drift·관측한 외부 수정 보존·게시 뒤 ack 전 exit 17/committed 대조와 재게시 금지·복구 중 변경 conflict 보존을 확인했다. API project 쓰기는 user config 제한으로 거절됐고, 파일의 신뢰/비활성 값도 native 승인에 반영되지 않아 일반 입력/로컬 shell·hook runtime은 실행하지 않았다. 최종 GET /v1/models 3개·추론/불명 HTTP 0개·provider 입력/답변 0개·전역 설정/공유 daemon 0.169.1 보존·자체 자원 정리를 대조했다. 제품 installer·영속 사용자 신뢰/CLI /hooks·비협조적 writer 원자성·전원 장애는 미검증이다. [실행](evidence/phase0/codex-persisted-hooks-current.json), [후속 대조](evidence/phase0/codex-persisted-hooks-summary-current.json).
 
 ## 첫 대체 버전
 

@@ -100,7 +100,13 @@
     "antigravity-owned-shell-metadata-and-statusline-cid-lifetime",
     "antigravity-hook-file-preservation-with-native-live-apply-unverified",
     "antigravity-cold-hook-load-remove-reapply",
-    "antigravity-explicit-owned-cid-resume-and-old-pane-rejection"
+    "antigravity-explicit-owned-cid-resume-and-old-pane-rejection",
+    "antigravity-cold-runtime-enabled-disabled-removed-reapplied-with-permanent-preinvocation-gate",
+    "antigravity-local-rpc-alternatives-audit-no-new-fixture",
+    "claude-explicit-own-id-resume-new-pid-and-same-process-return",
+    "codex-01690-project-config-write-rejection-boundary",
+    "codex-project-state-readback-is-not-native-trust",
+    "codex-owned-file-publication-crash-and-no-replay-reconciliation"
   ],
   "http_model_request_count": "not_measured",
   "counters_are_inference_request_counts": false,
@@ -193,6 +199,87 @@
     "native_runtime_hook_events_observed": 0,
     "scope": "own shell-only conversation explicitly resumed three times; cold project hook changes; disabled runtime and authenticated RPC remain unverified",
     "http_model_request_count": "not_measured",
+    "retry_of_unknown_provider_delivery": 0
+  },
+  "antigravity_hook_runtime": {
+    "reports": [
+      "antigravity-hook-runtime-initial-current.json",
+      "antigravity-hook-runtime-current.json"
+    ],
+    "final_native_checks": 4,
+    "final_guarded_inputs_submitted": 4,
+    "all_attempts_guarded_inputs_submitted": 8,
+    "final_confirmed_pre_model_blocks": 4,
+    "all_attempts_confirmed_pre_model_blocks": 8,
+    "final_native_hook_events": 20,
+    "all_attempts_native_hook_events": 40,
+    "final_session_start_events": 3,
+    "final_preinvocation_events": 4,
+    "final_stop_events": 13,
+    "additional_confirmed_provider_fixture_inputs": 0,
+    "additional_ended_replies": 0,
+    "native_rpc_conversation_binding_verified": false,
+    "scope": "own TUI and own CID only; cold SessionStart/Stop observers with a permanent PreInvocation terminate gate; initial successful run retained, final cleanup hardened with fault tests",
+    "http_model_request_count": "not_measured",
+    "retry_of_unknown_provider_delivery": 0
+  },
+  "antigravity_connection_alternatives": {
+    "report": "antigravity-connection-alternatives-current.json",
+    "paths_audited": 9,
+    "current_public_cli_roots": 13,
+    "new_native_fixtures": 0,
+    "additional_confirmed_provider_fixture_inputs": 0,
+    "additional_ended_replies": 0,
+    "model_free_authenticated_rpc_participation": "unverified",
+    "retry_of_unknown_provider_delivery": 0
+  },
+  "claude_explicit_resume": {
+    "reports": [
+      "claude-explicit-resume-initial-current.json",
+      "claude-explicit-resume-current.json"
+    ],
+    "final_native_checks": 10,
+    "final_local_shell_commands_submitted": 7,
+    "all_attempts_local_shell_commands_submitted": 14,
+    "final_tui_processes": 2,
+    "all_attempts_tui_processes": 4,
+    "final_synthetic_no_response_assistant_records": 1,
+    "all_attempts_synthetic_no_response_assistant_records": 2,
+    "additional_confirmed_provider_fixture_inputs": 0,
+    "additional_ended_replies": 0,
+    "initial_status": "unverified_unexpected_assistant_records",
+    "initial_reclassified_scope": "only exact synthetic zero-token No response requested placeholder; raw unverified retained",
+    "scope": "own shell-only IDs, CLI --resume and direct /resume; fixture membership epochs and native registry/hooks; no picker or arbitrary user ID",
+    "http_model_request_count": "not_measured",
+    "retry_of_unknown_provider_delivery": 0
+  },
+  "codex_persisted_project_state": {
+    "reports": [
+      "codex-persisted-hooks-preflight-current.json",
+      "codex-persisted-hooks-preflight-diagnostic-current.json",
+      "codex-persisted-hooks-initial-current.json",
+      "codex-persisted-hooks-current.json"
+    ],
+    "final_metadata_and_file_checks": 8,
+    "project_state_native_trust_verified": false,
+    "native_project_config_api_write_verified": false,
+    "runtime_hook_execution_verified": false,
+    "private_cli_version": "0.169.0",
+    "shared_daemon_version_preserved": "0.169.1",
+    "final_private_servers": 3,
+    "all_attempts_private_servers": 6,
+    "publication_crash_children": 1,
+    "publication_attempts": 1,
+    "final_guarded_turn_requests": 0,
+    "all_attempts_guarded_turn_requests": 0,
+    "additional_confirmed_provider_fixture_inputs": 0,
+    "additional_ended_replies": 0,
+    "final_local_catalog_get_requests": 3,
+    "initial_metadata_attempt_local_catalog_get_requests": 1,
+    "preflight_http_request_count": "not_recorded",
+    "final_local_inference_or_unknown_requests": 0,
+    "http_model_request_count": "not_measured_globally",
+    "scope": "native project API write rejected; project state readback not accepted as self-trust; private file before/after/journal and crash reconciliation only; no runtime inputs, user-config writes, or trust bypass",
     "retry_of_unknown_provider_delivery": 0
   }
 }

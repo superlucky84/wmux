@@ -2,6 +2,7 @@
 """Owned Antigravity shell metadata and fixture participation; never saves keys."""
 import argparse
 from dataclasses import asdict
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -104,8 +105,24 @@ def hook(owner_path, output, event, role):
                                           text=True, timeout=3).strip()
         if started != pane.process_started:
             return
-        append_event(output, {"event": event, "role": role, "conversation_id": payload["conversationId"],
-                              "project": pane.project, "owned_process_chain": True})
+        record = {"event": event, "role": role, "conversation_id": payload["conversationId"],
+                  "project": pane.project, "owned_process_chain": True, "pid": pane.pid,
+                  "process_started": pane.process_started, "observed_ns": time.time_ns(),
+                  "environment_fields_present": {key: bool(os.environ.get(key)) for key in
+                      ("ANTIGRAVITY_CONVERSATION_ID", "ANTIGRAVITY_LS_ADDRESS",
+                       "ANTIGRAVITY_CSRF_TOKEN", "ANTIGRAVITY_AGENTAPI_EXE")},
+                  "environment_conversation_matches": os.environ.get("ANTIGRAVITY_CONVERSATION_ID") == payload["conversationId"]}
+        if isinstance(payload.get("lastUserInput"), str):
+            record["last_user_input_sha256"] = hashlib.sha256(payload["lastUserInput"].encode()).hexdigest()
+        for name in ("invocationNum", "executionNum"):
+            value = payload.get(name)
+            if type(value) is int and value >= 0:
+                record[name] = value
+        if type(payload.get("fullyIdle")) is bool:
+            record["fullyIdle"] = payload["fullyIdle"]
+        if payload.get("terminationReason") == "TERMINAL_CUSTOM_HOOK":
+            record["terminationReason"] = "TERMINAL_CUSTOM_HOOK"
+        append_event(output, record)
     finally:
         if event == "PreInvocation":
             print(json.dumps({"terminationBehavior": "terminate", "injectSteps": [

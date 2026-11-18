@@ -28,10 +28,10 @@ def resume_arguments(cid, observed_owned_ids):
     return ["--conversation", cid]
 
 
-def owned_hook_rows(visible):
+def owned_hook_rows(visible, prefix="wmux-restart"):
     result = {}
     for line in visible.splitlines():
-        match = re.match(r"^\s*(?:>\s*)?\[(wmux-restart-[a-z]+)\]\s+", line)
+        match = re.match(r"^\s*(?:>\s*)?\[(" + re.escape(prefix) + r"-[a-z]+)\]\s+", line)
         if match:
             if match[1] in result or "(workspace)" not in line:
                 raise BindingError("owned_hook_menu_source_unverified")

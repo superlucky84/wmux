@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "provider": "antigravity",
+  "status": "connection_alternatives_audited_no_new_local_rpc_binding",
+  "fixture_only": true,
+  "audit_date": "2026-11-18",
+  "provider_version": "1.5.1",
+  "archive_verified": true,
+  "archive_sha512": "078399b392c3bfce70bc5d9fb1a447a4b0a2a26bd40c36148f4944028b8f21e358890d5b9bedcde69296677b1da2c026b4e283ae918823429c13b91ddcb913ce",
+  "binary_sha256_before": "5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f",
+  "binary_sha256_after": "5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f",
+  "public_help_sha256": "e92946f85cec63eca61f93014ca49f53b1e84277eac7954e7fac7d8d712940fd",
+  "public_flags": [
+    "--add-dir",
+    "--agent",
+    "--continue",
+    "--conversation",
+    "--dangerously-skip-permissions",
+    "--disable-slash-commands",
+    "--effort",
+    "--input-format",
+    "--json-schema",
+    "--log-file",
+    "--mode",
+    "--model",
+    "--new-project",
+    "--output-format",
+    "--print",
+    "--print-timeout",
+    "--project",
+    "--prompt",
+    "--prompt-interactive",
+    "--remote-agent",
+    "--remote-control",
+    "--sandbox",
+    "--settings"
+  ],
+  "public_subcommands": [
+    "acp",
+    "agent",
+    "agents",
+    "changelog",
+    "help",
+    "install",
+    "mcp",
+    "mic-serve",
+    "models",
+    "plugin",
+    "plugins",
+    "remote-control",
+    "update"
+  ],
+  "current_help_returncode": 0,
+  "current_metadata_commands": [
+    "--help"
+  ],
+  "preserved_reports_sha256": {
+    "antigravity-local-interface-current.json": "2ea1f8685d59559efc795ad20ef8f638e4b95bcd3042e0f2c21011df2b7d93b4",
+    "antigravity-hook-runtime-current.json": "6e4b8a55f6b1a8fa5ad8af107c46dc9e7543bd3b28c5b340f6fcc97e8d966a84",
+    "antigravity-restart-current.json": "04284a93fe4cfe76cf39e1f563c39af0be1c70db090df0becc74c4ecce787e20",
+    "antigravity-discovery-audit-home.json": "7e6b4f52830c63b5e0ef74b94a55a188b0680c5363772051e6ab1cdcddaf2f67",
+    "antigravity-command-child-permission-home.json": "05f8ea0ed1bce835521af8b5dcf17fb1725e6ece9a273256be28aadb11377375"
+  },
+  "official_sources": [
+    {
+      "url": "https://antigravity.google/docs/cli/reference",
+      "reviewed_on": "2026-11-18",
+      "scope": "public CLI resume and remote control commands"
+    },
+    {
+      "url": "https://antigravity.google/docs/hooks",
+      "reviewed_on": "2026-11-18",
+      "scope": "CLI hook paths and lifecycle; no documented local RPC credentials"
+    },
+    {
+      "url": "https://antigravity.google/docs/sidecars/",
+      "reviewed_on": "2026-11-18",
+      "scope": "App sidecars; global opt-in, not established as a CLI project-only bootstrap"
+    },
+    {
+      "url": "https://antigravity.google/docs/cli/acp/",
+      "reviewed_on": "2026-11-18",
+      "scope": "editor starts new agy acp subprocess"
+    },
+    {
+      "url": "https://antigravity.google/docs/remote-control/",
+      "reviewed_on": "2026-11-18",
+      "scope": "same terminal via authenticated reverse tunnel and web dashboard"
+    }
+  ],
+  "alternatives": [
+    {
+      "path": "owned ! shell",
+      "status": "unverified_for_authenticated_rpc",
+      "basis": "prior native child has none of four CID/RPC fields; not rerun"
+    },
+    {
+      "path": "SessionStart/PreInvocation/Stop hook",
+      "status": "current_cid_observed_rpc_unverified",
+      "basis": "prior final runtime has environment/payload CID and owned ancestry; three RPC fields absent"
+    },
+    {
+      "path": "session-only statusLine",
+      "status": "current_cid_observed_rpc_unverified",
+      "basis": "prior native CID lifetime is not an authenticated trajectory binding"
+    },
+    {
+      "path": "daemon discovery metadata",
+      "status": "prior_no_owned_candidate",
+      "basis": "historical own PID/listener/file audit has no candidate; not rerun or generalized to every mode"
+    },
+    {
+      "path": "--conversation CID",
+      "status": "explicit_restart_resume_verified_not_concurrent_attach",
+      "basis": "prior native restart owns CID and new PID; no RPC capability granted"
+    },
+    {
+      "path": "sidecars",
+      "status": "cli_local_bootstrap_unverified_not_activated",
+      "basis": "reviewed documentation identifies App scope and global opt-in; current public CLI does not advertise a sidecar root"
+    },
+    {
+      "path": "ACP",
+      "status": "new_process_not_existing_tui_attach",
+      "basis": "documented stdio subprocess initialization; not launched"
+    },
+    {
+      "path": "Remote Control",
+      "status": "outside_current_local_only_design_not_activated",
+      "basis": "documented tunnel/web transport, no new remote connection enabled"
+    },
+    {
+      "path": "model-run command-child bridge",
+      "status": "prior_fixture_candidate_requires_model_bootstrap",
+      "basis": "existing own native command environment plus authenticated same-CID RPC verified previously; no new model request here"
+    }
+  ],
+  "model_free_authenticated_participation": "unverified",
+  "general_cli_impossibility_claimed": false,
+  "new_native_fixtures": 0,
+  "new_provider_submissions": 0,
+  "new_assistant_responses": 0,
+  "new_local_shell_commands": 0,
+  "credential_files_read_directly": false,
+  "csrf_or_keys_recorded": false,
+  "remote_control_enabled": false,
+  "global_settings_changed": false
+}

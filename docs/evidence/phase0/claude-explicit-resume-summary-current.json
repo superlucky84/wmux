@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "status": "owned_explicit_resume_postflight_verified",
+  "fixture_only": true,
+  "baseline_commit": "dfa723e903462c854a178cd64925b8501f6302f8",
+  "preserved_preexisting_uncommitted_runtime_changes": true,
+  "source_reports_sha256": {
+    "claude-explicit-resume-initial-current.json": "a592eb34ea2ace67ba4523d11d6923dcb485ad742cc48cfcac0b9f78fd8295c6",
+    "claude-explicit-resume-current.json": "1ddd87d572a0b4abf83369ba0647b294dcbbeababb904a76d87fb085b28f33b2"
+  },
+  "antigravity_connection_audit_sha256": "4c8637602f67351424313ede97c5e84da82fa5de6764f070c922d186b3496c82",
+  "ledger_sha256": "bd357bea2bcc386b1d7d418f00e1149124afc9d11cf1f8b0a6a44945545ee65f",
+  "current_source_sha256": {
+    "spikes/participation/claude_resume_probe.py": "1c216ed81e54d93e389319de7981eb407a7273caf4cd0bb9d9b5fbbd2b809cba",
+    "spikes/participation/fixture_hook.py": "cc79a37fc69f40cb8aae79f56ef22c67de05db9f73c7c59696610670236bf21b",
+    "spikes/participation/session_command.py": "1095e72874315228579fcdf33cf26a195d570301d21f49cc8de2548d58dc0ff0",
+    "spikes/participation/binding.py": "33a710c2b4aaee26024deb5f5f2419d4b5e03efd5027ab418346f03439d2d47d",
+    "spikes/participation/probe.py": "d32a5c621f35204de6ed8d844ca6484fe85dae55fc4fcf8e9faba9756fbdf084",
+    "spikes/participation/test_claude_resume.py": "912eab90b3ba850ff24968f828fd99863b8bfe565f2f7de2fc4306b1121aa6c9"
+  },
+  "initial_status_retained": "unverified_unexpected_assistant_records",
+  "initial_source_and_transcript_snapshot_hashes_are_historical": true,
+  "prior_summary_ledger_hashes_are_historical": true,
+  "native_checks_final": 10,
+  "initial_native_partial_checks": 9,
+  "current_participation_tests_passed": 67,
+  "new_claude_resume_unit_tests": 6,
+  "local_shell_commands_final": 7,
+  "local_shell_commands_all_attempts": 14,
+  "hook_sources_final": {
+    "startup": 3,
+    "resume": 6,
+    "clear": 3
+  },
+  "native_id_and_process_lifetime_verified": true,
+  "observed_native_change_pauses_fixture_membership": true,
+  "old_epoch_cannot_reactivate_on_same_id_return": true,
+  "unobserved_native_transition_atomic_detection_verified": false,
+  "assistant_record_classification": "strict exact zero-token synthetic No response requested placeholder only",
+  "own_transcript_postflight_counts": {
+    "claude-explicit-resume-initial-current.json": [
+      {
+        "session_id": "35b9576c-7cc4-47d7-aa79-ca32c4f85351",
+        "transcript_files": 1,
+        "records": 11,
+        "assistant_records": 0,
+        "synthetic_no_response_records": 0,
+        "model_or_unclassified_assistant_records": 0,
+        "user_records": 5,
+        "sha256": "8d43f16f4070e75125db662ebb7474d3898afd6ee0747536e6cf37b54262bace"
+      },
+      {
+        "session_id": "5a479d85-e765-440e-a99c-03f94022da47",
+        "transcript_files": 1,
+        "records": 39,
+        "assistant_records": 1,
+        "synthetic_no_response_records": 1,
+        "model_or_unclassified_assistant_records": 0,
+        "user_records": 21,
+        "sha256": "3c0caf7dac1b8fef1c070c41906a8563726e5946c2bf282512398b9c6a759831"
+      }
+    ],
+    "claude-explicit-resume-current.json": [
+      {
+        "session_id": "3c217ada-ec0e-411b-9487-7d43a7b7f834",
+        "transcript_files": 1,
+        "records": 43,
+        "assistant_records": 1,
+        "synthetic_no_response_records": 1,
+        "model_or_unclassified_assistant_records": 0,
+        "user_records": 24,
+        "sha256": "4a74b0241316f1509fb185bdb5c16a33d58e97d96322d178f3a42c0ac7d85ac0"
+      },
+      {
+        "session_id": "cb828964-e74d-4757-901f-5622a2eba814",
+        "transcript_files": 1,
+        "records": 11,
+        "assistant_records": 0,
+        "synthetic_no_response_records": 0,
+        "model_or_unclassified_assistant_records": 0,
+        "user_records": 5,
+        "sha256": "ff2e8ea75d8b03358c66674f75a91f304fc599b26e10ba24c3e8301d4a861e45"
+      }
+    ]
+  },
+  "all_attempts_synthetic_placeholders": 2,
+  "additional_provider_inputs": 0,
+  "additional_model_assistant_replies": 0,
+  "cumulative_provider_inputs": 54,
+  "cumulative_ended_replies": 47,
+  "http_model_request_count": "not_measured",
+  "user_picker_or_arbitrary_id_used": false,
+  "credential_or_peer_key_files_read_directly": false,
+  "auth_environment_difference": {
+    "sandbox_cli_logged_in": false,
+    "host_cli_logged_in": true,
+    "new_login_required": false
+  },
+  "owned_original_processes_absent": {
+    "60111": true,
+    "60112": true,
+    "60651": true,
+    "10545": true,
+    "10546": true,
+    "11126": true
+  },
+  "temporary_paths_absent": true,
+  "global_settings_preserved": true,
+  "binary_preserved": true,
+  "antigravity_alternatives_audited": 9,
+  "antigravity_new_native_fixtures": 0,
+  "antigravity_model_free_authenticated_participation": "unverified",
+  "product_registry_installer_or_recovery_verified": false,
+  "python39_syntax_files": 6,
+  "local_markdown_links_checked": 352,
+  "defined_document_ids": 175,
+  "all_document_references_resolved": true,
+  "whitespace_check_passed": true
+}

@@ -1,7 +1,7 @@
 # wmux 설계 초안
 
 - 상태: 설계 초안과 Phase 0 진단·TUI·Codex 대기열 실증 도구 구현. 자동 전달·공유·예약의 제품 구현은 아직 없다. 문서·도움말·메타데이터 확인과 실제 작업 제어 검증을 구분한다.
-- 갱신일 2026-11-16
+- 갱신일 2026-11-18
 - 요구사항: [REQUIREMENTS.md](REQUIREMENTS.md)
 - 구현 계획: [IMPLEMENT.md](IMPLEMENT.md)
 - 검증 계획: [MANUAL_TEST_CHECKLIST.md](MANUAL_TEST_CHECKLIST.md)
@@ -353,6 +353,22 @@ Antigravity 로컬 명령 조사(2026-11-16): [공식 사용법](https://antigra
 일반 입력은 소유 provider와 정확한 차단 hook을 확인한 소유 thread에 고정 문자열만 허용한다. 최종 native UserPromptSubmit `blocked` 10개·SessionStart `completed` 16개와 collector 기록 26개를 대조했다. 로컬 HTTP는 `GET /v1/models` 11개이며 추론/알 수 없는 요청은 0개였다. 이전 guarded 실행은 11개 시나리오를 확인했지만 HTTP 경로를 기록하지 않아 unverified를 유지한다. 현재 결과로 이전 HTTP 경로를 추정하지 않는다. 최종 소스 8개·원본/중간 근거·입력 집계·설정/서버 정리는 [후속 대조](evidence/phase0/codex-hooks-summary-current.json)를 따른다. CLI `/hooks`의 영속 신뢰 UX·installer 동시 쓰기/중단 복구·같은 loaded thread의 즉시 재설정과 Antigravity 후속 경로는 남았다. M-02, M-18, M-19.
 
 제외는 가입 세대를 변경하고 새로운 전달 권한을 해제한다. 실행 중인 에이전트는 계속 사용한다. 제외된 대상을 참조하는 미전달 지시와 규칙은 이유를 표시해 보류한다. 이전 가입에서 생성한 전송은 재초대 후 자동 실행하지 않는다. 이미 공급자에 접수된 작업은 회수 성공을 확인하지 않는 한 취소됐다고 표시하지 않는다.
+
+2026-11-18 기존 세션 hook runtime 후속 계획: 검증한 캐시 1.5.1과 기존 신뢰 fixture에서 고정 진단 입력을 명시 `--allow-guarded-invocations`로만 허용한다. 항상 활성인 PreInvocation guard의 정확한 파일/명령·native 목록·자체 pane 결합을 입력 전에 대조한다. guard는 수집 실패에도 terminate JSON을 반환한다. 별도 관측 group의 SessionStart/Stop을 활성/비활성/제거/재적용한 새 TUI에서 비교하고, 같은 실행에서 관측한 자체 CID만 명시 재개한다. Stop은 guard의 입력 SHA256·CID·프로세스와 `TERMINAL_CUSTOM_HOOK`/fullyIdle을 대조한 후 판정한다. 모델 응답·일반 업무 완료·인증된 RPC·live reload 성공으로 확대하지 않는다. HTTP 모델 요청 수를 측정하지 못하면 미측정으로 기록하고 결과 불명 입력은 재전송하지 않는다. M-02, M-18, M-19, M-31.
+
+runtime 관측 결과(2026-11-18): 새 TUI 4개에서 동일 자체 CID의 고정 진단 입력 4개가 모두 invocationNum=0의 guard와 fullyIdle=true/TERMINAL_CUSTOM_HOOK의 Stop으로 끝났다. 활성/재적용에서 owned Stop을 관측했고 비활성/제거에서는 guard·existing·later만 실행했다. 최초 SessionStart는 guard/existing/owned 각 1개이고 같은 CID 재개에서는 다시 관측되지 않았다. 설정 저장·목록 근거에 더해 이번 cold runtime만 검증했으며 live apply 미반영 이력은 유지한다. hook 자식의 환경 CID/실제 부모 계보는 일치하지만 주소·CSRF·agentapi 필드는 없어 인증된 RPC 근거를 대체하지 않는다. 차단 종료는 업무 완료가 아니다. 최종 20개 이벤트·단위 61개·자원/설정 보존은 [runtime 실행](evidence/phase0/antigravity-hook-runtime-current.json)·[후속 대조](evidence/phase0/antigravity-hook-runtime-summary-current.json)를 따른다. 이전 보고서의 source/ledger 해시는 각 커밋 시점의 이력이다.
+
+2026-11-18 Claude 명시 재개 실증 계획: 기존 신뢰 프로젝트 아래 private fixture와 별도 tmux 서버를 사용한다. 최초 native registry/SessionStart·소유 pane 계보에서 생성된 CID를 메모리 허용 집합에 넣고 로컬 shell의 기록이 존재할 때만 종료 후 `--resume <CID>`을 사용한다. 새 PID·registry·SessionStart(source=resume)를 대조하고 이전 참여 결합을 거절한다. 같은 재개 프로세스에서 `/clear` 후 `/resume <자체 CID>`으로 돌아갈 때는 관측한 전환 시 가입 세대를 비활성으로 바꿔 이전 요청이 부활하지 않게 한다. 새 세대의 명시 참여만 승인하는 fixture이며 제품 registry/복구 구현이 아니다. `respondToBashCommands=false`·UserPromptSubmit guard·project-only 설정 소스·MCP 제한을 유지하고 자체 CID 기록의 assistant/prompt 수·최소 입력 집계·자원/설정 보존을 확인한다. M-02, M-17, M-18, M-19, M-31.
+
+Claude 재개 관측(2026-11-18): 자체 registry·로컬 shell 기록·SessionStart를 확인한 최초 CID만 새 PID의 `--resume`으로 재개했다. controller/실제 shell 모두 이전 pane 결합을 거절했고 가입 세대 2 비활성→3 명시 참여로 새 결합을 만들었다. 같은 프로세스의 `/clear`는 새 CID로 바뀌어 이전 native 결합을 거절했다. 이를 관측한 fixture 가입을 세대 4/비활성으로 바꾸고 `/resume <최초 CID>`으로 복귀해도 이전 요청은 비활성으로 거절했으며, 새 활성 세대 5에서도 이전 세대 3 요청은 거절하고 명시 참여만 허용했다. 관측하지 못한 대화 전환까지 원자적으로 차단했다는 뜻은 아니다. 정확한 `<synthetic>`/No response requested./토큰 0 형식의 로컬 assistant placeholder 1개와 실제 모델 답변을 구분했고 다른 assistant/API 오류/변형 형식은 제외하지 않는다. native 10개·참여 단위 67개·자원/설정 보존은 [재개 실행](evidence/phase0/claude-explicit-resume-current.json)·[후속 대조](evidence/phase0/claude-explicit-resume-summary-current.json)를 따른다.
+
+2026-11-18 Antigravity 대안 감사: [현재 CLI/공식 문서·기존 근거 대조](evidence/phase0/antigravity-connection-alternatives-current.json)는 9개 경로를 구분했다. 현재 공개 root 13개/플래그의 재개·Remote Control과 기존 hook/statusLine CID 근거만으로 로컬 RPC 권한을 만들지 않는다. [Sidecars](https://antigravity.google/docs/sidecars/)는 App 범위/전역 opt-in이고 [ACP](https://antigravity.google/docs/cli/acp/)는 새 stdio subprocess다. [Remote Control](https://antigravity.google/docs/remote-control/)은 동일 TUI의 터널/웹 연결이므로 현재 로컬 전용 설계의 자동 대안으로 켜지 않는다. 이전 own discovery 후보 부재·모델 실행 command-child bridge 근거는 각 당시 결과로 유지하며 일반 CLI의 불가능 판정으로 확대하지 않는다. 추가 native fixture·모델 입력·글로벌 설정 변경은 없다. 인증된 모델 없는 참여는 계속 미검증이다. M-02, M-18, M-31.
+
+2026-11-18 Codex 영속 신뢰/버전 경합 계획: 현재 0.169.0 바이너리/새 schema를 고정하고, 기존 신뢰 fixture의 소유 project config만 명시 filePath로 쓴다. `expectedVersion`으로 외부 변경을 거절하고 입력 전 native metadata의 정확한 source/key/currentHash·신뢰/활성과 거절 provider를 확인한다. 신뢰값은 요청별 override 대신 project 파일에 저장하고 새 자체 app-server에서도 대조한다. hook 명령은 private owner 파일에서 현재 자체 PID/시작 시각을 읽어 프로세스 교체와 정의 변경을 구분한다. 설정 쓰기 응답을 읽지 못한 경우 재전송하지 않고 새 자체 프로세스/디스크의 실제 상태부터 대조한다. 다른 사용자 hook/설정은 보존하며 전역 config·공유 daemon과 HOME/CODEX_HOME은 유지한다. 파일 저장·metadata·runtime·CLI UX/제품 installer는 각각 판정한다. M-02, M-18, M-19, M-31.
+
+Codex 전제 판정(2026-11-18): native project layer/version 읽기는 가능했지만 config/batchWrite는 user config만 허용해 자체 project 쓰기를 거절했다. native expectedVersion의 project CAS 성공을 주장하지 않는다. 후속 fixture는 소유 marker block 밖의 설정/추가 내용을 보존한 private project 파일과 정확한 key/hash만 저장한다. 예상 byte hash를 게시 직전 대조하고 준비 journal·원자적 파일 교체 뒤 ack 전 자체 child 종료를 주입한다. 새 프로세스/디스크에서 committed/not_applied/conflict를 구분하고 자동 재게시하지 않는다. byte 대조와 rename 사이 비협조적 외부 쓰기/전원 장애·제품 installer·CLI UX는 미검증이다. M-18, M-19, M-31.
+
+Codex 최종 관측(2026-11-18): 프로젝트 API 쓰기 거절 원본 2개와 guard 신뢰 미관측의 초기 unverified를 보존했다. [최종 metadata/파일 8개](evidence/phase0/codex-persisted-hooks-current.json)는 자체 app-server 3개의 project layer/version readback과 실제 key/currentHash를 대조했다. 파일의 trusted_hash·enabled:false가 있어도 native trustStatus=untrusted/enabled=true였으며, guard가 미신뢰인 상태에서 thread/turn을 생성하지 않았다. 게시 전 byte 비교는 이미 관측한 외부 수정을 보존했고, 수정된 command revision의 hash drift와 재기록 시 기존 설정/추가 comment 보존을 확인했다. private child는 prepared journal·파일 replace 뒤 ack 전에 exit 17로 종료했다. 새 app-server/디스크는 committed를 확인했지만 자동 재게시/신뢰 승인은 하지 않았다. 이후 파일이 달라지면 conflict_preserved로 보존했다. 이 파일 fixture를 native CAS/runtime/제품 installer로 승격하지 않는다. 0.169.0의 결과는 공유 0.169.1 hooks나 이전 0.167.2 runtime 결과의 갱신이 아니다. [후속 대조](evidence/phase0/codex-persisted-hooks-summary-current.json).
 
 ### 6.3. 새 세션
 

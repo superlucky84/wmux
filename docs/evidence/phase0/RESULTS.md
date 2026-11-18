@@ -507,6 +507,8 @@ harness의 팝업 준비 판정은 잘릴 수 있는 footer 전체 대신 상단
 | Claude peerProtocol 1 | idle·도구 없는 응답 생성 중 전달. 권한 Esc 취소 뒤 별도 peer turn 확인 | 질문 waiting은 현재 turn 흡수. 권한을 일회 승인한 fixture도 peer가 현재 turn에 흡수돼 원본 예상 답변/독립 peer turn 부재. waiting 자동 전달은 보류. 일반 도구/상태 경합은 미검증 |
 | Antigravity 명령 자식 bridge | idle·도구 없는 RUNNING·원래 전체 응답 뒤 후속 답변·초안 보존 | bootstrap 참여 UX·질문/권한/배경/실패·구조화 dispatch ID/복구 |
 
+2026-11-18 hook runtime 추가 근거: 캐시 1.5.1의 자체 TUI에서 시작 전 활성/비활성/제거/재적용과 고정 진단 입력의 PreInvocation 차단·Stop을 확인했다. 이 cold runtime 결과는 [최종 실행](antigravity-hook-runtime-current.json)을 따르며 아래 native 전달 후보의 자동 전송 자격·인증된 RPC 참여·live reload를 추가 승인하지 않는다.
+
 ## 남은 통과 조건
 
 - 실제 사용 터미널·tmux의 남은 복사/스크롤·제품 UX·다른 환경 판정: M-13. 한글 F5·Ctrl+S는 수정 뒤 정상으로 확인했고, 후속 Ghostty의 한글 조합/F3 왕복·붙여넣기·크기 변경과 초안/커서/포커스도 사용자 확인을 받았다. 자동 IME 계측과 전체 환경 합격은 별도다.
@@ -910,3 +912,106 @@ python3 -B spikes/participation/antigravity_restart_probe.py --project .cache/ph
 - 바이너리 SHA256은 `5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f`로 같고 archive SHA512·process-only update opt-out을 유지했다. 전역 settings/hooks의 전후 해시와 원래 project hook을 보존했다. 자체 TUI PID 4개/server PID 1개 종료·임시 디렉터리/소유 hook 디렉터리 정리는 true다. 후속 대조도 같은 소유 PID만 조회한다.
 - [입력 집계](resume-input-ledger-current.json)는 이번 로컬 shell 2개를 별도로 기록하고 누적 확인 provider 입력/종료 답변 54개/47개를 유지한다. 내부 HTTP 모델 요청 수는 미측정이며 결과 불명 provider 전달을 재시도하지 않았다. 앞선 `antigravity-local-interface-summary-current.json` 및 Codex/Claude 요약의 ledger 해시는 각 저장 시점의 이력이다.
 - [후속 대조](antigravity-restart-summary-current.json)는 소스/원본/현재 ledger·native 7개·재개 CID/서버/pane/프로세스 수명·비밀 비수집·자체 자원 부재·Python 3.9 문법·문서 링크/ID/whitespace를 확인한다. runtime 비활성/실제 hook 실행·실시간 적용·인증된 RPC·제품 참여/영속 installer와 복구는 합격 범위가 아니다. Phase 0 진행 중·Phase 1 미착수와 종료 후 중단을 유지한다. 재시작 적용/명시 재개 결과를 실시간 적용이나 일반 사용자 참여로 확대하지 않는다.
+
+## dfa723e 이후 Antigravity hook runtime과 관측 hook 비활성화 — 2026-11-18
+
+사용자 계속 요청으로 HEAD=origin/main=`dfa723e`·clean 상태에서 시작했다. Python 3.13.1·tmux 3.5a·캐시 1.5.1의 archive SHA512/바이너리 SHA256과 기존 신뢰 fixture/임시 경로 잔여물 부재를 확인했다. [공식 hooks 계약](https://antigravity.google/docs/hooks)의 enabled 필드와 PreInvocation terminate/Stop을 기준 네 문서에 먼저 기록했다. 공유 daemon·일반 사용자 pane·대화 picker·전역 설정은 조작하지 않았다.
+
+`spikes/participation/antigravity_hook_runtime_probe.py`는 항상 활성인 PreInvocation guard와 별도 SessionStart/Stop 관측 group을 분리한다. 정확한 guard 파일/명령·소유 pane/PID·바이너리·전역 설정 해시와 native workspace guard 목록을 확인하고, 명시 `--allow-guarded-invocations` 뒤에만 고정 진단 입력을 제출한다. guard는 수집/기록 실패에도 terminate JSON을 반환한다. 입력별 SHA256·현재 CID·실제 부모 계보/PID 시작 시각과 invocationNum=0을 기록하고, Stop의 fullyIdle=true/TERMINAL_CUSTOM_HOOK 및 그 이후 statusLine idle을 확인한 뒤 관측 역할을 다시 대조한다. 원본 prompt/payload/계정/CSRF는 저장하지 않는다.
+
+| 시작 전 관측 group 상태 | 최종 Stop 역할 | 결과 |
+| --- | --- | --- |
+| 활성 | guard, existing, owned | owned 실제 실행 |
+| enabled:false·later 추가 | guard, existing, later | owned 실행 부재·기존/추가 hook 실행 |
+| 제거 | guard, existing, later | owned 실행 부재·기존/추가 hook 실행 |
+| 재적용 | guard, existing, later, owned | owned 복귀·기존/추가 hook 실행 |
+
+[최초 성공 실행](antigravity-hook-runtime-initial-current.json)을 보존한 뒤 로그 무결성/서버 종료 오류에도 나머지 정리·원래 hook 복원을 시도하도록 보강했다. [최종 실행](antigravity-hook-runtime-current.json)은 최종 소스로 native 4개를 통과했다. 최초 TUI와 같은 자체 CID를 명시 재개한 TUI 3개에서 고정 입력 4개를 모두 모델 호출 전에 차단했다. 최종 이벤트는 SessionStart 3개·PreInvocation 4개·Stop 13개, 총 20개다. SessionStart는 최초 guard/existing/owned 각 한 번만 관측했고, 재개 세 번에는 새 SessionStart가 없었다. 이는 이번 자체 CID 재개의 관측이며 다른 버전/재개 전체의 보장이 아니다.
+
+- `enabled:false`의 이번 합격은 cold SessionStart/Stop 관측 group에 한정한다. 별도 guard는 항상 활성으로 유지했으며 비활성 guard의 모델 실행 차단이나 PreToolUse/PostToolUse 전체를 시험한 결과가 아니다. 이전 `[on/off]` 목록/실시간 파일 미반영 근거는 그대로 보존한다.
+- hook 자식에는 환경 CID가 있고 payload CID와 같았으나 LS_ADDRESS/CSRF_TOKEN/AGENTAPI_EXE는 없었다. hook의 현재 CID/계보 관측은 인증된 RPC trajectory·참여/bridge 준비 근거를 대체하지 않는다. 모델 없는 인증된 RPC 참여·live reload·제품 installer/동시 쓰기/복구는 미검증이다.
+- 참여 단위는 기존 53개+신규 8개=61개가 통과했다. 입력 hash/대상 PID·cwd·CID·종료 이유·중복/미완료 관측 거절, 비활성 판정의 종료 장벽, 최소 수집/비밀 비기록, 수집 실패의 guard 반환을 검사했다. 잘린 로그/서버 종료 timeout에도 hook 복원을 시도하는 실패 주입도 포함한다. 기존 Antigravity 34개는 `ca9f2f7`의 이력이며 이번에 재실행하지 않았다.
+- 차단 진단 입력은 최종 4개/두 실행 전체 8개다. 새 로컬 shell·peer·provider 입력/종료 답변은 0개, 누적 확인 provider 입력/답변은 54개/47개를 유지한다. 전체 HTTP 모델 요청 수는 미측정이며, native PreInvocation terminate와 PostInvocation 부재를 HTTP 감시 결과로 표현하지 않는다. 불명 provider 입력의 자동 재전송은 없다. [입력 집계](resume-input-ledger-current.json).
+- 두 실행 모두 원래 project hooks·전역 settings/hooks·바이너리를 보존했다. 각 자체 TUI PID 4개/server 1개, 총 원래 PID 10개의 부재·임시 디렉터리/소유 `.agents` 제거를 후속 대조했다. update opt-out은 자식 환경에만 적용했다.
+- [후속 대조](antigravity-hook-runtime-summary-current.json)는 최종 소스/두 원본/현재 ledger 해시, native 4개·이벤트 20개·입력/CID/프로세스 수명, 비밀 비수집·설정/자원 보존·Python 3.9 문법·문서 링크/ID·whitespace를 확인한다. 초기 실행과 이전 summary의 source/ledger 해시는 각각 실행/커밋 시점의 이력으로 유지한다. Phase 0 진행 중·Phase 1 미착수·기반 완성도 우선과 Phase 0 종료 후 중단을 유지한다.
+
+```sh
+python3 -B -m unittest discover -s spikes/participation -p 'test_*.py'
+python3 -B spikes/participation/antigravity_hook_runtime_probe.py --project .cache/phase0-codex/proj --binary .cache/antigravity/agy --manifest .cache/antigravity/observed-manifest.json --archive .cache/antigravity/cli_mac_arm64-1.5.1.tar.gz --allow-guarded-invocations --output docs/evidence/phase0/antigravity-hook-runtime-current.json
+```
+
+probe는 기존 output을 덮어쓰지 않는다. 이후 재실행이 필요하면 새 근거 파일명을 선택하며 같은 입력/불명 전송을 자동 재시도하지 않는다. 이번 최종 실행은 정리 경로를 바꾼 뒤 새 자체 TUI/대화의 독립된 실행이다.
+
+## Antigravity 연결 대안 감사와 Claude 자체 CID 명시 재개 — 2026-11-18
+
+사용자의 계속 요청으로 HEAD=`dfa723e`·origin/main 일치와 직전 runtime 변경 13개를 보존한 상태에서 시작했다. Antigravity 캐시 1.5.1/archive 해시·공개 도움말·잔여 fixture 부재를 확인했다. Claude는 설치 2.1.311·바이너리 SHA256을 고정했다. sandbox auth 조회는 false/종료 1이었지만 호스트 조회는 true/종료 0이었다. 계정 키/Keychain 값을 직접 읽거나 새 로그인하지 않고 CLI 자체 인증만 사용했다.
+
+[Antigravity 대안 감사](antigravity-connection-alternatives-current.json)는 현재 공개 root 13개/플래그, [CLI reference](https://antigravity.google/docs/cli/reference), [hooks](https://antigravity.google/docs/hooks), [Sidecars](https://antigravity.google/docs/sidecars/), [ACP](https://antigravity.google/docs/cli/acp/), [Remote Control](https://antigravity.google/docs/remote-control/) 및 기존 자체 원본을 대조했다. `!`·hooks·statusLine·discovery·명시 재개·Sidecars·ACP·Remote Control·모델-run command-child bridge의 9개 경로를 구분했다. 모델 없는 인증된 기존 TUI의 로컬 RPC 참여는 여전히 미검증이다. Sidecars 문서의 App/전역 opt-in, 새 ACP subprocess, 터널/웹 Remote Control을 기존 로컬 연결 성공으로 바꾸지 않았다. 이전 discovery 후보 부재·현재 CID 관측·모델 bootstrap bridge는 각각 당시 근거다. 도움말 부재를 모든 내부 버전의 불가능 판정으로 쓰지 않는다. 추가 native fixture/모델 입력·원격 연결/전역 설정 변경은 0회다.
+
+이어 [공식 Claude 명시 재개](https://code.claude.com/docs/en/cli-reference)·[SessionStart source](https://code.claude.com/docs/en/hooks#sessionstart)·[shell mode](https://code.claude.com/docs/en/interactive-mode#shell-mode-with--prefix)를 기준 문서에 먼저 기록했다. `spikes/participation/claude_resume_probe.py`는 기존 신뢰 프로젝트 아래 private 임시 프로젝트와 별도 tmux 서버를 사용한다. 최초 native registry/소유 pane·실제 부모 계보로 관측한 자체 CID만 메모리 허용 집합에 넣고 로컬 shell 기록이 확인된 뒤 명시 재개한다. `--continue`·사용자 대화 picker·임의 CID·일반 prompt·peer는 사용하지 않는다. `respondToBashCommands=false`와 명시 UserPromptSubmit guard, project-only 설정 소스·MCP 제한을 유지한다.
+
+| 검사 | 확인한 결과 |
+| --- | --- |
+| 최초 자체 CID | registry·소유 pane/PID/계보와 SessionStart startup의 existing/wmux/guard 일치 |
+| shell-only 기록 | 실제 로컬 join 명령의 같은 결합과 자체 transcript 기록 확인 |
+| 종료 후 `--resume <자체 CID>` | 같은 server/socket/pane ID·다른 TUI PID, 같은 CID·SessionStart resume 일치 |
+| 이전 PID 결합 | controller/실제 shell 모두 pane_binding_changed, controller native 조회 0개 |
+| 재접속 참여 | 이전 가입은 세대 2 비활성, 세대 3의 새 결합·명시 참여만 허용 |
+| 재개 뒤 `/clear` | 같은 PID에서 새 CID·source=clear, 이전 native 결합 거절 |
+| 원래 CID로 `/resume <ID>` | 같은 PID·최초 CID·source=resume이지만 관측한 전환 뒤 세대 4 비활성 유지 |
+| 복귀 후 새 참여 | 세대 5/활성에서도 이전 세대 3 요청은 거절하고 새 결합의 명시 참여만 허용 |
+| 입력/답변 집계 | UserPromptSubmit 0개·모델/미분류 assistant 0개, 합성 placeholder 별도 |
+
+[최초 실행](claude-explicit-resume-initial-current.json)은 실제 9개를 확인한 뒤 `unexpected_assistant_records`로 unverified였다. 정확한 자체 CID 기록을 읽기 전용으로 확인하니 `/resume`이 `model=<synthetic>`, `No response requested.`, 네 종류 토큰 사용량 0·서버 web 도구 0인 로컬 assistant placeholder 하나를 추가했다. raw assistant 1개를 모델 응답으로 세던 초기 가정을 보존하고 판독기를 보강했다. 정확한 role/type/stop_reason·문구·합성 모델·API 오류 아님·사용량 0인 형식만 제외한다. 다른 모델/문구/도구 호출/토큰/오류·불명 값은 실제 모델 또는 미분류로 남겨 차단한다. 원본 unverified를 성공으로 덮어쓰지 않았다.
+
+[최종 실행](claude-explicit-resume-current.json)은 새 자체 TUI/대화에서 최종 소스로 native 10개를 통과했다. SessionStart startup 3개/resume 6개/clear 3개이며 native 최초/재개 프로세스는 2개다. 원래 CID로 돌아와도 관측 뒤 비활성화한 fixture 가입과 이전 세대 요청은 되살리지 않는다. 이는 관측한 전환의 fixture 세대 정책이며, 관측하지 못한 짧은 전환의 원자적 감지나 제품 registry/자동 참여 구현을 입증하지 않는다.
+
+- 참여 단위는 기존 61개+신규 6개=67개 통과다. 자체 canonical CID 허용 집합·다른 PID/source/CID의 hook 거절·중복/누락 거절·unowned ID의 transcript 조회 전 차단·자체 CID 파일의 단일성/종류/완전성·symlink 거절·최소 집계/비밀 비기록과 정확한 합성 placeholder 회귀를 포함한다. 기존 Antigravity 34개는 이전 근거이며 이번에 다시 실행하지 않았다.
+- 최종 로컬 shell 7개/두 실행 전체 14개다. 정확한 합성 assistant placeholder는 각 실행 1개로 전체 2개이고 실제 모델 답변에 포함하지 않는다. 추가 확인 provider 입력/실제 모델 답변은 0개, 누적 54개/47개를 유지한다. HTTP 모델 요청 수는 미측정이며 토큰 0/합성 기록을 전체 HTTP 감시로 표현하지 않는다. 결과 불명 provider 전송을 재시도하지 않았다. [입력 집계](resume-input-ledger-current.json).
+- 두 실행 모두 자체 TUI 2개/server 1개, 총 원래 PID 6개의 부재와 임시 프로젝트/서버 경로 제거, 전역/원래 프로젝트 설정·바이너리 보존을 확인한다. 최초 실패 시에도 자체 server 종료·임시 경로 정리를 수행했다. 자체 CID 네 개의 최소 transcript 집계만 대조하고 내용/계정/키/비가입 대화는 저장하지 않는다.
+- [후속 대조](claude-explicit-resume-summary-current.json)는 최종 소스/두 원본/Antigravity 감사/현재 ledger 해시, native ID·PID 수명·가입 세대·실제 shell 결과·hook source, 최초와 최종 자체 CID의 합성/모델 구분, 자원/설정 보존·Python 3.9 문법·문서 링크/ID·whitespace를 확인한다. 이전 summary의 source/ledger 해시는 각 시점의 이력이다. Phase 0 진행 중·Phase 1 미착수이며 기반 완성도 우선과 Phase 0 종료 후 중단을 유지한다.
+
+```sh
+python3 -B -m unittest discover -s spikes/participation -p 'test_*.py'
+python3 -B spikes/participation/claude_resume_probe.py --project .cache/phase0-codex/proj --output docs/evidence/phase0/claude-explicit-resume-current.json
+```
+
+probe는 기존 evidence output을 덮어쓰지 않는다. 후속 재실행에는 새 파일명을 사용하며 사용자 대화의 일반 재개/중단 복구·동시 쓰기·installer와 전체 M-02/M-17/M-18/M-19 합격으로 확대하지 않는다. 다음 독립 검증은 Codex CLI 신뢰/설치 복구와 공통 상태·dispatch/재연결·논리적 완료 계약이다.
+
+## Codex 0.169.0의 프로젝트 신뢰 경계와 파일 게시 중단 대조 — 2026-11-18
+
+사용자 계속 요청으로 HEAD=`dfa723e`·origin/main 일치와 이전 미커밋 19개를 보존하고 시작했다. 설치 CLI가 0.169.0으로 바뀌어 바이너리 SHA256 `739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002`를 고정하고 experimental JSON schema를 새로 생성했다. 현재 공유 daemon은 0.169.1이며 이 버전 차이는 private stdio probe의 동일 버전 조건이 아니다. 공유 daemon을 재시작/다운그레이드하지 않았다. [공식 hooks](https://learn.chatgpt.com/docs/hooks)·[config API](https://learn.chatgpt.com/docs/app-server)를 참고하되 실제 설치 schema/응답과 구분했다.
+
+처음에는 명시 project `filePath`와 `expectedVersion`의 native 설정 쓰기를 조사했다. [첫 전제](codex-persisted-hooks-preflight-current.json)는 project layer/version 읽기에 성공했지만 batchWrite에서 -32600으로 거절됐다. [오류 진단](codex-persisted-hooks-preflight-diagnostic-current.json)은 `Only writes to the user config are allowed`를 확인했다. 두 실행 모두 일반 입력·thread/turn이 없고 전역 config/hooks·CLI 바이너리·공유 daemon의 alias/실제 socket·PID/시작 시각/버전을 보존했으며 자체 설정/프로세스를 정리했다. native API의 project CAS/저장을 성공으로 표시하거나 user config 쓰기로 대체하지 않았다.
+
+후속 [초기 실행](codex-persisted-hooks-initial-current.json)은 자체 project 파일에 exact key/hash를 저장하고 config/read로 읽었으나 guard의 native metadata가 trusted가 아니어서 `persisted_guard_not_trusted`/unverified였다. 일반 입력은 0개다. 전역 신뢰·HOME/CODEX_HOME·포괄적인 trust bypass는 바꾸지 않았다. 이 경계를 기준 문서에 반영하고 최종 범위를 metadata/파일 fixture로 좁혔다. 모델 호출 전에 차단한 runtime 성공으로 표현하지 않는다.
+
+`spikes/participation/codex_persisted_hooks_probe.py`의 [최종 실행](codex-persisted-hooks-current.json)은 자체 project state readback·정의 key/currentHash와 private 파일 게시/복구만 검증했다. metadata 조회 클라이언트는 project 경로를 고정하고 user config의 쓰기를 허용하지 않는다. `codex_hook_file_fixture.py`는 private marker block 밖의 설정/추가 text를 보존하며, 게시 전에 예상 byte snapshot을 두 번 대조하고 임시 파일을 fsync한 뒤 교체한다. 이 대조와 rename 사이에 쓰는 비협조적 외부 프로세스의 경쟁을 막는 원자적 CAS나 전원 장애 내구성을 입증한 것은 아니다. 제품 installer를 구현하지 않았다.
+
+| 최종 metadata/파일 검사 | 결과와 한계 |
+| --- | --- |
+| 새 project 정의 | native metadata는 untrusted |
+| exact key/hash 파일 저장 | project layer에서 읽혔지만 native trustStatus=untrusted/enabled=true 유지 |
+| 새 자체 app-server | 파일 state/key/hash가 같고 native 자기 신뢰는 여전히 미승인 |
+| 이미 보이는 외부 수정 | stale byte snapshot의 게시 거절·현재 내용 보존 |
+| command revision 변경 | 실제 currentHash drift 확인, 기존 저장 hash와 다름 |
+| 검토한 새 hash 기록 | 기존 hook 정의/설정·추가 comment 보존, native 신뢰 승인으로 승격하지 않음 |
+| 게시 뒤 ack 전 종료 | prepared journal·파일 replace 후 자체 child가 exit 17, ack 없음. 새 프로세스/디스크에서 committed 확인·재게시 0개 |
+| 복구 중 추가 수정 | conflict_preserved, 현재 파일을 덮어쓰거나 자동 재게시하지 않음 |
+
+최종 8개는 metadata/파일 범위의 완료다. 저장한 `trusted_hash`·`enabled:false`는 native 승인/비활성에 반영되지 않았다. 모든 project 관측의 native trustStatus는 untrusted이고 enabled는 true였다. guard가 미신뢰인 상태에서 thread/turn·로컬 shell을 생성하지 않았다. hook 이벤트/실행 0개를 실제 이벤트 차단 성공으로 세지 않는다. native 영속 사용자 신뢰/CLI `/hooks`·runtime·제품 installer/동시 쓰기/전원 장애 복구는 미검증이다. 이전 0.167.2의 요청별 runtime 합격을 0.169.0 또는 공유 0.169.1로 옮기지 않는다.
+
+- 참여 단위는 기존 67개+신규 8개=75개 통과다. 정확한 project 경로/version/검토 hash·guard 불변·상속 hook 상태 제한, disabled/중복/다른 project layer 거절, marker 밖 내용 보존/잘못된 marker, 게시 전 stale/준비 중 외부 변경·symlink 보존, journal의 before/after/conflict·불일치 거절·정상 ack, owner metadata 실패에도 guard block을 검사했다. 기존 Antigravity 34개는 과거 근거로 유지하며 재실행하지 않았다.
+- native RPC transport를 `_request`로 분리하고 기본 method/thread/input 제한은 유지했다. config용 클라이언트는 자신의 project `config/read`와 검토한 project batchWrite 모양만 허용하며, 실제 batchWrite 지원 여부는 앞의 거절 근거를 따른다. RPC 오류 상세는 메모리에서만 분류하고 원격/계정 오류 원문을 일반 증거에 복제하지 않는다.
+- 최종 private app-server 3개·게시 child 1개와 두 전제/초기 실행의 server까지 원래 PID는 총 7개다. 종료/임시 경로·project `.codex` 제거, 전역 config/hooks·바이너리·공유 daemon 보존을 후속 대조했다. native thread 목록 조회/다른 사용자 pane 조작·대화/credential 파일 직접 읽기는 없다.
+- 최종 로컬 HTTP는 `GET /v1/models` 3개이며 추론/불명 경로는 0개다. 초기 metadata 실행의 GET은 1개였고 전제 2개의 HTTP 경로는 미기록이다. 전체 HTTP 모델 요청 수를 이 값으로 추정하지 않는다. 최종/전체 guarded turn·로컬 shell·provider 입력/답변 추가는 0개이고 누적 확인 provider 입력/실제 모델 답변은 54개/47개를 유지한다. 게시 child 시도는 1개이며 provider 전송이나 재시도가 아니다. [입력 집계](resume-input-ledger-current.json).
+- [후속 대조](codex-persisted-hooks-summary-current.json)는 최종 소스/원본 4개/schema/현재 ledger 해시, file state와 native trust 경계·hash drift·게시 중단/재대조, PID/설정·바이너리/공유 daemon 보존·Python 3.9 문법·문서 링크/ID·whitespace를 확인한다. 이전 summary의 source/ledger hash는 각 시점의 이력이다. Phase 0 진행 중·Phase 1 미착수·기반 완성도 우선과 Phase 0 종료 후 중단을 유지한다.
+
+```sh
+python3 -B -m unittest discover -s spikes/participation -p 'test_*.py'
+python3 -B spikes/participation/codex_persisted_hooks_probe.py --project .cache/phase0-codex/proj --output docs/evidence/phase0/codex-persisted-hooks-current.json
+```
+
+기존 output은 덮어쓰지 않는다. 검증한 user-config 제한과 project 자기 신뢰 미승인을 같은 조건으로 반복하지 않으며, native 신뢰 UX/영속 사용자 설정의 검증은 별도 범위로 남긴다. 다음 독립 항목은 공통 dispatch/idempotency·중단/재연결·상태/논리적 완료 계약이다.
+
+2026-11-18 저장 전 해석 확인: 이번 Codex 후속의 목적은 이전에 확인하지 않은 영속 신뢰/파일 게시·중단 복구 조사였다. 현재 버전이 바뀐 사실과 큰 변경 때문에 재검증했다는 판단을 구분한다. project 신뢰 제한이 신규 회귀인지 이전부터의 제약인지 버전 간 비교 검증하지 않았다. 사용자 요청으로 이번 세 provider 후속의 코드/원본/요약/문서를 커밋·푸시하고 ctxbin에 인계하며 새 실증은 시작하지 않는다.

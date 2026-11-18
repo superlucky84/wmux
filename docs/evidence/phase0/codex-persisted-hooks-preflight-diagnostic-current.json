@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "fixture_only": true,
+  "status": "unverified",
+  "provider_submissions": 0,
+  "assistant_responses": 0,
+  "native_turns": 0,
+  "global_hashes_before": {
+    "/Users/n250109005/.codex/config.toml": "fb1b6810630fc9cdb638d28c3c11e88cb7454002b50ed79e9d677eb8c39062a3",
+    "/Users/n250109005/.codex/hooks.json": "c3a29925bd56b152cae134c28fba0092582b7031b41ebe455ddbc97a99853f65"
+  },
+  "binary_sha256": "739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002",
+  "daemon_before": [
+    {
+      "status": "running",
+      "socketPath": "/Users/n250109005/.codex/app-server-control/app-server-control.sock",
+      "cliVersion": "0.169.0",
+      "appServerVersion": "0.169.1"
+    },
+    {
+      "configured_path": "/Users/n250109005/.codex/app-server-control/app-server-control.sock",
+      "alias_device": 16777234,
+      "alias_inode": 236520578,
+      "socket_path": "/private/tmp/codex-daemon-501/1cf7e29f497bad58a701f21fee06f1243ff1b8256439768d100e37e5e1e61099",
+      "socket_device": 16777234,
+      "socket_inode": 236520577,
+      "pid": 62343,
+      "process_started": "Wed Nov 18 08:18:54 2026"
+    }
+  ],
+  "schema_sha256": {
+    "ConfigReadParams.json": "257c54a423b47c1d209ff1076765a1564d82322fd5161670fd489a2874de1bac",
+    "ConfigBatchWriteParams.json": "d092c4412237735cdc9516b396ab1445f079e956cc10271be7c53f0d0e1e650e",
+    "ConfigWriteResponse.json": "1d690287d9e8a0c552f664038d3810dfc3903ec8042eb2c0f772856414f59954"
+  },
+  "project_version_before": "sha256:3d92646867aa5291afe9476364f13d12a232fc24c995481ae150714493875214",
+  "project_layer_enabled": true,
+  "error_type": "BindingError",
+  "error_code": "hook_probe_rpc_error_-32600",
+  "error_message": "Only writes to the user config are allowed",
+  "error_mentions_user_config": true,
+  "error_data_keys": [
+    "config_write_error_code"
+  ],
+  "owned_server_pid": 68183,
+  "owned_server_stopped": true,
+  "own_config_removed": true,
+  "global_hashes_after": {
+    "/Users/n250109005/.codex/config.toml": "fb1b6810630fc9cdb638d28c3c11e88cb7454002b50ed79e9d677eb8c39062a3",
+    "/Users/n250109005/.codex/hooks.json": "c3a29925bd56b152cae134c28fba0092582b7031b41ebe455ddbc97a99853f65"
+  },
+  "daemon_after": [
+    {
+      "status": "running",
+      "socketPath": "/Users/n250109005/.codex/app-server-control/app-server-control.sock",
+      "cliVersion": "0.169.0",
+      "appServerVersion": "0.169.1"
+    },
+    {
+      "configured_path": "/Users/n250109005/.codex/app-server-control/app-server-control.sock",
+      "alias_device": 16777234,
+      "alias_inode": 236520578,
+      "socket_path": "/private/tmp/codex-daemon-501/1cf7e29f497bad58a701f21fee06f1243ff1b8256439768d100e37e5e1e61099",
+      "socket_device": 16777234,
+      "socket_inode": 236520577,
+      "pid": 62343,
+      "process_started": "Wed Nov 18 08:18:54 2026"
+    }
+  ],
+  "global_preserved": true,
+  "daemon_preserved": true,
+  "binary_preserved": true
+}

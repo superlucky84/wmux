@@ -1,7 +1,7 @@
 # tmux 기반 AI 세션 관제 도구 — 요구사항
 
 - 상태: Phase 0 진단·TUI 실증 진행 중. 제품의 자동 전달·공유·예약 제어 구현과 필수 연동 검증은 아직 완료하지 않았다.
-- 최종 갱신일 2026-11-16
+- 최종 갱신일 2026-11-18
 - 프로젝트 이름: 미정
 - GitHub 저장소: `superlucky84/wmux` (private).
 - 문서 위치: `docs/REQUIREMENTS.md` — 사용자가 선택한 프로젝트 전체 요구사항의 기준 문서.
@@ -753,6 +753,20 @@ Phase 0에서 Go·Bubble Tea 실증 화면을 구현하고 자동 편집 상태 
 - [ ] DC-46. 보조 session 기본안/기본 수명은 2026-11-06 사용자가 확정했다: 다른 client에 영향을 주는 window 이동에서만 생성·caller 사용 중 재사용·caller 이탈 후 원본 존재/빈 view/소유 확인 때 정리·원본 소실/다른 client 잔류 때 보존. 남은 항목은 호출 키·검색/접기/탑별 편집 상태 수명·실제 소속/가입 세대·기존 group/사용자 설정/다른 버전 검증이다. 데모 F3/F5와 임시 prefix+p는 제품 전역 키 확정이 아니다. 관련: RQ-12, RQ-14, RQ-26, RQ-31, RQ-44, IC-16, M-13, M-34.
 
 ## 9. 현재 단계와 다음 작업
+
+2026-11-18 Codex 설정 영속성 후속 범위: 설치 0.169.0의 새 schema에서 `config/read`·`config/batchWrite`의 project `filePath`·`expectedVersion`을 확인한다. 정확한 자체 `.codex/config.toml`만 쓰며 계정/전역 신뢰 파일·공유 daemon·HOME/CODEX_HOME은 바꾸지 않는다. 검토한 자체 hook key/hash의 저장·새 자체 프로세스의 재로드·stale version 거절/사용자 변경 보존·쓰기 응답 미관측 뒤 디스크 재대조를 검증한다. native API의 프로젝트 파일 경로가 허용되지 않으면 미검증으로 남기며 전역 쓰기로 대체하지 않는다. 실제 runtime은 기존처럼 자체 거절 provider/정확한 guard를 확인한 자체 thread의 고정 차단 입력으로만 검사한다. 제품 installer/전원 장애 복구나 CLI `/hooks` 조작 전체의 완료로 확대하지 않는다. RQ-02, RQ-14, RQ-29, RQ-34, RQ-35, RQ-43, M-02, M-18, M-19, M-31.
+
+전제 관측과 후속(2026-11-18): project filePath의 native batchWrite는 -32600/Only writes to the user config are allowed로 거절됐다. 두 원본을 보존하고 user config 쓰기로 대체하지 않는다. 허용된 자체 project 파일 fixture에서 정확한 key/hash 저장·새 자체 프로세스 재로드와 준비/게시/응답 전 중단의 디스크 대조를 별도 검증한다. 파일 게시 전 비교는 비협조적 외부 writer와 원자적인 CAS가 아니며 이 한계를 유지한다. 제품 installer는 구현하지 않는다.
+
+Codex 최종 부분 결과(2026-11-18): [metadata/파일 8개](evidence/phase0/codex-persisted-hooks-current.json)·참여 단위 75개를 통과했다. project config에 key/hash/enabled를 저장해 읽어도 native metadata는 untrusted/enabled=true였으므로 프로젝트의 자기 신뢰 승인·비활성 적용을 확인하지 못했다. turn/로컬 shell/provider 입력은 제출하지 않았다. 예상 byte 변경 거절·marker 밖 설정 보존·정의 hash drift·게시 뒤 ack 전 child 종료/committed 대조·추가 외부 수정의 conflict 보존을 확인했다. 재게시 0개·전역 설정/공유 daemon 유지다. native 영속 신뢰/installer·동시 외부 writer 원자성·전원 장애 복구는 미검증이다. [후속 대조](evidence/phase0/codex-persisted-hooks-summary-current.json).
+
+2026-11-18 후속 범위: Antigravity의 공개 CLI 도움말/공식 문서와 기존 자체 근거를 대조해 모델 없는 인증된 RPC 참여 대안을 구분한다. 미검증 경로를 승인하거나 기존 실패 fixture를 반복하지 않는다. 별도 Claude fixture에서는 이 실행에서 registry·부모 계보로 확인하고 로컬 shell로 기록을 만든 자체 CID만 `--resume <CID>` 및 `/resume <CID>`으로 명시 재개한다. 같은 CID라도 새 PID의 이전 결합을 거절하고, 대화 전환을 관측한 가입은 일시정지한 뒤 원래 CID로 돌아와도 새 가입 세대/명시 참여가 필요함을 확인한다. 사용자 대화 picker·최신 대화 자동 선택·임의 CID·모델 입력은 사용하지 않는다. RQ-02, RQ-15, RQ-17, RQ-29, RQ-43, M-02, M-17, M-18, M-19, M-31.
+
+2026-11-18 추가 부분 결과: [Antigravity 연결 대안 9개 감사](evidence/phase0/antigravity-connection-alternatives-current.json)는 모델 없는 인증된 RPC 참여를 확인하지 못했다. Sidecars/App·ACP 새 프로세스·Remote Control 터널을 기존 TUI의 로컬 연결로 승격하지 않았다. Claude 2.1.311은 자체 CID의 `--resume` 및 같은 프로세스 `/resume <CID>`를 native 10개로 확인했다. 새 PID의 이전 결합·전환 후 원래 CID로 돌아온 이전 가입 세대 요청을 거절하고 새 세대의 명시 참여만 허용했다. 최종 shell 7개·추가 provider 입력/실제 모델 답변 0개다. 제품 참여/설치·일반 재개 전체의 합격은 아니다. [재개 실행](evidence/phase0/claude-explicit-resume-current.json), [후속 대조](evidence/phase0/claude-explicit-resume-summary-current.json).
+
+2026-11-18 hook runtime 후속 범위: `dfa723e`의 재시작 목록 근거 다음으로 자체 Antigravity 1.5.1 TUI에서 고정 진단 입력의 PreInvocation 차단과 Stop 이벤트를 대조한다. guard는 항상 활성으로 유지하고 별도 관측 group만 시작 전 활성/비활성/제거/재적용한다. 차단 hook·소유 pane·현재 설정을 확인한 경우에만 명시 flag로 진단 입력을 허용하며 실제 모델 실행은 허용하지 않는다. 입력 hash·현재 CID·부모 계보와 종료 이유를 결합하고 payload/인증값은 저장하지 않는다. 결과 불명 입력은 재시도하지 않으며 runtime 이벤트로 인증된 RPC 참여나 일반 업무 완료를 승인하지 않는다. RQ-02, RQ-14, RQ-35, RQ-43, M-02, M-18, M-19, M-31.
+
+2026-11-18 부분 결과: 자체 TUI 4개의 활성/비활성/제거/재적용 runtime을 확인했다. 최종 SessionStart 3개·PreInvocation 차단 4개·Stop 13개이며, 같은 고정 입력 hash/CID·실제 부모 계보·종료 이유를 결합했다. 비활성/제거한 관측 group은 실행하지 않았고 재적용 후 복귀했으며 기존/추가 fixture hook을 보존했다. hook 자식은 환경 CID를 제공하지만 RPC 연결 필드는 없으므로 모델 없는 인증된 참여·실시간 적용·제품 installer는 계속 미검증이다. [실제 실행](evidence/phase0/antigravity-hook-runtime-current.json), [후속 대조](evidence/phase0/antigravity-hook-runtime-summary-current.json).
 
 2026-11-06 사용자 진행 선호: 시간이 더 걸리더라도 기반을 잘 갖춰 이후 재작업을 줄이는 방향을 우선한다. 핵심 연동/상태/복구 검증과 계약 정리를 충분히 수행하며 제품 요구 범위를 축소하는 결정으로 해석하지 않는다.
 

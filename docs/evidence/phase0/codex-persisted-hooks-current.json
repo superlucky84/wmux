@@ -1,0 +1,444 @@
+{
+  "schema_version": 1,
+  "provider": "codex",
+  "fixture_only": true,
+  "status": "project_state_boundary_and_file_crash_reconciliation_verified",
+  "scope": "project-state readback, native self-trust rejection boundary, and file publication crash; no runtime input",
+  "provider_submissions": 0,
+  "assistant_responses": 0,
+  "guarded_turn_requests": 0,
+  "local_shell_commands_submitted": 0,
+  "config_api_writes": 0,
+  "global_settings_changed_intentionally": false,
+  "home_or_codex_home_changed": false,
+  "credential_files_read_directly": false,
+  "cli_hook_browser_verified": false,
+  "product_installer_verified": false,
+  "uncooperative_writer_atomic_cas_verified": false,
+  "power_loss_recovery_verified": false,
+  "binary_sha256_before": "739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002",
+  "private_cli_version": "codex-cli 0.169.0",
+  "shared_daemon_before": [
+    {
+      "status": "running",
+      "socketPath": "/Users/n250109005/.codex/app-server-control/app-server-control.sock",
+      "cliVersion": "0.169.0",
+      "appServerVersion": "0.169.1"
+    },
+    {
+      "configured_path": "/Users/n250109005/.codex/app-server-control/app-server-control.sock",
+      "alias_device": 16777234,
+      "alias_inode": 236520578,
+      "socket_path": "/private/tmp/codex-daemon-501/1cf7e29f497bad58a701f21fee06f1243ff1b8256439768d100e37e5e1e61099",
+      "socket_device": 16777234,
+      "socket_inode": 236520577,
+      "pid": 62343,
+      "process_started": "Wed Nov 18 08:18:54 2026"
+    }
+  ],
+  "global_settings_sha256_before": {
+    "/Users/n250109005/.codex/config.toml": "fb1b6810630fc9cdb638d28c3c11e88cb7454002b50ed79e9d677eb8c39062a3",
+    "/Users/n250109005/.codex/hooks.json": "c3a29925bd56b152cae134c28fba0092582b7031b41ebe455ddbc97a99853f65"
+  },
+  "source_sha256": {
+    "codex_persisted_hooks_probe.py": "fb12c3cb80c901360c63d2cd5edd02533cf3b80bab8ed7c4a51fe560bf98a74b",
+    "codex_hook_file_fixture.py": "11be6c6d83613b8c9ca52833e9cff5c4923b9a7a028267b7defe8332cfdb892f",
+    "codex_persisted_fixture_hook.py": "b3291a88de03a40ca62bc0cd819095a3e26a6e7d6d012035ba4552de93fd4796",
+    "codex_fixture_hook.py": "9ac012d56c31856b121f2563152767a4268dc8975ba6055a4503b20ff29c6d5a",
+    "codex_hooks_probe.py": "c19af47f04656a4ae2f8393c276cdbb76e75c1f773b63720424655e2826e3dbf",
+    "codex_hooks_runtime.py": "6c78527055cb08f0a92a8bde92a3ab24b99730dc607273501fee53139a21b399",
+    "session_command.py": "1095e72874315228579fcdf33cf26a195d570301d21f49cc8de2548d58dc0ff0"
+  },
+  "cases": {
+    "new_project_definitions_require_review": {
+      "passed": true
+    },
+    "project_state_roundtrips_but_does_not_grant_native_trust": {
+      "passed": true
+    },
+    "stored_hash_survives_restart_without_native_self_trust": {
+      "passed": true
+    },
+    "observed_stale_file_snapshot_rejected_and_user_change_preserved": {
+      "passed": true,
+      "atomic_external_cas": false
+    },
+    "definition_hash_drift_detected_without_native_trust": {
+      "passed": true
+    },
+    "reviewed_file_update_preserves_existing_definition_and_user_setting": {
+      "passed": true
+    },
+    "published_before_ack_crash_reconciled_without_republish": {
+      "passed": true,
+      "outcome": "committed",
+      "publish_attempts": 1
+    },
+    "recovery_external_change_is_preserved_without_replay": {
+      "passed": true
+    }
+  },
+  "servers": [
+    {
+      "pid": 85216,
+      "started": "Wed Nov 18 11:52:56 2026",
+      "methods": [
+        "initialize",
+        "hooks/list",
+        "hooks/list",
+        "config/read",
+        "config/read",
+        "hooks/list",
+        "config/read"
+      ],
+      "owned_thread_ids": [],
+      "hook_completions": [],
+      "stopped": true
+    },
+    {
+      "pid": 85263,
+      "started": "Wed Nov 18 11:52:56 2026",
+      "methods": [
+        "initialize",
+        "hooks/list",
+        "config/read",
+        "hooks/list",
+        "hooks/list",
+        "config/read",
+        "config/read",
+        "config/read",
+        "hooks/list",
+        "config/read",
+        "config/read"
+      ],
+      "owned_thread_ids": [],
+      "hook_completions": [],
+      "stopped": true
+    },
+    {
+      "pid": 85266,
+      "started": "Wed Nov 18 11:52:56 2026",
+      "methods": [
+        "initialize",
+        "hooks/list",
+        "config/read"
+      ],
+      "owned_thread_ids": [],
+      "hook_completions": [],
+      "stopped": true
+    }
+  ],
+  "project_observations": [
+    {
+      "stage": "persisted_v1",
+      "owner_pid": 85216,
+      "project_version": "sha256:fecb13b1acede979c541ab208db678b31aaef58e63baac112b1a0f8abe446b00",
+      "stored_states": {
+        "/Users/n250109005/.codex/hooks.json:permission_request:0:0": {
+          "enabled": false
+        },
+        "/Users/n250109005/.codex/hooks.json:session_start:0:0": {
+          "enabled": false
+        },
+        "/Users/n250109005/.codex/hooks.json:stop:0:0": {
+          "enabled": false
+        },
+        "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:0:0": {
+          "trusted_hash": "sha256:ba2984e04bea893fd61566d770a587acfabfb99835184ed9df867706dc708187"
+        },
+        "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:1:0": {
+          "trusted_hash": "sha256:555b6b15fb612713d44e0d654acd785a13fada11e1669ee5c477e39817153936"
+        },
+        "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:user_prompt_submit:0:0": {
+          "trusted_hash": "sha256:9a516883e59205df88d382cc0d7a6cc28419996e31145c43dfcb5b9e17e1d665"
+        }
+      },
+      "native_metadata": [
+        {
+          "key": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:0:0",
+          "currentHash": "sha256:ba2984e04bea893fd61566d770a587acfabfb99835184ed9df867706dc708187",
+          "trustStatus": "untrusted",
+          "enabled": true
+        },
+        {
+          "key": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:1:0",
+          "currentHash": "sha256:555b6b15fb612713d44e0d654acd785a13fada11e1669ee5c477e39817153936",
+          "trustStatus": "untrusted",
+          "enabled": true
+        },
+        {
+          "key": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:user_prompt_submit:0:0",
+          "currentHash": "sha256:9a516883e59205df88d382cc0d7a6cc28419996e31145c43dfcb5b9e17e1d665",
+          "trustStatus": "untrusted",
+          "enabled": true
+        }
+      ],
+      "native_trust_granted": false,
+      "runtime_inputs_submitted": 0
+    },
+    {
+      "stage": "after_restart",
+      "owner_pid": 85263,
+      "project_version": "sha256:fecb13b1acede979c541ab208db678b31aaef58e63baac112b1a0f8abe446b00",
+      "stored_states": {
+        "/Users/n250109005/.codex/hooks.json:permission_request:0:0": {
+          "enabled": false
+        },
+        "/Users/n250109005/.codex/hooks.json:session_start:0:0": {
+          "enabled": false
+        },
+        "/Users/n250109005/.codex/hooks.json:stop:0:0": {
+          "enabled": false
+        },
+        "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:0:0": {
+          "trusted_hash": "sha256:ba2984e04bea893fd61566d770a587acfabfb99835184ed9df867706dc708187"
+        },
+        "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:1:0": {
+          "trusted_hash": "sha256:555b6b15fb612713d44e0d654acd785a13fada11e1669ee5c477e39817153936"
+        },
+        "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:user_prompt_submit:0:0": {
+          "trusted_hash": "sha256:9a516883e59205df88d382cc0d7a6cc28419996e31145c43dfcb5b9e17e1d665"
+        }
+      },
+      "native_metadata": [
+        {
+          "key": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:0:0",
+          "currentHash": "sha256:ba2984e04bea893fd61566d770a587acfabfb99835184ed9df867706dc708187",
+          "trustStatus": "untrusted",
+          "enabled": true
+        },
+        {
+          "key": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:1:0",
+          "currentHash": "sha256:555b6b15fb612713d44e0d654acd785a13fada11e1669ee5c477e39817153936",
+          "trustStatus": "untrusted",
+          "enabled": true
+        },
+        {
+          "key": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:user_prompt_submit:0:0",
+          "currentHash": "sha256:9a516883e59205df88d382cc0d7a6cc28419996e31145c43dfcb5b9e17e1d665",
+          "trustStatus": "untrusted",
+          "enabled": true
+        }
+      ],
+      "native_trust_granted": false,
+      "runtime_inputs_submitted": 0
+    },
+    {
+      "stage": "changed_definition",
+      "owner_pid": 85263,
+      "project_version": "sha256:fecb13b1acede979c541ab208db678b31aaef58e63baac112b1a0f8abe446b00",
+      "stored_states": {
+        "/Users/n250109005/.codex/hooks.json:permission_request:0:0": {
+          "enabled": false
+        },
+        "/Users/n250109005/.codex/hooks.json:session_start:0:0": {
+          "enabled": false
+        },
+        "/Users/n250109005/.codex/hooks.json:stop:0:0": {
+          "enabled": false
+        },
+        "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:0:0": {
+          "trusted_hash": "sha256:ba2984e04bea893fd61566d770a587acfabfb99835184ed9df867706dc708187"
+        },
+        "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:1:0": {
+          "trusted_hash": "sha256:555b6b15fb612713d44e0d654acd785a13fada11e1669ee5c477e39817153936"
+        },
+        "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:user_prompt_submit:0:0": {
+          "trusted_hash": "sha256:9a516883e59205df88d382cc0d7a6cc28419996e31145c43dfcb5b9e17e1d665"
+        }
+      },
+      "native_metadata": [
+        {
+          "key": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:0:0",
+          "currentHash": "sha256:ba2984e04bea893fd61566d770a587acfabfb99835184ed9df867706dc708187",
+          "trustStatus": "untrusted",
+          "enabled": true
+        },
+        {
+          "key": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:1:0",
+          "currentHash": "sha256:718e478a7371b41c83d666514a7daec35aee53a9dbdfd57c925baac9be5d949f",
+          "trustStatus": "untrusted",
+          "enabled": true
+        },
+        {
+          "key": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:user_prompt_submit:0:0",
+          "currentHash": "sha256:9a516883e59205df88d382cc0d7a6cc28419996e31145c43dfcb5b9e17e1d665",
+          "trustStatus": "untrusted",
+          "enabled": true
+        }
+      ],
+      "native_trust_granted": false,
+      "runtime_inputs_submitted": 0
+    },
+    {
+      "stage": "reviewed_v2",
+      "owner_pid": 85263,
+      "project_version": "sha256:ca75b37c552112d20c86ce70732388c840f2c4fa4fe6f48107e393d90ef2673e",
+      "stored_states": {
+        "/Users/n250109005/.codex/hooks.json:permission_request:0:0": {
+          "enabled": false
+        },
+        "/Users/n250109005/.codex/hooks.json:session_start:0:0": {
+          "enabled": false
+        },
+        "/Users/n250109005/.codex/hooks.json:stop:0:0": {
+          "enabled": false
+        },
+        "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:0:0": {
+          "trusted_hash": "sha256:ba2984e04bea893fd61566d770a587acfabfb99835184ed9df867706dc708187"
+        },
+        "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:1:0": {
+          "trusted_hash": "sha256:718e478a7371b41c83d666514a7daec35aee53a9dbdfd57c925baac9be5d949f"
+        },
+        "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:user_prompt_submit:0:0": {
+          "trusted_hash": "sha256:9a516883e59205df88d382cc0d7a6cc28419996e31145c43dfcb5b9e17e1d665"
+        }
+      },
+      "native_metadata": [
+        {
+          "key": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:0:0",
+          "currentHash": "sha256:ba2984e04bea893fd61566d770a587acfabfb99835184ed9df867706dc708187",
+          "trustStatus": "untrusted",
+          "enabled": true
+        },
+        {
+          "key": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:1:0",
+          "currentHash": "sha256:718e478a7371b41c83d666514a7daec35aee53a9dbdfd57c925baac9be5d949f",
+          "trustStatus": "untrusted",
+          "enabled": true
+        },
+        {
+          "key": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:user_prompt_submit:0:0",
+          "currentHash": "sha256:9a516883e59205df88d382cc0d7a6cc28419996e31145c43dfcb5b9e17e1d665",
+          "trustStatus": "untrusted",
+          "enabled": true
+        }
+      ],
+      "native_trust_granted": false,
+      "runtime_inputs_submitted": 0
+    },
+    {
+      "stage": "reconciled_after_crash",
+      "owner_pid": 85266,
+      "project_version": "sha256:d085f9d107aef9d17849826524b5ed4cf0113801b1cb0e61418f84abc6336f13",
+      "stored_states": {
+        "/Users/n250109005/.codex/hooks.json:permission_request:0:0": {
+          "enabled": false
+        },
+        "/Users/n250109005/.codex/hooks.json:session_start:0:0": {
+          "enabled": false
+        },
+        "/Users/n250109005/.codex/hooks.json:stop:0:0": {
+          "enabled": false
+        },
+        "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:0:0": {
+          "trusted_hash": "sha256:ba2984e04bea893fd61566d770a587acfabfb99835184ed9df867706dc708187"
+        },
+        "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:1:0": {
+          "trusted_hash": "sha256:718e478a7371b41c83d666514a7daec35aee53a9dbdfd57c925baac9be5d949f",
+          "enabled": false
+        },
+        "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:user_prompt_submit:0:0": {
+          "trusted_hash": "sha256:9a516883e59205df88d382cc0d7a6cc28419996e31145c43dfcb5b9e17e1d665"
+        }
+      },
+      "native_metadata": [
+        {
+          "key": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:0:0",
+          "currentHash": "sha256:ba2984e04bea893fd61566d770a587acfabfb99835184ed9df867706dc708187",
+          "trustStatus": "untrusted",
+          "enabled": true
+        },
+        {
+          "key": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:session_start:1:0",
+          "currentHash": "sha256:718e478a7371b41c83d666514a7daec35aee53a9dbdfd57c925baac9be5d949f",
+          "trustStatus": "untrusted",
+          "enabled": true
+        },
+        {
+          "key": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/.codex/hooks.json:user_prompt_submit:0:0",
+          "currentHash": "sha256:9a516883e59205df88d382cc0d7a6cc28419996e31145c43dfcb5b9e17e1d665",
+          "trustStatus": "untrusted",
+          "enabled": true
+        }
+      ],
+      "native_trust_granted": false,
+      "runtime_inputs_submitted": 0
+    }
+  ],
+  "publications": [
+    {
+      "reason": "reviewed_v1",
+      "before_sha256": "9f7db6bc96a2a212b31856df8e2f94cfefc3accb640bb2d3744feb637b63e3ad",
+      "after_sha256": "33e62f97773ad279d8c546c40c954b6871aa3327b4c4b8854b8ae0e942cb06b7",
+      "native_project_version_before": "sha256:2a1cbda6776d4fa0a3705bc22f94394ce1384685ea26c9181965507413d21393",
+      "method": "owned_file_fixture"
+    },
+    {
+      "reason": "reviewed_v2",
+      "before_sha256": "0ed5bf0014e62d1d5b31fb47736296263b6d92899972f8982f59a8b438fcb4aa",
+      "after_sha256": "2b122cc4f8d4262054d17f426d1b8a4875b5cfd4c8a71992cf66b27a637f4651",
+      "native_project_version_before": "sha256:fecb13b1acede979c541ab208db678b31aaef58e63baac112b1a0f8abe446b00",
+      "method": "owned_file_fixture"
+    }
+  ],
+  "project_state_native_trust_verified": false,
+  "hook_runtime_verified": false,
+  "publication_child": {
+    "pid": 85265,
+    "publish_attempts": 1,
+    "returncode": 17,
+    "stopped": true,
+    "journal_present": true,
+    "ack_present": false
+  },
+  "audit_completed": true,
+  "hook_events": [],
+  "hook_rejections": [],
+  "cleanup_errors": [],
+  "local_provider_requests": [
+    {
+      "method": "GET",
+      "route": "/v1/models"
+    },
+    {
+      "method": "GET",
+      "route": "/v1/models"
+    },
+    {
+      "method": "GET",
+      "route": "/v1/models"
+    }
+  ],
+  "local_inference_requests": 0,
+  "local_provider_stopped": true,
+  "local_inference_or_unknown_requests": 0,
+  "owned_project_config_removed": true,
+  "temporary_directory_removed": true,
+  "global_settings_sha256_after": {
+    "/Users/n250109005/.codex/config.toml": "fb1b6810630fc9cdb638d28c3c11e88cb7454002b50ed79e9d677eb8c39062a3",
+    "/Users/n250109005/.codex/hooks.json": "c3a29925bd56b152cae134c28fba0092582b7031b41ebe455ddbc97a99853f65"
+  },
+  "global_settings_preserved": true,
+  "binary_preserved": true,
+  "shared_daemon_after": [
+    {
+      "status": "running",
+      "socketPath": "/Users/n250109005/.codex/app-server-control/app-server-control.sock",
+      "cliVersion": "0.169.0",
+      "appServerVersion": "0.169.1"
+    },
+    {
+      "configured_path": "/Users/n250109005/.codex/app-server-control/app-server-control.sock",
+      "alias_device": 16777234,
+      "alias_inode": 236520578,
+      "socket_path": "/private/tmp/codex-daemon-501/1cf7e29f497bad58a701f21fee06f1243ff1b8256439768d100e37e5e1e61099",
+      "socket_device": 16777234,
+      "socket_inode": 236520577,
+      "pid": 62343,
+      "process_started": "Wed Nov 18 08:18:54 2026"
+    }
+  ],
+  "shared_daemon_preserved": true,
+  "cleanup_complete": true
+}
