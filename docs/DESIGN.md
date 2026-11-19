@@ -534,6 +534,10 @@ ccmux의 팝업 호출, 그룹 접기·펼치기와 Enter 선택을 참고했다
 
 ## 12. 데이터와 복구
 
+2026-11-18 Phase 0 복구 계약 실증 계획: `spikes/store/dispatch_recovery_test.go`의 일회성 sender/receiver DB와 자체 loopback HTTP만 사용한다. sender는 claim/attempt를 commit한 뒤 최대 한 번 POST하고, receiver의 DB commit과 sender의 접수 commit을 각각 관측한다. 종료 주입 뒤 새 recovery child는 pause를 먼저 저장하고 미확인 dispatching을 delivery_unknown으로 둔다. 조회 capability가 있는 자체 receiver의 정확한 dispatch/attempt/native/epoch/payload hash receipt만 accepted로 대조하며, capability 부재·잘못된/불완전한 응답·재연결 대상 변경은 보류한다. recovery 경로는 GET만 허용하고 queued/unknown/accepted를 자동 재전송하지 않는다. 별도 두 sender의 경합에서도 실제 POST가 하나인지 검사한다. 이 schema/receipt는 제품 또는 서비스별 native 프로토콜이 아닌 disposable fixture다. native 멱등성/조회 capability·논리적 완료·전원 장애/제품 구현은 미검증으로 유지한다. M-09, M-10, M-31.
+
+복구 계약 관측(2026-11-18): [19개 자체 시나리오](evidence/phase0/dispatch-recovery-current.json)는 일반/race에서 같은 결과였다. 각 실행에서 final queued 1개·delivery_unknown 14개·accepted 4개이고 전부 paused였다. receiver는 중복을 제거하지 않았으며 실제 POST/접수 row 16개, 특정 attempt의 GET 23개를 관측했다. 복구·추가 dispatch 요청·unknown 상태의 자동화 재개는 원래 POST 수를 늘리지 않았다. 조회 capability 부재/영수증 없음은 미접수 확정이 아니며, 정확한 dispatch/attempt/native/epoch/hash·receipt ID/accepted에 결합된 자체 근거만 접수로 기록했다. 현재 대상이 달라지면 조회 전 보류했다. 접수 state/receipt/event는 함께 저장하고 payload는 바뀌지 않았다. claim commit 전 rollback은 queued·attempt 0, commit 후 미확인은 unknown·attempt 1로 복구했다. 이 fixture의 acceptance를 native receipt 지원/정확히 한 번 전달·작업 시작/완료로 일반화하지 않는다. [후속 대조](evidence/phase0/dispatch-recovery-summary-current.json).
+
 | 자료 | 주요 필드·목적 |
 | --- | --- |
 | 관제 설정 | controller ID, 표시 이름, main provider/model, tmux 서버, 자동화·공유 정책 세대. 목록은 이 설정과 소속 세션의 최소 메타데이터를 조회한다. |

@@ -754,6 +754,10 @@ Phase 0에서 Go·Bubble Tea 실증 화면을 구현하고 자동 편집 상태 
 
 ## 9. 현재 단계와 다음 작업
 
+2026-11-18 전달/복구 후속 범위: `e1488a7` 이후 기존 `spikes/store/`의 SQLite driver fixture를 확장해 로컬 DB commit과 자체 수신 서버의 접수 사이를 검증한다. claim commit 전/후·상대 접수 후 응답 유실·응답 확인 후 로컬 접수 commit 전/후에 자체 송신 child를 종료하고 새 프로세스에서 복구한다. 복구는 자동화를 먼저 일시정지하고, 해당 dispatch/attempt/native ID·가입 세대·payload hash에 모두 결합된 자체 receipt만 접수 근거로 사용한다. 근거 부재/불일치/대상 교체는 결과 불명으로 보존하고 자동 POST/재전송하지 않는다. 접수는 작업 시작/논리적 완료가 아니다. 실제 provider·모델·제품 DB/daemon은 사용하지 않으며 native receipt 조회/멱등성 지원은 별도 미검증이다. RQ-14, RQ-29, RQ-34, RQ-35, RQ-37, M-09, M-10, M-31.
+
+2026-11-18 전달/복구 부분 결과: [자체 계약 19개](evidence/phase0/dispatch-recovery-current.json)를 CGO 비활성·race 두 실행에서 확인했다. claim commit 전/후·상대 접수/응답 유실·로컬 접수 commit 경계를 별도 child 종료로 재현했다. 복구는 pause를 먼저 저장하고 정확한 자체 receipt만 accepted로 대조하며, 근거 부재/불일치/대상 변경은 unknown으로 보존했다. 반복 복구·자동화 재개 뒤에도 자동 POST가 없고 두 sender 경합의 실제 접수는 한 번이었다. payload/접수 event/receipt를 보존했으나 실제 provider의 조회/멱등성·논리적 완료·제품 DB/daemon/전원 장애는 미검증이다. [후속 대조](evidence/phase0/dispatch-recovery-summary-current.json).
+
 2026-11-18 Codex 설정 영속성 후속 범위: 설치 0.169.0의 새 schema에서 `config/read`·`config/batchWrite`의 project `filePath`·`expectedVersion`을 확인한다. 정확한 자체 `.codex/config.toml`만 쓰며 계정/전역 신뢰 파일·공유 daemon·HOME/CODEX_HOME은 바꾸지 않는다. 검토한 자체 hook key/hash의 저장·새 자체 프로세스의 재로드·stale version 거절/사용자 변경 보존·쓰기 응답 미관측 뒤 디스크 재대조를 검증한다. native API의 프로젝트 파일 경로가 허용되지 않으면 미검증으로 남기며 전역 쓰기로 대체하지 않는다. 실제 runtime은 기존처럼 자체 거절 provider/정확한 guard를 확인한 자체 thread의 고정 차단 입력으로만 검사한다. 제품 installer/전원 장애 복구나 CLI `/hooks` 조작 전체의 완료로 확대하지 않는다. RQ-02, RQ-14, RQ-29, RQ-34, RQ-35, RQ-43, M-02, M-18, M-19, M-31.
 
 전제 관측과 후속(2026-11-18): project filePath의 native batchWrite는 -32600/Only writes to the user config are allowed로 거절됐다. 두 원본을 보존하고 user config 쓰기로 대체하지 않는다. 허용된 자체 project 파일 fixture에서 정확한 key/hash 저장·새 자체 프로세스 재로드와 준비/게시/응답 전 중단의 디스크 대조를 별도 검증한다. 파일 게시 전 비교는 비협조적 외부 writer와 원자적인 CAS가 아니며 이 한계를 유지한다. 제품 installer는 구현하지 않는다.

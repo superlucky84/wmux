@@ -1,0 +1,2198 @@
+{
+  "schema_version": 1,
+  "status": "fixture_dispatch_crash_recovery_contract_verified",
+  "fixture_only": true,
+  "baseline_commit": "e1488a7cd86d18991147f80351d4f8f2e9a5f962",
+  "scope": "disposable SQLite sender/receiver and owned loopback HTTP; no native provider, daemon or product schema",
+  "sources_sha256": {
+    "spikes/store/dispatch_recovery_test.go": "21b319c85399f854dfec5eb91d0298d6e86d2eecb631964203adc251169b7ebc",
+    "spikes/store/sqlite_test.go": "6a2e33bb241d377a9461d402bf13cbbecfe903d5cfa6477f498054aa2bf75864",
+    "spikes/store/go.mod": "a305f0ed6072fd94094b127eef74fd77ab6d1a9e096c1758e0a0dc06fe0bf804",
+    "spikes/store/go.sum": "7fbcf8309a8a2b2e92a37c6928e485a2309850549841872aa2c5b4848a7c85ea"
+  },
+  "initial_dependency_setup_failure_sha256": "ec22f7b533d276ccb73feb5a02bff4a9c6722e342e5f2952bec9ec3b28d8ecdb",
+  "initial_failed_attempt_sources_are_historical": {
+    "spikes/store/dispatch_recovery_test.go": "b2f85d157c71b72ce605fa0995e6d0cac7ac97a0a014cc652aaeca39a4a860d9",
+    "spikes/store/sqlite_test.go": "6a2e33bb241d377a9461d402bf13cbbecfe903d5cfa6477f498054aa2bf75864",
+    "spikes/store/go.mod": "a305f0ed6072fd94094b127eef74fd77ab6d1a9e096c1758e0a0dc06fe0bf804",
+    "spikes/store/go.sum": "7fbcf8309a8a2b2e92a37c6928e485a2309850549841872aa2c5b4848a7c85ea"
+  },
+  "initial_setup_failure": "fixed dependency absent while GOPROXY=off; zero tests ran; preserved raw failure",
+  "dependency_versions_changed": false,
+  "driver_observation": "sqlite_test.go:108: driver=modernc.org/sqlite@v1.61.1 sqlite=3.54.1 go=go1.27.3 platform=darwin/arm64",
+  "normal_command": [
+    "go",
+    "-C",
+    "spikes/store",
+    "test",
+    "-json",
+    "-count=1",
+    "./..."
+  ],
+  "normal_env": {
+    "CGO_ENABLED": "0",
+    "GOCACHE": "/tmp/wmux-go-build",
+    "GOPROXY": "off"
+  },
+  "race_command": [
+    "go",
+    "-C",
+    "spikes/store",
+    "test",
+    "-race",
+    "-json",
+    "-count=1",
+    "-run",
+    "TestDispatch(Recovery|ContractHelper)|TestConcurrentDispatchChildrenOnlySendOnce|TestFixtureReceiptParser",
+    "./..."
+  ],
+  "race_env": {
+    "CGO_ENABLED": "1",
+    "GOCACHE": "/tmp/wmux-go-build",
+    "GOPROXY": "off",
+    "GORACE": "atexit_sleep_ms=0"
+  },
+  "go_test_output_fragments_reassembled_by_test_before_json_parsing": true,
+  "normal": {
+    "source_file": "dispatch-recovery-current-go-test.jsonl",
+    "source_sha256": "5b60dddf39a9678865e01c5fc8593c40a2bbcc896d65704b1085940ac7b84207",
+    "statistics": {
+      "contract_scenarios": 19,
+      "go_test_pass_events_including_parent_tests": 28,
+      "go_test_top_level_passes": 10,
+      "go_test_subtest_passes": 18,
+      "receiver_post_requests": 16,
+      "receiver_committed_receipts": 16,
+      "receipt_get_requests": 23,
+      "helper_children": 68,
+      "deliberate_exit_17_children": 18,
+      "all_helper_children_reaped": true,
+      "all_temporary_test_roots_and_parents_absent": true,
+      "all_final_automation_states_paused": true,
+      "final_states": {
+        "queued": 1,
+        "delivery_unknown": 14,
+        "accepted": 4
+      },
+      "automatic_recovery_post_retries_observed": 0,
+      "logical_completion_events": 0
+    },
+    "cases": [
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 0,
+        "case": "TestDispatchRecoveryCrashBoundaries/before_claim_commit",
+        "children": [
+          {
+            "pid": 59635,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 59636,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "queued",
+              "state": "queued",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59637,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "queued",
+              "state": "queued",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59638,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "paused",
+              "state": "queued",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 0,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 0,
+        "provider_submissions": 0,
+        "receipt_get_requests": 0,
+        "receiver_committed_receipts": 0,
+        "sender_integrity": "ok",
+        "state_after": "queued",
+        "state_before_recovery": "queued",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryCrashBoundariesbefore_claim_commit2993846495/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryCrashBoundaries/after_claim_before_send",
+        "children": [
+          {
+            "pid": 59639,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 59640,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "delivery_unknown",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59641,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "delivery_unknown",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59642,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "paused",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59643,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "not_claimed",
+              "state": "delivery_unknown",
+              "paused": false
+            }
+          },
+          {
+            "pid": 59644,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "delivery_unknown",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 0,
+        "provider_submissions": 0,
+        "receipt_get_requests": 0,
+        "receiver_committed_receipts": 0,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryCrashBoundariesafter_claim_before_send3300982631/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryCrashBoundaries/after_claim_lookup_has_no_receipt",
+        "children": [
+          {
+            "pid": 59645,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 59646,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59647,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59648,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "paused",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59649,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "not_claimed",
+              "state": "delivery_unknown",
+              "paused": false
+            }
+          },
+          {
+            "pid": 59650,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 0,
+        "provider_submissions": 0,
+        "receipt_get_requests": 3,
+        "receiver_committed_receipts": 0,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryCrashBoundariesafter_claim_lookup_has_no_re1374072019/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryCrashBoundaries/ack_lost_no_lookup",
+        "children": [
+          {
+            "pid": 59651,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 59652,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "delivery_unknown",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59653,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "delivery_unknown",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59654,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "paused",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59660,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "not_claimed",
+              "state": "delivery_unknown",
+              "paused": false
+            }
+          },
+          {
+            "pid": 59661,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "delivery_unknown",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 0,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryCrashBoundariesack_lost_no_lookup134973233/001"
+      },
+      {
+        "accepted_events": 1,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryCrashBoundaries/ack_lost_bound_lookup",
+        "children": [
+          {
+            "pid": 59662,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 59663,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "accepted",
+              "state": "accepted",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59665,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "accepted",
+              "state": "accepted",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59666,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "paused",
+              "state": "accepted",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 1,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 1,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "accepted",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryCrashBoundariesack_lost_bound_lookup3114115276/001"
+      },
+      {
+        "accepted_events": 1,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryCrashBoundaries/ack_seen_before_local_commit",
+        "children": [
+          {
+            "pid": 59669,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 59670,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "accepted",
+              "state": "accepted",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59671,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "accepted",
+              "state": "accepted",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59672,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "paused",
+              "state": "accepted",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 1,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 1,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "accepted",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryCrashBoundariesack_seen_before_local_commit184571885/001"
+      },
+      {
+        "accepted_events": 1,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryCrashBoundaries/local_accept_committed",
+        "children": [
+          {
+            "pid": 59673,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 59674,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "accepted",
+              "state": "accepted",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59675,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "accepted",
+              "state": "accepted",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59676,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "paused",
+              "state": "accepted",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 1,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 0,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "accepted",
+        "state_before_recovery": "accepted",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryCrashBoundarieslocal_accept_committed3396797451/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRejectsUnboundReceipt/wrong_dispatch",
+        "children": [
+          {
+            "pid": 59677,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 59678,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59679,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 2,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRejectsUnboundReceiptwrong_dispatch480655608/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRejectsUnboundReceipt/wrong_attempt",
+        "children": [
+          {
+            "pid": 59680,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 59681,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59682,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 2,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRejectsUnboundReceiptwrong_attempt3039924981/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRejectsUnboundReceipt/wrong_native",
+        "children": [
+          {
+            "pid": 59683,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 59684,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59685,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 2,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRejectsUnboundReceiptwrong_native997006065/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRejectsUnboundReceipt/wrong_epoch",
+        "children": [
+          {
+            "pid": 59686,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 59687,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59688,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 2,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRejectsUnboundReceiptwrong_epoch3824567279/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRejectsUnboundReceipt/wrong_payload",
+        "children": [
+          {
+            "pid": 59689,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 59690,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59691,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 2,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRejectsUnboundReceiptwrong_payload1556907989/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRejectsUnboundReceipt/missing_receipt",
+        "children": [
+          {
+            "pid": 59692,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 59693,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59694,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 2,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRejectsUnboundReceiptmissing_receipt1972745670/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRejectsUnboundReceipt/malformed",
+        "children": [
+          {
+            "pid": 59695,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 59696,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59697,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 2,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRejectsUnboundReceiptmalformed2398815684/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRejectsUnboundReceipt/trailing",
+        "children": [
+          {
+            "pid": 59698,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 59699,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59700,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 2,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRejectsUnboundReceipttrailing2571545340/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRejectsUnboundReceipt/http_error",
+        "children": [
+          {
+            "pid": 59701,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 59702,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 59703,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 2,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRejectsUnboundReceipthttp_error3981921658/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRechecksTargetBinding/native_id",
+        "children": [
+          {
+            "pid": 59704,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 59705,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "binding_changed",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 0,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRechecksTargetBindingnative_id2416850928/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRechecksTargetBinding/membership_epoch",
+        "children": [
+          {
+            "pid": 59706,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 59707,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "binding_changed",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 0,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRechecksTargetBindingmembership_epoch3198881922/001"
+      },
+      {
+        "accepted_events": 1,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestConcurrentDispatchChildrenOnlySendOnce",
+        "children": [
+          {
+            "pid": 59708,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "accepted",
+              "state": "accepted",
+              "paused": false
+            }
+          },
+          {
+            "pid": 59709,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "not_claimed",
+              "state": "dispatching",
+              "paused": false
+            }
+          },
+          {
+            "pid": 59710,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "accepted",
+              "state": "accepted",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 1,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 0,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "accepted",
+        "state_before_recovery": "accepted",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestConcurrentDispatchChildrenOnlySendOnce514743562/001"
+      }
+    ]
+  },
+  "race": {
+    "source_file": "dispatch-recovery-race-go-test.jsonl",
+    "source_sha256": "a22cf91d443c548ebc10e348ff839f9e278f37cccc6890d78a58d3ee7f1d4628",
+    "statistics": {
+      "contract_scenarios": 19,
+      "go_test_pass_events_including_parent_tests": 23,
+      "go_test_top_level_passes": 5,
+      "go_test_subtest_passes": 18,
+      "receiver_post_requests": 16,
+      "receiver_committed_receipts": 16,
+      "receipt_get_requests": 23,
+      "helper_children": 68,
+      "deliberate_exit_17_children": 18,
+      "all_helper_children_reaped": true,
+      "all_temporary_test_roots_and_parents_absent": true,
+      "all_final_automation_states_paused": true,
+      "final_states": {
+        "queued": 1,
+        "delivery_unknown": 14,
+        "accepted": 4
+      },
+      "automatic_recovery_post_retries_observed": 0,
+      "logical_completion_events": 0
+    },
+    "cases": [
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 0,
+        "case": "TestDispatchRecoveryCrashBoundaries/before_claim_commit",
+        "children": [
+          {
+            "pid": 87720,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 87721,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "queued",
+              "state": "queued",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87722,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "queued",
+              "state": "queued",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87723,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "paused",
+              "state": "queued",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 0,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 0,
+        "provider_submissions": 0,
+        "receipt_get_requests": 0,
+        "receiver_committed_receipts": 0,
+        "sender_integrity": "ok",
+        "state_after": "queued",
+        "state_before_recovery": "queued",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryCrashBoundariesbefore_claim_commit1308427565/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryCrashBoundaries/after_claim_before_send",
+        "children": [
+          {
+            "pid": 87724,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 87725,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "delivery_unknown",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87726,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "delivery_unknown",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87727,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "paused",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87728,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "not_claimed",
+              "state": "delivery_unknown",
+              "paused": false
+            }
+          },
+          {
+            "pid": 87729,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "delivery_unknown",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 0,
+        "provider_submissions": 0,
+        "receipt_get_requests": 0,
+        "receiver_committed_receipts": 0,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryCrashBoundariesafter_claim_before_send2858237901/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryCrashBoundaries/after_claim_lookup_has_no_receipt",
+        "children": [
+          {
+            "pid": 87730,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 87731,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87732,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87733,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "paused",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87734,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "not_claimed",
+              "state": "delivery_unknown",
+              "paused": false
+            }
+          },
+          {
+            "pid": 87750,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 0,
+        "provider_submissions": 0,
+        "receipt_get_requests": 3,
+        "receiver_committed_receipts": 0,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryCrashBoundariesafter_claim_lookup_has_no_re4001320374/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryCrashBoundaries/ack_lost_no_lookup",
+        "children": [
+          {
+            "pid": 87796,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 87797,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "delivery_unknown",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87798,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "delivery_unknown",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87816,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "paused",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87839,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "not_claimed",
+              "state": "delivery_unknown",
+              "paused": false
+            }
+          },
+          {
+            "pid": 87840,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "delivery_unknown",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 0,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryCrashBoundariesack_lost_no_lookup2945492950/001"
+      },
+      {
+        "accepted_events": 1,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryCrashBoundaries/ack_lost_bound_lookup",
+        "children": [
+          {
+            "pid": 87841,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 87842,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "accepted",
+              "state": "accepted",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87843,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "accepted",
+              "state": "accepted",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87844,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "paused",
+              "state": "accepted",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 1,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 1,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "accepted",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryCrashBoundariesack_lost_bound_lookup3766487215/001"
+      },
+      {
+        "accepted_events": 1,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryCrashBoundaries/ack_seen_before_local_commit",
+        "children": [
+          {
+            "pid": 87845,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 87846,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "accepted",
+              "state": "accepted",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87847,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "accepted",
+              "state": "accepted",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87848,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "paused",
+              "state": "accepted",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 1,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 1,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "accepted",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryCrashBoundariesack_seen_before_local_commit3030324961/001"
+      },
+      {
+        "accepted_events": 1,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryCrashBoundaries/local_accept_committed",
+        "children": [
+          {
+            "pid": 87849,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 87850,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "accepted",
+              "state": "accepted",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87851,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "accepted",
+              "state": "accepted",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87852,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "paused",
+              "state": "accepted",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 1,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 0,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "accepted",
+        "state_before_recovery": "accepted",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryCrashBoundarieslocal_accept_committed178241495/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRejectsUnboundReceipt/wrong_dispatch",
+        "children": [
+          {
+            "pid": 87853,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 87854,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87855,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 2,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRejectsUnboundReceiptwrong_dispatch2596930724/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRejectsUnboundReceipt/wrong_attempt",
+        "children": [
+          {
+            "pid": 87856,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 87857,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87858,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 2,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRejectsUnboundReceiptwrong_attempt3697507612/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRejectsUnboundReceipt/wrong_native",
+        "children": [
+          {
+            "pid": 87859,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 87860,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87861,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 2,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRejectsUnboundReceiptwrong_native1343956201/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRejectsUnboundReceipt/wrong_epoch",
+        "children": [
+          {
+            "pid": 87862,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 87863,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87864,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 2,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRejectsUnboundReceiptwrong_epoch2645426801/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRejectsUnboundReceipt/wrong_payload",
+        "children": [
+          {
+            "pid": 87865,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 87866,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87867,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 2,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRejectsUnboundReceiptwrong_payload180190776/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRejectsUnboundReceipt/missing_receipt",
+        "children": [
+          {
+            "pid": 87868,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 87869,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87870,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 2,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRejectsUnboundReceiptmissing_receipt3239079599/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRejectsUnboundReceipt/malformed",
+        "children": [
+          {
+            "pid": 87871,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 87872,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87873,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 2,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRejectsUnboundReceiptmalformed2802609612/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRejectsUnboundReceipt/trailing",
+        "children": [
+          {
+            "pid": 87874,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 87875,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87876,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 2,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRejectsUnboundReceipttrailing2188002708/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRejectsUnboundReceipt/http_error",
+        "children": [
+          {
+            "pid": 87877,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 87878,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          },
+          {
+            "pid": 87879,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "receipt_unverified",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 2,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRejectsUnboundReceipthttp_error516272076/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRechecksTargetBinding/native_id",
+        "children": [
+          {
+            "pid": 87895,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 87938,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "binding_changed",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 0,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRechecksTargetBindingnative_id4079591427/001"
+      },
+      {
+        "accepted_events": 0,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestDispatchRecoveryRechecksTargetBinding/membership_epoch",
+        "children": [
+          {
+            "pid": 87943,
+            "exit_code": 17,
+            "reaped": true
+          },
+          {
+            "pid": 87944,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "binding_changed",
+              "state": "delivery_unknown",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 0,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 0,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "delivery_unknown",
+        "state_before_recovery": "dispatching",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestDispatchRecoveryRechecksTargetBindingmembership_epoch948731892/001"
+      },
+      {
+        "accepted_events": 1,
+        "assistant_responses": 0,
+        "attempt_rows": 1,
+        "case": "TestConcurrentDispatchChildrenOnlySendOnce",
+        "children": [
+          {
+            "pid": 87984,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "not_claimed",
+              "state": "dispatching",
+              "paused": false
+            }
+          },
+          {
+            "pid": 87985,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "accepted",
+              "state": "accepted",
+              "paused": false
+            }
+          },
+          {
+            "pid": 87986,
+            "exit_code": 0,
+            "reaped": true,
+            "result": {
+              "outcome": "accepted",
+              "state": "accepted",
+              "paused": true
+            }
+          }
+        ],
+        "claim_events": 1,
+        "fixture_only": true,
+        "logical_completion_events": 0,
+        "native_provider_idempotency_verified": false,
+        "paused": true,
+        "payload_sha256": "b354e205b8cd2e781266a12ca37c8bc8d1fdf74740af6f6b84d13b91f50e785f",
+        "persisted_receipt_rows": 1,
+        "post_requests": 1,
+        "provider_submissions": 0,
+        "receipt_get_requests": 0,
+        "receiver_committed_receipts": 1,
+        "sender_integrity": "ok",
+        "state_after": "accepted",
+        "state_before_recovery": "accepted",
+        "temporary_root": "/var/folders/wp/fymhjsdn5056j_19mzlt65vr0000gn/T/TestConcurrentDispatchChildrenOnlySendOnce1972791811/001"
+      }
+    ]
+  },
+  "same_19_scenarios_rerun_with_race_not_38_independent_scenarios": true,
+  "previous_driver_baseline_tests_rerun_in_normal": [
+    "TestConcurrentClaimHasSingleWinner",
+    "TestForeignKeysAndUniqueDispatchIDs",
+    "TestTransactionRollbackAndReopen",
+    "TestWALCommittedStateSurvivesProcessExit",
+    "TestWALReaderSnapshotDoesNotBlockWriter"
+  ],
+  "receiver_deduplicates_dispatches": false,
+  "exact_fixture_receipt_binding_fields": [
+    "dispatch_id",
+    "attempt_id",
+    "native_id",
+    "membership_epoch",
+    "payload_hash",
+    "nonempty_receipt_id",
+    "accepted"
+  ],
+  "recovery_pauses_before_readonly_reconciliation": true,
+  "unknown_is_not_requeued_by_automation_resume": true,
+  "no_task_start_or_completion_inferred_from_acceptance": true,
+  "provider_submissions": 0,
+  "assistant_responses": 0,
+  "native_provider_receipt_lookup_verified": false,
+  "native_provider_idempotency_verified": false,
+  "logical_task_completion_verified": false,
+  "product_dispatcher_or_registry_implemented": false,
+  "os_power_loss_durability_verified": false,
+  "native_provider_state_races_verified": false,
+  "prior_participation_unit_tests_retained": {
+    "passed": 75,
+    "commit": "e1488a7",
+    "rerun": false
+  }
+}

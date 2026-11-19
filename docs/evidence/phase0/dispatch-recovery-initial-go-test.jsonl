@@ -1,0 +1,6 @@
+{"ImportPath":"modernc.org/sqlite","Action":"build-output","Output":"# github.com/superlucky84/wmux/spikes/store\n"}
+{"ImportPath":"modernc.org/sqlite","Action":"build-output","Output":"sqlite_test.go:15:2: module lookup disabled by GOPROXY=off\n"}
+{"ImportPath":"modernc.org/sqlite","Action":"build-fail"}
+{"Time":"2026-11-18T15:13:39.049559+09:00","Action":"start","Package":"github.com/superlucky84/wmux/spikes/store"}
+{"Time":"2026-11-18T15:13:39.049602+09:00","Action":"output","Package":"github.com/superlucky84/wmux/spikes/store","Output":"FAIL\tgithub.com/superlucky84/wmux/spikes/store [setup failed]\n","OutputType":"frame"}
+{"Time":"2026-11-18T15:13:39.04961+09:00","Action":"fail","Package":"github.com/superlucky84/wmux/spikes/store","Elapsed":0,"FailedBuild":"modernc.org/sqlite"}

@@ -106,7 +106,10 @@
     "claude-explicit-own-id-resume-new-pid-and-same-process-return",
     "codex-01690-project-config-write-rejection-boundary",
     "codex-project-state-readback-is-not-native-trust",
-    "codex-owned-file-publication-crash-and-no-replay-reconciliation"
+    "codex-owned-file-publication-crash-and-no-replay-reconciliation",
+    "sqlite-sender-receiver-commit-gap-and-restart-paused-reconciliation",
+    "receipt-scope-mismatch-keeps-delivery-unknown-without-post-retry",
+    "two-real-sender-processes-single-receiver-post"
   ],
   "http_model_request_count": "not_measured",
   "counters_are_inference_request_counts": false,
@@ -280,6 +283,41 @@
     "final_local_inference_or_unknown_requests": 0,
     "http_model_request_count": "not_measured_globally",
     "scope": "native project API write rejected; project state readback not accepted as self-trust; private file before/after/journal and crash reconciliation only; no runtime inputs, user-config writes, or trust bypass",
+    "retry_of_unknown_provider_delivery": 0
+  },
+  "dispatch_recovery_contract": {
+    "reports": [
+      "dispatch-recovery-initial-go-test.jsonl",
+      "dispatch-recovery-current-go-test.jsonl",
+      "dispatch-recovery-race-go-test.jsonl",
+      "dispatch-recovery-current.json"
+    ],
+    "normal_contract_scenarios": 19,
+    "race_contract_scenarios_same_cases": 19,
+    "normal_go_test_pass_events_with_parent_tests": 28,
+    "race_go_test_pass_events_with_parent_tests": 23,
+    "normal_store_top_level_tests_passed": 10,
+    "race_new_top_level_tests_passed": 5,
+    "normal_owned_receiver_post_requests": 16,
+    "race_owned_receiver_post_requests": 16,
+    "normal_owned_receipt_get_requests": 23,
+    "race_owned_receipt_get_requests": 23,
+    "normal_helper_children_reaped": 68,
+    "race_helper_children_reaped": 68,
+    "normal_deliberate_exit_17_children": 18,
+    "race_deliberate_exit_17_children": 18,
+    "recovery_post_retries_observed": 0,
+    "all_final_states_paused": true,
+    "initial_setup_failure": "fixed dependency not cached with GOPROXY=off; no tests ran; same versions downloaded",
+    "additional_confirmed_provider_fixture_inputs": 0,
+    "additional_ended_replies": 0,
+    "native_provider_processes_started": 0,
+    "native_provider_receipt_query_verified": false,
+    "native_idempotency_verified": false,
+    "logical_task_completion_verified": false,
+    "product_dispatcher_or_registry_implemented": false,
+    "http_model_request_count": "not_measured_globally_no_provider_called_here",
+    "scope": "disposable SQLite DBs, owned receiver and child processes; HTTP counts are synthetic fixture traffic and are not model/provider inputs",
     "retry_of_unknown_provider_delivery": 0
   }
 }

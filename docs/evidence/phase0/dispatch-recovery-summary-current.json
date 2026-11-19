@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "status": "dispatch_recovery_evidence_and_handoff_verified",
+  "fixture_only": true,
+  "baseline_commit": "e1488a7cd86d18991147f80351d4f8f2e9a5f962",
+  "sources_sha256": {
+    "spikes/store/dispatch_recovery_test.go": "21b319c85399f854dfec5eb91d0298d6e86d2eecb631964203adc251169b7ebc",
+    "spikes/store/sqlite_test.go": "6a2e33bb241d377a9461d402bf13cbbecfe903d5cfa6477f498054aa2bf75864",
+    "spikes/store/go.mod": "a305f0ed6072fd94094b127eef74fd77ab6d1a9e096c1758e0a0dc06fe0bf804",
+    "spikes/store/go.sum": "7fbcf8309a8a2b2e92a37c6928e485a2309850549841872aa2c5b4848a7c85ea"
+  },
+  "evidence_sha256": {
+    "docs/evidence/phase0/dispatch-recovery-current.json": "0a7c0e125ae24da2f7edd65907deb4bcb19b809996674b886ef1774d8dfc9ed2",
+    "docs/evidence/phase0/dispatch-recovery-initial-go-test.jsonl": "ec22f7b533d276ccb73feb5a02bff4a9c6722e342e5f2952bec9ec3b28d8ecdb",
+    "docs/evidence/phase0/dispatch-recovery-current-go-test.jsonl": "5b60dddf39a9678865e01c5fc8593c40a2bbcc896d65704b1085940ac7b84207",
+    "docs/evidence/phase0/dispatch-recovery-race-go-test.jsonl": "a22cf91d443c548ebc10e348ff839f9e278f37cccc6890d78a58d3ee7f1d4628",
+    "docs/evidence/phase0/resume-input-ledger-current.json": "0edd608eef766e1c0b126f4460b4c30eafae098b30113bbd833a195f6e98b854"
+  },
+  "documents_sha256": {
+    "docs/REQUIREMENTS.md": "7c6461e25f70e84183447db9b83a5cf91bce5e4c1bb778c56e616c967a4a14fb",
+    "docs/DESIGN.md": "6df89f3d8db02a6b78eb3c31788c55c769e73d3c472de4237a76e06bd66d0c0e",
+    "docs/IMPLEMENT.md": "275c7f76e6e4ec2061066ac69b5d2ae6b952aaf9b7e978414b9e6d27d5bc1ab9",
+    "docs/MANUAL_TEST_CHECKLIST.md": "348d9d097c4fcff6e81fa0339f92f7c6eec0e2e2105e71df4a15364c1c7d2b22",
+    "docs/evidence/phase0/RESULTS.md": "4727210dcf04d8826effe27b654261bd248b3c45f3ed3b8557d10fcb1a8777e1"
+  },
+  "initial_dependency_failure_preserved_zero_tests": true,
+  "dependency_versions_unchanged": true,
+  "gofmt_clean": true,
+  "git_diff_check_clean": true,
+  "raw_output_reassembled_by_test_and_matched_to_report": true,
+  "normal": {
+    "contract_scenarios": 19,
+    "go_test_pass_events_including_parent_tests": 28,
+    "go_test_top_level_passes": 10,
+    "go_test_subtest_passes": 18,
+    "receiver_post_requests": 16,
+    "receiver_committed_receipts": 16,
+    "receipt_get_requests": 23,
+    "helper_children": 68,
+    "deliberate_exit_17_children": 18,
+    "all_helper_children_reaped": true,
+    "all_temporary_test_roots_and_parents_absent": true,
+    "all_final_automation_states_paused": true,
+    "final_states": {
+      "queued": 1,
+      "delivery_unknown": 14,
+      "accepted": 4
+    },
+    "automatic_recovery_post_retries_observed": 0,
+    "logical_completion_events": 0
+  },
+  "race": {
+    "contract_scenarios": 19,
+    "go_test_pass_events_including_parent_tests": 23,
+    "go_test_top_level_passes": 5,
+    "go_test_subtest_passes": 18,
+    "receiver_post_requests": 16,
+    "receiver_committed_receipts": 16,
+    "receipt_get_requests": 23,
+    "helper_children": 68,
+    "deliberate_exit_17_children": 18,
+    "all_helper_children_reaped": true,
+    "all_temporary_test_roots_and_parents_absent": true,
+    "all_final_automation_states_paused": true,
+    "final_states": {
+      "queued": 1,
+      "delivery_unknown": 14,
+      "accepted": 4
+    },
+    "automatic_recovery_post_retries_observed": 0,
+    "logical_completion_events": 0
+  },
+  "same_19_scenarios_not_38_independent_scenarios": true,
+  "cleanup": {
+    "normal": {
+      "children_waited_and_reaped": 68,
+      "intentional_exit_17": 18,
+      "test_roots_and_parents_checked_absent": 19,
+      "historical_pids_not_probed_for_identity": true
+    },
+    "race": {
+      "children_waited_and_reaped": 68,
+      "intentional_exit_17": 18,
+      "test_roots_and_parents_checked_absent": 19,
+      "historical_pids_not_probed_for_identity": true
+    }
+  },
+  "ledger": {
+    "cumulative_provider_inputs": 54,
+    "cumulative_ended_replies": 47,
+    "additional_provider_inputs": 0,
+    "additional_ended_replies": 0,
+    "native_provider_processes_started": 0,
+    "owned_http_requests_are_model_inputs": false,
+    "http_model_requests_globally_measured": false
+  },
+  "documentation": {
+    "local_link_paths_checked": 377,
+    "summary_link_paths_checked_after_creation": 4,
+    "referenced_ids_defined": 175,
+    "phase0_in_progress": true,
+    "phase1_started": false,
+    "M10_whole_item_marked_complete": false
+  },
+  "unverified": [
+    "native_provider_receipt_lookup_verified",
+    "native_provider_idempotency_verified",
+    "logical_task_completion_verified",
+    "product_dispatcher_or_registry_implemented",
+    "os_power_loss_durability_verified",
+    "native_provider_state_races_verified"
+  ],
+  "prior_participation_tests_rerun": false,
+  "new_tests_rerun_for_postflight": false,
+  "changes_committed": false,
+  "previous_summaries_and_initial_failure_preserved": true
+}

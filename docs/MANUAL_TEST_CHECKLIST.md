@@ -179,6 +179,8 @@ Refs: RQ-05, RQ-22, RQ-34, RQ-35, UC-18
 
 - [ ] 같은 대상의 여러 항목을 등록·수정·취소·재정렬한다. DB 저장과 외부 제출의 각 경계에서 테스트 데몬을 중단·재시작한다.
 - 합격 기준: 항목이 조용히 덮어써지거나 사라지지 않는다. 확인된 이력을 보존하고 결과 불명 전송은 표시하되 자동 중복 전송하지 않는다. 복구 후 일시정지 상태에서 확인·재개할 수 있다.
+- 2026-11-18 Phase 0 추가 계획: disposable SQLite/자체 HTTP receiver에서 claim commit 전/후·상대 접수 후 응답 유실·로컬 접수 commit 전/후를 자체 child 종료로 재현한다. 새 recovery process의 pause·단일 dispatch/attempt/native/epoch/hash receipt 결합·부재/불일치/대상 교체의 unknown 보존·POST 재시도 0개를 확인한다. 접수와 작업 시작/완료를 구분하며, 제품 대기열/일반 native provider 복구·멱등성의 합격으로 확대하지 않는다. 관련 M-09, M-31.
+- 2026-11-18 부분 결과: sender/receiver의 실제 SQLite·loopback HTTP·별도 child에서 19개를 통과했고 같은 시나리오의 race 검사도 통과했다. 일반 실행은 기존 driver 5개+새 top-level 5개와 subtest 18개, race는 새 top-level 5개+subtest 18개다. 각 실행 child 68개 회수·의도한 exit 17은 18개, 실제 POST 16개/receipt GET 23개·복구 자동 재전송 0개·최종 전부 pause를 확인했다. 조회 없는 유실/다른 dispatch·attempt·native·epoch·hash·잘못된 응답/대상 변경은 unknown으로 보존했고 두 sender도 접수 한 번이었다. 일반/race는 같은 19개를 반복한 것으로 38개 독립 시나리오가 아니다. 실제 native 접수 조회/멱등성·논리적 완료/제품 대기열/전원 장애는 미검증이므로 M-10 전체는 체크하지 않는다. [실행 대조](evidence/phase0/dispatch-recovery-current.json), [후속 대조](evidence/phase0/dispatch-recovery-summary-current.json).
 
 ### M-11. 메인 AI 사용 불가 시 관제 유지
 

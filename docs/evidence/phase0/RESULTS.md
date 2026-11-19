@@ -1015,3 +1015,35 @@ python3 -B spikes/participation/codex_persisted_hooks_probe.py --project .cache/
 기존 output은 덮어쓰지 않는다. 검증한 user-config 제한과 project 자기 신뢰 미승인을 같은 조건으로 반복하지 않으며, native 신뢰 UX/영속 사용자 설정의 검증은 별도 범위로 남긴다. 다음 독립 항목은 공통 dispatch/idempotency·중단/재연결·상태/논리적 완료 계약이다.
 
 2026-11-18 저장 전 해석 확인: 이번 Codex 후속의 목적은 이전에 확인하지 않은 영속 신뢰/파일 게시·중단 복구 조사였다. 현재 버전이 바뀐 사실과 큰 변경 때문에 재검증했다는 판단을 구분한다. project 신뢰 제한이 신규 회귀인지 이전부터의 제약인지 버전 간 비교 검증하지 않았다. 사용자 요청으로 이번 세 provider 후속의 코드/원본/요약/문서를 커밋·푸시하고 ctxbin에 인계하며 새 실증은 시작하지 않는다.
+
+## e1488a7 이후 sender/receiver 접수 경계와 중단 복구 계약 — 2026-11-18
+
+직전 저장 요청은 `e1488a7`의 origin/main 푸시와 ctxbin `wmux/main` 저장·읽기 대조로 완료했다. 이후 사용자 계속 요청으로 HEAD=origin/main=`e1488a7`·clean에서 공통 전달/복구 계약을 검증했다. 버전 변경에 따른 기존 native 검사 반복이 아니라, 아직 확인하지 않은 sender commit과 receiver 접수 사이의 경계를 대상으로 했다. 네 기준 문서에 범위를 먼저 기록하고 [새 Go fixture](../../../spikes/store/dispatch_recovery_test.go)를 기존 `spikes/store/`에 추가했다. 제품 DB/schema·dispatcher/daemon·native provider를 구현하거나 실행하지 않았다.
+
+fixture는 실제 SQLite sender/receiver DB와 자체 loopback HTTP 서버, 별도 test-binary child를 사용한다. sender는 claim/attempt/event를 함께 commit한 뒤 최대 한 번 POST한다. receiver는 POST마다 별도 row를 저장하며 중복을 제거하지 않으므로 중복 전송은 실제 요청/접수 수에 나타난다. receiver 접수 후 응답 유실은 HTTP 연결을 닫아 재현한다. 지정된 commit 경계의 child는 `os.Exit(17)`로 종료하고 새 child로 복구한다. 이는 프로세스 중단 검사이며 전원 장애 내구성 증명이 아니다.
+
+| 자체 계약 시나리오 | 수 | 복구 뒤 결과 |
+| --- | ---: | --- |
+| claim commit 전 종료 | 1 | queued·attempt 0·POST 0, pause 유지 |
+| claim commit 후 전송 전 종료, 조회 없음/receipt 없음 | 2 | delivery_unknown·attempt 1·POST 0 |
+| receiver commit 뒤 응답 유실, 조회 없음/정확한 receipt 조회 | 2 | 조회 없으면 unknown, 정확한 조회면 accepted; 원래 POST 각 1회 |
+| 응답 확인 뒤 로컬 접수 commit 전/후 종료 | 2 | 정확한 조회 또는 기존 접수 근거로 accepted; 원래 POST 각 1회 |
+| 다른 dispatch/attempt/native/epoch/payload, receipt ID 없음, 잘못된 JSON/뒤따른 JSON/HTTP 오류 | 9 | unknown 보존, 추가 POST 없음 |
+| 복구 전 현재 native ID/가입 세대 변경 | 2 | receipt GET 전 보류, unknown 보존 |
+| 두 실제 sender child의 같은 claim 경합 | 1 | winner 1개·attempt/POST/receiver row/접수 event 각 1개 |
+
+모든 recovery child는 자동화 pause와 미확인 dispatching→delivery_unknown을 먼저 commit한다. 조회 capability가 있는 자체 receiver에 한해 GET하고, dispatch ID·attempt ID·native ID·가입 세대·payload hash·비어 있지 않은 receipt ID·accepted=true가 모두 결합된 근거만 접수로 기록한다. receipt 부재는 미접수 확정이 아니다. 접수 state/receipt/event는 같은 transaction으로 저장하고 원래 payload를 보존한다. 반복 복구·추가 dispatch 요청·unknown 상태의 자동화 재개에서도 POST가 늘지 않았다. acceptance를 작업 시작/논리적 완료로 바꾸지 않는다. 순수 parser 검사도 알려지지 않은 필드·뒤따른 JSON·과대 응답을 거절했다.
+
+- [첫 실행 원본](dispatch-recovery-initial-go-test.jsonl)은 `GOPROXY=off`에서 고정 의존성 캐시가 없어 setup 실패했고 검사 실행은 0개다. 원본을 보존한 뒤 동일 go.mod/go.sum의 의존성만 준비했다. 버전은 변경하지 않았다. 관측 환경은 Go 1.27.3·darwin/arm64·modernc.org/sqlite v1.61.1·실제 SQLite 3.54.1이다.
+- [일반 실행 원본](dispatch-recovery-current-go-test.jsonl)은 CGO 비활성으로 기존 driver top-level 5개와 신규 top-level 5개, subtest 18개를 통과했다. [race 실행 원본](dispatch-recovery-race-go-test.jsonl)은 신규 top-level 5개와 subtest 18개를 통과했고 DATA RACE가 없었다. helper는 부모에서 skip한다. 28/23개의 Go pass event에는 부모 검사와 subtest가 함께 있으므로 계약 사례 수로 합산하지 않는다. 두 실행은 **같은 19개 시나리오**이며 38개의 독립 시나리오가 아니다.
+- 각 실행의 최종 상태는 queued 1개·delivery_unknown 14개·accepted 4개이며 전부 pause다. 실제 fixture POST/receiver row는 16개, receipt GET은 23개다. helper child 68개를 모두 Wait 회수했고, 이 중 의도한 exit 17은 18개다. 복구 자동 재전송은 0개이며 모든 테스트 임시 root와 parent는 제거됐다. race는 사용자 중단 전에 시작한 원래 세션의 exit 0과 원본 pass를 재개 후 확인했으며 다시 실행하지 않았다.
+- [실행 대조](dispatch-recovery-current.json)는 실행 당시 source와 raw SHA256, scenario별 실제 요청/DB/event/receipt·child 결과를 기록한다. 긴 `t.Log`가 여러 Go JSON Output event로 나뉘므로 test별 조각을 순서대로 합친 뒤 evidence JSON을 판독했다. 초기 실패의 source hash와 앞선 provider 요약의 source/ledger hash는 각 시점의 이력으로 보존한다.
+- 추가 provider 입력/실제 모델 답변은 0개이고 [입력 집계](resume-input-ledger-current.json)의 누적 54개/47개를 유지한다. 이번 POST/GET은 자체 fixture 통신이며 provider/model 입력 수가 아니다. 전체 HTTP 모델 요청 수는 미측정이다. 기존 참여 단위 75개는 `e1488a7`의 근거를 유지하고 이번에 재실행하지 않았다.
+- [후속 대조](dispatch-recovery-summary-current.json)는 최종 source/raw/현재 ledger hash, 19개 시나리오·일반/race 결과·요청/접수/정리 집계, gofmt·고정 의존성 보존·문서 링크/ID·whitespace를 확인한다. 원래 child의 종료는 Wait 결과로 대조하며 재사용될 수 있는 과거 PID를 다른 프로세스의 동일성 근거로 사용하지 않는다.
+
+```sh
+env CGO_ENABLED=0 GOCACHE=/tmp/wmux-go-build GOPROXY=off go -C spikes/store test -json -count=1 ./...
+env CGO_ENABLED=1 GOCACHE=/tmp/wmux-go-build GOPROXY=off GORACE=atexit_sleep_ms=0 go -C spikes/store test -race -json -count=1 -run 'TestDispatch(Recovery|ContractHelper)|TestConcurrentDispatchChildrenOnlySendOnce|TestFixtureReceiptParser' ./...
+```
+
+실제 native provider의 receipt 조회/dispatch ID·멱등성/상태 경합·논리적 완료, 제품 registry/전송·복구 구현, 전원 장애는 미검증이다. 이 fixture의 한 번 접수를 서비스 전체의 exactly-once 보장으로 일반화하지 않는다. M-10 전체는 체크하지 않으며 Phase 0 진행 중·Phase 1 미착수·Phase 0 종료 후 중단을 유지한다. 다음 독립 항목은 응답 종료와 논리적 업무 완료, 지연/중복/역순 완료 관측과 서비스별 receipt 지원 근거다. 이번 변경은 미커밋이다.
