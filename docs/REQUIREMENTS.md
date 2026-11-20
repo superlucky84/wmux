@@ -754,6 +754,10 @@ Phase 0에서 Go·Bubble Tea 실증 화면을 구현하고 자동 편집 상태 
 
 ## 9. 현재 단계와 다음 작업
 
+2026-11-20 완료/고정 자료 후속 범위: `9af472e`의 clean 저장점에서 RQ-05, RQ-06, RQ-22, RQ-29, RQ-34, RQ-35의 공통 계약을 자체 SQLite fixture로 검증한다. 응답 종료·Stop/idle·접수·완료 문구만으로 논리적 완료를 판정하지 않는다. 명시한 작업/native ID/가입·관측 세대/완료 기준/답변 ID·turn·hash에 결합된 자체 완료 보고 또는 자체 사용자 완료 근거와, 그 뒤의 대기·오류 없는 활동/백그라운드·예약 0 관측을 함께 요구한다. 이벤트 지연·중복·역순·누락·충돌/대상 변경은 근거를 보존하고 보류하며, 완료와 답변 snapshot/조건부 전달 자료 생성의 SQLite 원자성을 검사한다. 실제 provider 완료 보고/권한·관측 cursor·제품 예약·전송 지원은 별도 미검증이다. M-07, M-10, M-31.
+
+2026-11-20 부분 결과: [자체 계약 73개](evidence/phase0/completion-contract-current.json)는 일반/race에서 같은 결과였다. 네 근거의 도착 순서 24개·정확한 중복·부분/완료 DB 재열기에서도 자료가 한 개였고, 근거 부재·대기/오류·잘못된 결합/누락·순서 지원 부재는 보류했다. 대기 해소만으로 옛 보고를 재사용하지 않았으며 새 보고 뒤 상태 확인을 요구했다. 답변 원문/ID/turn/hash와 규칙의 대상/추가 지시를 함께 고정했고 다른 작업의 최신 답변으로 교체하지 않았다. 같은 작업의 늦은 충돌은 원문을 보존하고 미전송 자료를 보류했다. 완료 state/snapshot/자료 저장 중 세 오류 지점은 재열기 뒤 부분 저장 없이 rollback됐다. 입력/provider 전송 0개이며 제품 완료 판정·예약/실제 전달의 합격은 아니다. [후속 대조](evidence/phase0/completion-contract-summary-current.json).
+
 2026-11-18 전달/복구 후속 범위: `e1488a7` 이후 기존 `spikes/store/`의 SQLite driver fixture를 확장해 로컬 DB commit과 자체 수신 서버의 접수 사이를 검증한다. claim commit 전/후·상대 접수 후 응답 유실·응답 확인 후 로컬 접수 commit 전/후에 자체 송신 child를 종료하고 새 프로세스에서 복구한다. 복구는 자동화를 먼저 일시정지하고, 해당 dispatch/attempt/native ID·가입 세대·payload hash에 모두 결합된 자체 receipt만 접수 근거로 사용한다. 근거 부재/불일치/대상 교체는 결과 불명으로 보존하고 자동 POST/재전송하지 않는다. 접수는 작업 시작/논리적 완료가 아니다. 실제 provider·모델·제품 DB/daemon은 사용하지 않으며 native receipt 조회/멱등성 지원은 별도 미검증이다. RQ-14, RQ-29, RQ-34, RQ-35, RQ-37, M-09, M-10, M-31.
 
 2026-11-18 전달/복구 부분 결과: [자체 계약 19개](evidence/phase0/dispatch-recovery-current.json)를 CGO 비활성·race 두 실행에서 확인했다. claim commit 전/후·상대 접수/응답 유실·로컬 접수 commit 경계를 별도 child 종료로 재현했다. 복구는 pause를 먼저 저장하고 정확한 자체 receipt만 accepted로 대조하며, 근거 부재/불일치/대상 변경은 unknown으로 보존했다. 반복 복구·자동화 재개 뒤에도 자동 POST가 없고 두 sender 경합의 실제 접수는 한 번이었다. payload/접수 event/receipt를 보존했으나 실제 provider의 조회/멱등성·논리적 완료·제품 DB/daemon/전원 장애는 미검증이다. [후속 대조](evidence/phase0/dispatch-recovery-summary-current.json).

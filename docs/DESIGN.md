@@ -1,7 +1,7 @@
 # wmux 설계 초안
 
 - 상태: 설계 초안과 Phase 0 진단·TUI·Codex 대기열 실증 도구 구현. 자동 전달·공유·예약의 제품 구현은 아직 없다. 문서·도움말·메타데이터 확인과 실제 작업 제어 검증을 구분한다.
-- 갱신일 2026-11-18
+- 갱신일 2026-11-20
 - 요구사항: [REQUIREMENTS.md](REQUIREMENTS.md)
 - 구현 계획: [IMPLEMENT.md](IMPLEMENT.md)
 - 검증 계획: [MANUAL_TEST_CHECKLIST.md](MANUAL_TEST_CHECKLIST.md)
@@ -377,6 +377,10 @@ Codex 최종 관측(2026-11-18): 프로젝트 API 쓰기 거절 원본 2개와 g
 실행 실패와 등록 실패를 구분한다. 실행은 됐으나 등록만 실패하면 살아 있는 pane과 재연결 방법을 표시하고 다른 에이전트를 중복 실행하지 않는다. worktree 선택은 다음 단계에서 같은 실행 흐름에 연결한다.
 
 ## 7. 상태와 작업 완료
+
+2026-11-20 Phase 0 계약 계획: `spikes/store/completion_contract_test.go`의 일회성 SQLite DB만 사용한다. fixture가 부여한 run별 단일 event ID/연속 순서와 native ID·가입/관측 세대를 전제로 한다. 빠진 순서는 보충 전까지 보류하며 native에 그런 순서/cursor가 있다는 가정으로 확대하지 않는다. 정확한 중복은 효과가 한 번이고 같은 ID/순서의 다른 내용은 충돌로 보류한다. 답변의 원문 hash·ID/turn, 명시 완료 기준과 자체 검증된 보고/사용자 완료 근거를 결합한다. 보고 뒤 해당 답변의 idle 및 알려진 백그라운드/예약 0 관측이 있어야 완료하며, working·질문·권한·오류·끊김·정보 부재는 전달 자료를 만들지 않는다. 완료 상태·답변 snapshot·규칙별 자료를 한 transaction으로 저장하고 실패 주입/재열기로 부분 저장 부재를 확인한다. 이후 다른 작업의 최신 답변과 같은 작업의 지연 충돌은 고정 내용을 교체하지 않는다. 충돌 시 아직 미전송인 자료를 보류한다. 자료 생성은 전송/접수/대상 재검사 성공이 아니다. 실제 native 완료 보고·권한/cursor·논리적 업무 완료 지원과 제품 구현은 미검증이다. M-07, M-10, M-31.
+
+자체 계약 관측(2026-11-20): [73개 사례](evidence/phase0/completion-contract-current.json)는 일반/race에서 각각 완료 판정 30개·고정 자료 보존 후 충돌 보류 3개·자료 미생성 40개다. 24개 도착 순서 모두 마지막 근거 이전에는 자료가 없었고 중복/DB 재열기 뒤에도 snapshot과 자료는 각 한 개였다. cursor 부재·빠진 순서·다른 작업/native/가입·관측 세대/완료 기준·답변/turn/hash는 완료 근거가 아니었다. 현재 결합을 바꾼 뒤 저장된 옛 답변을 새 보고에 붙이지 않았다. 질문/권한·working/오류/취소/끊김·배경/예약 잔존과 정보 부재를 구분하고, 권한 대기가 사라진 경우에도 새 보고/그 뒤의 관측 전까지 보류했다. SQLite transaction의 state/snapshot/material 이후 세 오류는 부분 저장 없이 rollback하고 같은 수신 fixture 이벤트를 다시 반영할 때 한 번만 생성했다. 이는 provider 재전송이 아니다. 임시 DB 73개의 root/parent 제거와 integrity를 각 실행에서 확인했다. native authority/cursor·실제 논리적 완료·대상 재검사/접수·제품 registry/예약/전송·process crash/전원 장애는 이 검사의 범위 밖이다. [후속 대조](evidence/phase0/completion-contract-summary-current.json).
 
 세션 활동 상태, wmux 작업 상태, 전송 상태를 별도로 저장한다.
 

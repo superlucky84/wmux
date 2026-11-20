@@ -1,7 +1,7 @@
 # wmux 구현 계획
 
 - 상태: Phase 0 진행 중. 실행 가능한 진단·프로토콜·UI 실증 코드를 작성하며, 후속 제품 구현 단계는 미착수다. 실제 검증 결과와 미실행 항목을 구분해 기록한다.
-- 갱신일 2026-11-18
+- 갱신일 2026-11-20
 - 기준 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [수동 검증](MANUAL_TEST_CHECKLIST.md)
 - 스택과 서비스별 연동 가능성은 Phase 0의 검증 항목이다. 이후 후보 코드 경로는 선정 결과에 따라 갱신한다.
 
@@ -17,7 +17,7 @@
 
 ## Phase 0 — 기술·UX·기존 세션 연동 실증: 진행 중
 
-Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-14, RQ-15, RQ-21, RQ-22, RQ-23, RQ-24, RQ-26, RQ-36, RQ-43, RQ-44, IC-01, IC-02, IC-03, IC-05, IC-12, IC-15, IC-16, DC-44, DC-45, DC-46, M-01, M-02, M-04, M-07, M-13, M-17, M-18, M-19, M-30, M-31, M-33, M-34, RQ-34, RQ-35, IC-09, M-10, DC-16, RQ-37, M-09
+Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-14, RQ-15, RQ-21, RQ-22, RQ-23, RQ-24, RQ-26, RQ-36, RQ-43, RQ-44, IC-01, IC-02, IC-03, IC-05, IC-12, IC-15, IC-16, DC-44, DC-45, DC-46, M-01, M-02, M-04, M-07, M-13, M-17, M-18, M-19, M-30, M-31, M-33, M-34, RQ-34, RQ-35, IC-09, M-10, DC-16, RQ-37, M-09, RQ-05, RQ-06, RQ-29
 
 진행률 추정(2026-11-16, 사용자 요청): 종료 조건과 현재 근거를 기준으로 약 65%, 범위 60~70%로 본다. 체크박스/테스트 개수의 자동 집계나 제품 전체 완성률이 아니다. 기본 기술·tmux/TUI·세 서비스의 식별/전달·초안 보존 근거가 쌓였지만 상태/논리적 완료·중단/재연결·결과 불명 복구의 일반 경계가 남아 있다. Antigravity의 hook runtime/참여용 연결·Codex 영속 신뢰/설치 복구·Claude 재개 수명과 최종 IC-03/IC-15 지원 판정도 미완료다. 남은 약 35%는 이 검증과 기술/지원 범위 확정이며 Phase 1의 제품 registry/DB/전송 담당자 구현을 포함해 계산하지 않는다. 새 근거에 따라 다시 추정하고, 이 수치를 종료 조건 완화에 사용하지 않는다.
 
@@ -64,6 +64,8 @@ runtime 부분 완료: 최종 native 4개·참여 단위 61개가 통과했다. 
 2026-11-18 Codex 후속 부분 완료: CLI 0.169.0의 experimental schema와 project layer/version은 확인했지만 native config API는 user config 쓰기만 허용했다. project 파일의 hooks.state도 native 신뢰/비활성으로 반영되지 않아 일반 입력은 제출하지 않았다. 최종 metadata/파일 8개·참여 단위 75개로 새 프로세스의 저장 상태/정의 hash readback·관측된 stale 변경 보존·게시 뒤 ack 전 child exit 17과 committed 재대조/재게시 금지·복구 중 외부 수정 보존을 확인했다. 초기 거절/guard 미신뢰 원본을 유지하며 전역 설정/공유 daemon 0.169.1과 자체 자원 정리를 후속 대조했다. native 영속 신뢰/runtime·installer/전원 장애와 Phase 1은 미검증/미착수다.
 
 2026-11-18 전달/복구 부분 완료: `e1488a7`·clean에서 기존 SQLite driver fixture를 확장했다. sender claim·receiver 접수·sender 접수 commit 경계의 child 종료와 응답 유실, 반복 복구/자동화 재개·잘못된 receipt/대상 변경·두 sender 경합의 19개 시나리오를 CGO 비활성/race로 확인했다. 각 실행 POST 16개·GET 23개·child 68개 회수/exit 17 18개·최종 전부 pause·복구 재전송 0개다. 고정 의존성의 캐시 부재 setup 실패는 raw로 보존하고 같은 버전만 준비했다. 제품 DB/daemon·native receipt/멱등성·논리적 완료·전원 장애는 미검증이며 Phase 0 진행 중이다.
+
+2026-11-20 완료/고정 자료 부분 완료: `9af472e`의 clean 저장점에서 자체 SQLite 계약 73개와 같은 사례의 race를 통과했다. 24개 도착 순서·중복/누락/충돌·대기/오류/배경/결합 보류, 완료 답변/규칙 자료 고정과 세 지점 transaction rollback/재열기를 확인했다. 실제 provider/모델/전송 0개이며 native authority/cursor·일반 논리적 완료·제품 scheduler/전송·process crash/전원 장애는 별도 미검증이다. Phase 0 진행 중이다.
 
 진입 조건: 네 문서의 초안과 제품 우선순위를 확인하고, IC-01·IC-02의 사용자 선호를 반영한다. 코드 작업을 기록할 정상 Git 환경을 확보한다. 사용자의 구현 계속 요청에 따라 독립 제품·기존 CLI 인증 우선안을 작업 가정으로 유지한다.
 
@@ -371,6 +373,11 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- 최신 완료/고정 자료 결과(2026-11-20): HEAD=origin/main=`9af472e`·clean에서 시작했다. 직전 전달 복구 코드·원본·문서 12개는 이 커밋으로 푸시 완료다. 새 `spikes/store/completion_contract_test.go`의 자체 SQLite 계약 73개가 CGO 비활성/race에서 각각 통과했다. 각 실행 top-level 10개/subtest 70개·Go pass event 80개이며, 일반/race는 같은 73개이지 146개 독립 사례가 아니다. 원본/실행 source는 `completion-contract-current.json`, 최신 ledger/문서 대조는 `completion-contract-summary-current.json`을 따른다. 이번 변경은 미커밋·Phase 0 진행 중·Phase 1 미착수다.
+- 네 근거의 도착 순서 24개 모두 마지막 근거 이전에는 자료가 없었고 정확한 중복·부분/완료 DB 재열기에도 한 개였다. 단순 Stop/idle/접수/완료 문구는 미완료다. 명시 run/native/가입·관측 세대/완료 기준과 답변 ID/turn/hash에 결합된 자체 보고 또는 자체 사용자 완료 근거, 그 뒤의 idle·알려진 배경/예약 0을 함께 요구한다. 질문/권한·working/오류/취소/끊김·배경 잔존/정보 부재·순서 공백/미지원/충돌·대상 변경은 보류했다. 권한 대기 해소만으로 옛 보고를 재사용하지 않으며 새 보고/후속 상태 근거를 대조했다.
+- 각 실행 최종 완료 30개·고정 자료 보존 후 충돌 보류 3개·자료 미생성 40개다. snapshot/자료는 총 각 33개이고 답변 원문/ID/turn/hash·규칙의 대상/지시를 유지했다. 다른 작업의 최신 답변으로 교체하지 않았고 같은 작업의 늦은 충돌은 자료를 보존한 채 held였다. state/snapshot/material 뒤 세 오류 주입에서 재열기 후 부분 저장 0개, 같은 수신 fixture 이벤트의 재반영은 한 번이었다. provider 재전송이 아니다. 각 실행 73개 임시 root/parent 제거·integrity와 source/raw 해시·고정 의존성/gofmt/문서 대조를 확인했다.
+- 자체 순서/cursor·검증된 보고/사용자 권한은 fixture 전제다. 실제 native authority/cursor·일반 논리적 완료/상태 경합·대상 재검사/접수·제품 registry/예약/전송·이번 transaction 오류의 process crash/전원 장애 내구성은 미검증이다. 이전 cron/배경/흡수 peer 근거 세 개는 읽기 전용 문맥이며 새 native 실행/adapter 재생이 아니다. 새 provider 입력/답변·실제 전송·fixture HTTP는 0개이고 누적 54개/47개를 유지한다. 기존 전달 복구 19개/race와 참여 단위 75개는 재실행하지 않았다.
+
 - 최신 전달 복구 결과(2026-11-18): HEAD=origin/main=`e1488a7`·clean에서 시작했다. 새 `spikes/store/dispatch_recovery_test.go`의 실제 sender/receiver SQLite·loopback HTTP·별도 child 19개를 CGO 비활성/race에서 통과했다. 일반 top-level 10개(기존 driver 5+신규 5)/subtest 18개·race 신규 top-level 5개/subtest 18개이며 같은 19개 시나리오의 두 실행이다. 원본/현재 source·집계는 `dispatch-recovery-current.json`, 최신 ledger/문서 대조는 `dispatch-recovery-summary-current.json`을 따른다. 이번 변경은 미커밋이고 Phase 0 진행 중·Phase 1 미착수다.
 - 복구는 pause를 먼저 저장한다. claim commit 전 child 종료는 queued·attempt 0이고 commit 후 근거 미확인은 delivery_unknown·attempt 1이다. 자체 receiver의 exact dispatch/attempt/native/epoch/hash와 nonempty receipt ID/accepted가 모두 일치할 때만 accepted로 복구한다. 조회 capability/receipt 부재·응답 유실/불일치·현재 대상 변경은 보류하며 receipt 조회/회복은 POST를 하지 않는다. 두 실제 sender가 같은 claim 장벽에서 시작해도 원래 POST는 하나였다.
 - 일반/race 각각 final queued 1개·unknown 14개·accepted 4개이며 전부 pause다. 각 실제 POST/receiver row 16개·receipt GET 23개·child 68개 회수·exit 17 18개, 복구/추가 dispatch/unknown 자동화 재개 뒤 재전송은 0개다. 두 실행은 같은 19개를 검증하며 38개 독립 사례가 아니다. source payload·accepted state/receipt/event를 보존했지만 실제 native provider의 receipt 조회·멱등성/논리적 완료·제품 registry/전송 담당자·전원 장애를 검증한 것은 아니다.
@@ -436,5 +443,5 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 - 저장/계획 유지: modernc.org/sqlite의 CGo 비활성 합성 DB 5개 검사와 두 대상 cross compile, 세 provider의 고정 가상 계획 반환 근거를 유지한다. Codex는 정확한 code_mode_host 비활성 알림/구성/해시만 예상 제한으로 분류한다. 실제 저장 스키마·migration·등록/위임·공유/예약 실행은 후속 제품 단계다.
 - 입력 집계는 확인 provider 입력 54개/종료 답변 47개다. 이전 native 통합 3개/3개에 이어 이번 Antigravity 진단 1개/1개를 추가했다. Claude/Codex pane 참여·Antigravity 가입 검사 자체·정리/회귀에는 모델 입력이 없다. `resume-input-ledger-current.json`에 각 범위와 추가 peer 0개·재전송 0개를 기록했다. 내부 HTTP 모델 요청 수는 측정하지 않았다. 기존 접수 불명 전송 1개는 제외한다.
 - 이번 자동 검사는 실제 자체 pane 38개와 단위/회귀 51개(참여 14·Antigravity 34·popup 3)다. 최종 소스 해시·38개 예상 이유·정리/바이너리·입력 집계를 통합 JSON으로 대조했다. Python 9개의 3.9 문법·JSON 8개·로컬 문서 링크 275개·문서 ID 165개/참조·whitespace도 확인했다. 자세한 근거는 RESULTS에 기록했다. 이전 등록 실패 6개·대화 결합 9개·bootstrap IPC 13개·장애 8개·TUI 17개/race/vet/build·Claude 29개·cron/Ghostty·tmux/루트/store의 근거도 유지한다.
-- 다음 작업: 응답 종료·논리적 업무 완료·고정 답변 자료의 지연/중복/역순 관측 계약과 서비스별 native receipt 조회/dispatch ID/멱등성 지원을 정리한다. 이번 SQLite/HTTP fixture를 native 복구 지원으로 간주하지 않는다. 사용자 config/CLI /hooks 영속 신뢰·Antigravity 인증된 모델 없는 RPC·Ghostty 조합 확인과 IC-03/IC-15/DC-46도 남았다. 이미 확인한 project API 거절·자기 신뢰 미반영·재개/cold runtime·이번 crash fixture를 이유 없이 반복하지 않는다. Phase 0 종료 후 중단·Phase 1 미착수와 formal review/다중 에이전트 사용자 요청 조건을 유지한다.
+- 다음 작업: 서비스별 native receipt 조회/dispatch ID/멱등성·완료 보고/사용자 완료 경로와 순서/cursor 근거를 지원 표로 정리하고, 남은 IC-03/IC-15의 자동 전달 가능/보류/미검증 판정을 좁힌다. 이번 완료/고정 자료 73개 fixture를 native 논리적 완료나 제품 예약/전송 지원으로 간주하지 않는다. 이번 SQLite/HTTP fixture를 native 복구 지원으로 간주하지 않는다. 사용자 config/CLI /hooks 영속 신뢰·Antigravity 인증된 모델 없는 RPC·Ghostty 조합 확인과 IC-03/IC-15/DC-46도 남았다. 이미 확인한 project API 거절·자기 신뢰 미반영·재개/cold runtime·이번 crash fixture를 이유 없이 반복하지 않는다. Phase 0 종료 후 중단·Phase 1 미착수와 formal review/다중 에이전트 사용자 요청 조건을 유지한다.
 - 미결: IC-03 전체 기술/UX·IC-13 private 배포·IC-15 서비스별 지원/기본값·DC-46 실제 키/탑별 편집 상태 수명. 현재 합성 fixture와 일부 사용자 확인을 요구 44개·시나리오 25개·수동 검증 34개 전체 합격으로 표시하지 않는다.

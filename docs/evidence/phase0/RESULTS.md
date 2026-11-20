@@ -1047,3 +1047,40 @@ env CGO_ENABLED=1 GOCACHE=/tmp/wmux-go-build GOPROXY=off GORACE=atexit_sleep_ms=
 ```
 
 실제 native provider의 receipt 조회/dispatch ID·멱등성/상태 경합·논리적 완료, 제품 registry/전송·복구 구현, 전원 장애는 미검증이다. 이 fixture의 한 번 접수를 서비스 전체의 exactly-once 보장으로 일반화하지 않는다. M-10 전체는 체크하지 않으며 Phase 0 진행 중·Phase 1 미착수·Phase 0 종료 후 중단을 유지한다. 다음 독립 항목은 응답 종료와 논리적 업무 완료, 지연/중복/역순 완료 관측과 서비스별 receipt 지원 근거다. 이번 변경은 미커밋이다.
+
+## 9af472e 이후 완료 근거·고정 답변 자료와 관측 순서 계약 — 2026-11-20
+
+직전 전달 복구 변경 12개는 사용자 요청으로 `9af472e`에 커밋·origin/main 푸시했다. 이번 계속 요청은 HEAD=origin/main=`9af472e`·clean에서 시작했다. 기존 doc-driven-designer-v1 흐름에 따라 네 기준 문서에 범위를 먼저 적고 [자체 Go fixture](../../../spikes/store/completion_contract_test.go)를 추가했다. 이전 전달 복구 19개/race·참여 단위 75개는 저장된 근거를 유지하고 다시 실행하지 않았다. 제품 schema/registry/예약/전송·native provider는 구현하거나 실행하지 않았다.
+
+fixture는 run/native ID·가입/관측 세대·명시 완료 기준에 묶인 응답, 자체 검증된 보고 또는 자체 사용자 완료 근거, 해당 답변의 후속 idle·백그라운드/예약 0을 요구한다. 보고와 상태 관측의 답변 ID·native turn·원문 hash가 모두 같아야 한다. 단순 Stop·접수·idle·모델의 완료 문구는 보고가 아니다. fixture가 부여한 event ID와 연속 순서에서 공백은 보충 전까지 보류한다. 정확한 중복은 효과가 한 번이고 같은 ID/순서의 다른 내용은 충돌로 남긴다. 실제 native가 이 cursor나 완료 권한을 제공한다는 뜻이 아니다.
+
+| 자체 계약 사례 | 수 | 관측 |
+| --- | ---: | --- |
+| 네 근거 도착 순서 전체 | 24 | 마지막 근거 전 자료 0, 중복·부분/완료 DB 재열기 뒤 자료 1 |
+| 명시 사용자 완료 근거 | 1 | 자체 사용자 권한 전제와 후속 상태를 만족할 때만 생성 |
+| 근거 부족/불일치·대기/실패/배경 잔존 | 29 | 응답 종료와 완료 구분, 미확인/질문/권한/working/오류/취소/끊김/예약 보류 |
+| 순서/cursor 지원 없음 | 1 | 도착 순서로 native 순서를 추정하지 않고 보류 |
+| 다른 task/native/가입·관측 세대/완료 기준 | 5 | event 삽입 전 거절, 옛 답변에 붙이지 않음 |
+| 현재 native/가입·관측 세대 변경 | 3 | 저장된 옛 답변을 새 결합의 보고로 되살리지 않음 |
+| 같은 ID/순서의 다른 내용, 완료 전/후 | 4 | 중복 재생/재열기도 충돌을 지우지 않음, 기존 자료는 고정한 채 held |
+| 권한 대기 해소 뒤 보고 갱신 | 1 | 대기 해소만으로 미실행, 새 보고와 후속 상태 필요 |
+| 다른 작업의 최신 답변·같은 작업의 늦은 답변 | 2 | 고정한 원문 bytes 불변, 같은 작업의 새 관측은 보류 |
+| state/snapshot/material 이후 transaction 오류 | 3 | 재열기 뒤 부분 저장 0, 같은 수신 이벤트 재반영은 한 번 |
+
+[일반 원본](completion-contract-current-go-test.jsonl)과 [race 원본](completion-contract-race-go-test.jsonl)은 각각 top-level 10개와 subtest 70개를 통과했다. 부모 검사를 포함한 Go pass event는 각 80개이고 실제 계약 사례는 **73개**다. 두 실행은 같은 사례이므로 146개 독립 사례로 합산하지 않는다. race 경고는 없었으며 이는 이 Go fixture의 검사이지 native 상태 경합 해결 증거가 아니다. 고정 go.mod/go.sum을 유지했고 일반은 CGO 비활성, race는 CGO 활성으로 실행했다. 실행 후 `go version`은 go1.27.3 darwin/arm64였다.
+
+각 실행 최종 상태는 completed 30개·response_ready 8개·completion_pending 6개·needs_reconciliation 24개·active 1개·needs_input 2개·failed 1개·cancelled 1개다. snapshot/자료는 각각 33개이며, 이 중 30개는 완료된 자체 사례이고 3개는 뒤늦은 충돌로 자료를 보존한 채 held다. 나머지 40개는 자료가 없다. 답변 원문(한글·줄바꿈·탭)/ID/turn/hash, 보고 ID와 규칙의 대상/추가 지시를 대조했다. 자료 생성은 실제 전송·대상 재검사·provider 접수가 아니며, 전달 시 “최신 답변”으로 바꾸지 않았다.
+
+완료 상태·snapshot·규칙 자료와 마지막 관측 event는 같은 SQLite transaction으로 저장한다. 세 실패 지점은 Go 오류를 주입해 rollback하고 DB를 닫았다가 다시 열어 부분 저장 부재를 확인했다. 같은 수신 fixture 이벤트를 재반영하고 중복 재생해도 자료가 하나였다. provider 입력을 재전송한 것이 아니며, 이번 검사는 별도 프로세스 강제 종료나 전원 장애를 시험하지 않았다. 각 실행 73개 DB의 integrity=ok와 임시 root/parent 제거를 후속 대조했다.
+
+- [실행 대조](completion-contract-current.json)는 실행 당시 source·raw SHA256, 73개별 상태/event/snapshot/자료와 추가 검사를 보존한다. Go JSON Output 조각을 test별로 연결한 뒤 원본 fact와 대조했으며 일반/race의 임시 경로 외 관측은 같았다.
+- 기존 [cron Stop](claude-cron-stop-initial-current.json)의 예약 1개, [배경 완료/재개](claude-background-resume-home.json)의 첫 Stop 배경 1개와 후속 0개, [흡수 peer](claude-permission-approval-bound-current.json)의 독립 turn 부재를 읽기 전용 문맥으로 대조했다. 과거 원본을 바꾸거나 새 native 실행/완료 adapter 재생으로 세지 않는다. 이 사실들만으로 일반 업무 완료를 판정하지 않는다.
+- 이번 native provider 프로세스·모델/provider 입력·실제 전송·fixture HTTP 요청은 모두 0개다. [입력 집계](resume-input-ledger-current.json)의 누적 확인 provider 입력/실제 종료 답변은 54개/47개를 유지한다. 전체 HTTP 모델 요청 수는 미측정이며 수신 fixture 이벤트의 중복 반영을 provider 재전송으로 세지 않는다.
+- [후속 대조](completion-contract-summary-current.json)는 최종 source/raw/이전 문맥/현재 ledger·문서 hash, 같은 73개/24개 순서·Go 검사 집계·고정 자료/임시 경로 정리, 고정 의존성·gofmt·문서 링크/ID·whitespace를 확인한다. 앞선 summary의 source/ledger hash는 각 저장 시점의 이력으로 보존한다.
+
+```sh
+env CGO_ENABLED=0 GOCACHE=/tmp/wmux-go-build GOPROXY=off go -C spikes/store test -json -count=1 -run '^TestCompletionContract' ./...
+env CGO_ENABLED=1 GOCACHE=/tmp/wmux-go-build GOPROXY=off GORACE=atexit_sleep_ms=0 go -C spikes/store test -race -json -count=1 -run '^TestCompletionContract' ./...
+```
+
+실제 native 완료 보고/사용자 권한·순서/cursor·일반 논리적 완료·동시 상태 경합·대상 재검사/접수, 제품 registry/예약/전송, process crash/전원 장애는 이번 합격 범위 밖이다. M-07/M-10/M-31 전체를 체크하지 않으며 Phase 0 진행 중·Phase 1 미착수·Phase 0 종료 후 중단을 유지한다. 다음 독립 작업은 서비스별 receipt/dispatch ID·멱등성/완료 근거·cursor 지원 표와 IC-03/IC-15 판정이다. 이번 변경은 미커밋이다.

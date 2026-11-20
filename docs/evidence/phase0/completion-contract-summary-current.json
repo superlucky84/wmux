@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "status": "completion_contract_evidence_and_handoff_verified",
+  "fixture_only": true,
+  "baseline_commit": "9af472ecbb3b51cd140f4ccfca7cc62e34a42316",
+  "sources_sha256": {
+    "spikes/store/completion_contract_test.go": "a1848f6874b9dea931f42a91c96d83d5bded3b19810d548fc22bc1e43d4ad9c7",
+    "spikes/store/sqlite_test.go": "6a2e33bb241d377a9461d402bf13cbbecfe903d5cfa6477f498054aa2bf75864",
+    "spikes/store/go.mod": "a305f0ed6072fd94094b127eef74fd77ab6d1a9e096c1758e0a0dc06fe0bf804",
+    "spikes/store/go.sum": "7fbcf8309a8a2b2e92a37c6928e485a2309850549841872aa2c5b4848a7c85ea"
+  },
+  "evidence_sha256": {
+    "docs/evidence/phase0/completion-contract-current.json": "8d337bf64f7adc38ba4c53cc8a6db5dd7007144a2f9b4f81542b87121fe234b9",
+    "docs/evidence/phase0/resume-input-ledger-current.json": "0bec3767d532601fc876ae5b97b2ffae9283dab938e7400e213bc789d632fd1b",
+    "docs/evidence/phase0/completion-contract-current-go-test.jsonl": "dd49472c91de835a18c7716edc7c16c376aed219d19584215de1102d60ff0ed5",
+    "docs/evidence/phase0/completion-contract-race-go-test.jsonl": "bc429280fd0f0bbceb33fe6c36411daf54b0511a038cdce6b1690efe87f59b29"
+  },
+  "historical_context_sha256": {
+    "docs/evidence/phase0/claude-cron-stop-initial-current.json": "12be564a4cdc7725c921f4f0666e37e09422cbbc67fcc2c0ff95f80ceedd081e",
+    "docs/evidence/phase0/claude-background-resume-home.json": "734b137c57b072e74f38a5aab40a7991cd1a42823b6a79c0e9b249d6e9852402",
+    "docs/evidence/phase0/claude-permission-approval-bound-current.json": "22231041e550e6327ef6945e1c2f1e480cadfb66c9b4bcb49d50b43561e1171f"
+  },
+  "documents_sha256": {
+    "docs/REQUIREMENTS.md": "ee7b29f9ff470ff32c122846240a432dd33d1c43eb19cc9df87d44ada220ad3c",
+    "docs/DESIGN.md": "47759a72234e6e039f7d6029ccf9efe8ada6b74ecd47060f2379f600a1bfa7f4",
+    "docs/IMPLEMENT.md": "cf0324d190b79e67481f9b28b6ab6464fa4d473e2098ddbf3916f4bde7504467",
+    "docs/MANUAL_TEST_CHECKLIST.md": "0918331618eac156bc6d7f545a5c0639093549d4aa164c903f770b3accf3c7f7",
+    "docs/evidence/phase0/RESULTS.md": "c52922aa8a7222748d787e5b2a70eb6dec8b4e3209d8aded3268c2b168da139a"
+  },
+  "normal": {
+    "contract_cases": 73,
+    "go_test_pass_events_including_parent_tests": 80,
+    "top_level_passes": 10,
+    "subtest_passes": 70,
+    "arrival_permutations": 24,
+    "final_states": {
+      "completed": 30,
+      "response_ready": 8,
+      "completion_pending": 6,
+      "needs_reconciliation": 24,
+      "active": 1,
+      "needs_input": 2,
+      "failed": 1,
+      "cancelled": 1
+    },
+    "completed_fixture_cases": 30,
+    "snapshots_and_material_rows": 33,
+    "held_frozen_materials_after_late_conflict": 3,
+    "cases_without_any_material": 40,
+    "transaction_rollback_boundaries": 3,
+    "all_73_test_roots_and_parents_absent": true,
+    "all_sqlite_integrity_checks_ok": true,
+    "provider_submissions": 0,
+    "assistant_responses": 0,
+    "dispatches": 0
+  },
+  "race": {
+    "contract_cases": 73,
+    "go_test_pass_events_including_parent_tests": 80,
+    "top_level_passes": 10,
+    "subtest_passes": 70,
+    "arrival_permutations": 24,
+    "final_states": {
+      "completed": 30,
+      "response_ready": 8,
+      "completion_pending": 6,
+      "needs_reconciliation": 24,
+      "active": 1,
+      "needs_input": 2,
+      "failed": 1,
+      "cancelled": 1
+    },
+    "completed_fixture_cases": 30,
+    "snapshots_and_material_rows": 33,
+    "held_frozen_materials_after_late_conflict": 3,
+    "cases_without_any_material": 40,
+    "transaction_rollback_boundaries": 3,
+    "all_73_test_roots_and_parents_absent": true,
+    "all_sqlite_integrity_checks_ok": true,
+    "provider_submissions": 0,
+    "assistant_responses": 0,
+    "dispatches": 0
+  },
+  "same_73_cases_not_146_independent_cases": true,
+  "source_raw_and_historical_context_unchanged_since_collection": true,
+  "all_test_roots_and_parents_absent": true,
+  "dependency_versions_unchanged": true,
+  "gofmt_clean": true,
+  "git_diff_check_clean": true,
+  "documentation": {
+    "local_link_paths_checked": 392,
+    "referenced_ids_defined": 175,
+    "summary_paths_checked_after_creation": 4,
+    "M07_M10_M31_whole_checks_still_unchecked": true,
+    "phase0_in_progress": true,
+    "phase1_started": false
+  },
+  "ledger": {
+    "cumulative_provider_inputs": 54,
+    "cumulative_ended_replies": 47,
+    "additional_provider_inputs": 0,
+    "additional_ended_replies": 0,
+    "native_provider_processes_started": 0,
+    "dispatches": 0,
+    "fixture_http_requests": 0,
+    "http_model_requests_globally_measured": false
+  },
+  "not_verified": [
+    "native_completion_report_or_user_authority_verified",
+    "native_ordered_cursor_or_gap_recovery_verified",
+    "general_native_logical_task_completion_verified",
+    "native_concurrency_races_verified",
+    "target_dispatch_revalidation_or_provider_acceptance_verified",
+    "process_crash_or_power_loss_durability_verified",
+    "product_scheduler_or_registry_implemented"
+  ],
+  "prior_dispatch_recovery_and_participation_tests_rerun": false,
+  "postflight_reran_go_tests": false,
+  "changes_committed": false,
+  "historical_evidence_and_summary_hashes_preserved": true
+}
