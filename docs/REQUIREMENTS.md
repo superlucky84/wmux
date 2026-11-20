@@ -754,6 +754,10 @@ Phase 0에서 Go·Bubble Tea 실증 화면을 구현하고 자동 편집 상태 
 
 ## 9. 현재 단계와 다음 작업
 
+2026-11-20 서비스 지원 근거 정리: `b7faeac` 저장점의 기존 native 원본과 검사 소스만 읽어 전달/접수 ID·답변 결합·재접속 receipt·멱등성·상태 경합·논리적 완료·관측 재동기화를 구분한다. 각 근거의 버전/프로세스/실행 범위를 유지하고, 새 metadata/hook 성공을 이전 모델 전달 검증과 합쳐 현재 버전의 지원으로 올리지 않는다. 단일 전달 ID가 보인 것과 중복 제거/재시작 조회 지원도 구분한다. 추가 native 실행·모델 입력/전송·계정/설정 변경은 하지 않는다. RQ-03, RQ-06, RQ-13, RQ-14, RQ-22, RQ-29, RQ-34, RQ-35, IC-15, M-31.
+
+지원 근거 부분 결과: [서비스별 표](DESIGN.md#54-서비스별-지원-근거와-남은-관문)는 18개 보존 보고서/검사 소스 4개를 대조해 30항목을 제한 14개·미검증 16개로 구분했다. Codex queue의 clientId/답변 결합과 재접속 receipt/멱등성, Claude live peer receipt와 shell-only 재개, Antigravity의 marker/trajectory 결합과 native 구조화 ID를 구분한다. 새 버전/hook metadata·자체 DB 계약을 native 자동 전달/일반 업무 완료로 올리지 않으며 IC-15/IC-03과 제품 운영 판정은 미결이다. 새로운 입력/전송 0개, 원본 실패/부분 성공은 보존한다. [근거](evidence/phase0/provider-support-current.json).
+
 2026-11-20 완료/고정 자료 후속 범위: `9af472e`의 clean 저장점에서 RQ-05, RQ-06, RQ-22, RQ-29, RQ-34, RQ-35의 공통 계약을 자체 SQLite fixture로 검증한다. 응답 종료·Stop/idle·접수·완료 문구만으로 논리적 완료를 판정하지 않는다. 명시한 작업/native ID/가입·관측 세대/완료 기준/답변 ID·turn·hash에 결합된 자체 완료 보고 또는 자체 사용자 완료 근거와, 그 뒤의 대기·오류 없는 활동/백그라운드·예약 0 관측을 함께 요구한다. 이벤트 지연·중복·역순·누락·충돌/대상 변경은 근거를 보존하고 보류하며, 완료와 답변 snapshot/조건부 전달 자료 생성의 SQLite 원자성을 검사한다. 실제 provider 완료 보고/권한·관측 cursor·제품 예약·전송 지원은 별도 미검증이다. M-07, M-10, M-31.
 
 2026-11-20 부분 결과: [자체 계약 73개](evidence/phase0/completion-contract-current.json)는 일반/race에서 같은 결과였다. 네 근거의 도착 순서 24개·정확한 중복·부분/완료 DB 재열기에서도 자료가 한 개였고, 근거 부재·대기/오류·잘못된 결합/누락·순서 지원 부재는 보류했다. 대기 해소만으로 옛 보고를 재사용하지 않았으며 새 보고 뒤 상태 확인을 요구했다. 답변 원문/ID/turn/hash와 규칙의 대상/추가 지시를 함께 고정했고 다른 작업의 최신 답변으로 교체하지 않았다. 같은 작업의 늦은 충돌은 원문을 보존하고 미전송 자료를 보류했다. 완료 state/snapshot/자료 저장 중 세 오류 지점은 재열기 뒤 부분 저장 없이 rollback됐다. 입력/provider 전송 0개이며 제품 완료 판정·예약/실제 전달의 합격은 아니다. [후속 대조](evidence/phase0/completion-contract-summary-current.json).

@@ -1,0 +1,705 @@
+{
+  "schema_version": 1,
+  "status": "provider_support_evidence_matrix_audited",
+  "audit_date": "2026-11-20",
+  "baseline_commit": "b7faeac71c4b2d13cfd996a4f7e732eba92940d2",
+  "scope": "read-only retained Phase 0 evidence and probe source; historical version scopes, not a current installed CLI certification",
+  "sources_sha256": {
+    "docs/evidence/phase0/codex-live-home.json": "2e104c35f12cac764eed5c21dec55528d195e6155f3f9dd338e110da7a3cf256",
+    "docs/evidence/phase0/codex-shared-home.json": "4a588d806a315f9b6e5785a05889ebe88b27b34c614666160e2ea936d7534b04",
+    "docs/evidence/phase0/codex-session-flow-current.json": "ae1df9977735c97191a9d1ab00cb766295501c8237412957964357f57d35602e",
+    "docs/evidence/phase0/codex-hooks-runtime-current.json": "189695ebcc9bda27ee505c08cc6a132c5782f695ea3b315004aeea8a25926319",
+    "docs/evidence/phase0/codex-persisted-hooks-current.json": "ba9c8ecc35069d38ce2c263c87a84573b22342c353e3696d9917027445c06de5",
+    "docs/evidence/phase0/codex-persisted-hooks-preflight-diagnostic-current.json": "d38450600f7e2b2d3c73d93c99484fc7a0a8ec4f3f6dce81352803aa7291bdd6",
+    "docs/evidence/phase0/claude-peer-extended-home.json": "ce642c5e0c30cd486851e9c4a2a9306a8e2bb129e4d510e13c64a1ad016128be",
+    "docs/evidence/phase0/claude-explicit-resume-current.json": "1ddd87d572a0b4abf83369ba0647b294dcbbeababb904a76d87fb085b28f33b2",
+    "docs/evidence/phase0/claude-question-peer-replay-home.json": "7a8ed5ff15bee0e2c31f2aec65cb3341cf127203741bd88e082f81a720e8bccc",
+    "docs/evidence/phase0/claude-permission-approval-bound-current.json": "22231041e550e6327ef6945e1c2f1e480cadfb66c9b4bcb49d50b43561e1171f",
+    "docs/evidence/phase0/claude-peer-write-races-current.json": "2bd3f638da70ae8208963776cd7d0e32e5d22d78df62cb12942894d22c6376e5",
+    "docs/evidence/phase0/antigravity-working-bound-home.json": "ba4f6b4cee0d8dacaa58fcc0891db6252e503782b4f2e2bb682540f61f1ecb04",
+    "docs/evidence/phase0/antigravity-native-integration-current.json": "a369da6ff4dd68c5160d70ab14735c8f954822660e16b63c0255f8e11c6cab60",
+    "docs/evidence/phase0/antigravity-native-integration-postflight-current.json": "c88ed8bf44a8097b89e27991514909b0b12b49268a78870d0807f6b7bc2940d8",
+    "docs/evidence/phase0/antigravity-connection-alternatives-current.json": "4c8637602f67351424313ede97c5e84da82fa5de6764f070c922d186b3496c82",
+    "docs/evidence/phase0/antigravity-hook-runtime-current.json": "6e4b8a55f6b1a8fa5ad8af107c46dc9e7543bd3b28c5b340f6fcc97e8d966a84",
+    "docs/evidence/phase0/dispatch-recovery-current.json": "0a7c0e125ae24da2f7edd65907deb4bcb19b809996674b886ef1774d8dfc9ed2",
+    "docs/evidence/phase0/completion-contract-current.json": "8d337bf64f7adc38ba4c53cc8a6db5dd7007144a2f9b4f81542b87121fe234b9",
+    "internal/probe/codexlive.go": "cb8b2bf7aae086df5c80365c1e6be96902d2503706adda14f8963968a09d0c57",
+    "internal/probe/codexshared.go": "fe8f3d8e8a0ae5332ad364b818e2841762267333ab685c57ab0d7de53ee5063f",
+    "spikes/claude/reconcile.py": "369c79f8379712e899082539eb46f55fb830e00a0b49608000b2dcadc4445008",
+    "spikes/antigravity/local_bridge.py": "adcbae05029752bcd3f1bab927368704487d934322c7772781a51b2605acbb00"
+  },
+  "observations": {
+    "codex_queue": {
+      "source": "docs/evidence/phase0/codex-live-home.json",
+      "fields": {
+        "status": "queue_delivery_verified",
+        "codex_version": "codex-cli 0.166.0",
+        "isolated_server": true,
+        "queue_idle_started": "auto",
+        "queue_client_id_bound": true,
+        "queue_while_active": "ordered",
+        "reply_bound": true,
+        "draft_preserved": true,
+        "draft_submitted_intact": true,
+        "automatic_delivery": "candidate"
+      },
+      "evidence_kind": "native_observation"
+    },
+    "codex_shared": {
+      "source": "docs/evidence/phase0/codex-shared-home.json",
+      "fields": {
+        "status": "shared_binding_verified",
+        "codex_version": "0.166.0",
+        "queue_client_id_bound": true,
+        "reply_bound": true,
+        "other_fixture_unchanged": true,
+        "shared_daemon_maintained": true,
+        "automatic_delivery": "candidate"
+      },
+      "evidence_kind": "native_observation"
+    },
+    "codex_commands": {
+      "source": "docs/evidence/phase0/codex-session-flow-current.json",
+      "fields": {
+        "status": "codex_shared_session_commands_and_native_switch_verified",
+        "case_count": 7,
+        "shared_daemon_version_before/cliVersion": "0.167.2",
+        "shared_daemon_version_before/appServerVersion": "0.167.2",
+        "provider_submissions": 0,
+        "product_membership_registry_verified": false
+      },
+      "evidence_kind": "native_observation"
+    },
+    "codex_hooks": {
+      "source": "docs/evidence/phase0/codex-hooks-runtime-current.json",
+      "fields": {
+        "status": "codex_request_scoped_hook_trust_and_runtime_verified",
+        "private_cli_version": "codex-cli 0.167.2",
+        "case_count": 11,
+        "scope": "private app-server hook metadata/runtime, not CLI trust UI or production installer",
+        "provider_submissions": 0,
+        "guarded_turn_requests": 10
+      },
+      "evidence_kind": "native_observation"
+    },
+    "codex_persistence": {
+      "source": "docs/evidence/phase0/codex-persisted-hooks-current.json",
+      "fields": {
+        "status": "project_state_boundary_and_file_crash_reconciliation_verified",
+        "scope": "project-state readback, native self-trust rejection boundary, and file publication crash; no runtime input",
+        "private_cli_version": "codex-cli 0.169.0",
+        "project_state_native_trust_verified": false,
+        "hook_runtime_verified": false,
+        "config_api_writes": 0,
+        "product_installer_verified": false
+      },
+      "evidence_kind": "mixed_native_metadata_and_file_fixture"
+    },
+    "codex_project_write": {
+      "source": "docs/evidence/phase0/codex-persisted-hooks-preflight-diagnostic-current.json",
+      "fields": {
+        "status": "unverified",
+        "error_code": "hook_probe_rpc_error_-32600",
+        "error_mentions_user_config": true,
+        "native_turns": 0
+      },
+      "evidence_kind": "native_observation"
+    },
+    "claude_peer": {
+      "source": "docs/evidence/phase0/claude-peer-extended-home.json",
+      "fields": {
+        "status": "peer_extended_verified",
+        "claude_version": "2.1.311 (Claude Code)",
+        "peer_protocol": 1,
+        "delivery": "accepted",
+        "message_id_source": "origin.msg_id + origin.verifiedPeerPid + sessionId",
+        "message_id_retained": true,
+        "reply_bound": true,
+        "draft_preserved": true,
+        "draft_not_merged": true,
+        "draft_submitted_intact": true,
+        "active_response_uninterrupted": true,
+        "peer_while_active_ordered": true,
+        "active_turn_index": 4,
+        "next_turn_index": 5
+      },
+      "evidence_kind": "native_observation"
+    },
+    "claude_resume": {
+      "source": "docs/evidence/phase0/claude-explicit-resume-current.json",
+      "fields": {
+        "status": "owned_claude_explicit_resume_verified",
+        "provider_version": "2.1.311 (Claude Code)",
+        "provider_submissions": 0,
+        "assistant_responses": 0,
+        "native_peer_messages_sent": 0,
+        "product_membership_registry_verified": false
+      },
+      "evidence_kind": "native_observation"
+    },
+    "claude_question": {
+      "source": "docs/evidence/phase0/claude-question-peer-replay-home.json",
+      "fields": {
+        "status": "waiting_peer_absorption_verified",
+        "automatic_delivery_for_waiting_state": "ineligible",
+        "separate_native_peer_receipt_absent": true,
+        "separate_peer_answer_absent": true
+      },
+      "evidence_kind": "recorded_native_replay"
+    },
+    "claude_permission": {
+      "source": "docs/evidence/phase0/claude-permission-approval-bound-current.json",
+      "fields": {
+        "status": "permission_approval_replay_verified",
+        "automatic_delivery_for_waiting": "ineligible",
+        "independent_peer_turn": false,
+        "absorbed_reply_bound_to_original_turn": true,
+        "ended_replies": 1
+      },
+      "evidence_kind": "recorded_native_replay"
+    },
+    "claude_synthetic_races": {
+      "source": "docs/evidence/phase0/claude-peer-write-races-current.json",
+      "fields": {
+        "status": "peer_write_race_boundary_verified",
+        "scope": "shared Claude Phase 0 transport; synthetic Unix socket endpoints only",
+        "actual_claude_started": false,
+        "native_atomic_send_verified": false,
+        "cases/waiting_after_final_read/delivery": "delivery_unknown",
+        "cases/waiting_after_final_read/user_frames_received": 1
+      },
+      "evidence_kind": "synthetic_socket"
+    },
+    "antigravity_working": {
+      "source": "docs/evidence/phase0/antigravity-working-bound-home.json",
+      "fields": {
+        "status": "native_agentapi_working_delivery_verified",
+        "native_tui_version": "1.5.1",
+        "binding_source": "owned CLI command child + local RPC + native trajectory steps",
+        "native_client_dispatch_id": "fixture text marker; structured field not established",
+        "delivery": "reply_observed",
+        "automatic_retry": false,
+        "original_reply_before_peer_reply": true,
+        "draft_preserved": true,
+        "draft_submitted_intact": true,
+        "automatic_delivery": "fixture_candidate"
+      },
+      "evidence_kind": "native_observation"
+    },
+    "antigravity_native_raw": {
+      "source": "docs/evidence/phase0/antigravity-native-integration-current.json",
+      "fields": {
+        "status": "unverified",
+        "reason": "fixture_cleanup_incomplete",
+        "cleanup_complete": false,
+        "delivery": "reply_observed",
+        "native_tui_version": "1.5.1"
+      },
+      "evidence_kind": "native_observation"
+    },
+    "antigravity_native_postflight": {
+      "source": "docs/evidence/phase0/antigravity-native-integration-postflight-current.json",
+      "fields": {
+        "status": "native_delivery_and_delayed_cleanup_verified",
+        "native_tui_version": "1.5.1",
+        "observed_report_status": "unverified",
+        "observed_report_reason": "fixture_cleanup_incomplete",
+        "one_shot_cleanup_report_remains_unverified": true,
+        "native_structured_dispatch_id_verified": false,
+        "product_join_or_durable_recovery_verified": false,
+        "environment_rpc_cid_and_ready_identity_bound": true
+      },
+      "evidence_kind": "recorded_native_postflight"
+    },
+    "antigravity_alternatives": {
+      "source": "docs/evidence/phase0/antigravity-connection-alternatives-current.json",
+      "fields": {
+        "status": "connection_alternatives_audited_no_new_local_rpc_binding",
+        "provider_version": "1.5.1",
+        "model_free_authenticated_participation": "unverified",
+        "general_cli_impossibility_claimed": false,
+        "new_provider_submissions": 0,
+        "new_native_fixtures": 0
+      },
+      "evidence_kind": "read_only_connection_audit"
+    },
+    "antigravity_hooks": {
+      "source": "docs/evidence/phase0/antigravity-hook-runtime-current.json",
+      "fields": {
+        "status": "cold_hook_runtime_verified",
+        "provider_version": "1.5.1",
+        "scope": "cold SessionStart/Stop observers with an always-active PreInvocation terminate gate",
+        "native_rpc_binding_verified": false,
+        "live_reload_verified": false,
+        "product_membership_registry_verified": false,
+        "provider_submissions": 0
+      },
+      "evidence_kind": "native_observation"
+    },
+    "synthetic_dispatch": {
+      "source": "docs/evidence/phase0/dispatch-recovery-current.json",
+      "fields": {
+        "status": "fixture_dispatch_crash_recovery_contract_verified",
+        "fixture_only": true,
+        "normal/statistics/contract_scenarios": 19,
+        "native_provider_receipt_lookup_verified": false,
+        "native_provider_idempotency_verified": false,
+        "product_dispatcher_or_registry_implemented": false
+      },
+      "evidence_kind": "synthetic_sqlite"
+    },
+    "synthetic_completion": {
+      "source": "docs/evidence/phase0/completion-contract-current.json",
+      "fields": {
+        "status": "fixture_completion_snapshot_contract_verified",
+        "fixture_only": true,
+        "normal/statistics/contract_cases": 73,
+        "native_completion_report_or_user_authority_verified": false,
+        "native_ordered_cursor_or_gap_recovery_verified": false,
+        "general_native_logical_task_completion_verified": false
+      },
+      "evidence_kind": "synthetic_sqlite"
+    }
+  },
+  "source_inspection": {
+    "codex_queue_list_is_in_probe_allowlist": true,
+    "codex_queue_list_has_direct_call_in_that_probe": false,
+    "codex_allowlist_is_not_successful_rpc_or_recovery_evidence": true,
+    "codex_observed_client_id_correlation_is_not_duplicate_suppression": true,
+    "codex_auto_start_runs_do_not_retain_queued_submission_id_in_report": true,
+    "codex_nonempty_queued_id_check_in_shared_probe_is_fallback_specific": true,
+    "claude_receipt_match_uses_session_origin_dispatch_and_sender_pid": true,
+    "antigravity_bridge_result_has_no_native_dispatch_id": true,
+    "scope": "read-only source inspection; no RPC/helper execution and no claim about all native internals"
+  },
+  "providers": {
+    "codex": {
+      "evidence_baselines": "queue: 0.166.0; shell binding/hooks: 0.167.2; project trust metadata/file boundary: 0.169.0",
+      "features": {
+        "source_binding": {
+          "status": "limited",
+          "scope": "owned fixture observations only",
+          "evidence_refs": [
+            "codex_queue",
+            "codex_shared",
+            "codex_commands",
+            "codex_hooks",
+            "codex_persistence",
+            "codex_project_write"
+          ]
+        },
+        "submit_preserves_user_input": {
+          "status": "limited",
+          "scope": "owned fixture observations only",
+          "evidence_refs": [
+            "codex_queue",
+            "codex_shared",
+            "codex_commands",
+            "codex_hooks",
+            "codex_persistence",
+            "codex_project_write"
+          ]
+        },
+        "submission_correlation": {
+          "status": "limited",
+          "scope": "owned fixture observations only",
+          "evidence_refs": [
+            "codex_queue",
+            "codex_shared",
+            "codex_commands",
+            "codex_hooks",
+            "codex_persistence",
+            "codex_project_write"
+          ]
+        },
+        "response_end_binding": {
+          "status": "limited",
+          "scope": "owned fixture observations only",
+          "evidence_refs": [
+            "codex_queue",
+            "codex_shared",
+            "codex_commands",
+            "codex_hooks",
+            "codex_persistence",
+            "codex_project_write"
+          ]
+        },
+        "receipt_after_reconnect": {
+          "status": "unknown",
+          "scope": "not verified by the retained evidence",
+          "evidence_refs": [
+            "codex_queue",
+            "codex_shared",
+            "codex_commands",
+            "codex_hooks",
+            "codex_persistence",
+            "codex_project_write",
+            "synthetic_dispatch"
+          ]
+        },
+        "native_idempotency": {
+          "status": "unknown",
+          "scope": "not verified by the retained evidence",
+          "evidence_refs": [
+            "codex_queue",
+            "codex_shared",
+            "codex_commands",
+            "codex_hooks",
+            "codex_persistence",
+            "codex_project_write",
+            "synthetic_dispatch"
+          ]
+        },
+        "atomic_conditional_submit": {
+          "status": "unknown",
+          "scope": "not verified by the retained evidence",
+          "evidence_refs": [
+            "codex_queue",
+            "codex_shared",
+            "codex_commands",
+            "codex_hooks",
+            "codex_persistence",
+            "codex_project_write",
+            "synthetic_dispatch"
+          ]
+        },
+        "logical_completion": {
+          "status": "unknown",
+          "scope": "not verified by the retained evidence",
+          "evidence_refs": [
+            "codex_queue",
+            "codex_shared",
+            "codex_commands",
+            "codex_hooks",
+            "codex_persistence",
+            "codex_project_write",
+            "synthetic_completion"
+          ]
+        },
+        "observation_resync": {
+          "status": "unknown",
+          "scope": "not verified by the retained evidence",
+          "evidence_refs": [
+            "codex_queue",
+            "codex_shared",
+            "codex_commands",
+            "codex_hooks",
+            "codex_persistence",
+            "codex_project_write",
+            "synthetic_completion"
+          ]
+        },
+        "model_free_participation": {
+          "status": "limited",
+          "scope": "owned fixture observations only",
+          "evidence_refs": [
+            "codex_queue",
+            "codex_shared",
+            "codex_commands",
+            "codex_hooks",
+            "codex_persistence",
+            "codex_project_write"
+          ]
+        }
+      },
+      "general_automatic_delivery_release_eligible": false,
+      "default_when_evidence_incomplete": "hold",
+      "unknown_means_native_feature_absent": false,
+      "submission_correlation_note": "live clientId/turn binding observed; queuedSubmission.id not retained/positively asserted in automatic-start success reports; restart receipt query/idempotency unverified"
+    },
+    "claude": {
+      "evidence_baselines": "2.1.311; peer receipt, shell resume and waiting absorption have separate scopes",
+      "features": {
+        "source_binding": {
+          "status": "limited",
+          "scope": "owned fixture observations only",
+          "evidence_refs": [
+            "claude_peer",
+            "claude_resume",
+            "claude_question",
+            "claude_permission",
+            "claude_synthetic_races"
+          ]
+        },
+        "submit_preserves_user_input": {
+          "status": "limited",
+          "scope": "owned fixture observations only",
+          "evidence_refs": [
+            "claude_peer",
+            "claude_resume",
+            "claude_question",
+            "claude_permission",
+            "claude_synthetic_races"
+          ]
+        },
+        "submission_correlation": {
+          "status": "limited",
+          "scope": "owned fixture observations only",
+          "evidence_refs": [
+            "claude_peer",
+            "claude_resume",
+            "claude_question",
+            "claude_permission",
+            "claude_synthetic_races"
+          ]
+        },
+        "response_end_binding": {
+          "status": "limited",
+          "scope": "owned fixture observations only",
+          "evidence_refs": [
+            "claude_peer",
+            "claude_resume",
+            "claude_question",
+            "claude_permission",
+            "claude_synthetic_races"
+          ]
+        },
+        "receipt_after_reconnect": {
+          "status": "unknown",
+          "scope": "not verified by the retained evidence",
+          "evidence_refs": [
+            "claude_peer",
+            "claude_resume",
+            "claude_question",
+            "claude_permission",
+            "claude_synthetic_races",
+            "synthetic_dispatch"
+          ]
+        },
+        "native_idempotency": {
+          "status": "unknown",
+          "scope": "not verified by the retained evidence",
+          "evidence_refs": [
+            "claude_peer",
+            "claude_resume",
+            "claude_question",
+            "claude_permission",
+            "claude_synthetic_races",
+            "synthetic_dispatch"
+          ]
+        },
+        "atomic_conditional_submit": {
+          "status": "unknown",
+          "scope": "not verified by the retained evidence",
+          "evidence_refs": [
+            "claude_peer",
+            "claude_resume",
+            "claude_question",
+            "claude_permission",
+            "claude_synthetic_races",
+            "synthetic_dispatch"
+          ]
+        },
+        "logical_completion": {
+          "status": "unknown",
+          "scope": "not verified by the retained evidence",
+          "evidence_refs": [
+            "claude_peer",
+            "claude_resume",
+            "claude_question",
+            "claude_permission",
+            "claude_synthetic_races",
+            "synthetic_completion"
+          ]
+        },
+        "observation_resync": {
+          "status": "unknown",
+          "scope": "not verified by the retained evidence",
+          "evidence_refs": [
+            "claude_peer",
+            "claude_resume",
+            "claude_question",
+            "claude_permission",
+            "claude_synthetic_races",
+            "synthetic_completion"
+          ]
+        },
+        "model_free_participation": {
+          "status": "limited",
+          "scope": "owned fixture observations only",
+          "evidence_refs": [
+            "claude_peer",
+            "claude_resume",
+            "claude_question",
+            "claude_permission",
+            "claude_synthetic_races"
+          ]
+        }
+      },
+      "general_automatic_delivery_release_eligible": false,
+      "default_when_evidence_incomplete": "hold",
+      "unknown_means_native_feature_absent": false,
+      "submission_correlation_note": "origin.msg_id + verifiedPeerPid + sessionId to native user UUID, then parentUuid/end_turn; EOF alone is not acceptance",
+      "observed_waiting_delivery_eligible": false,
+      "waiting_scope": "question and exact one-time permission cases absorbed peer into original turn; not independent peer completion"
+    },
+    "antigravity": {
+      "evidence_baselines": "cached 1.5.1; model-run owned command bootstrap, cold hooks and no-model connection audit have separate scopes",
+      "features": {
+        "source_binding": {
+          "status": "limited",
+          "scope": "owned fixture observations only",
+          "evidence_refs": [
+            "antigravity_working",
+            "antigravity_native_raw",
+            "antigravity_native_postflight",
+            "antigravity_alternatives",
+            "antigravity_hooks"
+          ]
+        },
+        "submit_preserves_user_input": {
+          "status": "limited",
+          "scope": "owned fixture observations only",
+          "evidence_refs": [
+            "antigravity_working",
+            "antigravity_native_raw",
+            "antigravity_native_postflight",
+            "antigravity_alternatives",
+            "antigravity_hooks"
+          ]
+        },
+        "submission_correlation": {
+          "status": "limited",
+          "scope": "owned fixture observations only",
+          "evidence_refs": [
+            "antigravity_working",
+            "antigravity_native_raw",
+            "antigravity_native_postflight",
+            "antigravity_alternatives",
+            "antigravity_hooks"
+          ]
+        },
+        "response_end_binding": {
+          "status": "limited",
+          "scope": "owned fixture observations only",
+          "evidence_refs": [
+            "antigravity_working",
+            "antigravity_native_raw",
+            "antigravity_native_postflight",
+            "antigravity_alternatives",
+            "antigravity_hooks"
+          ]
+        },
+        "receipt_after_reconnect": {
+          "status": "unknown",
+          "scope": "not verified by the retained evidence",
+          "evidence_refs": [
+            "antigravity_working",
+            "antigravity_native_raw",
+            "antigravity_native_postflight",
+            "antigravity_alternatives",
+            "antigravity_hooks",
+            "synthetic_dispatch"
+          ]
+        },
+        "native_idempotency": {
+          "status": "unknown",
+          "scope": "not verified by the retained evidence",
+          "evidence_refs": [
+            "antigravity_working",
+            "antigravity_native_raw",
+            "antigravity_native_postflight",
+            "antigravity_alternatives",
+            "antigravity_hooks",
+            "synthetic_dispatch"
+          ]
+        },
+        "atomic_conditional_submit": {
+          "status": "unknown",
+          "scope": "not verified by the retained evidence",
+          "evidence_refs": [
+            "antigravity_working",
+            "antigravity_native_raw",
+            "antigravity_native_postflight",
+            "antigravity_alternatives",
+            "antigravity_hooks",
+            "synthetic_dispatch"
+          ]
+        },
+        "logical_completion": {
+          "status": "unknown",
+          "scope": "not verified by the retained evidence",
+          "evidence_refs": [
+            "antigravity_working",
+            "antigravity_native_raw",
+            "antigravity_native_postflight",
+            "antigravity_alternatives",
+            "antigravity_hooks",
+            "synthetic_completion"
+          ]
+        },
+        "observation_resync": {
+          "status": "unknown",
+          "scope": "not verified by the retained evidence",
+          "evidence_refs": [
+            "antigravity_working",
+            "antigravity_native_raw",
+            "antigravity_native_postflight",
+            "antigravity_alternatives",
+            "antigravity_hooks",
+            "synthetic_completion"
+          ]
+        },
+        "model_free_participation": {
+          "status": "unknown",
+          "scope": "not verified by the retained evidence",
+          "evidence_refs": [
+            "antigravity_working",
+            "antigravity_native_raw",
+            "antigravity_native_postflight",
+            "antigravity_alternatives",
+            "antigravity_hooks",
+            "synthetic_completion"
+          ]
+        }
+      },
+      "general_automatic_delivery_release_eligible": false,
+      "default_when_evidence_incomplete": "hold",
+      "unknown_means_native_feature_absent": false,
+      "submission_correlation_note": "fixture text marker and trajectory step binding only; structured native dispatch ID not established",
+      "model_free_participation_note": "cold hooks and current CID do not provide authenticated local RPC; the model-run command-child path remains a separate limited candidate"
+    }
+  },
+  "feature_cells": 30,
+  "feature_status_counts": {
+    "limited": 14,
+    "unknown": 16
+  },
+  "unknown_is_not_unsupported": true,
+  "candidate_is_not_release_eligibility": true,
+  "mixed_versions_not_combined_into_one_verified_baseline": true,
+  "snapshot_resync_can_be_a_future_alternative_to_native_cursor": true,
+  "synthetic_contract_cannot_promote_native_support": true,
+  "IC15_complete": false,
+  "IC03_complete": false,
+  "phase0_in_progress": true,
+  "phase1_started": false,
+  "new_native_processes": 0,
+  "new_native_metadata_commands": 0,
+  "new_provider_submissions": 0,
+  "new_assistant_responses": 0,
+  "new_dispatches": 0,
+  "new_http_requests": 0,
+  "global_settings_changed": false,
+  "credentials_read": false,
+  "existing_sources_modified": false,
+  "next_evidence_gates": [
+    "Codex: preserve and validate native queued ID; own-thread receipt/query after reconnect and provider-state send boundary; no resend of unknown input",
+    "Claude: own-session receipt reconciliation after explicit resume and independent delivery eligibility; retained waiting absorption stays ineligible",
+    "Antigravity: authenticated same-TUI local binding without model bootstrap remains unresolved; retained help/hook audits must not be repeated as new support",
+    "All providers: authoritative task/answer completion evidence or an explicit user-bound completion path and consistent snapshot/cursor resync; manual completion is a design candidate, not implemented UI",
+    "IC03: remaining terminal/copy/scroll/package environment checks are separate from native support; no phase1 entry"
+  ],
+  "source_kind_counts": {
+    "native_observation": 10,
+    "mixed_native_metadata_and_file_fixture": 1,
+    "recorded_native_replay": 2,
+    "synthetic_socket": 1,
+    "recorded_native_postflight": 1,
+    "read_only_connection_audit": 1,
+    "synthetic_sqlite": 2
+  },
+  "retained_reports_total": 18,
+  "provider_related_reports_including_replays_audits_and_synthetic_socket": 16,
+  "common_sqlite_fixture_reports": 2
+}

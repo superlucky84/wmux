@@ -300,6 +300,9 @@ Refs: RQ-04, RQ-21, RQ-22, RQ-35, UC-10, UC-11
 
 ### M-31. 서비스 기능·버전·출력 불명 처리
 
+- 2026-11-20 근거 감사 계획: 서비스별 native 원본/버전과 실제 검사 소스에서 제출 ID·답변 결합·재접속 receipt·중복 제거·상태 경합·완료·일관된 snapshot/cursor 근거를 나눈다. allowlist/field 이름만의 기능, helper 종료 0·텍스트 marker·Stop·자체 DB 계약을 native 지원으로 올리지 않는지 대조한다. 원본 실패/미검증과 이전 summary hash를 보존한다.
+- 2026-11-20 감사 결과: [표/원본 대조](evidence/phase0/provider-support-current.json)에서 18개 보존 보고서와 소스 4개를 확인했다. 30개 지원 셀은 제한 14개·미검증 16개이며 새 native 검사 개수가 아니다. 버전별 queue/ID/답변·재개·hook/신뢰 경계와 자체 계약을 분리했다. Codex queue/list 허용 목록은 호출 성공이 아니고 clientId는 멱등성 증명이 아니며, Claude waiting 흡수·Antigravity marker/구조화 ID 부재와 raw unverified를 유지한다. 미검증은 기능 부재가 아니며 일반 자동 전달 출시 자격/IC-15·M-31 전체는 미확정·미체크다. 새 CLI/모델/전송 0개. [후속 대조](evidence/phase0/provider-support-summary-current.json).
+
 Refs: RQ-03, RQ-06, RQ-13, RQ-14, RQ-29, UC-05, UC-15
 
 - [ ] 미지원 버전·낯선 출력·잘린 이벤트·응답 조회 불가와 연결 능력 저하를 확인한다.

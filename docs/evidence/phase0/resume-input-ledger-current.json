@@ -112,7 +112,8 @@
     "two-real-sender-processes-single-receiver-post",
     "bound-completion-evidence-and-frozen-material-sqlite-contract",
     "delayed-duplicate-reversed-observations-and-gap-binding-holds",
-    "completion-snapshot-material-transaction-rollback-and-reopen"
+    "completion-snapshot-material-transaction-rollback-and-reopen",
+    "read-only-provider-support-matrix-with-version-and-native-synthetic-boundaries"
   ],
   "http_model_request_count": "not_measured",
   "counters_are_inference_request_counts": false,
@@ -357,5 +358,25 @@
     "http_model_request_count": "not_measured_globally_no_provider_called_here",
     "retry_of_unknown_provider_delivery": 0,
     "scope": "disposable SQLite normalized events; fixture authority/order are not native capabilities; data generation is not dispatch"
+  },
+  "provider_support_audit": {
+    "baseline_commit": "b7faeac",
+    "report": "provider-support-current.json",
+    "retained_evidence_reports": 18,
+    "probe_sources_read": 4,
+    "feature_cells": 30,
+    "limited_feature_cells": 14,
+    "unknown_feature_cells": 16,
+    "new_native_processes": 0,
+    "new_native_metadata_commands": 0,
+    "additional_confirmed_provider_fixture_inputs": 0,
+    "additional_ended_replies": 0,
+    "new_dispatches": 0,
+    "new_http_requests": 0,
+    "retry_of_unknown_provider_delivery": 0,
+    "scope": "read-only stored evidence and source audit; historical versions not combined into current CLI certification",
+    "general_automatic_delivery_release_eligibility_established": false,
+    "IC15_complete": false,
+    "http_model_request_count": "not_measured_globally_no_provider_called_here"
   }
 }

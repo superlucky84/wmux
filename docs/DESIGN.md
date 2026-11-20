@@ -35,7 +35,7 @@ worktree와 인계 묶음은 다음 단계, 합류 조건·템플릿·메인 교
 | [x] IC-12 | 제외는 관제 연결 해제이며 작업 종료와 구분한다. 이전 예약은 보류하고 재초대만으로 자동 재개하지 않는다. | 원래 세션 사용과 미처리 지시의 가시성을 보존한다. DC-18, M-17. |
 | [ ] IC-13 | Homebrew tap과 private 배포물 인증 방식을 배포 단계에서 결정한다. 저장소는 private로 유지한다. | 현재 저장소를 공개로 전환하거나 별도 저장소를 생성하는 결정은 포함하지 않는다. DC-28, M-20, M-21. |
 | [x] IC-14 | 재시작 시 자동화는 일시정지 상태로 복구하고, 연결·전송 결과를 확인한 뒤 사용자가 재개한다. | 결과 불명 작업과 오래된 관측값이 즉시 실행되는 일을 막는다. DC-29, DC-38, M-09, M-10, M-21. |
-| [ ] IC-15 | 실제 터미널·CLI 버전별 지원표와 운영 기본값을 Phase 0 결과로 확정한다. | 문서에 인터페이스가 있는 것과 기존 세션에서 동작하는 것은 다르다. DC-35, DC-37, M-04, M-13, M-31. |
+| [ ] IC-15 | 실제 터미널·CLI 버전별 지원표와 운영 기본값을 Phase 0 결과로 확정한다. | 5.4절에 기존 근거 30항목의 제한/미검증과 남은 관문을 정리했다. 이는 현재 설치 버전 전체의 지원 인증이나 운영 기본값 확정이 아니다. DC-35, DC-37, M-04, M-13, M-31. |
 | [x] IC-16 | 목록 레이어를 관제탑 → 소속 세션의 두 단계로 구성한다. 탑 선택은 관제 화면, 세션 선택은 원래 CLI 이동으로 구분한다. | 사용자 확정 그룹 단위(DC-45)를 보존한다. 동일 프로젝트·별칭을 가진 탑을 합치지 않고 선택을 공유 권한 변경으로 해석하지 않는다. 세부 키맵·실제 tmux 동작은 DC-46, M-34에서 실증한다. |
 
 ## 3. 구성과 책임
@@ -275,6 +275,41 @@ Phase 0의 별도 `probe codex-shared`는 이미 실행 중인 daemon의 `versio
 공유 관측 클라이언트는 처음에는 허용 thread가 없고, fixture에서 확인한 ID만 범위에 추가한다. thread별 RPC·이벤트·서버 요청은 이 범위를 검사한다. 다른 thread 및 thread를 식별하지 못한 승인 요청에는 응답하지 않고 내용도 보존하지 않는다. 테스트 thread의 승인 요청만 거절한다. 전체 목록 조회·설정 변경·일반 작업 시작 RPC는 허용하지 않는다.
 
 검증은 TUI 직접 입력의 기존 turn 확인 → 선택한 pane에 한글 초안을 남김 → 해당 thread에 네이티브 대기열 전달 → clientId/답변·초안 보존 → 같은 cwd의 다른 fixture가 영향을 받지 않음 순서다. 종료 시 fixture tmux와 확인한 테스트 thread만 정리·보관하고 공유 daemon은 유지한다. 사용 한도 확인과 `--allow-model-calls`를 적용한다. 근거: DC-05, IC-05, M-02, M-04, M-18, M-31.
+
+### 5.4. 서비스별 지원 근거와 남은 관문
+
+2026-11-20, `b7faeac` 저장점에서 [기존 근거 감사](evidence/phase0/provider-support-current.json)를 수행했다. provider 관련 관측·재생·감사/합성 socket 기록 16개와 공통 DB 계약 2개, 검사 소스 4개를 읽었으며 새 CLI/모델·metadata·RPC·전송을 실행하지 않았다. 아래 표는 보존된 실행 범위의 판정이며 현재 설치된 CLI를 다시 인증한 결과가 아니다. `제한`은 명시한 자체 fixture 경로에서 확인한 부분 근거(`limited`), `미검증`은 그 기능을 입증하지 못한 상태(`unknown`)다. 미검증을 기능 부재/미지원으로 바꾸지 않는다. 30개 셀 중 제한 14개·미검증 16개라는 수치는 진행률이 아니다.
+
+| 근거의 버전·범위 | 확인한 경계 |
+| --- | --- |
+| Codex 0.166.0 | 격리/공유 daemon의 queue·clientId/답변·초안 보존. 이후 버전의 모델 전달 성공으로 일반화하지 않는다. |
+| Codex 0.167.2 | 자체 shell 참여/대화 전환·별도 app-server의 요청별 hook 신뢰/runtime. 제품 registry·영속 CLI 신뢰와 다르다. |
+| Codex 0.169.0 | project 신뢰 metadata/파일 게시 경계. project API 쓰기 거절·자기 신뢰 미승인은 보존하며 runtime 입력 0개다. 당시 공유 daemon 0.169.1도 이 검증의 queue 버전이 아니다. |
+| Claude 2.1.311 | 자체 peer 전달/답변과 shell-only 명시 재개, 질문/권한 대기 흡수를 각각 구분한다. |
+| Antigravity 캐시 1.5.1 | 모델 실행의 자체 command-child bootstrap/trajectory 전달, cold hook runtime, 모델 없는 연결 대안 감사는 서로 다른 범위다. |
+
+| 기능 | Codex | Claude | Antigravity |
+| --- | --- | --- | --- |
+| 자체 pane/native 대화 결합 | 제한: 자체 thread·pane/daemon 결합 | 제한: PID registry·자체 CID/소켓 | 제한: 소유 command-child·RPC CID/trajectory |
+| 원래 입력을 보존한 native 제출 | 제한: 0.166.0 queue·초안/순서 | 제한: idle/도구 없는 busy의 peer·초안/순서 | 제한: 자체 idle/도구 없는 RUNNING·초안/순서 |
+| 제출과 원본 입력의 결합 | 제한: clientUserMessageId→userMessage.clientId | 제한: origin.msg_id/송신 PID/session→native user UUID | 제한: 텍스트 marker·trajectory 입력 단계; 구조화 native dispatch ID는 미검증 |
+| 해당 입력의 응답 종료 결합 | 제한: 같은 turn/agentMessage | 제한: parentUuid/end_turn | 제한: 같은 trajectory의 응답 단계 |
+| 재접속/재시작 뒤 원래 접수 대조 | 미검증 | 미검증 | 미검증 |
+| native 중복 제거/멱등성 | 미검증 | 미검증 | 미검증 |
+| 상태 확인과 제출의 native 원자성 | 미검증 | 미검증; 합성 경합은 별도 | 미검증 |
+| 지정한 업무의 논리적 완료 | 미검증 | 미검증; Stop/배경·cron/흡수 경계만 확인 | 미검증; fullyIdle/답변 종료만으로 판정하지 않음 |
+| 누락을 복구하는 일관된 snapshot/cursor | 미검증 | 미검증 | 미검증 |
+| 모델 실행 없는 자체 참여용 연결 | 제한: 0.167.2 shell 결합/의도 | 제한: shell·명시 재개/새 가입 세대 | 미검증: hook/CID 관측은 인증된 RPC 연결이 아님 |
+
+Codex의 `thread/queue/list`는 현재 probe의 허용 목록에 있지만 직접 호출/성공 관측은 없다. allowlist를 receipt 조회 성공으로 바꾸지 않는다. native `queuedSubmission.id`를 파싱하는 코드는 있으나 자동 시작 성공 보고서에 그 ID가 보존되거나 항상 비어 있지 않다고 검사된 근거는 없다. 공유 probe의 ID 검사는 `queue/start` fallback에 한정된다. 입증한 `clientId` 결합을 queued ID의 영속 대조·같은 key 재제출의 중복 제거로 확대하지 않는다.
+
+Claude의 live receipt는 같은 session·origin.msg_id·verifiedPeerPid에 결합된 native user UUID이며 EOF는 접수가 아니다. 최근 명시 재개 실증은 shell-only여서 예전 peer receipt를 재개 뒤 대조한 검사가 아니다. 질문/정확한 일회 권한 승인 중 peer의 현재 turn 흡수는 해당 경로의 부적격 근거로 유지한다. 원본에 결합된 답변 하나를 독립 원본/peer 완료 두 개로 세지 않는다. 합성 socket의 마지막 상태 읽기 뒤 waiting 전환은 native 원자적 조건부 전송의 존재/부재 판정이 아니다.
+
+Antigravity helper의 종료 0만으로 접수를 확정하지 않는다. command-child bootstrap의 CID·소유권·trajectory 입력/답변 결합을 확인했으나 native 구조화 dispatch ID·재접속 receipt/멱등성은 미검증이다. native 통합 raw의 `unverified`/정리 실패는 그대로 보존하고 같은 fixture 후속 종료 대조와 구분한다. cold hook 활성/비활성·현재 CID와 공개 연결 대안 9개의 감사도 모델 없는 인증된 RPC 참여를 성공으로 바꾸지 않는다. 일반 CLI 전체에서 불가능하다는 판정은 하지 않는다.
+
+현재 근거로 세 서비스 모두 일반 자동 전달의 출시 자격을 확정하지 않는다. 이전 `candidate`/`fixture_candidate`와 부분 성공은 보존한다. 정보 부족 시 보류·결과 불명 자동 재전송 금지·waiting 자동 전달 보류는 기존 설계의 적용이며, 새 제품 기능을 끄거나 세 서비스 지원 요구를 축소한 결정이 아니다. 명시 사용자 완료 처리도 작업/답변에 결합된 후속 설계 후보로 남고 구현된 UI/완료 권한으로 표시하지 않는다. native cursor가 없더라도 향후 검증한 일관된 snapshot 재동기화를 대안으로 검토할 수 있으며, 자체 fixture의 연속 순번을 backend의 필수 제공 기능으로 단정하지 않는다.
+
+남은 관문은 Codex의 queued ID 보존/자체 thread 재접속 대조·상태 경계, Claude의 자체 재개 뒤 peer receipt/독립 전달 조건, Antigravity의 동일 TUI에서 모델 없는 인증 결합과 실제 지원 범위 판단이다. 공통으로 명시 작업/답변의 완료 권한과 일관된 관측 재동기화가 필요하다. 이미 확인한 waiting 흡수·project 자기 신뢰 거절·hook 연결 필드 부재를 같은 조건으로 반복하지 않는다. IC-15/IC-03은 미결이며 세부 실행/현재 ledger·문서 해시는 [후속 대조](evidence/phase0/provider-support-summary-current.json)를 따른다. M-02, M-04, M-07, M-10, M-31.
 
 ## 6. 세션 초대·제외·실행
 

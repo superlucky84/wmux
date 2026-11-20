@@ -1084,3 +1084,25 @@ env CGO_ENABLED=1 GOCACHE=/tmp/wmux-go-build GOPROXY=off GORACE=atexit_sleep_ms=
 ```
 
 실제 native 완료 보고/사용자 권한·순서/cursor·일반 논리적 완료·동시 상태 경합·대상 재검사/접수, 제품 registry/예약/전송, process crash/전원 장애는 이번 합격 범위 밖이다. M-07/M-10/M-31 전체를 체크하지 않으며 Phase 0 진행 중·Phase 1 미착수·Phase 0 종료 후 중단을 유지한다. 다음 독립 작업은 서비스별 receipt/dispatch ID·멱등성/완료 근거·cursor 지원 표와 IC-03/IC-15 판정이다. 이번 변경은 미커밋이다.
+
+## b7faeac 이후 서비스별 접수·완료·복구 지원 근거 감사 — 2026-11-20
+
+사용자의 커밋·푸시 후 계속 요청으로 완료/고정 자료 11개 파일을 `b7faeac`에 커밋하고 origin/main에 푸시했다. HEAD=origin/main·clean에서 새 후속을 시작했다. 기존 doc-driven-designer-v1 흐름에 따라 요구사항·인계/검증 범위를 먼저 기록하고 [DESIGN 5.4절](../../DESIGN.md#54-서비스별-지원-근거와-남은-관문)에 보존된 버전별 지원 표를 작성했다. 이번 감사는 새 CLI/metadata/RPC·모델/전송이나 기존 자동 검사의 재실행을 포함하지 않는다.
+
+[근거 대조](provider-support-current.json)는 기존 보고서 18개와 검사 소스 4개의 SHA256·선택한 원본 필드와 판정 범위를 저장한다. 보고서의 종류는 native 관측 10개, native metadata/파일 fixture 혼합 1개, 저장된 native 재생 2개, 합성 socket 1개, 같은 native 실행의 후속 대조 1개, 읽기 전용 연결 대안 감사 1개, 공통 SQLite 계약 2개다. 이 종류를 모두 새 native 성공 18개로 세지 않는다. 세 서비스의 열 가지 기능은 제한 14개·미검증 16개이며, 이 30개 셀은 테스트 개수나 진행률이 아니다.
+
+| 서비스 | 보존한 부분 근거 | 이번에 분리한 미검증 경계 |
+| --- | --- | --- |
+| Codex | 0.166.0의 native queue/clientId·해당 답변/초안·별도 turn 순서; 0.167.2의 shell 결합/hook runtime; 0.169.0의 project 신뢰/파일 경계 | 최신 metadata를 새 queue 전달 성공으로 합치지 않음. queue/list는 allowlist만 있고 probe 직접 호출 근거 없음. 자동 시작 성공 보고서에 queued ID 보존/항상 nonempty 검사 없음. clientId는 재접속 receipt/중복 제거 증명 아님. |
+| Claude 2.1.311 | origin.msg_id·송신 PID/session→native user UUID·parentUuid/end_turn, idle/도구 없는 busy의 초안/순서, 별도의 shell-only 명시 재개 | EOF는 접수 아님. shell 재개는 이전 peer receipt의 재접속 조회가 아님. 질문/일회 권한 중 흡수는 독립 peer 완료가 아니며 해당 waiting 전달은 계속 부적격. 합성 socket 경합은 native 원자성 판정 아님. |
+| Antigravity 캐시 1.5.1 | 모델 실행의 소유 command-child bootstrap·CID/trajectory 입력/답변/초안; 별도 cold hooks와 연결 대안 감사 | 텍스트 marker/trajectory 단계는 native 구조화 dispatch ID가 아님. helper 종료 0은 접수 아님. hook/CID만으로 모델 없는 인증 RPC 결합이 되지 않음. raw unverified와 같은 실행의 후속 정리를 구분. |
+
+이 판정은 당시 자체 fixture의 부분 성공과 `candidate`/`fixture_candidate`를 보존한다. 미검증은 기능 부재/미지원의 증거가 아니며 모든 내부 버전의 불가능을 주장하지 않는다. 반대로 현재 근거로 일반 자동 전달의 출시 자격을 확정하지 않는다. 명시한 작업의 논리적 완료 권한, 재접속 receipt 조회/멱등성, 상태 확인과 전송의 원자성, 누락을 복구하는 일관된 관측은 세 서비스 모두 별도 미검증이다. 제품 자동화·지원 범위를 축소하거나 새 운영 기본값을 확정한 결정이 아니다.
+
+공통 SQLite 전달 복구 19개·완료 자료 73개는 자체 계약의 근거다. native receipt/중복 제거/완료 권한·cursor의 근거로 승격하지 않는다. native cursor 외에 일관된 snapshot 재동기화를 향후 검증할 수 있으며, 자체 fixture의 연속 순번을 backend 필수 API로 가정하지 않는다. 명시 사용자 완료 처리도 작업/답변 결합이 필요한 설계 후보이며 구현된 UI/권한이 아니다.
+
+- 새 provider 프로세스·native metadata 명령·모델/provider 입력/답변·실제 전송·HTTP 요청은 모두 0개다. 전역 설정·인증/계정·기존 native 원본/검사 소스는 변경하지 않았다. [입력 집계](resume-input-ledger-current.json)의 누적 확인 입력/실제 종료 답변은 54개/47개이고 전체 HTTP 모델 요청 수는 계속 미측정이다.
+- [후속 대조](provider-support-summary-current.json)는 원본 18개/source 4개와 필드 projection, 근거 종류·30개 셀 상태/버전 구분·보류 판정, 현재 ledger/문서 hash·링크/ID·whitespace를 확인한다. 과거 raw 실패·partial/unknown·앞선 summary의 source/ledger/doc hash는 당시 이력으로 유지한다.
+- 문서/JSON 정리 작업이므로 새 단위/native 테스트를 만들거나 재실행하지 않았다. Codex queue/list의 allowlist/직접 호출 여부는 보존된 probe 소스의 검사이며 runtime RPC 성공/미지원 판정이 아니다.
+
+IC-15의 지원 표는 부분 정리했지만 운영 기본값·native 미검증 관문과 IC-03 전체 기술/터미널 판정은 남았다. 다음 독립 항목은 기존 고정 schema의 광고된 경로를 기준으로 Codex 자체 queued ID 보존·재접속 receipt/일관된 snapshot 검증 가능성을 좁히는 것이다. 빈 metadata 조회를 실제 접수 복구로 표시하거나 결과 불명 입력을 다시 보내지 않는다. 이미 확인한 waiting 흡수·project 자기 신뢰 거절·hook 연결 필드 부재는 이유 없이 반복하지 않는다. M-31 전체 미체크·Phase 0 진행 중·Phase 1 미착수·Phase 0 종료 후 중단을 유지한다. 이번 감사 결과/문서/집계는 미커밋이다.
