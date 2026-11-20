@@ -288,7 +288,7 @@ Phase 0의 별도 `probe codex-shared`는 이미 실행 중인 daemon의 `versio
 | --- | --- |
 | Codex 0.166.0 | 격리/공유 daemon의 queue·clientId/답변·초안 보존. 이후 버전의 모델 전달 성공으로 일반화하지 않는다. |
 | Codex 0.167.2 | 자체 shell 참여/대화 전환·별도 app-server의 요청별 hook 신뢰/runtime. 제품 registry·영속 CLI 신뢰와 다르다. |
-| Codex 0.169.0 | project 신뢰 metadata/파일 게시 경계. project API 쓰기 거절·자기 신뢰 미승인은 보존하며 runtime 입력 0개다. 당시 공유 daemon 0.169.1도 이 검증의 queue 버전이 아니다. |
+| Codex 0.169.0 | project 신뢰 probe의 API 쓰기 거절·자기 신뢰 미승인과 그 probe의 runtime 입력 0개를 보존한다. 별도 queue/add 자동 소비·보관 입력 읽기는 5.5/5.6절의 후속 범위다. 당시 공유 daemon 0.169.1도 이 검증의 queue 버전이 아니다. |
 | Claude 2.1.311 | 자체 peer 전달/답변과 shell-only 명시 재개, 질문/권한 대기 흡수를 각각 구분한다. |
 | Antigravity 캐시 1.5.1 | 모델 실행의 자체 command-child bootstrap/trajectory 전달, cold hook runtime, 모델 없는 연결 대안 감사는 서로 다른 범위다. |
 
@@ -298,7 +298,7 @@ Phase 0의 별도 `probe codex-shared`는 이미 실행 중인 daemon의 `versio
 | 원래 입력을 보존한 native 제출 | 제한: 0.166.0 queue·초안/순서 | 제한: idle/도구 없는 busy의 peer·초안/순서 | 제한: 자체 idle/도구 없는 RUNNING·초안/순서 |
 | 제출과 원본 입력의 결합 | 제한: clientUserMessageId→userMessage.clientId | 제한: origin.msg_id/송신 PID/session→native user UUID | 제한: 텍스트 marker·trajectory 입력 단계; 구조화 native dispatch ID는 미검증 |
 | 해당 입력의 응답 종료 결합 | 제한: 같은 turn/agentMessage | 제한: parentUuid/end_turn | 제한: 같은 trajectory의 응답 단계 |
-| 재접속/재시작 뒤 원래 접수 대조 | 미검증 | 미검증 | 미검증 |
+| 재접속/재시작 뒤 원래 접수 대조 | 미검증: 일반 복구; 자기 보관 입력의 항목 재관측은 5.6절 | 미검증 | 미검증 |
 | native 중복 제거/멱등성 | 미검증 | 미검증 | 미검증 |
 | 상태 확인과 제출의 native 원자성 | 미검증 | 미검증; 합성 경합은 별도 | 미검증 |
 | 지정한 업무의 논리적 완료 | 미검증 | 미검증; Stop/배경·cron/흡수 경계만 확인 | 미검증; fullyIdle/답변 종료만으로 판정하지 않음 |
@@ -317,6 +317,8 @@ Antigravity helper의 종료 0만으로 접수를 확정하지 않는다. comman
 
 ### 5.5. Codex queue ID와 보관 기록의 부분 대조
 
+2026-11-20 항목별 읽기 계획: queue/add를 실제 전송 경계로 취급하고 wmux의 완료/시간/일시정지 조건이 충족되기 전 native queue를 보류 저장소로 사용하지 않는다. 이 제품 정책을 구현한 것은 아니다. 저장된 schema의 thread/readState/update expectedRevision은 읽음/안 읽음 상태 수정용이며 native 제출/작업 완료 CAS로 사용하지 않는다. 새 자체 probe는 이전 원본/진단에서 확인한 thread/turn/client ID·입력 hash만 허용하고 start/resume/queue/turn/설정 변경을 하지 않는다. items/list의 모든 제한된 페이지를 읽고 선택한 userMessage의 native item ID만 items/read로 대조한다. 출력 지연 여부와 관계없이 ID/turn/client·전체 입력 hash가 맞아야 하며 임의 도구 출력은 읽기 확장하지 않는다. item/페이지의 반복·누락·잘못된 ID·미완성 입력은 보류하고 빈 목록은 미접수 확정이 아니다. before/after turn 상태 표본이 같아도 일관된 native snapshot/cursor를 입증한 것으로 세지 않는다. queued ID/attempt/가입 세대는 로컬 원래 기록과 native 재관측 필드를 명시해 구분한다. M-10, M-31.
+
 2026-11-20 `868cace`의 clean 저장점(원격보다 1커밋 앞)에서 같은 0.169.0 바이너리 hash와 이전 스키마의 config anchor 세 개를 확인했다. 버전 업그레이드에 따른 기존 검사의 반복이 아니다. `codex_queue_receipt.py`는 add 응답의 nonempty native queued ID·client ID·입력과 exact attempt/native/가입 세대/hash metadata를 대조한다. 전체 페이지의 중복/상충 ID·잘못된 입력/metadata·cursor 누락/반복·시간 초과는 보류한다. pending 목록은 일관된 event cursor나 과거 접수 전체 목록이 아니다. 정규화/범위 검사 18개와 후속 읽기 전용 검사 5개가 통과했고 이전 참여 75개는 재실행하지 않았다.
 
 | 실제 관측 | 확인한 것과 남긴 한계 |
@@ -329,6 +331,18 @@ Antigravity helper의 종료 0만으로 접수를 확정하지 않는다. comman
 두 native 실행의 소유 거절 서버 요청은 GET /v1/models 총 3개, inference/unknown 경로는 0개였다. 외부 provider 입력/실제 모델 답변 추가는 0개이며 native queue 등록 시도/검증된 add 응답 2개·자체 자동 turn 1개는 별도로 센다. 이 값을 전체 HTTP 모델 요청 수로 해석하지 않는다. 이미 확인한 접수 불명 입력을 다시 보내지 않았고 후속은 initialize/read/turns list/queue list만 호출했다.
 
 확인한 지원은 0.169.0 자체 headless add 응답의 ID·입력/metadata 결합과 새 서버에서 중단된 자기 입력의 clientId/hash 재관측이다. native 대기열 전체의 재시작 유지·실행 후 영수증/queued ID 영속 조회·멱등성·일관된 snapshot/cursor·기존 사용자 TUI/초안·일반 논리적 완료는 미검증이다. 5.4절의 일반 복구/출시 자격을 승격하지 않는다. 목록 부재나 delete=false를 재제출 근거로 쓰지 않으며, headless queue add를 실행 없는 metadata 동작으로 취급하지 않는다. [최신 source/원본·집계 대조](evidence/phase0/codex-queue-receipt-summary-current.json). M-10, M-31.
+
+### 5.6. Codex 보관 입력의 항목별 읽기
+
+2026-11-20 `469e7b7`·clean/원격 2커밋 앞에서 새 입력 없이 같은 자체 보관 입력을 확인했다. [실제 원본](evidence/phase0/codex-item-receipt-current.json)은 `thread/items/list` 한 페이지의 native item ID를 발견한 뒤 정확히 그 ID만 `thread/items/read`로 다시 읽었다. thread/turn/client ID와 전체 원문 입력 hash가 원래 기록과 같고 목록/읽기의 entry hash도 같았다. 전후 turn 상태는 interrupted였다. 읽음 revision이 관측됐지만 unread 위치 수정용의 revision이며 전송/업무 완료 CAS가 아니다.
+
+저장된 ClientRequest의 queue 경로는 add/list/update/delete/reorder/start 여섯 개다. 이 경로와 params schema에서 자동 시작 금지/일시정지 필드는 찾지 못했다. native 전체·자유 형식 config 내부 기능이 없다는 판정은 하지 않는다. queue/add는 실제 전송 경계로 취급하며 조건 충족 전 보류는 wmux 쪽 책임이라는 기존 설계를 확인한다. 그 제품 정책을 구현·검증한 것은 아니다.
+
+`codex_item_receipt.py`와 probe는 metadata의 exact thread/cwd 결합 뒤 같은 turn만 읽는다. 페이지 끝까지 본 뒤 유일한 client와 원문 hash를 검사하고, 관측한 자기 userMessage item ID 외 읽기를 차단한다. 임의 command/MCP 결과를 hydrate하지 않는다. 중복/상이한 ID·누락된 끝 표시·무한 cursor·시간 초과·잘못된 내용/읽기 결과·metadata 변경은 보류한다. 새 단위 18개가 통과했다. 실제 native는 항목 1개/페이지 1개·출력 지연 flag 생략이었으므로 여러 페이지와 실제 지연 출력 처리는 합성 단위 근거로만 남긴다.
+
+원래 queued ID는 add 응답에서, attempt/가입 세대는 로컬 기록에서 연결한 값이며 새 native item에서 재관측한 필드가 아니다. 입력 재관측은 원래 작업의 재실행/미접수 확정·완료 판정이 아니다. 두 번 같은 상태 표본을 읽은 것도 native 일관된 snapshot/cursor의 증명이 아니다. 재시작 pending 보존·queued ID 영속 조회·멱등성·사용 중인 TUI/초안·일반 논리적 완료는 미검증이다. 5.5절 두 unverified 원본과 정리 flag를 바꾸지 않았다.
+
+새 probe의 RPC는 initialize/read/turns list/items list/items read/turns list/read 7개이며 queue·start/resume·turn/상태 쓰기는 0개다. 소유 provider 요청은 GET /v1/models 1개·inference/unknown 경로 0개, native turn 시작 알림 0개다. 소유 app-server/HTTP 서버 종료·전역 config/hooks·바이너리/schema·공유 daemon·이전 원본 보존을 대조했다. [최신 대조](evidence/phase0/codex-item-receipt-summary-current.json). M-10, M-31.
 
 ## 6. 세션 초대·제외·실행
 

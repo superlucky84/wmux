@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "returncode": 0,
+  "sources_sha256": {
+    "spikes/participation/codex_item_receipt.py": "aebec9bcb03cd853cda0f17557684198506f3e4ef43ef35aa75632cfdc59a82e",
+    "spikes/participation/codex_item_receipt_probe.py": "1f143cf10961aaf5736356e8bdce10f2b2e69a6d560ad56325a97665ec574ad1",
+    "spikes/participation/test_codex_item_receipt.py": "a5d9924a92335c68ef1f9867245b6a27c862bce6a1ce029cdd6090bea085ad41"
+  },
+  "output_file": "codex-item-receipt-unit-current.txt",
+  "output_sha256": "d2336d70fde157e67a1e2fabfadeb509d0598fdd39da45bb0487f987892b2a4a",
+  "python39_ast_checked": true
+}

@@ -1141,3 +1141,42 @@ python3 -B spikes/participation/codex_queue_receipt_diagnostic.py --observed-rep
 ```
 
 기존 output은 덮어쓰지 않으며 같은 pending 유지 가정으로 새 native 등록을 반복하지 않는다. 두 raw의 미검증은 유지하고, 확인한 것은 0.169.0 자체 add 응답 결합과 보관된 중단 입력의 새 서버 재관측에 한정한다. native queue 재시작 보존·queued ID 영속 복구·멱등성·일관된 관측·일반 논리적 완료·기존 TUI/초안은 남았다. M-10/M-31·IC-15 전체 미완료, Phase 0 진행 중·Phase 1 미착수·Phase 0 종료 후 중단을 유지한다. 이번 후속 변경은 미커밋이다.
+
+## 469e7b7 이후 Codex 보관 입력의 항목별 읽기와 전송 경계 — 2026-11-20
+
+사용자의 커밋 후 계속 요청으로 직전 queue 코드/원본/문서 18개를 `469e7b7`에 커밋했다. origin/main보다 2개 앞선 clean에서 시작했고 푸시는 추가하지 않았다. 네 문서에 항목별 읽기 계약을 먼저 기록했다. 같은 0.169.0 바이너리/저장된 schema를 사용하며 이전 queue add·자동 소비·-32600 실험은 반복하지 않았다. 새 queue/입력을 만들거나 이전 두 unverified 원본을 덮어쓰지 않았다.
+
+저장된 ClientRequest의 queue 경로는 add/list/update/delete/reorder/start 여섯 개다. 이 요청들의 params 필드에서 자동 시작 금지·일시정지/조건 필드를 찾지 못했다. 이는 내부 또는 자유 형식 config 기능이 전혀 없다는 판정이 아니다. `thread/readState/update`의 `expectedRevision`과 ThreadReadState 설명은 읽음/안 읽음 위치 수정의 충돌 방지다. native 전송/업무 완료 CAS로 사용하지 않는다. queue/add는 실제 전송 경계이고 완료/시간/일시정지 대기는 wmux가 먼저 처리해야 한다는 기존 설계를 확인하며, 제품 실행부를 구현한 것은 아니다.
+
+`codex_item_receipt.py`는 같은 thread/turn의 목록을 끝까지 제한적으로 순회한 뒤 유일한 userMessage의 native item ID만 별도 읽기한다. metadata의 exact thread/cwd 결합, 원래 clientId·전체 입력 hash, 목록에서 관측한 item ID·같은 turn을 대조한다. 누락된 끝 표시·반복 cursor·중복 item/client·과도한 항목·다른 결합·잘린/상이한 내용·읽기 실패/시간 초과는 보류하고 재시도/제출하지 않는다. command/MCP 출력은 자기 입력을 복구하기 위해 hydrate하지 않는다. [새 단위 18개](codex-item-receipt-unit-current.json)가 통과했다. 이전 queue 단위 23개·참여 75개·공통 DB/race는 재실행하지 않았다.
+
+[실제 항목 원본](codex-item-receipt-current.json)은 이전에 만든 같은 자체 보관 thread와 interrupted turn만 허용했다. 새 private app-server에서 실행한 RPC는 다음 일곱 개다.
+
+1. initialize
+2. thread/read — 같은 원래 thread ID/cwd metadata
+3. thread/turns/list — summary의 같은 turn 상태
+4. thread/items/list — 같은 turn의 native item ID 발견
+5. thread/items/read — 목록에서 확인한 자기 item ID 하나만 읽기
+6. thread/turns/list — 같은 turn 상태 재표본
+7. thread/read — 같은 metadata 재대조
+
+native 페이지/항목은 각각 1개였고 목록/정확한 read의 entry SHA256이 같았다. native item ID·thread/turn/client ID·전체 한글/줄바꿈/탭 입력 hash가 원래 기록과 일치했다. before/after turn은 모두 interrupted였으며, 두 표본의 일치를 원자적 snapshot/cursor로 표현하지 않는다. 출력 지연 flag는 생략돼 native 지연 출력 경로를 통과했다고 세지 않는다. 여러 페이지/지연 내용·도구 출력 미수집의 실패 경계는 합성 단위 검사에 한정한다.
+
+| 필드 | 이번 증거의 출처 |
+| --- | --- |
+| native thread/turn/item/client ID·입력 hash | 새 native 목록/정확한 item 읽기와 기존 자체 원본 대조 |
+| queued ID | 원래 검증한 add 응답을 client ID로 연결한 값. 새 item에서 native queued ID를 읽은 것이 아님 |
+| attempt ID·가입 세대 | 로컬 원래 시도 기록. 새 native 항목의 재관측 필드가 아님 |
+| interrupted 상태 | 전후 summary 표본. 업무 완료나 새 실행 허가가 아님 |
+| 읽음 revision | native readState에 존재. 전송/완료 CAS·일관된 event cursor가 아님 |
+
+- 새 queue 등록/start/resume/turn·상태/설정 변경 RPC는 0개이고 native turn 시작 알림도 0개다. 소유 거절 provider의 GET /v1/models 1개·inference/unknown 경로 0개이며 [입력 집계](resume-input-ledger-current.json)의 추가 확인 provider 입력/실제 답변은 0개·누적 54개/47개다. 전체 HTTP 모델 요청 수는 미측정이다.
+- 자체 app-server PID 하나는 Wait 회수/정상 종료됐고 소유 HTTP 서버도 종료됐다. 전역 config/hooks·바이너리/저장 schema·공유 daemon의 버전/socket/PID/시작 시각과 원래 두 보고서 hash가 보존됐다. 자기 보관 thread를 start/resume/archive하지 않았고 다른 사용자 thread/item을 조회하지 않았다.
+- [후속 대조](codex-item-receipt-summary-current.json)는 실제 source/원본/새 단위 원본/저장 schema·현재 ledger/문서 hash, 실제 요청 범위·입력/항목 결합·필드 출처·상태 표본·설정/자원 보존, Python 3.9 문법·문서 링크/ID·whitespace를 확인한다. 이전 queue/지원 표 요약의 source/ledger/doc hash는 각 커밋 시점의 이력이다.
+
+```sh
+python3 -B -m unittest discover -s spikes/participation -p 'test_codex_item_receipt.py' -v
+python3 -B spikes/participation/codex_item_receipt_probe.py --observed-report docs/evidence/phase0/codex-queue-receipt-current.json --diagnostic-report docs/evidence/phase0/codex-queue-receipt-diagnostic-current.json --project .cache/phase0-codex/proj --schema /tmp/wmux-codex-schema-p32yrj2f --output docs/evidence/phase0/codex-item-receipt-current.json
+```
+
+확인 범위는 이 자기 중단 입력의 항목별 재관측이다. 미접수 확정·queued ID 영속 복구/pending 보존·멱등성·일관된 snapshot·사용 중인 TUI/초안·일반 논리적 완료는 미검증이며 기존 두 unverified/정리 flag를 승격하지 않는다. M-10/M-31·IC-15 전체 미완료, Phase 0 진행 중·Phase 1 미착수·Phase 0 종료 후 중단을 유지한다. 다음 독립 항목은 Claude 자체 CID 재개 뒤 원래 peer receipt 대조 가능성으로 옮기며 같은 Codex 미실행 queue 가정의 등록은 반복하지 않는다. 이번 후속은 미커밋이다.

@@ -1,0 +1,23 @@
+test_all_execution_queue_and_state_writes_are_forbidden (test_codex_item_receipt.SavedItemRPCScopeTests.test_all_execution_queue_and_state_writes_are_forbidden) ... ok
+test_metadata_required_and_identity_drift_disables_reads (test_codex_item_receipt.SavedItemRPCScopeTests.test_metadata_required_and_identity_drift_disables_reads) ... ok
+test_read_only_accepts_item_id_observed_for_bound_client_and_turn (test_codex_item_receipt.SavedItemRPCScopeTests.test_read_only_accepts_item_id_observed_for_bound_client_and_turn) ... ok
+test_turn_status_is_bounded_and_not_a_logical_completion (test_codex_item_receipt.SavedItemRPCScopeTests.test_turn_status_is_bounded_and_not_a_logical_completion) ... ok
+test_unknown_page_options_or_nonboolean_deferral_are_blocked (test_codex_item_receipt.SavedItemRPCScopeTests.test_unknown_page_options_or_nonboolean_deferral_are_blocked) ... ok
+test_complete_traversal_is_required_before_read (test_codex_item_receipt.SavedItemTests.test_complete_traversal_is_required_before_read) ... ok
+test_deferral_requires_exact_full_read (test_codex_item_receipt.SavedItemTests.test_deferral_requires_exact_full_read) ... ok
+test_duplicate_item_or_client_across_pages_is_ambiguous (test_codex_item_receipt.SavedItemTests.test_duplicate_item_or_client_across_pages_is_ambiguous) ... ok
+test_empty_listing_is_unconfirmed_and_never_reads_or_submits (test_codex_item_receipt.SavedItemTests.test_empty_listing_is_unconfirmed_and_never_reads_or_submits) ... ok
+test_exact_read_must_return_one_complete_same_input (test_codex_item_receipt.SavedItemTests.test_exact_read_must_return_one_complete_same_input) ... ok
+test_optional_deferral_flag_does_not_replace_content_validation (test_codex_item_receipt.SavedItemTests.test_optional_deferral_flag_does_not_replace_content_validation) ... ok
+test_other_tool_outputs_are_not_hydrated_or_recorded (test_codex_item_receipt.SavedItemTests.test_other_tool_outputs_are_not_hydrated_or_recorded) ... ok
+test_page_item_and_argument_limits_are_enforced (test_codex_item_receipt.SavedItemTests.test_page_item_and_argument_limits_are_enforced) ... ok
+test_scope_is_immutable_and_rejects_malformed_local_binding (test_codex_item_receipt.SavedItemTests.test_scope_is_immutable_and_rejects_malformed_local_binding) ... ok
+test_single_item_list_and_exact_read_bind_input_only (test_codex_item_receipt.SavedItemTests.test_single_item_list_and_exact_read_bind_input_only) ... ok
+test_timeout_is_not_retried (test_codex_item_receipt.SavedItemTests.test_timeout_is_not_retried) ... ok
+test_unknown_end_and_bad_cursor_never_prove_complete_listing (test_codex_item_receipt.SavedItemTests.test_unknown_end_and_bad_cursor_never_prove_complete_listing) ... ok
+test_wrong_turn_client_content_or_unknown_fields_hold (test_codex_item_receipt.SavedItemTests.test_wrong_turn_client_content_or_unknown_fields_hold) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 0.001s
+
+OK

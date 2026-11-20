@@ -1,0 +1,266 @@
+{
+  "schema_version": 1,
+  "status": "owned_saved_input_item_list_and_read_verified",
+  "fixture_only": true,
+  "scope": "same archived interrupted input through saved-item APIs; no queue or execution RPC",
+  "source_reports_sha256": {
+    "docs/evidence/phase0/codex-queue-receipt-current.json": "7d02ac08904f2537c16d681169d48fd96e013b091ae2becca4b94573b9eecd80",
+    "docs/evidence/phase0/codex-queue-receipt-diagnostic-current.json": "aaa8e8117f3f30179fae64acd532b8f5d151aeef760156e92fd732ec5e802ad9"
+  },
+  "source_statuses_preserved": [
+    "unverified",
+    "unverified"
+  ],
+  "retained_schema": {
+    "sha256": {
+      "ClientRequest.json": "b47eb1e37bf93ba91e01df12ed56ddd55c23d1f31ea04f91c77aa812bda9fd3a",
+      "ThreadQueueAddParams.json": "240db55be5b3f82f85ee5392c1515f34aa3987e81ab817381f7271cbb8c9434d",
+      "ThreadQueueListParams.json": "b4c889089eee8a0f785ff85e0128a4d3f347353870fa848221096a472223773b",
+      "ThreadQueueUpdateParams.json": "f6dddeb66cbec4b99112a11edb12321c6ec7922b3741dcc511330849f1f268cc",
+      "ThreadQueueDeleteParams.json": "35d17cc17897a7f560250d0148ec9df0482ba3d33bdcca039dde8391d3b4edbe",
+      "ThreadQueueReorderParams.json": "524bc69a166160f234c7f7de9f6386ace09ce8165b1409504c5164fbaf9267a6",
+      "ThreadQueueStartParams.json": "d92f1e985c183fa3f261bbfa004416f0f572a225a53e5de1744682e154cce936",
+      "ThreadItemsListParams.json": "4a65ec8077ac41db5fb0c0fb688d9421459a9168b35c4036ae78e25bbd0ce163",
+      "ThreadItemsListResponse.json": "85a74b025af54fd5ac26ee333dc96bf4e1d90974cccab8ac4df4970e7d7d2306",
+      "ThreadItemsReadParams.json": "f5b004cce789514dcd20da0746139c59e41bcae97bef763e85384a1eae43d195",
+      "ThreadItemsReadResponse.json": "e96d1e7a501221c84bd0011e879ec60d7d58d62d2e0c75983178c03a28a92b86",
+      "ThreadReadStateUpdateParams.json": "cd83d79885d7b9216074d89d61821274e84d9a72981f6c0d39e014f42b268a96",
+      "ThreadReadResponse.json": "8495e7e6fa2dc85499bf9937b21224b52174b5ef11c7c53974eee375215b4c11",
+      "ConfigReadParams.json": "257c54a423b47c1d209ff1076765a1564d82322fd5161670fd489a2874de1bac",
+      "ConfigBatchWriteParams.json": "d092c4412237735cdc9516b396ab1445f079e956cc10271be7c53f0d0e1e650e",
+      "ConfigWriteResponse.json": "1d690287d9e8a0c552f664038d3810dfc3903ec8042eb2c0f772856414f59954"
+    },
+    "queue_routes": [
+      "thread/queue/add",
+      "thread/queue/list",
+      "thread/queue/update",
+      "thread/queue/delete",
+      "thread/queue/reorder",
+      "thread/queue/start"
+    ],
+    "queue_parameter_fields": {
+      "add": [
+        "clientUserMessageId",
+        "input",
+        "responsesapiClientMetadata",
+        "threadId"
+      ],
+      "list": [
+        "cursor",
+        "limit",
+        "threadId"
+      ],
+      "update": [
+        "input",
+        "queuedSubmissionId",
+        "responsesapiClientMetadata",
+        "threadId"
+      ],
+      "delete": [
+        "queuedSubmissionId",
+        "threadId"
+      ],
+      "reorder": [
+        "queuedSubmissionIds",
+        "threadId"
+      ],
+      "start": [
+        "queuedSubmissionId",
+        "threadId"
+      ]
+    },
+    "possible_hold_field_names": {
+      "add": [],
+      "list": [],
+      "update": [],
+      "delete": [],
+      "reorder": [],
+      "start": []
+    },
+    "no_hold_control_found_in_retained_queue_schemas": true,
+    "all_native_or_freeform_config_hold_support_absent_claimed": false,
+    "read_state_description": "The first unread position in a durable local thread. A null position means read. The opaque revision guards edits against activity or marks the caller has not seen.",
+    "read_state_update_fields": [
+      "expectedRevision",
+      "operation",
+      "threadId"
+    ],
+    "read_state_revision_is_dispatch_guard": false,
+    "item_entry_schema": {
+      "properties": {
+        "completedAtMs": {
+          "description": "Unix timestamp (milliseconds) when the item completed, if recorded by the producer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "item": {
+          "$ref": "#/definitions/ThreadItem"
+        },
+        "outputDeferred": {
+          "description": "The saved output was omitted. Fetch the complete item with `thread/items/read`.",
+          "type": "boolean"
+        },
+        "startedAtMs": {
+          "description": "Unix timestamp (milliseconds) when the item started, if recorded by the producer.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "turnId": {
+          "description": "Turn containing this item.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "item",
+        "turnId"
+      ],
+      "type": "object"
+    },
+    "item_list_fields": [
+      "cursor",
+      "deferOutput",
+      "limit",
+      "sortDirection",
+      "threadId",
+      "turnId"
+    ],
+    "item_read_fields": [
+      "itemIds",
+      "threadId",
+      "turnId"
+    ]
+  },
+  "source_sha256": {
+    "codex_item_receipt.py": "aebec9bcb03cd853cda0f17557684198506f3e4ef43ef35aa75632cfdc59a82e",
+    "codex_item_receipt_probe.py": "1f143cf10961aaf5736356e8bdce10f2b2e69a6d560ad56325a97665ec574ad1",
+    "codex_queue_receipt.py": "4f0d487fa76cfe6c8b6eb1777f0199da6d5a52fdaf8504e27f82fb6129f33f8e",
+    "codex_queue_receipt_probe.py": "a7acf5105a2627519de88f53f709b1e838dcdb7982b8686b6f6d775acccccd2b",
+    "codex_hooks_probe.py": "c19af47f04656a4ae2f8393c276cdbb76e75c1f773b63720424655e2826e3dbf"
+  },
+  "binary_sha256_before": "739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002",
+  "global_settings_sha256_before": {
+    "/Users/n250109005/.codex/config.toml": "fb1b6810630fc9cdb638d28c3c11e88cb7454002b50ed79e9d677eb8c39062a3",
+    "/Users/n250109005/.codex/hooks.json": "c3a29925bd56b152cae134c28fba0092582b7031b41ebe455ddbc97a99853f65"
+  },
+  "shared_daemon_before": [
+    {
+      "status": "running",
+      "socketPath": "/Users/n250109005/.codex/app-server-control/app-server-control.sock",
+      "cliVersion": "0.169.0",
+      "appServerVersion": "0.171.0"
+    },
+    {
+      "configured_path": "/Users/n250109005/.codex/app-server-control/app-server-control.sock",
+      "alias_device": 16777234,
+      "alias_inode": 237466012,
+      "socket_path": "/private/tmp/codex-daemon-501/1cf7e29f497bad58a701f21fee06f1243ff1b8256439768d100e37e5e1e61099",
+      "socket_device": 16777234,
+      "socket_inode": 237466011,
+      "pid": 68906,
+      "process_started": "Fri Nov 20 10:32:09 2026"
+    }
+  ],
+  "provider_submissions": 0,
+  "assistant_responses": 0,
+  "queue_registrations": 0,
+  "execution_or_state_write_rpc_calls": 0,
+  "native_queued_id_reobserved": false,
+  "native_attempt_or_epoch_reobserved": false,
+  "native_idempotency_verified": false,
+  "consistent_snapshot_cursor_verified": false,
+  "logical_completion_verified": false,
+  "read_state_revision_present": true,
+  "turn_before": {
+    "native_turn_id": "01a1f792-128c-7b00-9129-fc1f67e39b1d",
+    "status": "interrupted",
+    "pages": 1
+  },
+  "item_reconciliation": {
+    "pages": 1,
+    "listed_items": 1,
+    "skipped_item_types": {},
+    "automatic_retry": false,
+    "native_queued_id_reobserved": false,
+    "native_attempt_or_epoch_reobserved": false,
+    "logical_completion_inferred": false,
+    "consistent_snapshot_cursor_verified": false,
+    "outcome": "archived_input_observed",
+    "native_item_id": "01a1f792-1346-77b3-9113-4ac3b3323eab",
+    "native_thread_id": "01a1f792-1223-7262-a76c-1dcfd484bc21",
+    "native_turn_id": "01a1f792-128c-7b00-9129-fc1f67e39b1d",
+    "native_client_id": "d7cd568a-0c95-405d-9062-61f56e3c7b5e",
+    "input_sha256": "897ba29021c20367021ef6106152f823cbb625558d7955f7066ea3ab650236db",
+    "listed_output_deferred": null,
+    "listed_entry_sha256": "18994a07bdf0f03adf52a8e812c35a0a690b9794d8142d291c6411d6ae7ba186",
+    "read_entry_sha256": "18994a07bdf0f03adf52a8e812c35a0a690b9794d8142d291c6411d6ae7ba186",
+    "queued_id_from_original_add": "01a1f792-128b-7950-bdc5-3145ad505287",
+    "attempt_id_from_local_record": "75ab642d-cd65-4691-9264-585a4f88bc50",
+    "epoch_from_local_record": 1
+  },
+  "turn_after": {
+    "native_turn_id": "01a1f792-128c-7b00-9129-fc1f67e39b1d",
+    "status": "interrupted",
+    "pages": 1
+  },
+  "turn_status_samples_match": true,
+  "server": {
+    "pid": 39001,
+    "returncode": 0,
+    "stopped": true,
+    "methods": [
+      "initialize",
+      "thread/read",
+      "thread/turns/list",
+      "thread/items/list",
+      "thread/items/read",
+      "thread/turns/list",
+      "thread/read"
+    ],
+    "notification_counts": {
+      "remoteControl/status/changed": 1
+    }
+  },
+  "local_provider_routes": [
+    {
+      "method": "GET",
+      "route": "/v1/models"
+    }
+  ],
+  "local_inference_or_unknown_requests": 0,
+  "local_provider_stopped": true,
+  "global_settings_sha256_after": {
+    "/Users/n250109005/.codex/config.toml": "fb1b6810630fc9cdb638d28c3c11e88cb7454002b50ed79e9d677eb8c39062a3",
+    "/Users/n250109005/.codex/hooks.json": "c3a29925bd56b152cae134c28fba0092582b7031b41ebe455ddbc97a99853f65"
+  },
+  "global_settings_preserved": true,
+  "binary_sha256_after": "739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002",
+  "binary_preserved": true,
+  "shared_daemon_after": [
+    {
+      "status": "running",
+      "socketPath": "/Users/n250109005/.codex/app-server-control/app-server-control.sock",
+      "cliVersion": "0.169.0",
+      "appServerVersion": "0.171.0"
+    },
+    {
+      "configured_path": "/Users/n250109005/.codex/app-server-control/app-server-control.sock",
+      "alias_device": 16777234,
+      "alias_inode": 237466012,
+      "socket_path": "/private/tmp/codex-daemon-501/1cf7e29f497bad58a701f21fee06f1243ff1b8256439768d100e37e5e1e61099",
+      "socket_device": 16777234,
+      "socket_inode": 237466011,
+      "pid": 68906,
+      "process_started": "Fri Nov 20 10:32:09 2026"
+    }
+  ],
+  "shared_daemon_preserved": true,
+  "source_reports_preserved": true,
+  "schema_preserved": true,
+  "cleanup_complete": true
+}

@@ -754,6 +754,10 @@ Phase 0에서 Go·Bubble Tea 실증 화면을 구현하고 자동 편집 상태 
 
 ## 9. 현재 단계와 다음 작업
 
+2026-11-20 Codex 항목별 복구 후속 범위: `469e7b7`의 clean 저장점(원격보다 2커밋 앞)에서 저장된 0.169.0 queue 요청 6종을 확인했다. add/update/start 요청에는 자동 시작 금지/일시정지 필드가 없어 이 schema에서 광고된 방법으로만 미실행 보류를 보장하지 않는다. 이는 모든 내부 기능 부재의 판정이 아니다. 새 제출 없이 이전 자체 보관 thread/turn의 items/list·items/read로 clientId/입력 hash를 대조한다. 지연/잘린 항목·페이지 누락/중복·다른 turn/item/client·내용 불일치는 보류하며, 보관된 입력 관측과 원래 queued ID/attempt·가입 세대의 native 재관측·멱등성/논리적 완료를 구분한다. RQ-14, RQ-22, RQ-29, RQ-34, RQ-35, IC-07, IC-09, IC-15, M-10, M-31.
+
+항목별 읽기 부분 결과: [자체 0.169.0 원본 대조](DESIGN.md#56-codex-보관-입력의-항목별-읽기)에서 같은 보관 thread/turn의 native item ID를 목록→정확한 ID 읽기로 확인하고 clientId/전체 입력 hash를 대조했다. 새 단위 18개 통과·실제 페이지/항목은 각 1개이고 전후 turn은 interrupted다. queued ID/attempt/가입 세대의 native 재관측·pending 복구·일관된 snapshot/멱등성·논리적 완료는 미검증이다. 새 제출/turn·provider 입력/답변은 0개이며 이전 두 unverified 원본을 보존했다. [후속 대조](evidence/phase0/codex-item-receipt-summary-current.json).
+
 2026-11-20 Codex queue 접수 후속 범위: `868cace`·clean/원격 1커밋 앞에서 저장된 0.169.0 스키마와 동일 바이너리 hash를 확인했다. 자체 app-server/새 자체 thread에서 미실행 queue의 native queued ID·client ID·입력 hash·attempt/native/가입 세대 metadata와 전체 pagination을 엄격히 대조하고, 새 app-server에서 같은 ID만 재조회할 수 있는지 검사한다. queue/start·turn/start/steer·shell·모델/provider 제출은 하지 않는다. 모델 provider는 소유 loopback 거절 서버로 고정하고 hooks는 자식/요청에서 끈다. 조회 실패/빈 목록/충돌은 원래 제출을 재전송하지 않고 보류한다. 미실행 queue 조회를 실행 후 receipt·일반 재접속/멱등성/업무 완료로 확대하지 않는다. RQ-14, RQ-29, RQ-34, RQ-35, IC-09, IC-15, M-10, M-31.
 
 관측에 따른 후속 제한: 별도 headless 서버에서도 queue/start 호출 없이 한 항목의 native turn이 시작·종료됐다. pending 목록의 부재는 미접수나 재전송 허가가 아니다. 원본을 미검증으로 보존하고 새 제출 없이 같은 자체 보관 thread의 기록/입력 hash만 읽어 대조한다. 실행된 항목의 clientId 재관측과 native queued ID의 영속 조회·중복 제거를 구분한다.
