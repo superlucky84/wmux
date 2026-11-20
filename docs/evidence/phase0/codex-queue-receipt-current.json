@@ -1,0 +1,394 @@
+{
+  "schema_version": 1,
+  "provider": "codex",
+  "status": "unverified",
+  "fixture_only": true,
+  "scope": "private headless unstarted queue; no queue/start, turn, model or live user TUI",
+  "private_cli_version_baseline": "codex-cli 0.169.0",
+  "binary_sha256_before": "739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002",
+  "schema_sha256": {
+    "ThreadQueueAddParams.json": "240db55be5b3f82f85ee5392c1515f34aa3987e81ab817381f7271cbb8c9434d",
+    "ThreadQueueAddResponse.json": "692d4b31515d03823a451d966b3340b81815c4fbf0b34e4f0b3a2c7da95fd7f7",
+    "ThreadQueueListParams.json": "b4c889089eee8a0f785ff85e0128a4d3f347353870fa848221096a472223773b",
+    "ThreadQueueListResponse.json": "d99b8f148e5551e9a0c9cce9df73ca6c51486b1e184940ea0adb0c2bc66b2081",
+    "ThreadQueueDeleteParams.json": "35d17cc17897a7f560250d0148ec9df0482ba3d33bdcca039dde8391d3b4edbe",
+    "ThreadQueueDeleteResponse.json": "5983c0a94e89f93340caecfe96e16d8f535edca39142920bc0ba60ec90a52919",
+    "ConfigReadParams.json": "257c54a423b47c1d209ff1076765a1564d82322fd5161670fd489a2874de1bac",
+    "ConfigBatchWriteParams.json": "d092c4412237735cdc9516b396ab1445f079e956cc10271be7c53f0d0e1e650e",
+    "ConfigWriteResponse.json": "1d690287d9e8a0c552f664038d3810dfc3903ec8042eb2c0f772856414f59954"
+  },
+  "retained_schema_projection": {
+    "ThreadQueueAddParams.json": {
+      "required": [
+        "clientUserMessageId",
+        "input",
+        "threadId"
+      ],
+      "properties": {
+        "clientUserMessageId": {
+          "type": "string"
+        },
+        "input": {
+          "items": {
+            "$ref": "#/definitions/UserInput"
+          },
+          "type": "array"
+        },
+        "responsesapiClientMetadata": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "ResponsesAPI metadata captured from the client submitting this input.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "queued_submission": null
+    },
+    "ThreadQueueAddResponse.json": {
+      "required": [
+        "queuedSubmission"
+      ],
+      "properties": {
+        "queuedSubmission": {
+          "$ref": "#/definitions/QueuedSubmission"
+        }
+      },
+      "queued_submission": {
+        "properties": {
+          "clientUserMessageId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "input": {
+            "items": {
+              "$ref": "#/definitions/UserInput"
+            },
+            "type": "array"
+          },
+          "responsesapiClientMetadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Metadata retained with this input, including across reconnect and restoration.",
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "clientUserMessageId",
+          "id",
+          "input"
+        ],
+        "type": "object"
+      }
+    },
+    "ThreadQueueListParams.json": {
+      "required": [
+        "threadId"
+      ],
+      "properties": {
+        "cursor": {
+          "description": "Opaque pagination cursor returned by a previous call.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "description": "Optional page size; defaults to the standard thread-list page size.",
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "queued_submission": null
+    },
+    "ThreadQueueListResponse.json": {
+      "required": [
+        "data"
+      ],
+      "properties": {
+        "data": {
+          "items": {
+            "$ref": "#/definitions/QueuedSubmission"
+          },
+          "type": "array"
+        },
+        "nextCursor": {
+          "description": "Opaque cursor for the next page, or `null` when no submissions remain.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "queued_submission": {
+        "properties": {
+          "clientUserMessageId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "input": {
+            "items": {
+              "$ref": "#/definitions/UserInput"
+            },
+            "type": "array"
+          },
+          "responsesapiClientMetadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Metadata retained with this input, including across reconnect and restoration.",
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "clientUserMessageId",
+          "id",
+          "input"
+        ],
+        "type": "object"
+      }
+    },
+    "ThreadQueueDeleteParams.json": {
+      "required": [
+        "queuedSubmissionId",
+        "threadId"
+      ],
+      "properties": {
+        "queuedSubmissionId": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "queued_submission": null
+    },
+    "ThreadQueueDeleteResponse.json": {
+      "required": [
+        "deleted"
+      ],
+      "properties": {
+        "deleted": {
+          "type": "boolean"
+        }
+      },
+      "queued_submission": null
+    }
+  },
+  "schema_provenance": "retained cache; config anchors match prior diagnostic; binary hash matches prior 0.169.0",
+  "shared_daemon_before": [
+    {
+      "status": "running",
+      "socketPath": "/Users/n250109005/.codex/app-server-control/app-server-control.sock",
+      "cliVersion": "0.169.0",
+      "appServerVersion": "0.171.0"
+    },
+    {
+      "configured_path": "/Users/n250109005/.codex/app-server-control/app-server-control.sock",
+      "alias_device": 16777234,
+      "alias_inode": 237466012,
+      "socket_path": "/private/tmp/codex-daemon-501/1cf7e29f497bad58a701f21fee06f1243ff1b8256439768d100e37e5e1e61099",
+      "socket_device": 16777234,
+      "socket_inode": 237466011,
+      "pid": 68906,
+      "process_started": "Fri Nov 20 10:32:09 2026"
+    }
+  ],
+  "global_settings_sha256_before": {
+    "/Users/n250109005/.codex/config.toml": "fb1b6810630fc9cdb638d28c3c11e88cb7454002b50ed79e9d677eb8c39062a3",
+    "/Users/n250109005/.codex/hooks.json": "c3a29925bd56b152cae134c28fba0092582b7031b41ebe455ddbc97a99853f65"
+  },
+  "source_sha256": {
+    "codex_queue_receipt.py": "4f0d487fa76cfe6c8b6eb1777f0199da6d5a52fdaf8504e27f82fb6129f33f8e",
+    "codex_queue_receipt_probe.py": "a7acf5105a2627519de88f53f709b1e838dcdb7982b8686b6f6d775acccccd2b",
+    "codex_hooks_probe.py": "c19af47f04656a4ae2f8393c276cdbb76e75c1f773b63720424655e2826e3dbf",
+    "binding.py": "33a710c2b4aaee26024deb5f5f2419d4b5e03efd5027ab418346f03439d2d47d",
+    "probe.py": "d32a5c621f35204de6ed8d844ca6484fe85dae55fc4fcf8e9faba9756fbdf084"
+  },
+  "provider_submissions": 0,
+  "assistant_responses": 0,
+  "native_queue_add_attempts": 2,
+  "native_queue_add_responses_validated": 2,
+  "turn_start_rpc_calls": 0,
+  "queue_start_rpc_calls": 0,
+  "native_idempotency_verified": false,
+  "logical_task_completion_verified": false,
+  "executed_input_receipt_recovery_verified": false,
+  "live_user_tui_integration_verified": false,
+  "consistent_snapshot_cursor_verified": false,
+  "process_crash_or_power_loss_verified": false,
+  "home_or_codex_home_changed": false,
+  "credentials_read_directly": false,
+  "global_settings_changed_intentionally": false,
+  "cases": {
+    "owned_thread_provider_and_cwd_bound": {
+      "passed": true
+    },
+    "new_owned_queue_empty": {
+      "passed": true
+    },
+    "two_native_queued_ids_and_exact_inputs_metadata_bound": {
+      "passed": true
+    },
+    "owned_queue_deleted_0": {
+      "passed": true
+    }
+  },
+  "servers": [
+    {
+      "pid": 52656,
+      "returncode": 0,
+      "stopped": true,
+      "methods": [
+        "initialize",
+        "thread/start",
+        "thread/queue/list",
+        "thread/queue/add",
+        "thread/queue/add",
+        "thread/queue/list",
+        "thread/queue/delete",
+        "thread/queue/delete",
+        "thread/archive"
+      ],
+      "notification_counts": {
+        "remoteControl/status/changed": 1,
+        "thread/started": 1,
+        "mcpServer/startupStatus/updated": 4,
+        "thread/queue/changed": 4,
+        "warning": 1,
+        "thread/status/changed": 3,
+        "turn/started": 1,
+        "item/started": 1,
+        "item/completed": 1,
+        "turn/completed": 1
+      }
+    }
+  ],
+  "cleanup_errors": [
+    {
+      "type": "BindingError",
+      "reason": "owned_queue_delete_not_confirmed",
+      "rpc_code": null,
+      "native_error_sha256": null
+    }
+  ],
+  "temporary_root": "/Users/n250109005/project/t-multi-agent/.cache/phase0-codex/proj/wmux-queue-receipt-j9850dh0",
+  "native_thread_id": "01a1f792-1223-7262-a76c-1dcfd484bc21",
+  "validated_add_receipts": [
+    {
+      "queued_id": "01a1f792-128b-7950-bdc5-3145ad505287",
+      "dispatch_id": "d7cd568a-0c95-405d-9062-61f56e3c7b5e",
+      "attempt_id": "75ab642d-cd65-4691-9264-585a4f88bc50",
+      "native_id": "01a1f792-1223-7262-a76c-1dcfd484bc21",
+      "membership_epoch": 1,
+      "input_sha256": "897ba29021c20367021ef6106152f823cbb625558d7955f7066ea3ab650236db",
+      "record_sha256": "c3b1b4850dcdd0734876318959fd30c47866eb1b635b6abb8dec0dea5ffe7422",
+      "state": "pending_only"
+    },
+    {
+      "queued_id": "01a1f792-1291-70d1-9774-e5ca39de375b",
+      "dispatch_id": "2e61fd04-6a6d-4571-8bb5-03922a589047",
+      "attempt_id": "123257b7-28f9-4692-8aac-17e8b86720e7",
+      "native_id": "01a1f792-1223-7262-a76c-1dcfd484bc21",
+      "membership_epoch": 1,
+      "input_sha256": "de2753c661abbecbbe7d47b2f9914f4f55da5d1c826df00703c2339d3e5c7bfb",
+      "record_sha256": "9fac0447eba1a4ae18c71d9e9b65e93ea902b8f59c7c5b828e92ad668a94a398",
+      "state": "pending_only"
+    }
+  ],
+  "live_lookup": {
+    "outcome": "unconfirmed",
+    "pages": 1,
+    "receipts": [
+      {
+        "queued_id": "01a1f792-1291-70d1-9774-e5ca39de375b",
+        "dispatch_id": "2e61fd04-6a6d-4571-8bb5-03922a589047",
+        "attempt_id": "123257b7-28f9-4692-8aac-17e8b86720e7",
+        "native_id": "01a1f792-1223-7262-a76c-1dcfd484bc21",
+        "membership_epoch": 1,
+        "input_sha256": "de2753c661abbecbbe7d47b2f9914f4f55da5d1c826df00703c2339d3e5c7bfb",
+        "record_sha256": "9fac0447eba1a4ae18c71d9e9b65e93ea902b8f59c7c5b828e92ad668a94a398",
+        "state": "pending_only"
+      }
+    ],
+    "automatic_retry": false,
+    "native_execution_or_completion_inferred": false,
+    "consistent_snapshot_cursor_verified": false
+  },
+  "error": {
+    "type": "BindingError",
+    "reason": "queue_live_receipts_unconfirmed",
+    "rpc_code": null,
+    "native_error_sha256": null
+  },
+  "deleted_ids": [
+    "01a1f792-1291-70d1-9774-e5ca39de375b"
+  ],
+  "owned_thread_archived": true,
+  "local_provider_routes": [
+    {
+      "method": "GET",
+      "route": "/v1/models"
+    },
+    {
+      "method": "GET",
+      "route": "/v1/models"
+    }
+  ],
+  "local_inference_or_unknown_requests": 0,
+  "local_provider_stopped": true,
+  "temporary_directory_removed": true,
+  "global_settings_sha256_after": {
+    "/Users/n250109005/.codex/config.toml": "fb1b6810630fc9cdb638d28c3c11e88cb7454002b50ed79e9d677eb8c39062a3",
+    "/Users/n250109005/.codex/hooks.json": "c3a29925bd56b152cae134c28fba0092582b7031b41ebe455ddbc97a99853f65"
+  },
+  "global_settings_preserved": true,
+  "binary_sha256_after": "739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002",
+  "binary_preserved": true,
+  "schema_preserved": true,
+  "shared_daemon_after": [
+    {
+      "status": "running",
+      "socketPath": "/Users/n250109005/.codex/app-server-control/app-server-control.sock",
+      "cliVersion": "0.169.0",
+      "appServerVersion": "0.171.0"
+    },
+    {
+      "configured_path": "/Users/n250109005/.codex/app-server-control/app-server-control.sock",
+      "alias_device": 16777234,
+      "alias_inode": 237466012,
+      "socket_path": "/private/tmp/codex-daemon-501/1cf7e29f497bad58a701f21fee06f1243ff1b8256439768d100e37e5e1e61099",
+      "socket_device": 16777234,
+      "socket_inode": 237466011,
+      "pid": 68906,
+      "process_started": "Fri Nov 20 10:32:09 2026"
+    }
+  ],
+  "shared_daemon_preserved": true,
+  "cleanup_complete": false,
+  "execution_status_before_cleanup": "unverified",
+  "audit_completed": true
+}

@@ -1106,3 +1106,38 @@ env CGO_ENABLED=1 GOCACHE=/tmp/wmux-go-build GOPROXY=off GORACE=atexit_sleep_ms=
 - 문서/JSON 정리 작업이므로 새 단위/native 테스트를 만들거나 재실행하지 않았다. Codex queue/list의 allowlist/직접 호출 여부는 보존된 probe 소스의 검사이며 runtime RPC 성공/미지원 판정이 아니다.
 
 IC-15의 지원 표는 부분 정리했지만 운영 기본값·native 미검증 관문과 IC-03 전체 기술/터미널 판정은 남았다. 다음 독립 항목은 기존 고정 schema의 광고된 경로를 기준으로 Codex 자체 queued ID 보존·재접속 receipt/일관된 snapshot 검증 가능성을 좁히는 것이다. 빈 metadata 조회를 실제 접수 복구로 표시하거나 결과 불명 입력을 다시 보내지 않는다. 이미 확인한 waiting 흡수·project 자기 신뢰 거절·hook 연결 필드 부재는 이유 없이 반복하지 않는다. M-31 전체 미체크·Phase 0 진행 중·Phase 1 미착수·Phase 0 종료 후 중단을 유지한다. 이번 감사 결과/문서/집계는 미커밋이다.
+
+## 868cace 이후 Codex queue ID·자동 소비와 보관 기록 대조 — 2026-11-20
+
+사용자의 커밋 후 계속 요청으로 지원 표/근거/문서 8개를 `868cace`에 커밋했다. 푸시는 추가하지 않았으며 origin/main보다 1개 앞선 clean에서 시작했다. 네 기준 문서에 queued ID/입력/metadata·pagination 대조와 미실행 queue의 재시작 조회 범위를 먼저 기록했다. 설치 바이너리 SHA256은 이전 0.169.0의 `739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002`와 같았다. 저장된 schema의 config anchor 3개도 이전 진단 hash와 같았고 새 schema 생성/버전별 전체 재검사를 하지 않았다. schema 자체와 native 동작은 구분한다.
+
+`spikes/participation/codex_queue_receipt.py`는 add 응답의 nonempty native queued ID, client ID, 원문 입력과 exact attempt/native/가입 세대/payload hash metadata를 대조한다. 목록의 모든 페이지에서 ID·내용을 재검사하고 중복/상충·cursor 누락/반복·시간 초과·범위 밖 항목을 보류한다. 명시한 thread/시도 외 요청·native queue/start/turn/steer·원래 add 재전송은 금지한다. [단위 18개](codex-queue-receipt-unit-current.json)가 통과했다. 이 pagination은 누락을 복구하는 일관된 event cursor의 증거가 아니다.
+
+[첫 native 원본](codex-queue-receipt-current.json)은 자체 stdio app-server와 새 자체 thread, 소유 loopback 거절 provider·자식/요청의 hooks 비활성화를 사용했다. 두 add 응답의 서로 다른 native queued ID·client ID·한글/줄바꿈/탭 입력·exact metadata를 확인하고 저장했다. 그러나 `queue/start`·`turn/start` RPC를 한 번도 호출하지 않았는데 native turn/started와 turn/completed가 각각 하나 발생했다. `limit=1`의 목록은 nextCursor=null·두 번째 항목 하나만 반환했다. 첫 항목이 자동 소비돼 “미실행 두 항목 유지” 전제가 깨졌고 원본은 `queue_live_receipts_unconfirmed`/status=unverified다. native 여러 페이지/원래 계획의 새 서버 pending 대조 단계에는 진입하지 않았다. headless queue/add를 실행 없는 metadata 동작으로 취급하지 않는다.
+
+정리는 원래 검증한 자기 queued ID 두 개만 삭제 시도했다. 첫 ID는 deleted=false, 두 번째 ID는 deleted=true였고 자기 thread archive는 성공했다. 첫 미확인 삭제 때문에 raw cleanup_complete=false를 보존했다. 자체 app-server는 Wait 회수/정상 종료했고 소유 HTTP 서버 종료·임시 프로젝트 제거·전역 config/hooks·바이너리/schema·공유 daemon의 버전/socket/PID/시작 시각 보존은 별도 true다. 이 일부 근거로 원본 정리 오류를 성공으로 덮어쓰지 않는다.
+
+등록을 반복하지 않고 읽기 전용 probe/검사를 추가했다. [새 단위 5개](codex-queue-receipt-diagnostic-unit-current.json)는 start/resume/add/delete/archive/turn·임의 thread 읽기 차단, 제한된 history 페이지, client ID/입력 hash 불일치·중복 turn/과대 기록 거절과 비밀/원문 오류 미기록을 확인했다. [같은 보관 thread 진단](codex-queue-receipt-diagnostic-current.json)은 새 app-server에서 initialize→thread/read→thread/turns/list→thread/queue/list만 호출했다.
+
+| 읽기 전용 관측 | 판정 |
+| --- | --- |
+| 같은 원래 thread ID/cwd | native metadata에서 일치 |
+| 보관된 turn | interrupted 1개·userMessage 1개, 첫 add의 clientId/입력 hash 일치 |
+| 원래 native queued ID | 새 history 필드에 없으며 원래 검증한 add 응답과 연결한 값이다. queued ID 영속 조회로 세지 않음 |
+| 새 서버 pending 조회 | -32600 거절·원문은 hash만 저장. pending empty/미접수 여부 미확인 |
+| 전체 raw status | 후속도 unverified; 단일 긍정 관측으로 전체를 합격 처리하지 않음 |
+
+후속의 `turn_history`에는 clientId/입력 hash 일치가 저장됐지만 그 뒤 queue/list 오류가 나 최상위 요약 카운터는 미기입이다. 최신 집계는 저장된 turn별 값을 직접 대조해 이 부분 근거 하나를 기록하며 raw를 수정하지 않는다. turn은 interrupted이고 agentMessage가 없으므로 답변 종료나 일반 업무 완료로 표시하지 않는다. 이 결과는 “다시 제출해도 안전함”이나 일반 접수/멱등성·사용 중인 TUI 지원을 뜻하지 않는다.
+
+- 두 실행의 소유 app-server PID는 각 하나로 Wait 회수/정상 종료했다. 소유 거절 endpoint의 요청은 GET /v1/models 총 3개이고 inference/unknown 경로 0개다. 후속의 새 등록/start/resume/delete/archive/turn은 0개다. 전역 설정·바이너리·공유 daemon 보존과 자기 임시 경로 부재를 대조했고, 후속 raw cleanup_complete=true와 앞선 false를 분리한다. 보관 후 pending empty는 끝내 검증하지 않았다.
+- native queue 등록 시도/검증 add 응답 2개와 자동 native turn 1개는 [입력 집계](resume-input-ledger-current.json)에 별도 기록한다. 소유 거절 provider에 inference 경로가 없고 추가 외부 provider 입력/실제 모델 답변은 0개이므로 누적 54개/47개를 유지한다. 이는 inference HTTP 요청 수가 아니며 전체 HTTP 요청은 미측정이다. 불명 입력의 재제출은 0개다.
+- [후속 대조](codex-queue-receipt-summary-current.json)는 두 raw/source·단위 18+5개 원본·schema hash·현재 ledger/문서, add ID/내용 결합·목록과 보관된 입력의 구분·자동 turn·정리 flag/설정 보존, Python 3.9 문법·링크/ID·whitespace를 확인한다. 이전 지원 표/DB 계약 요약의 source/ledger/doc hash는 각 커밋 시점의 이력이다. 이전 참여 75개·DB 19/73개/race는 재실행하지 않았다.
+
+```sh
+python3 -B -m unittest discover -s spikes/participation -p 'test_codex_queue_receipt.py' -v
+python3 -B -m unittest discover -s spikes/participation -p 'test_codex_queue_receipt_diagnostic.py' -v
+python3 -B spikes/participation/codex_queue_receipt_probe.py --project .cache/phase0-codex/proj --schema /tmp/wmux-codex-schema-p32yrj2f --output docs/evidence/phase0/codex-queue-receipt-current.json --allow-owned-queue
+python3 -B spikes/participation/codex_queue_receipt_diagnostic.py --observed-report docs/evidence/phase0/codex-queue-receipt-current.json --project .cache/phase0-codex/proj --output docs/evidence/phase0/codex-queue-receipt-diagnostic-current.json
+```
+
+기존 output은 덮어쓰지 않으며 같은 pending 유지 가정으로 새 native 등록을 반복하지 않는다. 두 raw의 미검증은 유지하고, 확인한 것은 0.169.0 자체 add 응답 결합과 보관된 중단 입력의 새 서버 재관측에 한정한다. native queue 재시작 보존·queued ID 영속 복구·멱등성·일관된 관측·일반 논리적 완료·기존 TUI/초안은 남았다. M-10/M-31·IC-15 전체 미완료, Phase 0 진행 중·Phase 1 미착수·Phase 0 종료 후 중단을 유지한다. 이번 후속 변경은 미커밋이다.

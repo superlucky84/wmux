@@ -754,6 +754,12 @@ Phase 0에서 Go·Bubble Tea 실증 화면을 구현하고 자동 편집 상태 
 
 ## 9. 현재 단계와 다음 작업
 
+2026-11-20 Codex queue 접수 후속 범위: `868cace`·clean/원격 1커밋 앞에서 저장된 0.169.0 스키마와 동일 바이너리 hash를 확인했다. 자체 app-server/새 자체 thread에서 미실행 queue의 native queued ID·client ID·입력 hash·attempt/native/가입 세대 metadata와 전체 pagination을 엄격히 대조하고, 새 app-server에서 같은 ID만 재조회할 수 있는지 검사한다. queue/start·turn/start/steer·shell·모델/provider 제출은 하지 않는다. 모델 provider는 소유 loopback 거절 서버로 고정하고 hooks는 자식/요청에서 끈다. 조회 실패/빈 목록/충돌은 원래 제출을 재전송하지 않고 보류한다. 미실행 queue 조회를 실행 후 receipt·일반 재접속/멱등성/업무 완료로 확대하지 않는다. RQ-14, RQ-29, RQ-34, RQ-35, IC-09, IC-15, M-10, M-31.
+
+관측에 따른 후속 제한: 별도 headless 서버에서도 queue/start 호출 없이 한 항목의 native turn이 시작·종료됐다. pending 목록의 부재는 미접수나 재전송 허가가 아니다. 원본을 미검증으로 보존하고 새 제출 없이 같은 자체 보관 thread의 기록/입력 hash만 읽어 대조한다. 실행된 항목의 clientId 재관측과 native queued ID의 영속 조회·중복 제거를 구분한다.
+
+Codex queue 부분 결과: [0.169.0 자체 관측](DESIGN.md#55-codex-queue-id와-보관-기록의-부분-대조)은 add 응답 두 개의 native ID/입력/metadata와 살아 있는 목록의 한 항목을 대조했다. 첫 항목은 queue/start RPC 없이 자동 소비됐고 새 서버의 같은 보관 thread에서 clientId/입력 hash·interrupted turn으로 재관측했다. 보관 후 queue/list는 -32600으로 거절돼 두 raw는 unverified로 보존한다. pending 복구/queued ID 영속 조회·멱등성·일반 완료는 미검증이고 M-10 전체 합격이 아니다. 새 단위 23개 통과·등록 시도 2개/자동 turn 1개와 provider/답변 추가 0개를 구분한다. [후속 대조](evidence/phase0/codex-queue-receipt-summary-current.json).
+
 2026-11-20 서비스 지원 근거 정리: `b7faeac` 저장점의 기존 native 원본과 검사 소스만 읽어 전달/접수 ID·답변 결합·재접속 receipt·멱등성·상태 경합·논리적 완료·관측 재동기화를 구분한다. 각 근거의 버전/프로세스/실행 범위를 유지하고, 새 metadata/hook 성공을 이전 모델 전달 검증과 합쳐 현재 버전의 지원으로 올리지 않는다. 단일 전달 ID가 보인 것과 중복 제거/재시작 조회 지원도 구분한다. 추가 native 실행·모델 입력/전송·계정/설정 변경은 하지 않는다. RQ-03, RQ-06, RQ-13, RQ-14, RQ-22, RQ-29, RQ-34, RQ-35, IC-15, M-31.
 
 지원 근거 부분 결과: [서비스별 표](DESIGN.md#54-서비스별-지원-근거와-남은-관문)는 18개 보존 보고서/검사 소스 4개를 대조해 30항목을 제한 14개·미검증 16개로 구분했다. Codex queue의 clientId/답변 결합과 재접속 receipt/멱등성, Claude live peer receipt와 shell-only 재개, Antigravity의 marker/trajectory 결합과 native 구조화 ID를 구분한다. 새 버전/hook metadata·자체 DB 계약을 native 자동 전달/일반 업무 완료로 올리지 않으며 IC-15/IC-03과 제품 운영 판정은 미결이다. 새로운 입력/전송 0개, 원본 실패/부분 성공은 보존한다. [근거](evidence/phase0/provider-support-current.json).

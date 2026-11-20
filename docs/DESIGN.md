@@ -278,6 +278,10 @@ Phase 0의 별도 `probe codex-shared`는 이미 실행 중인 daemon의 `versio
 
 ### 5.4. 서비스별 지원 근거와 남은 관문
 
+2026-11-20 Codex 추가 실증 계획: 새 `spikes/participation/codex_queue_receipt.py`와 probe에서 새 자체 thread/검증한 요청만 허용한다. add 응답의 nonempty native queued ID와 clientUserMessageId·입력·exact metadata를 고정하고 queue/list의 모든 페이지에서 같은 자료를 대조한다. cursor 누락/반복·중복/상충 ID·대상/입력/hash/attempt/세대 불일치는 보류하며 empty/not found는 미접수 확정이 아니다. 새 자체 app-server의 같은 thread ID 조회는 원래 add를 반복하지 않는다. 자체 응답/목록의 정규화·오류/페이지 경계를 단위 검사한 뒤 명시 opt-in으로 native 미실행 queue를 확인한다. 모델은 소유 거절 endpoint, hooks는 프로세스/요청에서 비활성화하고 공유 daemon/전역 config·HOME/CODEX_HOME을 유지한다. 실제 inference route가 생기거나 대상 결합이 달라지면 중단한다. native ID를 검증한 자기 항목만 삭제/자기 thread만 archive하며 수신/정리 실패도 보존한다. 이 관측은 살아 있는 사용자 TUI·실행된 입력/응답 유실·native 멱등성·일관된 관측 cursor·제품 복구를 증명하지 않는다. M-10, M-31.
+
+실제 경계 발견: 첫 native 실행은 add 응답 두 개의 ID/입력/metadata를 확인했지만 queue/start 호출 없이 turn/started와 turn/completed를 각각 하나 관측했고 목록에는 한 개만 남았다. 소유 거절 endpoint의 inference 요청은 0개다. 첫 항목의 delete=false는 원본 미검증/정리 오류로 보존한다. 두 번째 항목 삭제·자기 thread archive·자식/서버 종료 후, 새 read-only probe가 그 보고서의 같은 thread ID만 thread/read·turns/list·queue/list로 대조한다. start/resume/add/delete/turn·재제출을 허용하지 않고, native clientId와 원본 입력 hash를 현재 pending 목록/보관된 turn에 구분해 연결한다. pending 부재를 미접수로 해석하지 않으며 실제 turn 상태/오류는 최소 필드/hash만 기록한다. 원본의 미실행 전제는 성립하지 않았고 후속 읽기가 이를 성공으로 덮어쓰지 않는다. 이 결과는 권한 있는 기존 TUI나 native 멱등성·논리적 완료의 근거가 아니다.
+
 2026-11-20, `b7faeac` 저장점에서 [기존 근거 감사](evidence/phase0/provider-support-current.json)를 수행했다. provider 관련 관측·재생·감사/합성 socket 기록 16개와 공통 DB 계약 2개, 검사 소스 4개를 읽었으며 새 CLI/모델·metadata·RPC·전송을 실행하지 않았다. 아래 표는 보존된 실행 범위의 판정이며 현재 설치된 CLI를 다시 인증한 결과가 아니다. `제한`은 명시한 자체 fixture 경로에서 확인한 부분 근거(`limited`), `미검증`은 그 기능을 입증하지 못한 상태(`unknown`)다. 미검증을 기능 부재/미지원으로 바꾸지 않는다. 30개 셀 중 제한 14개·미검증 16개라는 수치는 진행률이 아니다.
 
 | 근거의 버전·범위 | 확인한 경계 |
@@ -301,7 +305,7 @@ Phase 0의 별도 `probe codex-shared`는 이미 실행 중인 daemon의 `versio
 | 누락을 복구하는 일관된 snapshot/cursor | 미검증 | 미검증 | 미검증 |
 | 모델 실행 없는 자체 참여용 연결 | 제한: 0.167.2 shell 결합/의도 | 제한: shell·명시 재개/새 가입 세대 | 미검증: hook/CID 관측은 인증된 RPC 연결이 아님 |
 
-Codex의 `thread/queue/list`는 현재 probe의 허용 목록에 있지만 직접 호출/성공 관측은 없다. allowlist를 receipt 조회 성공으로 바꾸지 않는다. native `queuedSubmission.id`를 파싱하는 코드는 있으나 자동 시작 성공 보고서에 그 ID가 보존되거나 항상 비어 있지 않다고 검사된 근거는 없다. 공유 probe의 ID 검사는 `queue/start` fallback에 한정된다. 입증한 `clientId` 결합을 queued ID의 영속 대조·같은 key 재제출의 중복 제거로 확대하지 않는다.
+이 감사 시점의 `internal/probe/codexlive.go`에서 `thread/queue/list`는 허용 목록에 있지만 직접 호출/성공 관측은 없다. allowlist를 receipt 조회 성공으로 바꾸지 않는다. 당시 native `queuedSubmission.id`를 파싱하는 코드는 있으나 자동 시작 성공 보고서에 그 ID가 보존되거나 항상 비어 있지 않다고 검사된 근거는 없다. 공유 probe의 ID 검사는 `queue/start` fallback에 한정된다. 입증한 `clientId` 결합을 queued ID의 영속 대조·같은 key 재제출의 중복 제거로 확대하지 않는다. 이후 별도 0.169.0 probe의 add/list·보관 기록 부분 관측은 5.5절이며 이 감사의 source/hash를 덮어쓰지 않는다.
 
 Claude의 live receipt는 같은 session·origin.msg_id·verifiedPeerPid에 결합된 native user UUID이며 EOF는 접수가 아니다. 최근 명시 재개 실증은 shell-only여서 예전 peer receipt를 재개 뒤 대조한 검사가 아니다. 질문/정확한 일회 권한 승인 중 peer의 현재 turn 흡수는 해당 경로의 부적격 근거로 유지한다. 원본에 결합된 답변 하나를 독립 원본/peer 완료 두 개로 세지 않는다. 합성 socket의 마지막 상태 읽기 뒤 waiting 전환은 native 원자적 조건부 전송의 존재/부재 판정이 아니다.
 
@@ -310,6 +314,21 @@ Antigravity helper의 종료 0만으로 접수를 확정하지 않는다. comman
 현재 근거로 세 서비스 모두 일반 자동 전달의 출시 자격을 확정하지 않는다. 이전 `candidate`/`fixture_candidate`와 부분 성공은 보존한다. 정보 부족 시 보류·결과 불명 자동 재전송 금지·waiting 자동 전달 보류는 기존 설계의 적용이며, 새 제품 기능을 끄거나 세 서비스 지원 요구를 축소한 결정이 아니다. 명시 사용자 완료 처리도 작업/답변에 결합된 후속 설계 후보로 남고 구현된 UI/완료 권한으로 표시하지 않는다. native cursor가 없더라도 향후 검증한 일관된 snapshot 재동기화를 대안으로 검토할 수 있으며, 자체 fixture의 연속 순번을 backend의 필수 제공 기능으로 단정하지 않는다.
 
 남은 관문은 Codex의 queued ID 보존/자체 thread 재접속 대조·상태 경계, Claude의 자체 재개 뒤 peer receipt/독립 전달 조건, Antigravity의 동일 TUI에서 모델 없는 인증 결합과 실제 지원 범위 판단이다. 공통으로 명시 작업/답변의 완료 권한과 일관된 관측 재동기화가 필요하다. 이미 확인한 waiting 흡수·project 자기 신뢰 거절·hook 연결 필드 부재를 같은 조건으로 반복하지 않는다. IC-15/IC-03은 미결이며 세부 실행/현재 ledger·문서 해시는 [후속 대조](evidence/phase0/provider-support-summary-current.json)를 따른다. M-02, M-04, M-07, M-10, M-31.
+
+### 5.5. Codex queue ID와 보관 기록의 부분 대조
+
+2026-11-20 `868cace`의 clean 저장점(원격보다 1커밋 앞)에서 같은 0.169.0 바이너리 hash와 이전 스키마의 config anchor 세 개를 확인했다. 버전 업그레이드에 따른 기존 검사의 반복이 아니다. `codex_queue_receipt.py`는 add 응답의 nonempty native queued ID·client ID·입력과 exact attempt/native/가입 세대/hash metadata를 대조한다. 전체 페이지의 중복/상충 ID·잘못된 입력/metadata·cursor 누락/반복·시간 초과는 보류한다. pending 목록은 일관된 event cursor나 과거 접수 전체 목록이 아니다. 정규화/범위 검사 18개와 후속 읽기 전용 검사 5개가 통과했고 이전 참여 75개는 재실행하지 않았다.
+
+| 실제 관측 | 확인한 것과 남긴 한계 |
+| --- | --- |
+| [첫 native 실행](evidence/phase0/codex-queue-receipt-current.json) | add 두 응답의 native ID·client ID·원문/metadata 일치, 서로 다른 queued ID를 저장했다. headless에서도 queue/start·turn/start RPC 없이 turn/started와 turn/completed가 각각 하나 발생했다. 목록 한 페이지에는 두 번째 항목만 남아 전체 pending 복구 검사는 미확인이다. |
+| 자기 항목 정리 | 첫 ID의 delete=false, 두 번째 ID의 delete=true와 자기 thread archive를 관측했다. 원본 status=unverified/cleanup_complete=false는 그대로 보존한다. native 프로세스·소유 HTTP 서버 종료와 임시 경로/전역 설정·공유 daemon 보존은 별도 확인했다. |
+| [같은 보관 thread의 새 서버 읽기](evidence/phase0/codex-queue-receipt-diagnostic-current.json) | start/resume/add/delete/archive 없이 같은 thread metadata와 첫 clientId/원래 입력 hash를 다시 읽었다. turn 상태는 interrupted·userMessage 하나이며 native queued ID는 새 history의 필드가 아니라 원래 add 응답과 연결한 값이다. |
+| 새 서버의 pending 조회 | queue/list는 -32600으로 거절됐다. 거절의 원문은 hash만 남겼으며 pending empty/미접수로 판정하지 않는다. 후속 raw도 status=unverified다. 처음 계획의 “미실행 queue를 유지한 채 재시작 대조” 단계는 완료하지 않았다. |
+
+두 native 실행의 소유 거절 서버 요청은 GET /v1/models 총 3개, inference/unknown 경로는 0개였다. 외부 provider 입력/실제 모델 답변 추가는 0개이며 native queue 등록 시도/검증된 add 응답 2개·자체 자동 turn 1개는 별도로 센다. 이 값을 전체 HTTP 모델 요청 수로 해석하지 않는다. 이미 확인한 접수 불명 입력을 다시 보내지 않았고 후속은 initialize/read/turns list/queue list만 호출했다.
+
+확인한 지원은 0.169.0 자체 headless add 응답의 ID·입력/metadata 결합과 새 서버에서 중단된 자기 입력의 clientId/hash 재관측이다. native 대기열 전체의 재시작 유지·실행 후 영수증/queued ID 영속 조회·멱등성·일관된 snapshot/cursor·기존 사용자 TUI/초안·일반 논리적 완료는 미검증이다. 5.4절의 일반 복구/출시 자격을 승격하지 않는다. 목록 부재나 delete=false를 재제출 근거로 쓰지 않으며, headless queue add를 실행 없는 metadata 동작으로 취급하지 않는다. [최신 source/원본·집계 대조](evidence/phase0/codex-queue-receipt-summary-current.json). M-10, M-31.
 
 ## 6. 세션 초대·제외·실행
 

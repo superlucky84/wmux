@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "status": "queue_ack_and_archived_input_partially_verified_pending_recovery_unverified",
+  "baseline_commit": "868cacee7d7205160961076b5bf5dc1b24d2ba13",
+  "committed_baseline_ahead_of_origin_by": 1,
+  "source_sha256": {
+    "spikes/participation/codex_queue_receipt.py": "4f0d487fa76cfe6c8b6eb1777f0199da6d5a52fdaf8504e27f82fb6129f33f8e",
+    "spikes/participation/codex_queue_receipt_probe.py": "a7acf5105a2627519de88f53f709b1e838dcdb7982b8686b6f6d775acccccd2b",
+    "spikes/participation/codex_hooks_probe.py": "c19af47f04656a4ae2f8393c276cdbb76e75c1f773b63720424655e2826e3dbf",
+    "spikes/participation/binding.py": "33a710c2b4aaee26024deb5f5f2419d4b5e03efd5027ab418346f03439d2d47d",
+    "spikes/participation/probe.py": "d32a5c621f35204de6ed8d844ca6484fe85dae55fc4fcf8e9faba9756fbdf084",
+    "spikes/participation/codex_queue_receipt_diagnostic.py": "bec8ebc5f1c9f9df189642c2b3f3a636d43574035832118070949352b9e807d5",
+    "spikes/participation/test_codex_queue_receipt.py": "8d31bd2f136845416b4ea2fd0adbdb5ff7a84e0ee281feda46d09ef62cafc56c",
+    "spikes/participation/test_codex_queue_receipt_diagnostic.py": "8d65178c3b3febb0235c277736b8308c5a2c03a670e30b6dc1d178f1fd9170cc"
+  },
+  "evidence_sha256": {
+    "docs/evidence/phase0/codex-queue-receipt-current.json": "7d02ac08904f2537c16d681169d48fd96e013b091ae2becca4b94573b9eecd80",
+    "docs/evidence/phase0/codex-queue-receipt-diagnostic-current.json": "aaa8e8117f3f30179fae64acd532b8f5d151aeef760156e92fd732ec5e802ad9",
+    "docs/evidence/phase0/resume-input-ledger-current.json": "c112a1e3c97f5f02e358c81b8b19e715fd76e23a22acd38eecf85e0b7dbe7cb7",
+    "docs/evidence/phase0/codex-queue-receipt-unit-current.json": "045d28607d8ff2b35922d142b56eb2aefd7bf903ad39497d0d0c8bb96719813f",
+    "docs/evidence/phase0/codex-queue-receipt-unit-current.txt": "9f0b7b7356350877dfcb7a92c86b16d30a30576833b1e399cccecef54750b721",
+    "docs/evidence/phase0/codex-queue-receipt-diagnostic-unit-current.json": "bb071cbd1f93f60ea11d43b9d7469e0c830806dcf1d4e6d6510e72aafa72688e",
+    "docs/evidence/phase0/codex-queue-receipt-diagnostic-unit-current.txt": "e8d792f0cba804aef2f09547c1a0b5e36cdf1baa8af937000020222e53b7aff9"
+  },
+  "documents_sha256": {
+    "docs/REQUIREMENTS.md": "cf739304f99587b5b42969c4e56db47562beadd5e2386adeaa818e508a07111d",
+    "docs/DESIGN.md": "fe24da6c4a702e0d78bc9bdf82ec2bb5412f102556d6ea7b34bbc1e0926746f7",
+    "docs/IMPLEMENT.md": "8cd21a4c88c35a6afff49d3f1f7ea4f20b952dea9aeba614e62983e2c5a2e795",
+    "docs/MANUAL_TEST_CHECKLIST.md": "3f17469641c84797865790fa72e9703eeb3990baf9c4149048d5c3a5976f75fb",
+    "docs/evidence/phase0/RESULTS.md": "a75bacdfc223bec673a0f2163c67ded3fdcd26a758b4e750d7ad45bd7270a143"
+  },
+  "schema_sha256": {
+    "ThreadQueueAddParams.json": "240db55be5b3f82f85ee5392c1515f34aa3987e81ab817381f7271cbb8c9434d",
+    "ThreadQueueAddResponse.json": "692d4b31515d03823a451d966b3340b81815c4fbf0b34e4f0b3a2c7da95fd7f7",
+    "ThreadQueueListParams.json": "b4c889089eee8a0f785ff85e0128a4d3f347353870fa848221096a472223773b",
+    "ThreadQueueListResponse.json": "d99b8f148e5551e9a0c9cce9df73ca6c51486b1e184940ea0adb0c2bc66b2081",
+    "ThreadQueueDeleteParams.json": "35d17cc17897a7f560250d0148ec9df0482ba3d33bdcca039dde8391d3b4edbe",
+    "ThreadQueueDeleteResponse.json": "5983c0a94e89f93340caecfe96e16d8f535edca39142920bc0ba60ec90a52919",
+    "ConfigReadParams.json": "257c54a423b47c1d209ff1076765a1564d82322fd5161670fd489a2874de1bac",
+    "ConfigBatchWriteParams.json": "d092c4412237735cdc9516b396ab1445f079e956cc10271be7c53f0d0e1e650e",
+    "ConfigWriteResponse.json": "1d690287d9e8a0c552f664038d3810dfc3903ec8042eb2c0f772856414f59954"
+  },
+  "same_binary_and_saved_config_schema_anchors": true,
+  "unit_tests": {
+    "new_receipt_and_scope": 18,
+    "new_readonly_diagnostic": 5,
+    "total": 23,
+    "prior_75_rerun": false
+  },
+  "native": {
+    "validated_add_responses": 2,
+    "distinct_queued_ids": 2,
+    "exact_input_metadata_bound": true,
+    "live_pending_records_seen": 1,
+    "native_turn_started_without_start_rpc": 1,
+    "native_turn_completed_notification": 1,
+    "planned_unstarted_queue_restart_stage_reached": false,
+    "readonly_archived_client_and_original_input_reobserved": 1,
+    "archived_turn_status": "interrupted",
+    "archived_turn_item_types": [
+      "userMessage"
+    ],
+    "history_native_queued_id_field_reobserved": false,
+    "readonly_queue_list_rpc_code": -32600,
+    "pending_empty_after_archive_verified": false,
+    "first_raw_status": "unverified",
+    "diagnostic_raw_status": "unverified",
+    "original_raw_flags_unchanged": true
+  },
+  "cleanup": {
+    "first_raw_cleanup_complete": false,
+    "diagnostic_cleanup_complete": true,
+    "known_second_item_deleted": true,
+    "own_thread_archived": true,
+    "own_temporary_root_absent": true,
+    "owned_private_app_server_processes_waited_and_exited": 2,
+    "owned_http_servers_stopped": true,
+    "historical_pids_not_probed_after_possible_reuse": true,
+    "global_settings_binary_and_shared_daemon_preserved": true
+  },
+  "input_ledger": {
+    "native_queue_registrations": 2,
+    "native_automatic_interrupted_turns": 1,
+    "additional_provider_inputs": 0,
+    "additional_ended_replies": 0,
+    "cumulative_provider_inputs": 54,
+    "cumulative_ended_replies": 47,
+    "local_models_get_requests": 3,
+    "local_inference_or_unknown_requests": 0,
+    "unknown_input_replayed": false,
+    "http_model_requests_globally_measured": false
+  },
+  "unverified": [
+    "pending queue restart preservation",
+    "durable native queued ID lookup",
+    "generic executed-input receipt recovery",
+    "native idempotency",
+    "consistent snapshot/event cursor",
+    "live user TUI and draft preservation",
+    "general logical completion"
+  ],
+  "python39_ast_checked_files": 5,
+  "documentation": {
+    "local_link_paths_checked": 416,
+    "referenced_ids_defined": 175,
+    "M10_M31_IC15_not_marked_complete": true,
+    "phase0_in_progress": true,
+    "phase1_started": false
+  },
+  "git_diff_check_clean": true,
+  "prior_native_and_store_tests_rerun": false,
+  "postflight_reran_tests_or_native": false,
+  "changes_committed": false
+}

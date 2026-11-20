@@ -1,0 +1,23 @@
+test_add_barrier_is_set_before_transport_failure (test_codex_queue_receipt.QueueRPCScopeTests.test_add_barrier_is_set_before_transport_failure) ... ok
+test_binding_requires_exact_provider_cwd_and_native_id (test_codex_queue_receipt.QueueRPCScopeTests.test_binding_requires_exact_provider_cwd_and_native_id) ... ok
+test_changed_add_payload_is_blocked_before_write (test_codex_queue_receipt.QueueRPCScopeTests.test_changed_add_payload_is_blocked_before_write) ... ok
+test_forbidden_methods_never_reach_transport (test_codex_queue_receipt.QueueRPCScopeTests.test_forbidden_methods_never_reach_transport) ... ok
+test_thread_creation_is_single_and_has_hooks_disabled (test_codex_queue_receipt.QueueRPCScopeTests.test_thread_creation_is_single_and_has_hooks_disabled) ... ok
+test_unowned_thread_and_queue_delete_are_blocked (test_codex_queue_receipt.QueueRPCScopeTests.test_unowned_thread_and_queue_delete_are_blocked) ... ok
+test_add_receipt_preserves_native_id_and_exact_binding (test_codex_queue_receipt.QueueReceiptTests.test_add_receipt_preserves_native_id_and_exact_binding) ... ok
+test_add_rejects_empty_native_id_wrong_client_input_and_unknown_fields (test_codex_queue_receipt.QueueReceiptTests.test_add_rejects_empty_native_id_wrong_client_input_and_unknown_fields) ... ok
+test_add_rejects_missing_metadata_and_each_changed_binding_field (test_codex_queue_receipt.QueueReceiptTests.test_add_rejects_missing_metadata_and_each_changed_binding_field) ... ok
+test_all_pages_bind_both_ids_and_never_submit (test_codex_queue_receipt.QueueReceiptTests.test_all_pages_bind_both_ids_and_never_submit) ... ok
+test_attempt_rejects_invalid_ids_epoch_and_input (test_codex_queue_receipt.QueueReceiptTests.test_attempt_rejects_invalid_ids_epoch_and_input) ... ok
+test_duplicate_client_or_native_identity_across_pages_is_rejected (test_codex_queue_receipt.QueueReceiptTests.test_duplicate_client_or_native_identity_across_pages_is_rejected) ... ok
+test_empty_and_incomplete_results_are_not_non_acceptance (test_codex_queue_receipt.QueueReceiptTests.test_empty_and_incomplete_results_are_not_non_acceptance) ... ok
+test_empty_intermediate_page_is_followed_until_explicit_end (test_codex_queue_receipt.QueueReceiptTests.test_empty_intermediate_page_is_followed_until_explicit_end) ... ok
+test_page_item_and_scope_bounds_stop_before_more_calls (test_codex_queue_receipt.QueueReceiptTests.test_page_item_and_scope_bounds_stop_before_more_calls) ... ok
+test_timeout_is_not_retried_or_translated_to_empty (test_codex_queue_receipt.QueueReceiptTests.test_timeout_is_not_retried_or_translated_to_empty) ... ok
+test_unknown_end_missing_data_and_repeated_or_bad_cursor_hold (test_codex_queue_receipt.QueueReceiptTests.test_unknown_end_missing_data_and_repeated_or_bad_cursor_hold) ... ok
+test_wrong_native_id_and_unowned_or_malformed_client_are_rejected (test_codex_queue_receipt.QueueReceiptTests.test_wrong_native_id_and_unowned_or_malformed_client_are_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 0.001s
+
+OK

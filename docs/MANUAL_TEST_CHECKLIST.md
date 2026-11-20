@@ -178,6 +178,10 @@ Refs: RQ-10, RQ-18, RQ-22, RQ-37, UC-20
 
 ### M-10. 여러 대기 항목과 재시작·결과 불명 복구
 
+- 2026-11-20 Codex 추가 계획: 자체 app-server의 미실행 queue add 응답/전체 페이지에서 native queued ID·client ID·입력 hash·exact metadata를 대조한다. 새 서버에서 원래 thread/ID만 조회하고 조회 실패/빈 목록을 재제출 근거로 쓰지 않는다. 잘린/중복/상충 응답·cursor 누락/반복·잘못된 대상/attempt/세대/입력은 보류한다. queue/start/turn·외부 모델 호출 0과 검증한 자체 항목 삭제/자체 thread archive·자원/설정 보존을 대조한다. 이 검사만으로 실행 후 접수 복구·멱등성·일반 M-10 합격을 선언하지 않는다. 관련 M-31.
+- 중간 결과: native add 응답 2개는 대조했지만 headless queue가 queue/start 없이 한 항목을 소비해 미실행 queue 유지/재시작 검사는 미검증이다. 원본 unverified/delete=false를 보존한다. 후속은 같은 자체 보관 thread의 clientId/입력 hash/turn 상태와 pending 목록만 읽고 start/resume/add/delete/turn 없이 대조하며 빈 목록을 미접수로 보지 않는다.
+- 2026-11-20 후속 결과: 자체 parser/범위 18개·읽기 전용 5개가 통과했다. [첫 raw](evidence/phase0/codex-queue-receipt-current.json)는 add ID/입력/metadata 2개를 확인했지만 자동 소비로 live pending이 1개여서 unverified다. 첫 delete=false/두 번째 삭제와 자기 thread archive를 구분한다. [새 서버 읽기](evidence/phase0/codex-queue-receipt-diagnostic-current.json)는 같은 첫 clientId/입력 hash와 interrupted turn을 확인했으나 queue/list -32600으로 전체 unverified다. 재등록/turn RPC·외부 모델 없이 GET /v1/models 3개만 관측했다. pending 부재/미접수·native queued ID 영속/멱등성/논리적 완료는 확정하지 않으며 두 실패 flag를 보존한다. [후속 대조](evidence/phase0/codex-queue-receipt-summary-current.json).
+
 Refs: RQ-05, RQ-22, RQ-34, RQ-35, UC-18
 
 - [ ] 같은 대상의 여러 항목을 등록·수정·취소·재정렬한다. DB 저장과 외부 제출의 각 경계에서 테스트 데몬을 중단·재시작한다.

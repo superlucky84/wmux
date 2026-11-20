@@ -113,7 +113,9 @@
     "bound-completion-evidence-and-frozen-material-sqlite-contract",
     "delayed-duplicate-reversed-observations-and-gap-binding-holds",
     "completion-snapshot-material-transaction-rollback-and-reopen",
-    "read-only-provider-support-matrix-with-version-and-native-synthetic-boundaries"
+    "read-only-provider-support-matrix-with-version-and-native-synthetic-boundaries",
+    "codex-local-deny-provider-queue-ack-and-auto-consumption-boundary",
+    "codex-own-archived-interrupted-input-client-id-and-hash-read-only-reobservation"
   ],
   "http_model_request_count": "not_measured",
   "counters_are_inference_request_counts": false,
@@ -378,5 +380,43 @@
     "general_automatic_delivery_release_eligibility_established": false,
     "IC15_complete": false,
     "http_model_request_count": "not_measured_globally_no_provider_called_here"
+  },
+  "codex_queue_receipt": {
+    "baseline_commit": "868cace",
+    "reports": [
+      "codex-queue-receipt-current.json",
+      "codex-queue-receipt-diagnostic-current.json",
+      "codex-queue-receipt-unit-current.json",
+      "codex-queue-receipt-diagnostic-unit-current.json"
+    ],
+    "private_cli_version": "0.169.0",
+    "native_queue_registration_attempts": 2,
+    "validated_native_queued_add_responses": 2,
+    "native_auto_turn_started_notifications": 1,
+    "native_auto_turn_completed_notifications": 1,
+    "turn_start_rpc_calls": 0,
+    "queue_start_rpc_calls": 0,
+    "native_pending_records_seen": 1,
+    "archived_interrupted_input_client_id_and_hash_reobserved": 1,
+    "native_pending_queue_restart_recovery_verified": false,
+    "pending_empty_after_archive_verified": false,
+    "native_idempotency_verified": false,
+    "native_queued_id_reobserved_in_history": false,
+    "logical_completion_verified": false,
+    "first_raw_status": "unverified",
+    "first_raw_cleanup_complete": false,
+    "diagnostic_raw_status": "unverified",
+    "owned_private_app_server_processes_waited": 2,
+    "local_models_get_requests": 3,
+    "local_inference_or_unknown_requests": 0,
+    "new_unit_tests_passed": 23,
+    "prior_participation_75_rerun": false,
+    "additional_confirmed_provider_fixture_inputs": 0,
+    "additional_ended_replies": 0,
+    "retry_of_unknown_provider_delivery": 0,
+    "diagnostic_queue_add_attempts": 0,
+    "http_model_request_count": "not_measured_globally; scoped loopback routes recorded",
+    "counter_scope": "2 native queue registrations and 1 automatic interrupted native turn are separate from provider/model inference inputs; local-only denied provider, no inference route",
+    "scope": "headless owned thread; original pending recovery precondition failed; later archived input read is partial and does not overwrite raw unverified flags"
   }
 }

@@ -1,0 +1,10 @@
+test_all_writes_and_unowned_reads_are_blocked (test_codex_queue_receipt_diagnostic.QueueReadOnlyTests.test_all_writes_and_unowned_reads_are_blocked) ... ok
+test_changed_hash_unowned_client_duplicate_turn_and_excess_history_rejected (test_codex_queue_receipt_diagnostic.QueueReadOnlyTests.test_changed_hash_unowned_client_duplicate_turn_and_excess_history_rejected) ... ok
+test_missing_client_id_remains_unbound (test_codex_queue_receipt_diagnostic.QueueReadOnlyTests.test_missing_client_id_remains_unbound) ... ok
+test_only_fixed_metadata_and_bounded_page_reads_reach_transport (test_codex_queue_receipt_diagnostic.QueueReadOnlyTests.test_only_fixed_metadata_and_bounded_page_reads_reach_transport) ... ok
+test_reobserved_client_and_hash_do_not_claim_native_queued_id_in_history (test_codex_queue_receipt_diagnostic.QueueReadOnlyTests.test_reobserved_client_and_hash_do_not_claim_native_queued_id_in_history) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.000s
+
+OK

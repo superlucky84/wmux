@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "returncode": 0,
+  "sources_sha256": {
+    "spikes/participation/codex_queue_receipt.py": "4f0d487fa76cfe6c8b6eb1777f0199da6d5a52fdaf8504e27f82fb6129f33f8e",
+    "spikes/participation/codex_queue_receipt_probe.py": "a7acf5105a2627519de88f53f709b1e838dcdb7982b8686b6f6d775acccccd2b",
+    "spikes/participation/test_codex_queue_receipt.py": "8d31bd2f136845416b4ea2fd0adbdb5ff7a84e0ee281feda46d09ef62cafc56c"
+  },
+  "output_file": "codex-queue-receipt-unit-current.txt",
+  "output_sha256": "9f0b7b7356350877dfcb7a92c86b16d30a30576833b1e399cccecef54750b721",
+  "python39_ast_checked": true
+}
