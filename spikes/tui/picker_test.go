@@ -86,8 +86,12 @@ func TestPickerPreservesDraftCursorFocusAndHistory(t *testing.T) {
 			press(m, tea.KeyTab)
 		}
 		line, column := m.input.Line(), m.input.Column()
-		m.logOffset = 2
-		historyEnd := len(m.entries) - m.logOffset
+		m.appendEntry(strings.Repeat("한글 기록과 English 한 행\n", 35))
+		press(m, tea.KeyPgUp)
+		if m.history.top == nil {
+			t.Fatal("could not scroll before opening the picker")
+		}
+		historyTop := *m.history.top
 		press(m, tea.KeyF3)
 		press(m, tea.KeyDown)
 		typeText(m, "/Codex")
@@ -106,7 +110,7 @@ func TestPickerPreservesDraftCursorFocusAndHistory(t *testing.T) {
 		if m.input.Focused() == listFocus || m.listFocus != listFocus {
 			t.Fatal("picker did not restore the original focus")
 		}
-		if len(m.entries)-m.logOffset != historyEnd {
+		if m.history.top == nil || *m.history.top != historyTop {
 			t.Fatal("picker or status update moved the history anchor")
 		}
 		for _, entry := range m.entries {

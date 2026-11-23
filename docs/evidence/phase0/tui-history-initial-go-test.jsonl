@@ -1,0 +1,9 @@
+{"Time":"2026-11-23T16:33:01.924617+09:00","Action":"start","Package":"github.com/superlucky84/wmux/spikes/tui"}
+{"Time":"2026-11-23T16:33:02.655164+09:00","Action":"run","Package":"github.com/superlucky84/wmux/spikes/tui","Test":"TestHistoryShowsLatestPreviewTailAndCanScrollWithinIt"}
+{"Time":"2026-11-23T16:33:02.655233+09:00","Action":"output","Package":"github.com/superlucky84/wmux/spikes/tui","Test":"TestHistoryShowsLatestPreviewTailAndCanScrollWithinIt","Output":"=== RUN   TestHistoryShowsLatestPreviewTailAndCanScrollWithinIt\n","OutputType":"frame"}
+{"Time":"2026-11-23T16:33:02.656594+09:00","Action":"output","Package":"github.com/superlucky84/wmux/spikes/tui","Test":"TestHistoryShowsLatestPreviewTailAndCanScrollWithinIt","Output":"    main_test.go:237: latest page should show the end of a long preview\n","OutputType":"error"}
+{"Time":"2026-11-23T16:33:02.656614+09:00","Action":"output","Package":"github.com/superlucky84/wmux/spikes/tui","Test":"TestHistoryShowsLatestPreviewTailAndCanScrollWithinIt","Output":"--- FAIL: TestHistoryShowsLatestPreviewTailAndCanScrollWithinIt (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-23T16:33:02.656619+09:00","Action":"fail","Package":"github.com/superlucky84/wmux/spikes/tui","Test":"TestHistoryShowsLatestPreviewTailAndCanScrollWithinIt","Elapsed":0}
+{"Time":"2026-11-23T16:33:02.65664+09:00","Action":"output","Package":"github.com/superlucky84/wmux/spikes/tui","Output":"FAIL\n","OutputType":"frame"}
+{"Time":"2026-11-23T16:33:02.657077+09:00","Action":"output","Package":"github.com/superlucky84/wmux/spikes/tui","Output":"FAIL\tgithub.com/superlucky84/wmux/spikes/tui\t0.732s\n","OutputType":"frame"}
+{"Time":"2026-11-23T16:33:02.657095+09:00","Action":"fail","Package":"github.com/superlucky84/wmux/spikes/tui","Elapsed":0.732}

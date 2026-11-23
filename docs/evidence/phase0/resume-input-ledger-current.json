@@ -509,5 +509,46 @@
     "dispatches": 0,
     "complete_native_observation_recovery_verified": false,
     "product_state_or_dispatch_executed": false
+  },
+  "manual_completion_confirmation": {
+    "baseline_commit": "3413b92",
+    "report": "manual-completion-current.json",
+    "fixture_scenarios": 33,
+    "same_scenarios_in_normal_and_race": true,
+    "additional_repeats_of_concurrent_case": 20,
+    "fixture_cases_with_one_confirmation_record": 8,
+    "fixture_cases_with_no_confirmation_record": 25,
+    "automatic_rule_material_with_missing_ordered_evidence": 0,
+    "scope": "test-only SQLite user confirmation of an exact answer while provider activity may be unknown; no native completion or automatic delivery authorization",
+    "native_cli_processes": 0,
+    "additional_confirmed_provider_fixture_inputs": 0,
+    "additional_ended_replies": 0,
+    "dispatches": 0
+  },
+  "provider_operating_defaults": {
+    "baseline_commit": "3413b92",
+    "report": "provider-operating-defaults-current.json",
+    "scope": "held defaults based on version-scoped retained observations and local fixtures",
+    "provider_defaults_reviewed": 3,
+    "providers_promoted_to_general_automatic_delivery": 0,
+    "native_cli_processes": 0,
+    "additional_confirmed_provider_fixture_inputs": 0,
+    "additional_ended_replies": 0,
+    "dispatches": 0,
+    "ic15_release_integration_verified": false
+  },
+  "tui_history_and_native_tmux_copy": {
+    "baseline_commit": "3413b92",
+    "report": "tui-history-current.json",
+    "native_tmux_version": "3.5a",
+    "native_tmux_fixture_cases_passed": 6,
+    "tui_top_level_tests_passed": 18,
+    "tui_subtests_passed": 25,
+    "copy_utf8_bytes": 25,
+    "ghostty_ime_tested": false,
+    "os_clipboard_tested": false,
+    "native_provider_cli_processes": 0,
+    "additional_confirmed_provider_fixture_inputs": 0,
+    "additional_ended_replies": 0
   }
 }

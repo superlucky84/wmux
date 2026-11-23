@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "status": "demo_history_and_native_tmux_copy_fixture_verified",
+  "baseline_commit": "3413b925c6ac11a3dc1be177e3da478d247526f0",
+  "scope": "demo preview history, wrapped screen rows and copy mode on an owned tmux server",
+  "tmux_version": "tmux 3.5a",
+  "rebuilt_binary": "bin/wmux-tui",
+  "binary_sha256": "942b9c25ed387ccfb02e88a89ca9f1d645114efc1037f83f6f0cd94f5d0f62ca",
+  "verification": {
+    "initial_long_preview_tail_failure_preserved": true,
+    "initial_tmux_copy_mismatch_preserved": true,
+    "normal_and_race_top_level_tests_each": 18,
+    "normal_and_race_subtests_each": 25,
+    "vet_passed": true,
+    "build_passed": true,
+    "native_tmux_cases": 6,
+    "copy_buffer_exact_utf8_bytes": 25,
+    "m13_overall_pass": false,
+    "ghostty_ime_tested": false,
+    "os_clipboard_tested": false,
+    "provider_inputs": 0,
+    "provider_responses": 0,
+    "local_markdown_link_targets_checked": 512,
+    "whitespace_checked": true
+  },
+  "source_sha256": {
+    "spikes/tui/history.go": "f47f8037743b8a29a3a4779381c8d987bda8fcaf34e3438154c839dfbfd06617",
+    "spikes/tui/main.go": "ac95650418007dfccc997b6b0b94a20174e2b025afd95bed6a88c4d3a586d1d3",
+    "spikes/tui/main_test.go": "5ed71ce88138c41553611e566edaa27e727361e6268e6a258a11c49237d60a1d",
+    "spikes/tui/picker_test.go": "95042e6ac3b3e974c0d1da9c9b7f6b4689e169453582e72510ca1763dc426ac6",
+    "spikes/tui/go.mod": "5be35fed26ede1576cfab751dbb3c1a9c95dd1ce9035445a9004fe79f9bc6251",
+    "spikes/tui/go.sum": "9b2bf0741b999964704ad3a3029861f366110194ba0bb236bde12a0b9ad70eb0",
+    "spikes/tmux/tui_history_probe.py": "499a69b262c2e430a6946937c09b1b4b81607242345d14f78bfb8a01917cc1fa"
+  },
+  "raw_reports_sha256": {
+    "tui-history-initial-go-test.jsonl": "5ba8514974597d80226273ad64cecdee05e867cb7aac8fec55ef739e05f1f3b7",
+    "tui-history-go-test.jsonl": "0ad6385e306589e96f4bb7098d4a7b47963b3a92012b89b955740b61f9531ec4",
+    "tui-history-race-go-test.jsonl": "d7b15531cf664ad8f90e5087456582e06e1e3ec92840778ab23a694b50596eea",
+    "tui-history-tmux-initial-current.json": "ed515d7eb6e7eb62add8debe24c94e06099fdcb7294b0271c3bbdfb3e2df95c1",
+    "tui-history-tmux-current.json": "913e47b8be0fc2e87aacbca182b34e399fd74ac8b6df2d4819d5572249ca2598"
+  },
+  "documents_sha256": {
+    "docs/REQUIREMENTS.md": "166d009efd7fec67e4d2a1d7e4b556ae2741740e6204eca6d39d38862d688a4e",
+    "docs/DESIGN.md": "9c019e02979f9529d821b72fb696d7c228ce802374523c7ad96d11734cb7ce54",
+    "docs/IMPLEMENT.md": "bf82559c461b162762c9c3d783a11b1b813fe85a068831938496b4a7ba9a2eff",
+    "docs/MANUAL_TEST_CHECKLIST.md": "4d061ec87ae8487dce2c196be97794d11beaaff20b188826554bd4bf65152711",
+    "docs/evidence/phase0/RESULTS.md": "85d5392fc0b17d7027336614655107de81942333ccdae170e50679faa636d537"
+  },
+  "ledger_sha256": "1e3045cd20fcd5e8aa0a73962940d4b85a41c2ddec135cc748108c11064d1e5e"
+}

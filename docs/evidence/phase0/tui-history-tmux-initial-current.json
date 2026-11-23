@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "status": "unverified",
+  "fixture_only": true,
+  "cases": {
+    "latest_long_preview_tail": {
+      "labels_visible": 16
+    },
+    "page_up_inside_one_preview": {
+      "first_visible": "WMUX_ROW_27 한글 복사",
+      "copied_row": "WMUX_ROW_28 한글 복사"
+    }
+  },
+  "tmux_version": "tmux 3.5a",
+  "binary_sha256": "942b9c25ed387ccfb02e88a89ca9f1d645114efc1037f83f6f0cd94f5d0f62ca",
+  "source_sha256": "62f13a03c0d23725fa4892208186656767621f9241722d606d890e3b1749efdc",
+  "os_clipboard_tested": false,
+  "ghostty_ime_tested": false,
+  "provider_submissions": 0,
+  "temporary_root": "/private/tmp/wmux-history-zzl7m6ii",
+  "fixture_pids": [
+    84579,
+    84580
+  ],
+  "copied_buffer_sha256": "e3e7a7180f67f37248875bcec5572819606853c0d58901c6d6d4aad6b2c8f671",
+  "reason": "copied_tmux_buffer_does_not_match_selection",
+  "temporary_root_removed": true
+}

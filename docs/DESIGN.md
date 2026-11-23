@@ -23,7 +23,7 @@ worktree와 인계 묶음은 다음 단계, 합류 조건·템플릿·메인 교
 | --- | --- | --- |
 | [x] IC-01 | ccmux 없는 독립 제품을 현재 구현의 기본안으로 선택한다. | 사용자 구현 진행 요청 아래 권장안을 적용한 설계 선택. 배포·예약·공유 정책을 직접 소유한다. DC-30, M-01, M-20. |
 | [x] IC-02 | 기존 CLI·인증을 기본 경로로 사용하고 별도 API는 확장 후보로 둔다. 미로그인·확인 불가는 상태와 조치를 안내한다(10.1절). | 2026-11-04 사용자 확정(RQ-43, DC-44). 사용자 환경의 CLI 인증으로 Codex stdio 메타데이터 조회를 확인했다. 모델 작업 실행 검증은 별도다. DC-23, DC-26, M-01, M-02, M-33. |
-| [ ] IC-03 | Go + Bubble Tea/Bubbles/Lip Gloss + SQLite를 기본 후보로 둔다. modernc.org/sqlite v1.61.1의 CGo 비활성 실행·복구/동시성·두 대상 cross compile과 Ghostty의 한글 조합/F3/붙여넣기/크기 변경 사용자 확인을 기록했다. 복사/스크롤·실제 제품 UX·전체 배포 환경 판정은 남았다. | 전체 기술 선정 완료로 표시하지 않는다. DC-16, M-13, M-20. |
+| [ ] IC-03 | Go + Bubble Tea/Bubbles/Lip Gloss + SQLite를 기본 후보로 둔다. modernc.org/sqlite v1.61.1의 CGo 비활성 실행·복구/동시성·두 대상 cross compile, Ghostty의 이전 사용자 확인, tmux 3.5a의 데모 스크롤과 로컬 버퍼 복사를 기록했다. | 수정본 Ghostty의 조합 중 표시·OS 클립보드·제품 UX·배포 환경 검증을 추적한다. DC-16, M-13, M-20. |
 | [x] IC-04 | TUI·명령 클라이언트, 로컬 관제 데몬, 서비스 어댑터, 메인 에이전트 실행부를 분리한다. | 메인 AI 장애와 화면 종료가 예약 실행부를 끊지 않게 한다. DC-23, M-11, M-12. |
 | [x] IC-05 | tmux pane과 네이티브 대화 ID를 별도로 식별하고 결합을 검증한다. | pane 번호 재사용을 다른 대화에 대한 지시로 오인하지 않는다. DC-05, M-02, M-18. |
 | [x] IC-06 | 응답 종료·대기·실패와 논리적 작업 완료를 구분한다. | 완료되지 않은 작업의 답변이 후속 작업으로 전달되는 일을 막는다. DC-07, DC-25, M-07. |
@@ -35,7 +35,7 @@ worktree와 인계 묶음은 다음 단계, 합류 조건·템플릿·메인 교
 | [x] IC-12 | 제외는 관제 연결 해제이며 작업 종료와 구분한다. 이전 예약은 보류하고 재초대만으로 자동 재개하지 않는다. | 원래 세션 사용과 미처리 지시의 가시성을 보존한다. DC-18, M-17. |
 | [ ] IC-13 | Homebrew tap과 private 배포물 인증 방식을 배포 단계에서 결정한다. 저장소는 private로 유지한다. | 현재 저장소를 공개로 전환하거나 별도 저장소를 생성하는 결정은 포함하지 않는다. DC-28, M-20, M-21. |
 | [x] IC-14 | 재시작 시 자동화는 일시정지 상태로 복구하고, 연결·전송 결과를 확인한 뒤 사용자가 재개한다. | 결과 불명 작업과 오래된 관측값이 즉시 실행되는 일을 막는다. DC-29, DC-38, M-09, M-10, M-21. |
-| [ ] IC-15 | 실제 터미널·CLI 버전별 지원표와 운영 기본값을 Phase 0 결과로 확정한다. | 5.4절에 기존 근거 30항목의 제한/미검증과 남은 관문을 정리했다. 이는 현재 설치 버전 전체의 지원 인증이나 운영 기본값 확정이 아니다. DC-35, DC-37, M-04, M-13, M-31. |
+| [ ] IC-15 | 실제 터미널·CLI 버전별 지원표와 운영 기본값을 Phase 0 결과로 확정한다. | 5.8절에 현재 근거의 운영 기본값과 서비스별 출시 보류 이유를 정리했다. 지원할 버전·터미널에서 통합 전달을 검증하면 출시 자격을 다시 판정한다. DC-35, DC-37, M-04, M-13, M-31. |
 | [x] IC-16 | 목록 레이어를 관제탑 → 소속 세션의 두 단계로 구성한다. 탑 선택은 관제 화면, 세션 선택은 원래 CLI 이동으로 구분한다. | 사용자 확정 그룹 단위(DC-45)를 보존한다. 동일 프로젝트·별칭을 가진 탑을 합치지 않고 선택을 공유 권한 변경으로 해석하지 않는다. 세부 키맵·실제 tmux 동작은 DC-46, M-34에서 실증한다. |
 
 ## 3. 구성과 책임
@@ -282,7 +282,7 @@ Phase 0의 별도 `probe codex-shared`는 이미 실행 중인 daemon의 `versio
 
 실제 경계 발견: 첫 native 실행은 add 응답 두 개의 ID/입력/metadata를 확인했지만 queue/start 호출 없이 turn/started와 turn/completed를 각각 하나 관측했고 목록에는 한 개만 남았다. 소유 거절 endpoint의 inference 요청은 0개다. 첫 항목의 delete=false는 원본 미검증/정리 오류로 보존한다. 두 번째 항목 삭제·자기 thread archive·자식/서버 종료 후, 새 read-only probe가 그 보고서의 같은 thread ID만 thread/read·turns/list·queue/list로 대조한다. start/resume/add/delete/turn·재제출을 허용하지 않고, native clientId와 원본 입력 hash를 현재 pending 목록/보관된 turn에 구분해 연결한다. pending 부재를 미접수로 해석하지 않으며 실제 turn 상태/오류는 최소 필드/hash만 기록한다. 원본의 미실행 전제는 성립하지 않았고 후속 읽기가 이를 성공으로 덮어쓰지 않는다. 이 결과는 권한 있는 기존 TUI나 native 멱등성·논리적 완료의 근거가 아니다.
 
-2026-11-20, `b7faeac` 저장점에서 [기존 근거 감사](evidence/phase0/provider-support-current.json)를 수행했다. provider 관련 관측·재생·감사/합성 socket 기록 16개와 공통 DB 계약 2개, 검사 소스 4개를 읽었으며 새 CLI/모델·metadata·RPC·전송을 실행하지 않았다. 아래 표는 보존된 실행 범위의 판정이며 현재 설치된 CLI를 다시 인증한 결과가 아니다. `제한`은 명시한 자체 fixture 경로에서 확인한 부분 근거(`limited`), `미검증`은 그 기능을 입증하지 못한 상태(`unknown`)다. 미검증을 기능 부재/미지원으로 바꾸지 않는다. 30개 셀 중 제한 14개·미검증 16개라는 수치는 진행률이 아니다.
+2026-11-20, `b7faeac` 저장점에서 [기존 근거 감사](evidence/phase0/provider-support-current.json)를 수행했다. provider 관련 관측·재생·감사/합성 socket 기록 16개와 공통 DB 계약 2개, 검사 소스 4개를 읽었다. 감사 당시 30개 셀 중 제한은 14개, 미검증은 16개였다. 아래에는 이후의 부분 관측도 반영한다. `제한`은 명시한 자체 fixture에서 확인한 증거이고 `미검증`은 입증에 필요한 관측이 부족한 상태다. 출시 자격과 운영 기본값은 5.8절에서 판단한다.
 
 | 근거의 버전·범위 | 확인한 경계 |
 | --- | --- |
@@ -298,7 +298,7 @@ Phase 0의 별도 `probe codex-shared`는 이미 실행 중인 daemon의 `versio
 | 원래 입력을 보존한 native 제출 | 제한: 0.166.0 queue·초안/순서 | 제한: idle/도구 없는 busy의 peer·초안/순서 | 제한: 자체 idle/도구 없는 RUNNING·초안/순서 |
 | 제출과 원본 입력의 결합 | 제한: clientUserMessageId→userMessage.clientId | 제한: origin.msg_id/송신 PID/session→native user UUID | 제한: 텍스트 marker·trajectory 입력 단계; 구조화 native dispatch ID는 미검증 |
 | 해당 입력의 응답 종료 결합 | 제한: 같은 turn/agentMessage | 제한: parentUuid/end_turn | 제한: 같은 trajectory의 응답 단계 |
-| 재접속/재시작 뒤 원래 접수 대조 | 미검증: 일반 복구; 자기 보관 입력의 항목 재관측은 5.6절 | 미검증 | 미검증 |
+| 재접속/재시작 뒤 원래 접수 대조 | 제한: 0.169.0의 자체 보관 입력 한 건을 항목별로 재관측. 최초 queued ID의 재관측은 미검증 | 제한: 2.1.323의 자체 peer 수신 한 건을 같은 CID의 로컬 transcript에서 대조 | 미검증. ACP의 자체 CID 재개는 대화 다시 열기까지 확인 |
 | native 중복 제거/멱등성 | 미검증 | 미검증 | 미검증 |
 | 상태 확인과 제출의 native 원자성 | 미검증 | 미검증; 합성 경합은 별도 | 미검증 |
 | 지정한 업무의 논리적 완료 | 미검증 | 미검증; Stop/배경·cron/흡수 경계만 확인 | 미검증; fullyIdle/답변 종료만으로 판정하지 않음 |
@@ -315,7 +315,7 @@ Claude의 live receipt는 같은 session·origin.msg_id·verifiedPeerPid에 결�
 
 Antigravity helper의 종료 0만으로 접수를 확정하지 않는다. command-child bootstrap의 CID·소유권·trajectory 입력/답변 결합을 확인했으나 native 구조화 dispatch ID·재접속 receipt/멱등성은 미검증이다. native 통합 raw의 `unverified`/정리 실패는 그대로 보존하고 같은 fixture 후속 종료 대조와 구분한다. cold hook 활성/비활성·현재 CID와 공개 연결 대안 9개의 감사도 모델 없는 인증된 RPC 참여를 성공으로 바꾸지 않는다. 일반 CLI 전체에서 불가능하다는 판정은 하지 않는다.
 
-현재 근거로 세 서비스 모두 일반 자동 전달의 출시 자격을 확정하지 않는다. 이전 `candidate`/`fixture_candidate`와 부분 성공은 보존한다. 정보 부족 시 보류·결과 불명 자동 재전송 금지·waiting 자동 전달 보류는 기존 설계의 적용이며, 새 제품 기능을 끄거나 세 서비스 지원 요구를 축소한 결정이 아니다. 명시 사용자 완료 처리도 작업/답변에 결합된 후속 설계 후보로 남고 구현된 UI/완료 권한으로 표시하지 않는다. native cursor가 없더라도 향후 검증한 일관된 snapshot 재동기화를 대안으로 검토할 수 있으며, 자체 fixture의 연속 순번을 backend의 필수 제공 기능으로 단정하지 않는다.
+세 서비스의 일반 자동 전달 출시 자격은 미확정이며 이전 `candidate`/`fixture_candidate`와 부분 성공 범위를 유지한다. 정보가 부족하거나 waiting이면 자동 전달을 보류하고 결과 불명 입력은 자동 재전송하지 않는다. 자체 연속 순번으로 스냅샷과 이후 이벤트를 복구한 결과는 5.7절에 기록했다. 작업과 답변에 결합한 사용자 확인은 7절의 자체 실증으로 검토했으며 제품 UI와 실제 권한은 후속 검증 대상이다.
 
 남은 관문은 Codex의 queued ID 보존/자체 thread 재접속 대조·상태 경계, Claude의 일반 재개 복구와 독립 전달 조건, Antigravity의 동일 TUI에서 모델 없는 인증 결합과 실제 지원 범위 판단이다. 공통으로 명시 작업/답변의 완료 권한과 일관된 관측 재동기화가 필요하다. 이미 확인한 waiting 흡수·project 자기 신뢰 거절·hook 연결 필드 부재를 같은 조건으로 반복하지 않는다. IC-15/IC-03은 미결이다. [지원 근거 감사 시점의 대조](evidence/phase0/provider-support-summary-current.json). M-02, M-04, M-07, M-10, M-31.
 
@@ -357,6 +357,27 @@ Antigravity helper의 종료 0만으로 접수를 확정하지 않는다. comman
 2026-11-23 결과. 두 SQLite 연결 사이에서 스냅샷 읽기를 순번 1, 재생 범위를 순번 3에 고정했다. 이미 관측한 순번 4까지 재조회한 뒤에만 완료 보고와 기존 답변 원문을 복구했다. 도중에 삭제된 레코드는 진행 중 읽기에 남았지만 새 읽기에서는 같은 순번의 공백으로 검출했다. 쓰기 rollback은 이벤트와 순번을 함께 되돌렸다. 일부 이벤트라도 충돌하면 복구 완료 순번을 내보내지 않는다. [검증 결과와 원본](evidence/phase0/observation-recovery-current.json).
 
 현재 저장된 provider 근거에서 Codex의 메모리 로그 위치는 수신한 건수이며 관측 버퍼가 차면 일부 알림을 버릴 수 있다. 보관 항목과 페이지 경계로는 빠진 상태 이벤트 범위를 대조할 수 없다. Claude는 재개 뒤 자체 입력·답변 한 건의 식별자와 해시를 확인했으며 파일 전체 해시가 달라졌다. Antigravity ACP는 별도 프로세스에서 CID 재개에 성공했고 그 실행의 세션 알림은 0개였다. 세 경로 모두 이번 실증이 요구하는 스냅샷과 연속 재생 경계를 입증하지 못했다. 복구한 내용을 사용해 실제 제출을 허용하는 정책은 별도 검증에 둔다. [Codex 알림 큐](../internal/probe/liverpc.go), [Codex 항목 읽기](evidence/phase0/codex-item-receipt-current.json), [Claude 재개](evidence/phase0/claude-peer-resume-current.json), [Antigravity ACP](evidence/phase0/antigravity-acp-resume-current.json).
+
+### 5.8. 서비스별 운영 기본값
+
+2026-11-23 현재 증거에 따라 세 서비스의 기존 TUI 자동 전달은 기본 보류한다. 이미 선택하고 식별을 확인한 세션은 검증 범위에서 관측하고, 확인할 정보가 부족하면 원래 CLI에서 직접 확인하는 경로를 둔다. 이전 실증의 버전과 환경은 각 행에 한정한다. 아래는 제품 구현 전 운영 판정이다.
+
+| 서비스 | 현재 근거와 가능한 작업 | 자동 전달 보류 이유와 검증 조건 |
+| --- | --- | --- |
+| Codex | 0.166.0에서 자체 CLI의 queue 입력·같은 turn의 응답·초안 보존을 확인했다. 0.169.0의 자체 headless 실증에서는 `queue/add` 직후 자동 turn을 관측했고, 별도 읽기로 보관 입력 한 건의 동일 client ID와 해시를 확인했다. 예약은 조건이 성립할 때까지 wmux에 보류한다. [기존 CLI](evidence/phase0/codex-shared-home.json), [queue 관측](evidence/phase0/codex-queue-receipt-current.json), [보관 입력](evidence/phase0/codex-item-receipt-current.json). | `queue/add`는 실제 제출로 취급한다. 같은 지원 버전의 실행 중 TUI에서 입력·초안·상태 경합과 원래 시도의 접수 대조를 확인해야 한다. `readState` revision이나 페이지 cursor로 이 검증을 충족했다고 판정하지 않는다. |
+| Claude Code | 2.1.311의 일부 자체 idle·도구 없는 busy 경로에서 peer 입력, 같은 입력에 결합된 답변과 초안을 확인했다. 2.1.323의 자체 CID 재개는 로컬 transcript 한 건과 로컬 고정 답변을 대조했다. 접수 근거는 정확한 native 기록에서 읽는다. [기존 peer](evidence/phase0/claude-peer-extended-home.json), [재개](evidence/phase0/claude-peer-resume-current.json). | 질문·일회 권한 승인 중 메시지 흡수를 관측했고, 상태를 마지막으로 읽은 뒤 대기로 전환되는 경합도 합성 socket에서 확인했다. 대기 중에는 원래 CLI에서 사용자가 조치한다. 자동 전달을 검토하려면 허용 상태에서 초안 보존과 독립 입력·답변, 상태 경합 및 접수 불명 처리까지 확인해야 한다. [질문 대기](evidence/phase0/claude-question-peer-replay-home.json), [권한 대기](evidence/phase0/claude-permission-approval-bound-current.json), [경합](evidence/phase0/claude-peer-write-races-current.json). |
+| Antigravity | 캐시 1.5.1의 자체 명령 자식이 같은 TUI CID를 읽고 전달한 후보 근거가 있다. 별도 ACP 프로세스도 자체 CID를 다시 열었다. ACP는 별도 재개 후보로 두며 설치 1.5.4는 버전 조회 기록만 있다. [명령 자식](evidence/phase0/antigravity-native-integration-current.json), [ACP](evidence/phase0/antigravity-acp-resume-current.json). | 모델 실행 없이 동일 TUI에 인증된 로컬 결합을 얻는 경로와 구조화된 접수·재조회가 미검증이다. ACP 재개, hook/statusLine의 CID, 모델 목록 조회로 실행 중 TUI의 전달을 승인하지 않는다. 이전 통합 원본의 미검증·정리 실패와 후속 정리 대조를 함께 유지한다. [정리 대조](evidence/phase0/antigravity-native-integration-postflight-current.json). |
+
+| 상황 | 운영 기본값 |
+| --- | --- |
+| 실제 로그인·버전·대상 결합을 확인할 수 없음 | 세션·가입을 다른 pane이나 대화로 자동 승계하지 않는다. 인증이 `ready`가 아니면 메인 선택과 자동 전달을 비활성으로 표시한다. 같은 세션 확인은 6절, 인증은 10.1절을 적용한다. |
+| 일시정지, 예약 조건 미충족, 질문·권한 대기, 관측 불명 | 새 자동 제출을 보류한다. 이미 공급자가 받은 작업은 해당 상태를 유지한다. 대기 이유를 표시하고 필요한 조치는 원래 CLI에서 한다. |
+| 제출이 시작되기 전에 차단, 또는 미접수를 확인한 명시 거절 | `not_sent`로 분류한다. 조건이 아직 성립하지 않아 시도하지 않은 등록 작업은 대기 상태를 유지한다. |
+| 쓰기 이후 EOF·시간 초과·오류, 또는 조회 실패·빈 목록·상충 | 결과 불명인 시도를 `delivery_unknown`으로 보존한다. 기본은 읽기 대조이며 자동 재전송·다른 대상 재지정은 금지한다. 원래 시도의 대상/세대·입력과 그 시도에 연결된 접수를 함께 확인할 때만 `accepted`로 갱신한다. |
+| 재시작·관측 연결 중단 | 재시작한 자동화는 일시정지로 복구한다. 관측 누락이 확인되면 마지막 확인값에 시점을 표시하고 새 완료 확정을 보류한다. 관측 복구·사용자 재개 후에도 접수 불명인 시도는 자동 재전송하지 않는다. |
+| 응답 종료, 재개에 성공한 CID, 사용자가 확인한 답변 | 각각 관측하거나 확인한 원문을 보존한다. 완료 조건부 규칙은 같은 작업의 완료 증거와 그 뒤의 대기·실패·배경/예약 상태 및 연결의 일관성이 확인될 때까지 보류한다. |
+
+출시 판정은 지원할 CLI와 터미널 조합에서 대상 결합·원래 입력 보존·독립 접수·확정하지 못한 전송의 보류를 함께 확인한다. 완료 조건부 경로에는 추가로 완료 증거와 누락 복구가 필요하다. Ghostty의 이전 F5·Ctrl+S와 조합 후 초안 보존은 사용자 확인이 있다. tmux 3.5a의 데모 스크롤과 로컬 버퍼 복사를 추가로 확인했다. Ghostty의 수정본 조합 중 표시와 OS 클립보드는 M-13/M-15에서 추적한다. 세 서비스 중 필요한 경로를 확보하지 못하면 가능한 조작 범위와 영향부터 정리한다. [당시 운영 판정](evidence/phase0/provider-operating-defaults-current.json), [tmux 후속](evidence/phase0/tui-history-current.json).
 
 ## 6. 세션 초대·제외·실행
 
@@ -482,6 +503,10 @@ Codex 최종 관측(2026-11-18): 프로젝트 API 쓰기 거절 원본 2개와 g
 
 완료 시 결과 답변의 ID·네이티브 turn·원문 해시·내용을 스냅샷으로 고정한다. 전달 시점에 “최신 답변”을 다시 읽지 않는다. 원본이 그 사이 다른 작업을 시작해도 예약 자료가 바뀌지 않아야 한다.
 
+2026-11-23 사용자 확인 실증 계획. 관제탑의 사용자 입력 경로에서 부여한 권한과 작업·세대·완료 기준·정확한 답변을 확인 요청에 결합한다. 화면의 로컬 버전은 관측 갱신 때마다 전진하며, 값이 원래대로 돌아와도 이전 화면의 요청을 거절한다. 저장 트랜잭션이 현재 권한·버전·결합과 이미 알려진 대기/배경을 다시 검사한다. 사용자 확인은 검토한 원문과 주체를 별도로 보존하며 provider 활동·자동 전달 조건은 그대로 둔다. 연결 상태나 배경 실행 여부가 불명인 경우도 사용자 확인 및 불명 상태를 함께 기록할 수 있다. 권한이 있는 동일 요청의 재조회는 기존 기록을 반환하고, 같은 화면에 대한 동시 요청은 한 건만 저장한다. 이는 native 이벤트 재생이나 전송 권한을 제공하지 않는다. M-07, M-23, M-31.
+
+2026-11-23 사용자 확인 실증 결과. 확인 경로는 관제탑에서 별도로 부여한 주체를 검사하고 provider 출력·인용문으로 전달된 요청을 거절했다. 현재 화면 버전과 작업/답변을 SQLite 쓰기 트랜잭션 안에서 대조했고, 이미 알려진 질문/권한·실패·실행·배경/예약이 있으면 확인을 저장하지 않았다. 상태 불명 또는 연결 끊김의 정확한 답변을 확인한 기록에는 그 시점의 불명을 남겼고 기존 완료 조건부 자료는 생성 0건이었다. 사용자 확인과 자동 전송 자격은 독립적인 근거를 요구한다. [실증 결과](evidence/phase0/manual-completion-current.json).
+
 ## 8. 대기열과 양쪽 입력의 조정
 
 대상별 대기열과 한 명의 전송 담당자를 둔다. 즉시 전달, 다음 응답 후 전달, 지정한 업무 완료 후 전달을 구분한다. “작업 완료 후”를 “현재 응답 종료 후”로 바꾸지 않는다.
@@ -532,11 +557,11 @@ RQ-43에 따라 서비스별 인증 상태를 `not_installed`, `logged_out`, `us
 | --- | --- | --- |
 | Codex | `codex login status`, app-server `account/read`, 사용 한도는 `account/rateLimits/read` | 호스트 현재 로그인은 종료 코드 0. 프로세스 전용 `cli_auth_credentials_store=ephemeral`·자격 환경변수 제외 시 Not logged in/종료 코드 1 확인. CODEX_HOME·실제 계정 상태는 바꾸지 않았다 |
 | Claude Code | `claude auth status --json` | 호스트 현재 로그인은 loggedIn=true/종료 코드 0. 빈 CLAUDE_CONFIG_DIR·자격 환경변수 제외 시 loggedIn=false/종료 코드 1 확인 |
-| Antigravity | 검증한 캐시 1.5.1의 공개 root 13개에 인증 상태 전용 경로 없음. version/help 감사와 모델 목록 6개/전후 해시 일치 확인. 이전 1.5.0 모델 실행과 구분 | 모델 목록만으로 `ready`로 만들지 않는다. 모델 0회 로그인/미로그인 구분은 여전히 `unknown`이며 sandbox 목록 실패도 로그아웃 근거가 아님 |
+| Antigravity | 캐시 1.5.1의 공개 도움말에서 인증 상태 전용 경로를 찾지 못했다. 모델 목록 조회와 별도 ACP의 자체 CID 재개를 관측했다. | 현재 인증 여부의 전용 판정은 `unknown`으로 둔다. 별도 ACP 재개 응답과 sandbox 모델 목록 실패의 범위를 각 실행에 한정한다. |
 
 - 확인 시점: `doctor`·setup, 메인 provider 선택, 새 세션 실행 전, 세션 초대 시. 실행 중에는 전송 실패의 인증 오류를 관측해 상태를 갱신한다.
 - 안내: 상태별로 사용자가 실행할 조치를 보여준다. 예: `codex login`, `claude auth login`, Antigravity는 `agy`를 실행해 로그인. 브라우저 인증 같은 대화형 로그인을 wmux가 대신 실행하지 않는다.
-- 정책: `ready`가 아닌 서비스는 메인 선택에서 비활성(이유 표시), 자동 전송 자격 없음. 인증 오류로 실패한 전송은 `not_sent`로 기록하고, 결과를 알 수 없으면 `delivery_unknown`으로 둔다. 재로그인 후에도 자동 재전송하지 않고 사용자가 재개한다(IC-14).
+- `ready`가 아닌 서비스는 메인 선택에서 비활성으로 표시하고 자동 전송을 보류한다. 제출 전 인증 오류나 미접수가 확인된 거절은 `not_sent`로 기록한다. 쓰기 이후 접수를 확인할 수 없으면 `delivery_unknown`으로 보존한다. 재로그인과 사용자 재개 뒤에도 접수 불명 시도는 자동 재전송하지 않는다(IC-14).
 - `unknown`을 `ready`로 승격하지 않는다. 확인 명령이 없는 서비스는 실제 조회 성공 근거가 생길 때까지 `unknown`이다.
 - 상태는 CLI가 실행되는 환경의 관측이다. 에이전트 sandbox에서 Keychain 접근이 제한되면 실제 호스트 계정이 로그인돼 있어도 Claude가 loggedIn=false를 반환한 사례를 확인했다. 이를 사용자 계정이 실제 로그아웃됐다는 근거로 일반화하거나 무조건 재로그인을 요구하지 않는다. 실패한 환경과 자격 저장소 접근 전제를 함께 표시한다.
 
@@ -622,6 +647,10 @@ ccmux의 팝업 호출, 그룹 접기·펼치기와 Enter 선택을 참고했다
 
 2026-11-09 구현/검증 결과: `SetVirtualCursor(false)`와 `renderFrame()`의 `tea.View.Cursor`를 연결했다. 화면에서 찾은 두 칸 폭 편집 표식과 커서 셀 좌표를 6개 크기·한글 줄 중간/자동 줄바꿈/긴 여러 줄 입력 18조합에서 대조했다. 상태 갱신·도움말·연속 resize·목록/세션 포커스 중 resize와 복귀, 6개 크기의 placeholder도 확인했다. 목록/포커스 이탈/지원 최소 크기 미만에서는 커서를 숨긴다. 36×17에서 세 메인 이름·공유/정지 12조합의 필수 표시를 확인했다. TUI 자동 검사 17개·race/vet/build 통과이며 `bin/wmux-tui`를 갱신했다. [근거](evidence/phase0/tui-real-cursor-home.json). 실제 Ghostty 한글 조합 표시는 사용자 확인 대기이며 M-13 전체 합격은 아니다.
 
+2026-11-23 대화 스크롤·복사 실증 계획. 대화는 폭에 맞춰 줄바꿈한 화면 행으로 페이지를 이동한다. 최신 화면의 끝에는 가장 최근 응답의 끝이 보여야 한다. 이전 기록을 읽을 때는 화면 맨 위가 가리키는 항목과 원문 오프셋을 기준으로 삼아 새 항목이나 폭 변경 뒤에도 같은 위치가 포함된 행으로 되돌아간다. `PgDn`으로 최신 범위에 도달하면 최신 기록을 따라간다. 별도 tmux에서 읽고 있는 기록의 한글 텍스트를 copy-mode로 복사하고 자체 버퍼와 대조한다. 원래 화면으로 돌아온 뒤 읽는 위치와 합성 초안·커서의 보존을 검사한다. OS 클립보드 및 Ghostty IME 판정은 별개다. M-13, M-15.
+
+2026-11-23 결과. 긴 미리보기 끝이 화면에서 잘리던 문제를 재현했다. 대화는 줄바꿈한 행의 마지막 화면을 보여 주고, `PgUp`/`PgDn`은 한 행을 겹쳐 페이지를 이동한다. 뒤로 읽을 때 화면 첫 행의 항목·바이트 위치를 보존한다. 같은 폭에서는 새 행만 줄바꿈하며, 폭이 바뀌면 원문에서 다시 줄바꿈한다. tmux 3.5a의 copy-mode에서 한글 원문 25바이트가 로컬 버퍼와 일치했다. 대화 위치는 상태 갱신·resize·F3 왕복 뒤에도 유지됐다. [TUI와 tmux 근거](evidence/phase0/tui-history-current.json).
+
 ## 12. 데이터와 복구
 
 2026-11-18 Phase 0 복구 계약 실증 계획: `spikes/store/dispatch_recovery_test.go`의 일회성 sender/receiver DB와 자체 loopback HTTP만 사용한다. sender는 claim/attempt를 commit한 뒤 최대 한 번 POST하고, receiver의 DB commit과 sender의 접수 commit을 각각 관측한다. 종료 주입 뒤 새 recovery child는 pause를 먼저 저장하고 미확인 dispatching을 delivery_unknown으로 둔다. 조회 capability가 있는 자체 receiver의 정확한 dispatch/attempt/native/epoch/payload hash receipt만 accepted로 대조하며, capability 부재·잘못된/불완전한 응답·재연결 대상 변경은 보류한다. recovery 경로는 GET만 허용하고 queued/unknown/accepted를 자동 재전송하지 않는다. 별도 두 sender의 경합에서도 실제 POST가 하나인지 검사한다. 이 schema/receipt는 제품 또는 서비스별 native 프로토콜이 아닌 disposable fixture다. native 멱등성/조회 capability·논리적 완료·전원 장애/제품 구현은 미검증으로 유지한다. M-09, M-10, M-31.
@@ -666,4 +695,4 @@ DB와 로컬 사용자 자료 디렉터리는 해당 사용자만 읽을 수 있
 
 Phase 0은 스택·한글 입력과 각 서비스의 기존 세션 결합, 안전한 메시지 전달, 작업 완료 결합을 실증한다. 세 도구 중 하나라도 기존 대화를 보존하면서 요구한 자동 전달을 충족하지 못하면 그 사실과 가능한 대안을 문서화하고, 범위를 변경하기 전에 사용자와 논의한다.
 
-IC-01은 현재 구현의 기본안으로 선택했고, IC-02는 사용자가 확인했다. IC-03의 전체 기술 선정, IC-13의 private 배포 방식, IC-15의 실제 작업 제어 지원표는 미결이다. UI 조작·공유 그룹 단위·운영 기본값·자료 보존·확장 규칙의 상세 정책도 요구사항의 열린 DC 항목에 연결해 유지한다. 현재 Phase 0은 진행 중이며 후속 단계로 진입하지 않았다.
+IC-01은 현재 구현의 기본안으로 선택했고, IC-02는 사용자가 확인했다. IC-15의 현재 운영 기본값은 5.8절에 기록했다. 지원할 실제 버전·터미널의 통합 전달, IC-03의 전체 기술 선정과 IC-13의 private 배포는 미결이다. UI 조작·공유 그룹 단위·자료 보존·확장 규칙의 상세 정책도 요구사항의 열린 DC 항목에 연결해 유지한다. 현재 Phase 0은 진행 중이며 후속 단계로 진입하지 않았다.

@@ -1243,3 +1243,56 @@ CGO_ENABLED=0 go test -count=1 -run '^TestCompletionContract' .
 일반 및 race에서 각각 같은 독립 사례 28개가 통과했다. 하위 검사를 묶는 상위 검사 2개를 포함한 Go pass는 각 30개다. 기존 완료 계약도 일반 실행에서 통과했다. 외부 요청과 새 provider 입력/답변은 0/0이고 누적은 54/47이다. [일반 실행](observation-recovery-go-test.jsonl), [race 실행](observation-recovery-race-go-test.jsonl), [결과 대조](observation-recovery-current.json).
 
 Codex는 보관 항목 재관측과 메모리 알림 위치, Claude는 자체 transcript의 일부 레코드 재대조, Antigravity는 별도 ACP의 대화 재개까지가 현재 관측이다. 세 경로에서 연결 중간의 전이 전체를 입증할 native 재생 기준은 아직 확인되지 않았다. 이번 실증은 SQLite가 제공한 일관된 범위를 전제로 하며 제품 상태 저장·실제 전송을 실행하지 않았다. M-07/M-23/M-24/M-31과 IC-03/IC-15는 열어 둔다. 후속 변경은 미커밋이며 Phase 0은 진행 중이다. [서비스별 근거](../../DESIGN.md#57-연결-중단-뒤-관측-재동기화-실증).
+
+## 연속 관측이 불명일 때 사용자 완료 확인 — 2026-11-23
+
+관측 재동기화를 `3413b92`에 커밋한 뒤 clean에서 시작했다. `spikes/store/manual_completion_test.go`의 자체 SQLite에서 관제탑이 부여한 사용자 권한과 현재 화면 버전을 확인하는 경로를 만들었다. 요청에는 작업·native 대화·가입/관측 세대·완료 기준·답변 ID/turn/해시가 들어가고, 주체는 테스트의 사용자 입력 경로에서 따로 전달한다. 권한과 답변 선택 검증 및 저장을 같은 쓰기 트랜잭션에서 직렬화했다.
+
+| 검증 | 결과 |
+| --- | --- |
+| 답변 선택과 주체 | 다른 관제탑/사용자, provider 출력과 인용문, 다른 작업·세대·답변을 거절했다. 오래된 화면은 현재 값이 다시 같아진 뒤에도 사용할 수 없었고 기존 확인을 다시 읽을 때도 현재 권한을 확인했다. |
+| 현재 상태 | `unknown`·`disconnected`의 답변을 확인해도 그 관측값과 배경/예약 불명이 유지됐다. 알려진 권한/질문 대기, 실행·실패·취소, 배경 또는 예약 작업이 있으면 저장을 보류했다. |
+| 저장과 재조회 | 답변 원문·해시·대상·주체를 고정했다. 같은 요청 ID를 다른 내용에 쓸 수 없었고, 정확한 재조회는 재열기와 새 답변 저장 뒤에도 기존 원문을 반환했다. 두 연결의 동시 확인은 한 건만 저장했고 commit 전 오류는 재열기 뒤 기록 0건이었다. |
+| 완료 조건부 전달 | 사용자 확인이 있고 같은 답변에 결합한 합성 완료 보고까지 제공했지만 연속 관측이 없으면 기존 판정은 `needs_reconciliation`이었다. 자동 완료 snapshot 및 전달 자료는 각각 0건이었다. |
+
+```sh
+# From spikes/store
+CGO_ENABLED=0 go test -json -count=1 -run '^TestManualCompletion' .
+CGO_ENABLED=1 go test -race -json -count=1 -run '^TestManualCompletion' .
+CGO_ENABLED=0 go test -count=20 -run '^TestManualCompletionCompetingConfirmations$' .
+CGO_ENABLED=0 go test -count=1 -run '^Test(CompletionContract|ObservationRecovery)' .
+```
+
+일반/race에서 같은 33개 사례가 통과했다. 각 실행의 상위 8개와 하위 28개의 Go pass는 36개이며, 독립 사례는 확인 저장 8개와 저장 0건 25개다. 마지막 동시 기록을 별도 20회 반복했고 이전 완료/재동기화 회귀도 통과했다. 새 provider 입력·답변·실제 전송은 0건이며 누적 54/47이다. 제품의 실제 권한 연결·사용자 화면·자동 전송 자격은 미검증이다. Phase 0 진행 중이며 이번 후속은 미커밋이다. [일반 실행](manual-completion-go-test.jsonl), [race 실행](manual-completion-race-go-test.jsonl), [결과 대조](manual-completion-current.json).
+
+## 서비스별 운영 기본값과 출시 보류 — 2026-11-23
+
+`3413b92` 위의 작업 트리에서 저장된 native 기록·자체 SQLite 실증·터미널 증거를 대조했다. 사용자 완료 확인 원본과 당시 해시를 보존했다. 세 서비스의 현재 기본값은 **기존 TUI 자동 전달 보류**다. UI 설계에는 확인한 범위의 관측과 원래 CLI에서 직접 확인하는 경로를 둔다. [운영 표](../../DESIGN.md#58-서비스별-운영-기본값).
+
+- **Codex** 0.166.0의 기존 CLI 대기열·초안 결과와 0.169.0 자체 headless의 자동 소비·보관 입력 읽기를 구분했다. 예약이 아직 대기 중이면 wmux에서 보관하며 `queue/add` 시점부터 실제 제출로 판단한다. [기존 CLI](codex-shared-home.json), [자동 소비](codex-queue-receipt-current.json), [항목 읽기](codex-item-receipt-current.json).
+- **Claude Code** 2.1.311의 제한된 전달·초안 결과와 2.1.323의 같은 CID 재개 후 자체 레코드 확인을 구분했다. 질문·권한 대기의 흡수, 최종 상태 확인 후 경합과 EOF/시간 초과에 대한 보류를 운영 기본값에 연결했다. [기존 peer](claude-peer-extended-home.json), [경합](claude-peer-write-races-current.json), [재개](claude-peer-resume-current.json).
+- **Antigravity** 캐시 1.5.1의 모델 실행 명령 자식과 별도 ACP 재개를 각각 기록했다. 모델 목록·ACP·hook/statusLine은 실행 중 TUI의 인증 결합에 필요한 증거를 제공하지 않았다. 원래 native 통합의 미검증·정리 실패와 후속 정리 증거를 보존했다. [native 통합](antigravity-native-integration-current.json), [ACP](antigravity-acp-resume-current.json), [인증 인터페이스](antigravity-auth-interface-current.json).
+
+인증 실패를 일괄 보내지 않음으로 표시하던 문구를 정정했다. 쓰기 이후 접수를 확인하지 못한 경우 결과 불명으로 남겨 재로그인·재개 뒤에도 자동 재전송하지 않는다. 재시작은 일시정지로 시작하고 관측 누락이나 대기 시 새 자동 제출을 보류한다. 사용자 확인은 원문을 보존하며 명시 완료나 순서 근거가 부족한 완료 조건부 규칙은 보류한다. [중단 복구](dispatch-recovery-current.json), [관측 복구](observation-recovery-current.json), [사용자 확인](manual-completion-current.json).
+
+이 대조의 새 CLI 실행·provider 입력/응답·전송은 0건이며 누적 입력/응답 54/47을 유지했다. Ghostty의 이전 사용자 확인과 수정본의 조합 중 표시·복사/스크롤 미검증을 구분했다. 자동 전달을 출시로 승격한 서비스는 0개다. IC-15의 실제 지원 버전·터미널 조합 통합 검증과 IC-03을 열어 둔다. Phase 0은 진행 중이다. [출처 해시와 판정](provider-operating-defaults-current.json).
+
+## 관제 대화 스크롤과 tmux 복사 — 2026-11-23
+
+`3413b92` 위의 미커밋 변경을 보존하고 M-13을 이어갔다. 기존 화면은 마지막 몇 항목을 선택한 뒤 위에서부터 잘라, 긴 미리보기의 말미가 최신 화면에서 빠졌다. [수정 전 회귀](tui-history-initial-go-test.jsonl)가 이를 재현했다. 화면에 줄바꿈한 행을 기준으로 표시해 최신 기록의 끝이 보이게 했다. 과거를 읽는 중에는 화면 첫 행의 항목과 원문 바이트 위치를 저장하며 새 상태·폭 변경·F3 왕복 뒤에도 그 위치를 유지한다.
+
+Go TUI 상위 테스트 18개와 하위 사례 25개가 일반 및 race에서 각각 통과했다. 이전 읽는 위치의 갱신·재줄바꿈 및 목록 복귀 회귀도 함께 확인했다. vet/build 후 `bin/wmux-tui`를 갱신했다. [일반 실행](tui-history-go-test.jsonl), [race 실행](tui-history-race-go-test.jsonl).
+
+별도 tmux 3.5a 서버의 데모에서 60줄 합성 미리보기를 표시했다. 최신 말미, `PgUp`의 이전 행, 한글 선택 복사, 다음 상태 추가 뒤 화면 유지, 110×36에서 80×26으로 변경하고 F3를 왕복한 뒤 같은 행과 커서 확인, `PgDn` 뒤 최신 기록과 미제출 초안 보존의 6개를 확인했다. emacs copy-mode에서 선택한 한글 텍스트 25바이트와 tmux 로컬 버퍼가 일치했다. 최초 tmux 실행에서는 검색으로 복사 위치를 잡았지만 버퍼의 해시가 선택하려던 텍스트와 달랐다. 다음에는 화면에 보이는 행과 열을 직접 대조했다. [최초 tmux 실행](tui-history-tmux-initial-current.json), [최종 tmux 실행](tui-history-tmux-current.json).
+
+```sh
+cd spikes/tui
+go test -json -count=1 ./...
+go test -race -json -count=1 ./...
+go vet ./...
+go build -o ../../bin/wmux-tui .
+cd ../..
+python3 -B spikes/tmux/tui_history_probe.py --binary bin/wmux-tui --output docs/evidence/phase0/tui-history-tmux-current.json
+```
+
+최종 데모와 tmux 서버 종료·임시 경로 제거를 확인했다. 외부 provider 입력/응답은 0/0이며 누적 54/47이다. Ghostty의 실제 IME 조합 중 표시·OS 클립보드·마우스 조작은 별도로 남겼다. M-13/M-15·IC-03 전체 판정은 미체크이며 이번 변경은 미커밋이다. [결과 대조](tui-history-current.json).

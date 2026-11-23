@@ -219,11 +219,44 @@ func TestKoreanTypingAndPasteAreNeverSubmitShortcuts(t *testing.T) {
 
 func TestHistoryAnchorIsPreservedWhenNewEntryArrives(t *testing.T) {
 	m := newModel(110, 34)
-	m.logOffset = 2
-	oldEnd := len(m.entries) - m.logOffset
+	m.appendEntry(strings.Repeat("한글과 English 한 행 ", 100))
+	press(m, tea.KeyPgUp)
+	if m.history.top == nil {
+		t.Fatal("history did not enter a scrolled position")
+	}
+	anchor := *m.history.top
+	before := m.conversation(6)
 	m.appendEntry("new status event")
-	if end := len(m.entries) - m.logOffset; end != oldEnd {
+	if *m.history.top != anchor || m.conversation(6) != before {
 		t.Fatal("new event moved the user's history anchor")
+	}
+	for _, width := range []int{55, 98, 80, 110} {
+		m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
+		first := m.history.visible(1)[0]
+		if first.position.entry != anchor.entry || first.position.offset > anchor.offset ||
+			first.position.offset+len(first.text) <= anchor.offset {
+			t.Fatalf("width %d lost source byte %d from the top row: %+v", width, anchor.offset, first)
+		}
+	}
+}
+
+func TestHistoryShowsLatestPreviewTailAndCanScrollWithinIt(t *testing.T) {
+	m := newModel(80, 24)
+	preview := "WMUX_PREVIEW_START\n" + strings.Repeat("긴 줄 한글과 English\n", 40) + "WMUX_PREVIEW_TAIL"
+	m.Update(tea.PasteMsg{Content: preview})
+	press(m, tea.KeyF5)
+	latest := ansi.Strip(m.View().Content)
+	if !strings.Contains(latest, "WMUX_PREVIEW_TAIL") || strings.Contains(latest, "WMUX_PREVIEW_START") {
+		t.Fatal("latest page should show the end of a long preview")
+	}
+	press(m, tea.KeyPgUp)
+	older := ansi.Strip(m.View().Content)
+	if !strings.Contains(older, "긴 줄 한글과 English") || strings.Contains(older, "WMUX_PREVIEW_TAIL") {
+		t.Fatal("PgUp should move within a single long preview")
+	}
+	press(m, tea.KeyPgDown)
+	if !strings.Contains(ansi.Strip(m.View().Content), "WMUX_PREVIEW_TAIL") {
+		t.Fatal("PgDown did not return to the end of the latest preview")
 	}
 }
 

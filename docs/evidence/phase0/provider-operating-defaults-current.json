@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "status": "operating_defaults_recorded_from_retained_evidence",
+  "baseline_commit": "3413b925c6ac11a3dc1be177e3da478d247526f0",
+  "prior_uncommitted_manual_confirmation_evidence_included": true,
+  "canonical_design": "docs/DESIGN.md#58-서비스별-운영-기본값",
+  "providers": {
+    "codex": {
+      "retained_versions": [
+        "0.166.0 live queue and draft",
+        "0.169.0 owned headless auto-consumption and saved input read"
+      ],
+      "default_existing_tui_automatic_delivery": "hold",
+      "release_gap": "supported live TUI target, draft and state-race proof with exact receipt reconciliation",
+      "evidence": [
+        "codex-shared-home.json",
+        "codex-queue-receipt-current.json",
+        "codex-item-receipt-current.json"
+      ]
+    },
+    "claude": {
+      "retained_versions": [
+        "2.1.311 live peer and waiting observations",
+        "2.1.323 owned transcript receipt after explicit resume"
+      ],
+      "default_existing_tui_automatic_delivery": "hold",
+      "release_gap": "independent delivery and receipt under current permitted states with verified race safeguards",
+      "evidence": [
+        "claude-peer-extended-home.json",
+        "claude-peer-resume-current.json",
+        "claude-question-peer-replay-home.json",
+        "claude-permission-approval-bound-current.json",
+        "claude-peer-write-races-current.json"
+      ]
+    },
+    "antigravity": {
+      "retained_versions": [
+        "cached 1.5.1 model-run command-child and separate ACP resume",
+        "installed 1.5.4 metadata only"
+      ],
+      "default_existing_tui_automatic_delivery": "hold",
+      "release_gap": "model-free authenticated live TUI binding and structured receipt lookup",
+      "evidence": [
+        "antigravity-native-integration-current.json",
+        "antigravity-native-integration-postflight-current.json",
+        "antigravity-acp-resume-current.json",
+        "antigravity-auth-interface-current.json"
+      ]
+    }
+  },
+  "default_decisions": {
+    "auth_or_target_unverified": "hold_automatic_delivery",
+    "condition_pending_or_waiting_or_paused": "hold_automatic_delivery",
+    "blocked_before_submit_or_verified_not_accepted": "not_sent",
+    "write_started_and_receipt_unverified": "delivery_unknown",
+    "exact_receipt_for_original_bound_attempt": "accepted_without_resubmission",
+    "automatic_retry_of_unknown_attempt": false,
+    "restart_automation": "paused",
+    "observation_gap": "preserve_last_observed_state_hold_new_completion",
+    "user_confirmation_without_ordered_evidence": "preserve_answer_hold_completion_rule"
+  },
+  "terminal_baseline": {
+    "user_reported_terminal": "Ghostty",
+    "earlier_submit_and_draft_retention_user_observed": true,
+    "corrected_in_composition_display_verified": false,
+    "copy_scroll_verified": false,
+    "terminal_version_release_validation_complete": false
+  },
+  "reports_sha256": {
+    "provider-support-current.json": "68b63d8557042cd6632d1013491338bfd0bfdb1fdf315f74c25ff70a5eb7ad04",
+    "codex-shared-home.json": "4a588d806a315f9b6e5785a05889ebe88b27b34c614666160e2ea936d7534b04",
+    "codex-queue-receipt-current.json": "7d02ac08904f2537c16d681169d48fd96e013b091ae2becca4b94573b9eecd80",
+    "codex-item-receipt-current.json": "567cf3265bae4901d4cef28556795443b0e214ba34990da164b9e9bbab2e6efd",
+    "claude-peer-extended-home.json": "ce642c5e0c30cd486851e9c4a2a9306a8e2bb129e4d510e13c64a1ad016128be",
+    "claude-peer-resume-current.json": "da213bdb59bb704c236aa582a7dcdbb82b792ba58a224a4fc0bdacb76386da0b",
+    "claude-question-peer-replay-home.json": "7a8ed5ff15bee0e2c31f2aec65cb3341cf127203741bd88e082f81a720e8bccc",
+    "claude-permission-approval-bound-current.json": "22231041e550e6327ef6945e1c2f1e480cadfb66c9b4bcb49d50b43561e1171f",
+    "claude-peer-write-races-current.json": "2bd3f638da70ae8208963776cd7d0e32e5d22d78df62cb12942894d22c6376e5",
+    "antigravity-native-integration-current.json": "a369da6ff4dd68c5160d70ab14735c8f954822660e16b63c0255f8e11c6cab60",
+    "antigravity-native-integration-postflight-current.json": "c88ed8bf44a8097b89e27991514909b0b12b49268a78870d0807f6b7bc2940d8",
+    "antigravity-acp-resume-current.json": "bca6045920dfa22b5281bf1f731aadf0ab54937bed41f100da081dba38ea1e92",
+    "antigravity-auth-interface-current.json": "9a1f0b0635f915e0f26a6c7feac9f393b9f423fd7ffca3fb2cbac0211bb30b13",
+    "dispatch-recovery-current.json": "0a7c0e125ae24da2f7edd65907deb4bcb19b809996674b886ef1774d8dfc9ed2",
+    "observation-recovery-current.json": "c3bf1856510c5261bebf3be3d2872b2997a5209b7f96f131fa55a36938e37d43",
+    "manual-completion-current.json": "da8c5ed3970d24880fac94eed9c56065d80a357ca5b2e3f939fd8926cb616fcc",
+    "tui-submit-korean-current.json": "4a5102c875d52a881c7309b2cf79845a3da31cebe4d0183ec40683db5b430130",
+    "tui-real-cursor-home.json": "c479780b78001d33e43efa951181989a96dcfea51b4fd48b35f0e55f93ba41cf"
+  },
+  "documents_sha256": {
+    "docs/REQUIREMENTS.md": "14353cc2692059cfaca1e746fce10bb06cd196622a538358d32c8b2824387b6b",
+    "docs/DESIGN.md": "d81e778dbb80c5d7ddb60697c17171035ccba12c3ad88006b2b9adcfcf588230",
+    "docs/IMPLEMENT.md": "cc221314bcda04ce9cc0366b0776bc3cdb474f1ec58f9e42a3b23fbefd8e832e",
+    "docs/MANUAL_TEST_CHECKLIST.md": "f79b21234ed1cbb6de18795d83b3f0d0ed69dd14f445c295e47afa7c503c9b08",
+    "docs/evidence/phase0/RESULTS.md": "630058a43feeb2c0dbe1c75a7dee313cd41a198e315cc972491ae452ef5b57d8"
+  },
+  "ledger_sha256": "d600989d8ef7a57669f0443f7b1fae1d35ede46ed36440a0735eb6201a5bd024",
+  "verification": {
+    "reports_reviewed": 18,
+    "historical_audit_source_hashes_matched": 22,
+    "local_markdown_link_targets_checked": 500,
+    "whitespace_checked": true,
+    "new_native_cli_executions": 0,
+    "new_provider_submissions": 0,
+    "new_model_replies": 0,
+    "new_dispatches": 0,
+    "product_behavior_changed": false,
+    "providers_promoted_to_general_automatic_delivery": 0,
+    "ic15_release_integration_verified": false,
+    "ic03_complete": false
+  }
+}

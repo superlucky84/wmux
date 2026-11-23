@@ -1,0 +1,293 @@
+{
+  "schema_version": 1,
+  "status": "bound_user_confirmation_audited",
+  "baseline_commit": "3413b925c6ac11a3dc1be177e3da478d247526f0",
+  "scope": "test-only SQLite user confirmation of an exact answer while provider activity may be unknown; no native completion or automatic delivery authorization",
+  "executions": {
+    "normal": {
+      "raw": "manual-completion-go-test.jsonl",
+      "sha256": "54d7ce360b2ffb57e1927a82137a7f6aa4b47f58945513a905e7be94b9c27d37",
+      "go_test_pass_events": 36
+    },
+    "race": {
+      "raw": "manual-completion-race-go-test.jsonl",
+      "sha256": "da48ba3be4dea1bd0d8fbf5f9e1c91eaa22f2f13eda800f05f153af2bbcf9e6a",
+      "go_test_pass_events": 36
+    },
+    "same_fixture_scenarios": 33,
+    "successful_additional_repeats_of_concurrent_case": 20,
+    "existing_completion_and_observation_recovery_regressions_passed": true
+  },
+  "final_confirmation_rows_per_run": {
+    "exactly_one": 8,
+    "zero": 25
+  },
+  "unordered_rule_after_user_confirmation": {
+    "state": "needs_reconciliation",
+    "event_rows": 4,
+    "snapshot_rows": 0,
+    "material_rows": 0,
+    "dispatches": 0
+  },
+  "case_outcomes": {
+    "TestManualCompletionCannotReleaseRuleWithoutOrderedEvidence": [
+      {
+        "outcome": "recorded",
+        "confirmation_rows": 1
+      },
+      {
+        "outcome": "rule_held",
+        "confirmation_rows": 1
+      }
+    ],
+    "TestManualCompletionCompetingConfirmations": [
+      {
+        "outcome": "recorded_once_concurrently",
+        "confirmation_rows": 1
+      }
+    ],
+    "TestManualCompletionHoldsKnownBlocks/cancelled": [
+      {
+        "outcome": "activity_blocks_confirmation",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionHoldsKnownBlocks/empty_completion_criterion": [
+      {
+        "outcome": "binding_unverified",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionHoldsKnownBlocks/failed": [
+      {
+        "outcome": "activity_blocks_confirmation",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionHoldsKnownBlocks/invalid_background_observation": [
+      {
+        "outcome": "background_or_cron_blocks_confirmation",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionHoldsKnownBlocks/known_background_while_disconnected": [
+      {
+        "outcome": "background_or_cron_blocks_confirmation",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionHoldsKnownBlocks/permission": [
+      {
+        "outcome": "activity_blocks_confirmation",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionHoldsKnownBlocks/question": [
+      {
+        "outcome": "activity_blocks_confirmation",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionHoldsKnownBlocks/reply_no_longer_bound": [
+      {
+        "outcome": "reply_unverified",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionHoldsKnownBlocks/scheduled_work_remains": [
+      {
+        "outcome": "background_or_cron_blocks_confirmation",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionHoldsKnownBlocks/stored_reply_body_changed": [
+      {
+        "outcome": "reply_unverified",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionHoldsKnownBlocks/working": [
+      {
+        "outcome": "activity_blocks_confirmation",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionPreservesAnswerAndUnknownActivity/disconnected": [
+      {
+        "outcome": "recorded",
+        "confirmation_rows": 1
+      }
+    ],
+    "TestManualCompletionPreservesAnswerAndUnknownActivity/idle": [
+      {
+        "outcome": "recorded",
+        "confirmation_rows": 1
+      }
+    ],
+    "TestManualCompletionPreservesAnswerAndUnknownActivity/unknown": [
+      {
+        "outcome": "recorded",
+        "confirmation_rows": 1
+      }
+    ],
+    "TestManualCompletionRejectsWrongAuthorityOrSelection/changed_reply_hash": [
+      {
+        "outcome": "selection_changed",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionRejectsWrongAuthorityOrSelection/missing_request_ID": [
+      {
+        "outcome": "request_id_missing",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionRejectsWrongAuthorityOrSelection/other_criterion": [
+      {
+        "outcome": "selection_changed",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionRejectsWrongAuthorityOrSelection/other_membership_epoch": [
+      {
+        "outcome": "selection_changed",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionRejectsWrongAuthorityOrSelection/other_native_conversation": [
+      {
+        "outcome": "selection_changed",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionRejectsWrongAuthorityOrSelection/other_observation_generation": [
+      {
+        "outcome": "selection_changed",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionRejectsWrongAuthorityOrSelection/other_reply_ID": [
+      {
+        "outcome": "selection_changed",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionRejectsWrongAuthorityOrSelection/other_task": [
+      {
+        "outcome": "selection_changed",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionRejectsWrongAuthorityOrSelection/other_turn": [
+      {
+        "outcome": "selection_changed",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionRejectsWrongAuthorityOrSelection/provider_text": [
+      {
+        "outcome": "unauthorized",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionRejectsWrongAuthorityOrSelection/quoted_user_text": [
+      {
+        "outcome": "unauthorized",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionRejectsWrongAuthorityOrSelection/stale_revision": [
+      {
+        "outcome": "stale_view",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionRejectsWrongAuthorityOrSelection/wrong_controller": [
+      {
+        "outcome": "unauthorized",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionRejectsWrongAuthorityOrSelection/wrong_operator": [
+      {
+        "outcome": "unauthorized",
+        "confirmation_rows": 0
+      }
+    ],
+    "TestManualCompletionReplayKeepsOriginalAfterNewAnswer": [
+      {
+        "outcome": "recorded",
+        "confirmation_rows": 1
+      },
+      {
+        "outcome": "already_confirmed",
+        "confirmation_rows": 1
+      },
+      {
+        "outcome": "request_conflict",
+        "confirmation_rows": 1
+      },
+      {
+        "outcome": "replayed",
+        "confirmation_rows": 1
+      },
+      {
+        "outcome": "unauthorized",
+        "confirmation_rows": 1
+      }
+    ],
+    "TestManualCompletionRollbackAndRetry": [
+      {
+        "outcome": "recorded",
+        "confirmation_rows": 1
+      },
+      {
+        "outcome": "replayed",
+        "confirmation_rows": 1
+      }
+    ],
+    "TestManualCompletionViewDriftAndRevocation": [
+      {
+        "outcome": "stale_view",
+        "confirmation_rows": 0
+      },
+      {
+        "outcome": "unauthorized",
+        "confirmation_rows": 0
+      },
+      {
+        "outcome": "recorded",
+        "confirmation_rows": 1
+      }
+    ]
+  },
+  "source_sha256": {
+    "spikes/store/manual_completion_test.go": "d0a5454a4dde223c6076c51266da3e4c4ad9432dbcbcbdc5d4290b0da897f5d1",
+    "spikes/store/completion_contract_test.go": "a1848f6874b9dea931f42a91c96d83d5bded3b19810d548fc22bc1e43d4ad9c7",
+    "spikes/store/observation_recovery_test.go": "1d464c3f3582ca12bcef3d546a0d25272c35b846b0faa67a2944a734f7b417db",
+    "spikes/store/sqlite_test.go": "6a2e33bb241d377a9461d402bf13cbbecfe903d5cfa6477f498054aa2bf75864",
+    "spikes/store/go.mod": "a305f0ed6072fd94094b127eef74fd77ab6d1a9e096c1758e0a0dc06fe0bf804",
+    "spikes/store/go.sum": "7fbcf8309a8a2b2e92a37c6928e485a2309850549841872aa2c5b4848a7c85ea"
+  },
+  "previous_evidence_sha256": {
+    "completion-contract-current.json": "8d337bf64f7adc38ba4c53cc8a6db5dd7007144a2f9b4f81542b87121fe234b9",
+    "observation-recovery-current.json": "c3bf1856510c5261bebf3be3d2872b2997a5209b7f96f131fa55a36938e37d43"
+  },
+  "documents_sha256": {
+    "docs/REQUIREMENTS.md": "7ec667e9076afdcfc66699ecee47f5a94d341b10fec9ce0a05e1e57efd5fed81",
+    "docs/DESIGN.md": "20046038067dea18c886b8243839d2e01ed00cf1b349236fafc847a0fe47d6e9",
+    "docs/IMPLEMENT.md": "086c41f02682b89f72ffdad41e688a1405c9b6470d7505d80de1abb6b4242fc0",
+    "docs/MANUAL_TEST_CHECKLIST.md": "9e25d5167e6bb11706ea7471d15b6728ed8004b2003427403f823439ccfb8634",
+    "docs/evidence/phase0/RESULTS.md": "6f634c1880a0bd7fca844973c8f0f421a954abd3ec5c4babf1cd8a76a9a96cac"
+  },
+  "ledger_sha256": "1443cbe2ec7ff8baa968e709ac18e64f4cd689d7db436caf6606313fd826d965",
+  "verification": {
+    "local_markdown_link_targets_checked": 470,
+    "whitespace_checked": true,
+    "product_user_authority_verified": false,
+    "native_provider_completion_verified": false,
+    "provider_prompt_submissions": 0,
+    "real_model_replies_added": 0,
+    "dispatches": 0
+  }
+}
