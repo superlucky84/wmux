@@ -496,5 +496,18 @@
     "additional_ended_replies": 0,
     "http_model_request_count": "not_measured",
     "scope": "public ACP resumed this run's own CID in a separate process while the original TUI remained idle; live state sharing and automatic delivery are unverified"
+  },
+  "observation_recovery_contract": {
+    "baseline_commit": "092e259",
+    "report": "observation-recovery-current.json",
+    "fixture_scenarios": 28,
+    "same_scenarios_in_normal_and_race": true,
+    "sqlite_scope": "test-only journal with atomic event and cursor writes, snapshot and replay windows through a committed cut",
+    "native_cli_processes": 0,
+    "additional_confirmed_provider_fixture_inputs": 0,
+    "additional_ended_replies": 0,
+    "dispatches": 0,
+    "complete_native_observation_recovery_verified": false,
+    "product_state_or_dispatch_executed": false
   }
 }

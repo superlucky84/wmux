@@ -1,0 +1,303 @@
+{
+  "schema_version": 1,
+  "status": "sqlite_observation_recovery_verified",
+  "baseline_commit": "092e2590310ad1eba50b57820bd72a339c45dfb8",
+  "scope": "test-only journal with atomic event and cursor writes, snapshot and replay windows through a committed cut",
+  "environment": {
+    "go": "1.27.3",
+    "platform": "darwin/arm64",
+    "driver": "modernc.org/sqlite@v1.61.1",
+    "sqlite": "3.54.1",
+    "normal_cgo_enabled": false,
+    "race_cgo_enabled": true
+  },
+  "executions": {
+    "normal": {
+      "raw": "observation-recovery-go-test.jsonl",
+      "sha256": "13628846394b2e05cedd75df6a6ed4a2db5d77faa2a1a840cd107b0f2f2a8d37",
+      "go_test_pass_events": 30
+    },
+    "race": {
+      "raw": "observation-recovery-race-go-test.jsonl",
+      "sha256": "00335b01c9859481e42680cc7bb9dd1659efc90b531d121a0c3a4e17b0e84c0c",
+      "go_test_pass_events": 30
+    },
+    "same_fixture_scenarios": 28,
+    "completion_contract_regression_passed": true
+  },
+  "final_states_per_run": {
+    "completed": 4,
+    "completion_pending": 2,
+    "needs_input": 1,
+    "needs_reconciliation": 21
+  },
+  "case_projections": {
+    "TestObservationRecoveryCompletionAfterReconnect/fresh_report_with_later_state": [
+      {
+        "state": "completed",
+        "reason": null,
+        "confirmed_through": 9,
+        "completion": true
+      }
+    ],
+    "TestObservationRecoveryCompletionAfterReconnect/idle_again_after_missed_permission": [
+      {
+        "state": "completion_pending",
+        "reason": null,
+        "confirmed_through": 7,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryCompletionAfterReconnect/missed_background_start_and_end": [
+      {
+        "state": "completion_pending",
+        "reason": null,
+        "confirmed_through": 7,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryCompletionAfterReconnect/missed_permission_request": [
+      {
+        "state": "needs_input",
+        "reason": null,
+        "confirmed_through": 5,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryCompletionAfterReconnect/no_new_events": [
+      {
+        "state": "completed",
+        "reason": null,
+        "confirmed_through": 4,
+        "completion": true
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/changed_observation_generation_in_replay": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "window_binding_changed",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/duplicate_durable_event_ID": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "event_identity_conflict",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/durable_rows_out_of_order": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "window_sequence_mismatch",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/empty_durable_event_ID": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "event_identity_conflict",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/event_from_another_epoch": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "event_binding_changed",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/live_event_ID_changed_at_same_sequence": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "observed_event_conflict",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/live_event_from_another_task": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "observed_binding_changed",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/live_sequence_missing": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "observed_event_invalid",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/missing_snapshot_prefix": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "window_cursor_mismatch",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/ordered_history_contains_corrupt_reply": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "completion_evidence_conflict",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/ordered_history_contains_unverified_authority": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "completion_evidence_conflict",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/replay_head_rolls_back": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "window_cursor_mismatch",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/replay_overlaps_snapshot_cut": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "window_cursor_mismatch",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/replay_record_missing": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "window_gap",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/replay_sequence_has_a_hole": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "window_sequence_mismatch",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/replay_starts_after_a_gap": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "window_cursor_mismatch",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/same_live_ID_and_sequence_with_different_body": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "observed_event_conflict",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/snapshot_record_missing": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "window_gap",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/stable_snapshot_remains_behind_known_history": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "observed_after_replay",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRejectsUntrustedWindows/wrong_native_session_binding": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "window_binding_changed",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoveryRetentionDuringSnapshot": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "window_gap",
+        "confirmed_through": 0,
+        "completion": false
+      }
+    ],
+    "TestObservationRecoverySnapshotAndReplay": [
+      {
+        "state": "needs_reconciliation",
+        "reason": "observed_after_replay",
+        "confirmed_through": 0,
+        "completion": false
+      },
+      {
+        "state": "completed",
+        "reason": null,
+        "confirmed_through": 4,
+        "completion": true
+      },
+      {
+        "state": "completed",
+        "reason": null,
+        "confirmed_through": 4,
+        "completion": true
+      }
+    ],
+    "TestObservationRecoveryWriterRollback": [
+      {
+        "state": "completed",
+        "reason": null,
+        "confirmed_through": 4,
+        "completion": true
+      }
+    ]
+  },
+  "source_sha256": {
+    "spikes/store/observation_recovery_test.go": "1d464c3f3582ca12bcef3d546a0d25272c35b846b0faa67a2944a734f7b417db",
+    "spikes/store/completion_contract_test.go": "a1848f6874b9dea931f42a91c96d83d5bded3b19810d548fc22bc1e43d4ad9c7",
+    "spikes/store/sqlite_test.go": "6a2e33bb241d377a9461d402bf13cbbecfe903d5cfa6477f498054aa2bf75864",
+    "spikes/store/go.mod": "a305f0ed6072fd94094b127eef74fd77ab6d1a9e096c1758e0a0dc06fe0bf804",
+    "spikes/store/go.sum": "7fbcf8309a8a2b2e92a37c6928e485a2309850549841872aa2c5b4848a7c85ea",
+    "internal/probe/liverpc.go": "6fbd761f14978c44a34968f237bbf3bb7ec38862f29e848415cfe152676bcfad",
+    "internal/probe/codexlive.go": "cb8b2bf7aae086df5c80365c1e6be96902d2503706adda14f8963968a09d0c57"
+  },
+  "provider_evidence_sha256": {
+    "codex-item-receipt-current.json": "567cf3265bae4901d4cef28556795443b0e214ba34990da164b9e9bbab2e6efd",
+    "claude-peer-resume-current.json": "da213bdb59bb704c236aa582a7dcdbb82b792ba58a224a4fc0bdacb76386da0b",
+    "antigravity-acp-resume-current.json": "bca6045920dfa22b5281bf1f731aadf0ab54937bed41f100da081dba38ea1e92"
+  },
+  "documents_sha256": {
+    "docs/REQUIREMENTS.md": "e54f5ad0345a3bfc44bb528fac40be65ff6e0c4dfe9a3826a8716a4abd6ca036",
+    "docs/DESIGN.md": "f040edf54db9e9ea1ccdc570c80ea83dc4e2cf777ec41fc8d000b80c2ab4ec9f",
+    "docs/IMPLEMENT.md": "bb424c876124652ac41c8c40da6a4eff2208c56af2ef81d192adc0a9d2006672",
+    "docs/MANUAL_TEST_CHECKLIST.md": "523202bbd9cc71bd472e9944d4b63ec386656d6ca3f47c12854f264ca7109e32",
+    "docs/evidence/phase0/RESULTS.md": "9305933438a0fa9a2b6d99c9b7cdf540b9c775b92c8f08e0cfa62e5fadcfe8e1"
+  },
+  "ledger_sha256": "e34ba725942ba18cc236801fcbb0451ea3888dba16a9624936d8ca515b26ee7a",
+  "verification": {
+    "local_markdown_link_targets_checked": 462,
+    "whitespace_checked": true,
+    "native_observation_replay_verified": false,
+    "native_completion_authority_verified": false,
+    "product_dispatch_executed": false,
+    "provider_prompt_submissions": 0,
+    "real_model_replies_added": 0
+  }
+}

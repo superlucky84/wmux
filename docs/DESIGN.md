@@ -348,6 +348,16 @@ Antigravity helper의 종료 0만으로 접수를 확정하지 않는다. comman
 
 새 probe의 RPC는 initialize/read/turns list/items list/items read/turns list/read 7개이며 queue·start/resume·turn/상태 쓰기는 0개다. 소유 provider 요청은 GET /v1/models 1개·inference/unknown 경로 0개, native turn 시작 알림 0개다. 소유 app-server/HTTP 서버 종료·전역 config/hooks·바이너리/schema·공유 daemon·이전 원본 보존을 대조했다. [최신 대조](evidence/phase0/codex-item-receipt-summary-current.json). M-10, M-31.
 
+### 5.7. 연결 중단 뒤 관측 재동기화 실증
+
+2026-11-23 계획. 자체 SQLite 스트림 가정에서 이벤트와 마지막 순번을 한 쓰기 트랜잭션에 저장한다. 첫 읽기는 같은 트랜잭션에서 작업 결합·마지막 순번·그 순번까지의 레코드를 읽는다. 두 번째 읽기는 첫 순번을 이어 받아 새로 확인한 마지막 순번까지의 레코드를 가져온다. 기존에 확인한 이벤트와 복구 중 받은 이벤트는 읽은 기록과 ID·순번·내용을 대조한다. 두 번째 읽기 이후의 이벤트를 이미 받았으면 다시 읽어 그 순번까지 확인하기 전에는 상태를 갱신하지 않는다. 이벤트 없는 구간은 기준 순번이 같은 경우에만 허용한다.
+
+복구한 전체 순서에 기존 완료 판정기를 적용한다. 연결 중 놓친 권한/질문 대기나 배경 작업은 이전 완료 보고를 무효화할 수 있으며, 대기 해소 뒤 해당 답변에 결합된 새 보고와 후속 상태가 필요하다. 알려진 기록을 덮어쓰거나 과거 순번으로 되돌리지 않는다. 동일 CID 재개, pagination cursor, 읽음 revision 및 timestamp 표본은 이 실증이 가정하는 이벤트 재생과 별개다. 일반 native 연결과 제품 상태 저장/전송은 별도 판정으로 남긴다. M-07, M-23, M-24, M-31.
+
+2026-11-23 결과. 두 SQLite 연결 사이에서 스냅샷 읽기를 순번 1, 재생 범위를 순번 3에 고정했다. 이미 관측한 순번 4까지 재조회한 뒤에만 완료 보고와 기존 답변 원문을 복구했다. 도중에 삭제된 레코드는 진행 중 읽기에 남았지만 새 읽기에서는 같은 순번의 공백으로 검출했다. 쓰기 rollback은 이벤트와 순번을 함께 되돌렸다. 일부 이벤트라도 충돌하면 복구 완료 순번을 내보내지 않는다. [검증 결과와 원본](evidence/phase0/observation-recovery-current.json).
+
+현재 저장된 provider 근거에서 Codex의 메모리 로그 위치는 수신한 건수이며 관측 버퍼가 차면 일부 알림을 버릴 수 있다. 보관 항목과 페이지 경계로는 빠진 상태 이벤트 범위를 대조할 수 없다. Claude는 재개 뒤 자체 입력·답변 한 건의 식별자와 해시를 확인했으며 파일 전체 해시가 달라졌다. Antigravity ACP는 별도 프로세스에서 CID 재개에 성공했고 그 실행의 세션 알림은 0개였다. 세 경로 모두 이번 실증이 요구하는 스냅샷과 연속 재생 경계를 입증하지 못했다. 복구한 내용을 사용해 실제 제출을 허용하는 정책은 별도 검증에 둔다. [Codex 알림 큐](../internal/probe/liverpc.go), [Codex 항목 읽기](evidence/phase0/codex-item-receipt-current.json), [Claude 재개](evidence/phase0/claude-peer-resume-current.json), [Antigravity ACP](evidence/phase0/antigravity-acp-resume-current.json).
+
 ## 6. 세션 초대·제외·실행
 
 ### 6.1. 식별과 관리 대상

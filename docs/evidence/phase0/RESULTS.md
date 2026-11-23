@@ -1220,3 +1220,26 @@ python3 -B spikes/participation/antigravity_acp_resume_probe.py --project .cache
 ```
 
 참여 검사 132개(신규 6개)와 기존 Antigravity 검사 34개가 통과했다. 후자의 샌드박스 첫 실행은 로컬 소켓 bind 제한으로 두 하위 검사가 실패해 호스트에서 다시 실행했다. 자체 ACP 자식 1개는 종료 코드 0으로 회수했고 TUI의 `/exit`, tmux 서버 종료, 임시 경로 제거, 기존 설정과 바이너리 해시를 대조했다. M-02/M-18/M-31과 IC-15 전체 판정은 열어 둔다. Antigravity 후속 변경은 미커밋이며 Phase 0은 진행 중이다. [실행 및 정리 대조](antigravity-acp-resume-summary-current.json).
+
+## 연결 중단 뒤 관측 재동기화 — 2026-11-23
+
+Antigravity ACP 검증을 `092e259`에 커밋한 뒤 clean에서 시작했다. `spikes/store/observation_recovery_test.go`는 자체 SQLite WAL과 기존 완료 판정기를 사용한다. 스냅샷과 이후 범위 읽기마다 작업 결합·기준 순번·그 순번까지의 레코드를 같은 읽기 트랜잭션에 고정한다. 앞서 관측한 이벤트와 복구 중 얻은 이벤트가 저장된 같은 ID·순번·내용을 가지는지 대조한다.
+
+| 시나리오 | 관측 |
+| --- | --- |
+| 연결 중 놓친 완료 보고와 중간 쓰기 | 읽기 중 쓰기가 성공해도 첫 스냅샷은 순번 1, 후속 범위는 순번 3을 유지했다. 이미 수신한 순번 4까지 다시 읽어 완료 보고와 답변 원문을 복구했다. 역순 및 동일 중복을 더해도 결과는 같았다. |
+| 쓰기 실패 | 이벤트와 기준 순번을 갱신한 뒤 commit 전 오류를 넣었다. 다른 읽기 및 DB 재열기에서 두 값 모두 이전 상태로 확인됐다. |
+| 남은 순번에 비해 레코드 부족 | 서로 다른 연결에서 순번 2의 레코드를 삭제했다. 진행 중 읽기는 기존 레코드를 보존했고 이후 읽기는 같은 순번 4에서 3건만 관측해 보류했다. |
+| 놓친 대기·배경 상태 | 권한 대기가 남으면 조치 필요, 다시 idle이거나 배경이 종료됐어도 기존 보고는 보류했다. 새 완료 보고와 그 뒤의 idle·배경/예약 0에서 원래 답변 연결을 다시 확인했다. |
+| 식별자 및 순서 충돌 | 다른 작업/native ID/가입·관측 세대, 누락·중복·불일치, 확인한 이벤트보다 뒤처진 읽기, 신뢰되지 않은 보고는 완료와 복구 순번을 내보내지 않았다. |
+
+```sh
+# From spikes/store
+CGO_ENABLED=0 go test -json -count=1 -run '^TestObservationRecovery' .
+CGO_ENABLED=1 go test -race -json -count=1 -run '^TestObservationRecovery' .
+CGO_ENABLED=0 go test -count=1 -run '^TestCompletionContract' .
+```
+
+일반 및 race에서 각각 같은 독립 사례 28개가 통과했다. 하위 검사를 묶는 상위 검사 2개를 포함한 Go pass는 각 30개다. 기존 완료 계약도 일반 실행에서 통과했다. 외부 요청과 새 provider 입력/답변은 0/0이고 누적은 54/47이다. [일반 실행](observation-recovery-go-test.jsonl), [race 실행](observation-recovery-race-go-test.jsonl), [결과 대조](observation-recovery-current.json).
+
+Codex는 보관 항목 재관측과 메모리 알림 위치, Claude는 자체 transcript의 일부 레코드 재대조, Antigravity는 별도 ACP의 대화 재개까지가 현재 관측이다. 세 경로에서 연결 중간의 전이 전체를 입증할 native 재생 기준은 아직 확인되지 않았다. 이번 실증은 SQLite가 제공한 일관된 범위를 전제로 하며 제품 상태 저장·실제 전송을 실행하지 않았다. M-07/M-23/M-24/M-31과 IC-03/IC-15는 열어 둔다. 후속 변경은 미커밋이며 Phase 0은 진행 중이다. [서비스별 근거](../../DESIGN.md#57-연결-중단-뒤-관측-재동기화-실증).
