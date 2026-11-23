@@ -1203,3 +1203,20 @@ python3 -B spikes/participation/claude_peer_resume_probe.py --project .cache/pha
 ```
 
 참여 검사 126개(신규 10개)와 Claude 검사 29개가 통과했다. 검증 범위는 정상 종료 뒤 같은 자체 CID의 로컬 transcript 한 건이다. 장애 중 재개·사용자 대화 일반 복구·native 멱등성·일관된 관측 cursor·업무 완료는 미검증이며 M-10/M-31·IC-15 전체 판정은 열어 둔다. Phase 0 진행 중이며 변경은 미커밋이다.
+
+## Antigravity 공개 ACP의 자체 CID 재개 — 2026-11-23
+
+Claude 검증을 `03ce504`에 커밋한 뒤 clean 상태에서 시작했다. [이전 대안 감사](antigravity-connection-alternatives-current.json)의 ACP 항목을 구체화했다. archive SHA512와 바이너리 SHA256으로 확인한 캐시 1.5.1의 `agy acp`를 사용했다. PATH 설치 1.5.4는 버전만 조회했다. 문서상 ACP는 별도 stdio 프로세스를 실행하고, `session/resume`은 이전 대화를 재생 없이 다시 연다. [Google ACP](https://antigravity.google/docs/ide/extensions/acp#sessions), [ACP v1 세션 계약](https://agentclientprotocol.com/protocol/v1/session-setup).
+
+최초 전제 검사는 도움말이 stderr에 표시되는 경로를 놓쳐 TUI 시작 전에 중단됐다. stdout과 stderr를 함께 확인하도록 수정했고 최초 원본을 보존했다. [미검증 원본](antigravity-acp-resume-preflight-current.json).
+
+별도 tmux의 자체 TUI에서 로컬 `printf` 한 번으로 CID를 만든 뒤, idle statusLine을 pane/PID 시작 시각/현재 workspace에 결합했다. 같은 cwd의 다른 PID에서 ACP v1 `initialize`의 resume/load 광고를 확인하고, 그 CID로 `session/resume`을 한 번 요청했다. 응답이 같은 CID와 모델 설정 항목을 반환했다. 원래 TUI는 요청 전후 같은 PID/CID와 idle을 보였고 후속 statusLine의 시각이 새로 갱신됐다. ACP 알림 및 프롬프트 제출은 0건이었다. [최종 원본](antigravity-acp-resume-current.json).
+
+캐시 1.5.1에서 원래 TUI가 열려 있을 때 별도 ACP 클라이언트로 자체 대화를 재개할 수 있었다. 실시간 상태나 초안의 공유, 원래 TUI에 대한 인증된 연결, 전달·완료는 확인 범위에 포함되지 않는다. ACP는 대화 재개 후보이며 기존 TUI의 자동 전달 자격은 보류한다. 모델 입력/실제 답변 추가는 0/0이고 누적 54/47이다. 내부 HTTP 모델 요청은 미측정이다. [입력 집계](resume-input-ledger-current.json).
+
+```sh
+python3 -B -m unittest discover -s spikes/participation -p 'test_*.py'
+python3 -B spikes/participation/antigravity_acp_resume_probe.py --project .cache/phase0-codex/proj --binary .cache/antigravity/agy --manifest .cache/antigravity/observed-manifest.json --archive .cache/antigravity/cli_mac_arm64-1.5.1.tar.gz --output docs/evidence/phase0/antigravity-acp-resume-current.json
+```
+
+참여 검사 132개(신규 6개)와 기존 Antigravity 검사 34개가 통과했다. 후자의 샌드박스 첫 실행은 로컬 소켓 bind 제한으로 두 하위 검사가 실패해 호스트에서 다시 실행했다. 자체 ACP 자식 1개는 종료 코드 0으로 회수했고 TUI의 `/exit`, tmux 서버 종료, 임시 경로 제거, 기존 설정과 바이너리 해시를 대조했다. M-02/M-18/M-31과 IC-15 전체 판정은 열어 둔다. Antigravity 후속 변경은 미커밋이며 Phase 0은 진행 중이다. [실행 및 정리 대조](antigravity-acp-resume-summary-current.json).

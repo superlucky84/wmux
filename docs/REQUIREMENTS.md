@@ -754,6 +754,10 @@ Phase 0에서 Go·Bubble Tea 실증 화면을 구현하고 자동 편집 상태 
 
 ## 9. 현재 단계와 다음 작업
 
+2026-11-23 Antigravity ACP 후속 범위. 공개 `agy acp`의 `initialize` 응답에서 재개 지원을 확인하고, 지원이 표시된 경우 이 실행에서 만든 자체 TUI CID만 `session/resume`에 사용한다. 같은 TUI의 프로세스나 인증된 연결을 대조할 증거가 있는지 확인한다. 프롬프트, 계정 조작, 원격 제어, 기존 사용자 대화 조회 없이 자체 CID의 재개 응답과 실행 중 TUI 결합을 구분한다. RQ-02, RQ-12, RQ-14, RQ-29, RQ-43, M-02, M-18, M-31.
+
+부분 결과. 캐시 1.5.1에서 별도 ACP 프로세스가 원래 TUI를 종료하지 않은 상태로 자체 CID를 재개했고 응답 CID가 일치했다. 원래 TUI는 같은 PID와 CID의 idle 상태를 유지했다. 실행 중 TUI의 인증 연결과 실시간 상태 공유는 미검증이다. [최종 실행](evidence/phase0/antigravity-acp-resume-current.json).
+
 2026-11-23 Claude 재개 후 수신 대조 범위. 자체 Claude TUI의 idle 상태에서 고정 테스트 peer 입력 1개를 보내고, 확정된 수신의 CID·origin.msg_id·송신 PID·native user UUID·입력 해시를 기록한다. 별도 PID에서 같은 CID를 명시 재개한 뒤 같은 대화 기록에서 이 증거를 대조한다. 답변 연결은 로컬 테스트 서버의 고정 응답으로 확인하고 실제 provider 실행은 별도 근거로 다룬다. 기록이 누락되거나 중복되거나 달라지면 결과 불명으로 보류하고 재개 뒤 재전송 횟수는 0으로 유지한다. RQ-14, RQ-29, RQ-34, RQ-35, DC-35, IC-15, M-10, M-31.
 
 부분 결과. Claude 2.1.323에서 자체 CID 한 개를 새 PID로 재개했다. 재개 전후 `origin.msg_id`·송신 PID·native user UUID·전체 기록 입력 해시와 로컬 고정 답변의 연결이 일치했다. 전송 본문은 CLI가 확장한 레코드에 포함됐고 전체 transcript 해시는 재개 후 달라졌다. 재개 후 peer 전송과 로컬 메시지 요청은 각각 0건이었다. 일반 대화 복구·멱등성·관측 재동기화·업무 완료는 검증이 남아 있다. [실증 기록](evidence/phase0/claude-peer-resume-current.json).

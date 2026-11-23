@@ -303,7 +303,7 @@ Phase 0의 별도 `probe codex-shared`는 이미 실행 중인 daemon의 `versio
 | 상태 확인과 제출의 native 원자성 | 미검증 | 미검증; 합성 경합은 별도 | 미검증 |
 | 지정한 업무의 논리적 완료 | 미검증 | 미검증; Stop/배경·cron/흡수 경계만 확인 | 미검증; fullyIdle/답변 종료만으로 판정하지 않음 |
 | 누락을 복구하는 일관된 snapshot/cursor | 미검증 | 미검증 | 미검증 |
-| 모델 실행 없는 자체 참여용 연결 | 제한: 0.167.2 shell 결합/의도 | 제한: shell·명시 재개/새 가입 세대 | 미검증: hook/CID 관측은 인증된 RPC 연결이 아님 |
+| 모델 실행 없는 자체 참여용 연결 | 제한: 0.167.2 shell 결합/의도 | 제한: shell·명시 재개/새 가입 세대 | 기존 TUI 결합 미검증. 1.5.1의 별도 ACP 프로세스에서 자체 CID 재개 확인 |
 
 이 감사 시점의 `internal/probe/codexlive.go`에서 `thread/queue/list`는 허용 목록에 있지만 직접 호출/성공 관측은 없다. allowlist를 receipt 조회 성공으로 바꾸지 않는다. 당시 native `queuedSubmission.id`를 파싱하는 코드는 있으나 자동 시작 성공 보고서에 그 ID가 보존되거나 항상 비어 있지 않다고 검사된 근거는 없다. 공유 probe의 ID 검사는 `queue/start` fallback에 한정된다. 입증한 `clientId` 결합을 queued ID의 영속 대조·같은 key 재제출의 중복 제거로 확대하지 않는다. 이후 별도 0.169.0 probe의 add/list·보관 기록 부분 관측은 5.5절이며 이 감사의 source/hash를 덮어쓰지 않는다.
 
@@ -435,6 +435,10 @@ runtime 관측 결과(2026-11-18): 새 TUI 4개에서 동일 자체 CID의 고�
 Claude 재개 관측(2026-11-18): 자체 registry·로컬 shell 기록·SessionStart를 확인한 최초 CID만 새 PID의 `--resume`으로 재개했다. controller/실제 shell 모두 이전 pane 결합을 거절했고 가입 세대 2 비활성→3 명시 참여로 새 결합을 만들었다. 같은 프로세스의 `/clear`는 새 CID로 바뀌어 이전 native 결합을 거절했다. 이를 관측한 fixture 가입을 세대 4/비활성으로 바꾸고 `/resume <최초 CID>`으로 복귀해도 이전 요청은 비활성으로 거절했으며, 새 활성 세대 5에서도 이전 세대 3 요청은 거절하고 명시 참여만 허용했다. 관측하지 못한 대화 전환까지 원자적으로 차단했다는 뜻은 아니다. 정확한 `<synthetic>`/No response requested./토큰 0 형식의 로컬 assistant placeholder 1개와 실제 모델 답변을 구분했고 다른 assistant/API 오류/변형 형식은 제외하지 않는다. native 10개·참여 단위 67개·자원/설정 보존은 [재개 실행](evidence/phase0/claude-explicit-resume-current.json)·[후속 대조](evidence/phase0/claude-explicit-resume-summary-current.json)를 따른다.
 
 2026-11-18 Antigravity 대안 감사: [현재 CLI/공식 문서·기존 근거 대조](evidence/phase0/antigravity-connection-alternatives-current.json)는 9개 경로를 구분했다. 현재 공개 root 13개/플래그의 재개·Remote Control과 기존 hook/statusLine CID 근거만으로 로컬 RPC 권한을 만들지 않는다. [Sidecars](https://antigravity.google/docs/sidecars/)는 App 범위/전역 opt-in이고 [ACP](https://antigravity.google/docs/cli/acp/)는 새 stdio subprocess다. [Remote Control](https://antigravity.google/docs/remote-control/)은 동일 TUI의 터널/웹 연결이므로 현재 로컬 전용 설계의 자동 대안으로 켜지 않는다. 이전 own discovery 후보 부재·모델 실행 command-child bridge 근거는 각 당시 결과로 유지하며 일반 CLI의 불가능 판정으로 확대하지 않는다. 추가 native fixture·모델 입력·글로벌 설정 변경은 없다. 인증된 모델 없는 참여는 계속 미검증이다. M-02, M-18, M-31.
+
+2026-11-23 ACP 후속 계획. 신뢰된 테스트 workspace의 자체 TUI에서 로컬 shell 명령 하나로 CID를 만들고 소유 pane 계보에 결합된 statusLine으로 관측한다. 원래 TUI가 idle인 동안 같은 cwd의 별도 `agy acp` 자식에서 `initialize`를 호출한다. 명시한 `sessionCapabilities.resume`가 있는 경우 그 CID의 `session/resume`을 한 번 호출한다. 프롬프트·세션 전체 목록·대화 재생·MCP 서버 연결은 사용하지 않는다. ACP 자식의 응답과 원래 pane/PID/CID를 각각 확인하며 실행 중 동일 TUI 연결에 필요한 증거가 부족하면 보류한다. [Google ACP 실행 방식](https://antigravity.google/docs/cli/acp/), [ACP 세션 계약](https://agentclientprotocol.com/protocol/v1/session-setup).
+
+2026-11-23 ACP 결과. 캐시 1.5.1은 stdio에서 ACP v1과 resume/load를 광고했다. `session/resume`이 원래 TUI의 CID를 반환했고 새 statusLine에서도 원래 PID/CID와 idle을 확인했다. ACP 재개는 별도 클라이언트의 대화 재개 후보로 기록한다. 기존 TUI의 상태 스트림·입력 충돌·실시간 공유와 인증 결합을 입증할 관측은 없었다. 해당 TUI의 자동 전달 자격은 보류하며 공식 Remote Control은 원격 경로로 남긴다. [최종 실행](evidence/phase0/antigravity-acp-resume-current.json), [Google ACP 세션 안내](https://antigravity.google/docs/ide/extensions/acp#sessions).
 
 2026-11-18 Codex 영속 신뢰/버전 경합 계획: 현재 0.169.0 바이너리/새 schema를 고정하고, 기존 신뢰 fixture의 소유 project config만 명시 filePath로 쓴다. `expectedVersion`으로 외부 변경을 거절하고 입력 전 native metadata의 정확한 source/key/currentHash·신뢰/활성과 거절 provider를 확인한다. 신뢰값은 요청별 override 대신 project 파일에 저장하고 새 자체 app-server에서도 대조한다. hook 명령은 private owner 파일에서 현재 자체 PID/시작 시각을 읽어 프로세스 교체와 정의 변경을 구분한다. 설정 쓰기 응답을 읽지 못한 경우 재전송하지 않고 새 자체 프로세스/디스크의 실제 상태부터 대조한다. 다른 사용자 hook/설정은 보존하며 전역 config·공유 daemon과 HOME/CODEX_HOME은 유지한다. 파일 저장·metadata·runtime·CLI UX/제품 installer는 각각 판정한다. M-02, M-18, M-19, M-31.
 

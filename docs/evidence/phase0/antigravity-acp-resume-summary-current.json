@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "baseline_commit": "03ce504791265e5338f253fda6ab3a45ef07648d",
+  "cached_cli_version": "1.5.1",
+  "path_cli_version_metadata_only": "1.5.4",
+  "archive_sha512": "078399b392c3bfce70bc5d9fb1a447a4b0a2a26bd40c36148f4944028b8f21e358890d5b9bedcde69296677b1da2c026b4e283ae918823429c13b91ddcb913ce",
+  "binary_sha256": "5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f",
+  "scope": "public ACP resumed this run's own CID in a separate process while the original TUI remained idle; live state sharing and automatic delivery are unverified",
+  "reports_sha256": {
+    "antigravity-acp-resume-preflight-current.json": "c1e93124ca1b66d79a1df20d924ebd150d98828809a02a30e2d690e07ca27ba1",
+    "antigravity-acp-resume-current.json": "bca6045920dfa22b5281bf1f731aadf0ab54937bed41f100da081dba38ea1e92"
+  },
+  "previous_alternatives_audit_sha256": "4c8637602f67351424313ede97c5e84da82fa5de6764f070c922d186b3496c82",
+  "source_sha256": {
+    "spikes/participation/antigravity_acp_resume_probe.py": "eeb30adbba8153069ffe78ef3c953f5d1f9e4c2c8215262cb1bf2afa1f5daf6e",
+    "spikes/participation/test_antigravity_acp_resume.py": "24ca99db96ba5e73f6d252c2231b6a785f3c089f4904e2ecd679f7487f1c911c"
+  },
+  "documents_sha256": {
+    "docs/REQUIREMENTS.md": "1c6576a712a36b3ad9a49b2c8311221936cbf414970224ae51420730eba599c4",
+    "docs/DESIGN.md": "bfd367ef9242f6aaede3e9ecb249434b33903b7920d8d40afaaa56730fee77f0",
+    "docs/IMPLEMENT.md": "c29d8b107c10de5533c0890a284f26592c955a4a893d48333433a92219aed7f9",
+    "docs/MANUAL_TEST_CHECKLIST.md": "5ad7487de0fbed049ac97c405965dfe8c69b3ca5937ea4532eed2cdf17ce8e5f",
+    "docs/evidence/phase0/RESULTS.md": "936556ca3dcfa95be4a2fca12705488007963a70788e35cb38d0d4a926c2b78d"
+  },
+  "ledger_sha256": "0842219b0acf748eadcf553f51043d80c0d5c13a55d636c7be8e0efc7ea5a6d7",
+  "verification": {
+    "own_cid_returned_by_acp_resume": true,
+    "original_tui_same_pid_cid_and_idle_after_resume": true,
+    "same_running_tui_authenticated_binding_verified": false,
+    "provider_prompt_submissions": 0,
+    "real_model_replies_added": 0,
+    "acp_session_update_notifications": 0,
+    "original_fixture_processes_absent": 3,
+    "temporary_path_removed": true,
+    "participation_unit_tests_passed": 132,
+    "new_targeted_unit_tests_passed": 6,
+    "antigravity_tests_passed_after_host_retry": 34,
+    "antigravity_tests_sandbox_socket_bind_errors": 2,
+    "python_3_9_grammar_files_checked": 2,
+    "local_markdown_link_targets_checked": 449,
+    "whitespace_checked": true
+  }
+}

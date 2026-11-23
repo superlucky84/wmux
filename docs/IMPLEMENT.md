@@ -19,6 +19,10 @@
 
 Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-14, RQ-15, RQ-21, RQ-22, RQ-23, RQ-24, RQ-26, RQ-36, RQ-43, RQ-44, IC-01, IC-02, IC-03, IC-05, IC-12, IC-15, IC-16, DC-44, DC-45, DC-46, M-01, M-02, M-04, M-07, M-13, M-17, M-18, M-19, M-30, M-31, M-33, M-34, RQ-34, RQ-35, IC-09, M-10, DC-16, RQ-37, M-09, RQ-05, RQ-06, RQ-29
 
+2026-11-23 Antigravity 공개 ACP 실증. Claude 결과를 `03ce504`에 커밋한 뒤 작업 트리 clean에서 시작했다. archive로 검증한 캐시 1.5.1과 별도 설치 1.5.4를 구분한다. 기존 대안 감사의 ACP 항목을 실제 stdio 협상과 이 실행에서 관측한 자체 CID 재개로 좁혀 검증한다. M-02, M-18, M-31.
+
+- [x] ACP v1의 `initialize`와 `session/resume` 두 요청을 대조했다. 별도 프로세스에서 자체 CID 재개 성공, 원래 TUI의 PID/CID·idle 유지, 프롬프트 제출 0건이다. ACP 결합 범위와 아직 검증되지 않은 기존 TUI 실시간 연결을 기록했다. 참여 검사 132개(신규 6개) 통과. [실증 기록](evidence/phase0/RESULTS.md#antigravity-공개-acp의-자체-cid-재개--2026-11-23).
+
 2026-11-23 Claude 재개 후 peer 수신 대조. 사용자 계속 요청으로 `01900db`의 clean 상태에서 시작했다. 기존 peer 수신 탐색기·소유 PID/registry 결합·자체 CID 재개를 사용하고, 더미 키와 loopback 응답기를 갖춘 private fixture 한 개를 실행한다. 기존 Claude 단위 검사와 대조 회귀를 통과하고, 같은 CID의 새 PID에서 원래 수신·답변 일치 및 재개 후 전송 0을 확인하면 이 실증 범위를 완료한다. 실패 시 그 단계와 관측값을 보존한다. M-10, M-31.
 
 - [x] Claude 2.1.323의 자체 CID 재개 후 한 건의 수신·답변 기록을 대조했다. 최종 peer 전송 1건·로컬 고정 응답 1건이며 재개 후 peer 전송·로컬 메시지 요청은 0건이다. 참여 검사 126개(신규 10개)와 Claude 검사 29개가 통과했다. [검증 기록](evidence/phase0/RESULTS.md#claude-자체-cid-재개-후-peer-수신-대조--2026-11-23).
@@ -377,7 +381,8 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
-- 최신 Claude 수신 대조(2026-11-23). HEAD와 origin/main이 일치한 `01900db`에서 시작했다. Claude 2.1.323의 새 PID·같은 CID의 `SessionStart(resume)` 뒤 원래 peer 수신의 native user UUID·전체 기록 입력 해시와 고정 답변 UUID·메시지 ID·부모 연결이 일치했다. 로컬 고정 응답 1건을 사용했고 재개 후 peer 전송·loopback POST는 각각 0건이다. 전체 실행의 실제 provider 입력/답변 추가 0건, 누적 54/47이다. 초기 sandbox 실패와 호스트 미검증 2건을 보존했다. 신규 단위 10개를 포함한 참여 검사 126개와 Claude 검사 29개가 통과했다. 이번 변경은 미커밋이며 Phase 0 진행 중이다. [최종 대조](evidence/phase0/claude-peer-resume-summary-current.json).
+- 최신 Antigravity ACP(2026-11-23). `03ce504`의 clean 상태에서 검증한 캐시 1.5.1을 사용했다. 별도 ACP 프로세스가 자체 TUI의 CID를 반환하며 재개에 성공했고, 원래 TUI는 같은 PID/CID의 idle 상태를 유지했다. 프롬프트 제출 0건·누적 54/47이며, 참여 검사 132개가 통과했다. 기존 TUI에 대한 실시간 공유/제어와 인증 결합은 미검증이다. 설치 1.5.4는 버전 조회로만 확인했다. 이번 변경은 미커밋이다. [실행과 정리 대조](evidence/phase0/antigravity-acp-resume-summary-current.json).
+- Claude 수신 대조(2026-11-23)는 `03ce504`에 커밋했다. Claude 2.1.323의 새 PID·같은 CID에서 수신 UUID·입력 해시·로컬 고정 답변의 연결이 보존됐다. 재개 후 peer 전송·loopback POST는 각각 0건이다. 참여 검사 126개와 Claude 검사 29개가 통과했다. [당시 대조](evidence/phase0/claude-peer-resume-summary-current.json).
 - Codex 항목별 읽기(2026-11-20)는 `01900db`에 저장해 origin/main에 푸시했다. 0.169.0의 저장 schema로 단위 18개와 자체 native items/list→정확한 items/read를 통과했다. metadata·같은 turn/client ID·전체 원문 hash를 대조했고 전후 turn 상태는 interrupted였다. 원본은 `codex-item-receipt-current.json`이며 당시의 소스/집계/문서 해시는 `codex-item-receipt-summary-current.json`에 있다.
 - 실제 native 항목/페이지는 각 1개이고 목록/정확한 read의 entry hash가 같았다. 출력 지연 flag는 생략됐으므로 다중 페이지·지연 내용 hydrate는 합성 단위 근거로만 남긴다. queued ID는 원래 add 응답, attempt/가입 세대는 로컬 기록에서 연결했으며 native item에서 재관측하지 않았다. 입력 재관측을 queued ID 영속 복구·pending 보존·멱등성·native 일관된 snapshot/cursor·논리적 완료·실제 사용자 TUI/초안으로 올리지 않는다. 이전 queue 두 raw의 unverified·정리 flag를 그대로 보존했다.
 - 저장된 ClientRequest의 queue 6경로/params에는 자동 시작 금지·일시정지 필드를 찾지 못했지만 전체 내부/freeform config 기능 부재를 주장하지 않는다. readState의 revision은 읽음/안 읽음 수정용이며 전송/완료 CAS가 아니다. queue/add를 전송 경계로 취급하고 조건 대기는 wmux 책임으로 둔 기존 설계를 확인했다. 이 제품 정책을 구현한 것은 아니다.
@@ -462,5 +467,5 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 - 저장/계획 유지: modernc.org/sqlite의 CGo 비활성 합성 DB 5개 검사와 두 대상 cross compile, 세 provider의 고정 가상 계획 반환 근거를 유지한다. Codex는 정확한 code_mode_host 비활성 알림/구성/해시만 예상 제한으로 분류한다. 실제 저장 스키마·migration·등록/위임·공유/예약 실행은 후속 제품 단계다.
 - 입력 집계는 확인 provider 입력 54개/종료 답변 47개다. 이전 native 통합 3개/3개에 이어 이번 Antigravity 진단 1개/1개를 추가했다. Claude/Codex pane 참여·Antigravity 가입 검사 자체·정리/회귀에는 모델 입력이 없다. `resume-input-ledger-current.json`에 각 범위와 추가 peer 0개·재전송 0개를 기록했다. 내부 HTTP 모델 요청 수는 측정하지 않았다. 기존 접수 불명 전송 1개는 제외한다.
 - 이번 자동 검사는 실제 자체 pane 38개와 단위/회귀 51개(참여 14·Antigravity 34·popup 3)다. 최종 소스 해시·38개 예상 이유·정리/바이너리·입력 집계를 통합 JSON으로 대조했다. Python 9개의 3.9 문법·JSON 8개·로컬 문서 링크 275개·문서 ID 165개/참조·whitespace도 확인했다. 자세한 근거는 RESULTS에 기록했다. 이전 등록 실패 6개·대화 결합 9개·bootstrap IPC 13개·장애 8개·TUI 17개/race/vet/build·Claude 29개·cron/Ghostty·tmux/루트/store의 근거도 유지한다.
-- 다음 작업. Antigravity의 동일 TUI에서 모델 호출 없이 인증된 로컬 결합을 얻을 수 있는지 기존 1.5.1 원본과 지원 근거부터 대조한다. 일반 완료·일관된 관측 재동기화·IC-03/IC-15 판정도 남았다. Claude 수신 복구는 검증한 한 건의 로컬 transcript에 한정하고 Codex queued ID/attempt/가입 세대는 원래 출처를 유지한다. Phase 0 종료 후 중단·Phase 1 미착수와 formal review/다중 에이전트 사용자 요청 조건을 유지한다.
+- 다음 작업. 세 서비스의 현재 증거를 바탕으로 일관된 관측 재동기화와 완료 판정의 확인 가능한 경계를 좁힌다. Antigravity는 공개 ACP 재개를 별도 후보로 기록하고, 기존 TUI의 로컬 실시간 인증 결합 근거가 확보될 때까지 자동 전달 자격을 보류한다. IC-03/IC-15 전체 판정과 Phase 0 종료 후 중단 조건을 유지한다.
 - 미결: IC-03 전체 기술/UX·IC-13 private 배포·IC-15 서비스별 지원/기본값·DC-46 실제 키/탑별 편집 상태 수명. 현재 합성 fixture와 일부 사용자 확인을 요구 44개·시나리오 25개·수동 검증 34개 전체 합격으로 표시하지 않는다.

@@ -476,5 +476,25 @@
     "retry_of_unknown_provider_delivery": 0,
     "new_targeted_unit_tests_passed": 10,
     "scope": "one owned peer receipt and one scripted reply matched in the local transcript after graceful exit and explicit same-CID restart; no native idempotency, consistency cursor, or logical completion established"
+  },
+  "antigravity_public_acp_resume": {
+    "baseline_commit": "03ce504",
+    "reports": [
+      "antigravity-acp-resume-preflight-current.json",
+      "antigravity-acp-resume-current.json"
+    ],
+    "cached_cli_version": "1.5.1",
+    "path_cli_version_metadata_only": "1.5.4",
+    "native_tui_sessions": 1,
+    "local_shell_commands": 1,
+    "acp_initialize_requests": 1,
+    "acp_resume_requests": 1,
+    "acp_successful_owned_cid_reopens": 1,
+    "acp_session_update_notifications": 0,
+    "same_running_tui_authenticated_binding_verified": false,
+    "additional_confirmed_provider_fixture_inputs": 0,
+    "additional_ended_replies": 0,
+    "http_model_request_count": "not_measured",
+    "scope": "public ACP resumed this run's own CID in a separate process while the original TUI remained idle; live state sharing and automatic delivery are unverified"
   }
 }
