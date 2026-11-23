@@ -1,7 +1,7 @@
 # wmux 구현 계획
 
 - 상태: Phase 0 진행 중. 실행 가능한 진단·프로토콜·UI 실증 코드를 작성하며, 후속 제품 구현 단계는 미착수다. 실제 검증 결과와 미실행 항목을 구분해 기록한다.
-- 갱신일 2026-11-20
+- 갱신일 2026-11-23
 - 기준 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [수동 검증](MANUAL_TEST_CHECKLIST.md)
 - 스택과 서비스별 연동 가능성은 Phase 0의 검증 항목이다. 이후 후보 코드 경로는 선정 결과에 따라 갱신한다.
 
@@ -18,6 +18,10 @@
 ## Phase 0 — 기술·UX·기존 세션 연동 실증: 진행 중
 
 Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-14, RQ-15, RQ-21, RQ-22, RQ-23, RQ-24, RQ-26, RQ-36, RQ-43, RQ-44, IC-01, IC-02, IC-03, IC-05, IC-12, IC-15, IC-16, DC-44, DC-45, DC-46, M-01, M-02, M-04, M-07, M-13, M-17, M-18, M-19, M-30, M-31, M-33, M-34, RQ-34, RQ-35, IC-09, M-10, DC-16, RQ-37, M-09, RQ-05, RQ-06, RQ-29
+
+2026-11-23 Claude 재개 후 peer 수신 대조. 사용자 계속 요청으로 `01900db`의 clean 상태에서 시작했다. 기존 peer 수신 탐색기·소유 PID/registry 결합·자체 CID 재개를 사용하고, 더미 키와 loopback 응답기를 갖춘 private fixture 한 개를 실행한다. 기존 Claude 단위 검사와 대조 회귀를 통과하고, 같은 CID의 새 PID에서 원래 수신·답변 일치 및 재개 후 전송 0을 확인하면 이 실증 범위를 완료한다. 실패 시 그 단계와 관측값을 보존한다. M-10, M-31.
+
+- [x] Claude 2.1.323의 자체 CID 재개 후 한 건의 수신·답변 기록을 대조했다. 최종 peer 전송 1건·로컬 고정 응답 1건이며 재개 후 peer 전송·로컬 메시지 요청은 0건이다. 참여 검사 126개(신규 10개)와 Claude 검사 29개가 통과했다. [검증 기록](evidence/phase0/RESULTS.md#claude-자체-cid-재개-후-peer-수신-대조--2026-11-23).
 
 진행률 추정(2026-11-16, 사용자 요청): 종료 조건과 현재 근거를 기준으로 약 65%, 범위 60~70%로 본다. 체크박스/테스트 개수의 자동 집계나 제품 전체 완성률이 아니다. 기본 기술·tmux/TUI·세 서비스의 식별/전달·초안 보존 근거가 쌓였지만 상태/논리적 완료·중단/재연결·결과 불명 복구의 일반 경계가 남아 있다. Antigravity의 hook runtime/참여용 연결·Codex 영속 신뢰/설치 복구·Claude 재개 수명과 최종 IC-03/IC-15 지원 판정도 미완료다. 남은 약 35%는 이 검증과 기술/지원 범위 확정이며 Phase 1의 제품 registry/DB/전송 담당자 구현을 포함해 계산하지 않는다. 새 근거에 따라 다시 추정하고, 이 수치를 종료 조건 완화에 사용하지 않는다.
 
@@ -373,7 +377,8 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
-- 최신 Codex 항목별 읽기(2026-11-20): 직전 queue 변경 18개 파일을 `469e7b7`에 커밋했다. 원격보다 2커밋 앞선 clean에서 시작했고 푸시는 추가하지 않았다. 같은 0.169.0 바이너리/저장된 schema로 새 parser/범위 단위 18개와 자체 native items/list→정확한 items/read를 통과했다. metadata/같은 turn/client ID·전체 원문 hash를 대조했고 전후 turn 상태는 interrupted였다. 이번 code/근거/문서/집계는 미커밋·Phase 0 진행 중·Phase 1 미착수다. 원본은 `codex-item-receipt-current.json`, 최신 source/ledger/문서 대조는 `codex-item-receipt-summary-current.json`을 따른다.
+- 최신 Claude 수신 대조(2026-11-23). HEAD와 origin/main이 일치한 `01900db`에서 시작했다. Claude 2.1.323의 새 PID·같은 CID의 `SessionStart(resume)` 뒤 원래 peer 수신의 native user UUID·전체 기록 입력 해시와 고정 답변 UUID·메시지 ID·부모 연결이 일치했다. 로컬 고정 응답 1건을 사용했고 재개 후 peer 전송·loopback POST는 각각 0건이다. 전체 실행의 실제 provider 입력/답변 추가 0건, 누적 54/47이다. 초기 sandbox 실패와 호스트 미검증 2건을 보존했다. 신규 단위 10개를 포함한 참여 검사 126개와 Claude 검사 29개가 통과했다. 이번 변경은 미커밋이며 Phase 0 진행 중이다. [최종 대조](evidence/phase0/claude-peer-resume-summary-current.json).
+- Codex 항목별 읽기(2026-11-20)는 `01900db`에 저장해 origin/main에 푸시했다. 0.169.0의 저장 schema로 단위 18개와 자체 native items/list→정확한 items/read를 통과했다. metadata·같은 turn/client ID·전체 원문 hash를 대조했고 전후 turn 상태는 interrupted였다. 원본은 `codex-item-receipt-current.json`이며 당시의 소스/집계/문서 해시는 `codex-item-receipt-summary-current.json`에 있다.
 - 실제 native 항목/페이지는 각 1개이고 목록/정확한 read의 entry hash가 같았다. 출력 지연 flag는 생략됐으므로 다중 페이지·지연 내용 hydrate는 합성 단위 근거로만 남긴다. queued ID는 원래 add 응답, attempt/가입 세대는 로컬 기록에서 연결했으며 native item에서 재관측하지 않았다. 입력 재관측을 queued ID 영속 복구·pending 보존·멱등성·native 일관된 snapshot/cursor·논리적 완료·실제 사용자 TUI/초안으로 올리지 않는다. 이전 queue 두 raw의 unverified·정리 flag를 그대로 보존했다.
 - 저장된 ClientRequest의 queue 6경로/params에는 자동 시작 금지·일시정지 필드를 찾지 못했지만 전체 내부/freeform config 기능 부재를 주장하지 않는다. readState의 revision은 읽음/안 읽음 수정용이며 전송/완료 CAS가 아니다. queue/add를 전송 경계로 취급하고 조건 대기는 wmux 책임으로 둔 기존 설계를 확인했다. 이 제품 정책을 구현한 것은 아니다.
 - 새 RPC는 initialize/read/turns list/items list/items read/turns list/read만 7개다. queue/start/resume/turn/쓰기·새 provider 입력/답변 0개이고 누적 54개/47개를 유지한다. 로컬 models GET 1개·inference/unknown 0이며 native turn 시작 알림은 없다. 자체 app-server Wait 회수/HTTP 서버 종료·설정/바이너리/schema/공유 daemon·원래 두 raw 보존을 확인했다. 과거 PID의 재사용 가능성을 피해 Wait 결과로 원래 자식 종료를 대조했다. 이전 queue 단위 23개·참여 75개·DB/race는 재실행하지 않았다.
@@ -457,5 +462,5 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 - 저장/계획 유지: modernc.org/sqlite의 CGo 비활성 합성 DB 5개 검사와 두 대상 cross compile, 세 provider의 고정 가상 계획 반환 근거를 유지한다. Codex는 정확한 code_mode_host 비활성 알림/구성/해시만 예상 제한으로 분류한다. 실제 저장 스키마·migration·등록/위임·공유/예약 실행은 후속 제품 단계다.
 - 입력 집계는 확인 provider 입력 54개/종료 답변 47개다. 이전 native 통합 3개/3개에 이어 이번 Antigravity 진단 1개/1개를 추가했다. Claude/Codex pane 참여·Antigravity 가입 검사 자체·정리/회귀에는 모델 입력이 없다. `resume-input-ledger-current.json`에 각 범위와 추가 peer 0개·재전송 0개를 기록했다. 내부 HTTP 모델 요청 수는 측정하지 않았다. 기존 접수 불명 전송 1개는 제외한다.
 - 이번 자동 검사는 실제 자체 pane 38개와 단위/회귀 51개(참여 14·Antigravity 34·popup 3)다. 최종 소스 해시·38개 예상 이유·정리/바이너리·입력 집계를 통합 JSON으로 대조했다. Python 9개의 3.9 문법·JSON 8개·로컬 문서 링크 275개·문서 ID 165개/참조·whitespace도 확인했다. 자세한 근거는 RESULTS에 기록했다. 이전 등록 실패 6개·대화 결합 9개·bootstrap IPC 13개·장애 8개·TUI 17개/race/vet/build·Claude 29개·cron/Ghostty·tmux/루트/store의 근거도 유지한다.
-- 다음 작업: Codex의 headless queue 자동 소비·보관 입력 항목 재관측 경계를 저장하고, 독립된 Claude 자체 CID 재개 뒤 원래 peer receipt 대조 가능성을 기존 원본/소스부터 확인한다. 새 native/모델이 필요하면 자기 ID/전송 gate를 먼저 고정하며 이미 본 원본/peer 흡수를 반복하지 않는다. Antigravity 모델 없는 인증 결합·일반 완료/일관된 관측·IC-03/IC-15도 남았다. Codex의 같은 미실행 queue 가정으로 add를 다시 제출하지 않으며 queued ID/attempt/가입 세대의 로컬 연결을 native 재관측으로 올리지 않는다. Phase 0 종료 후 중단·Phase 1 미착수와 formal review/다중 에이전트 사용자 요청 조건을 유지한다.
+- 다음 작업. Antigravity의 동일 TUI에서 모델 호출 없이 인증된 로컬 결합을 얻을 수 있는지 기존 1.5.1 원본과 지원 근거부터 대조한다. 일반 완료·일관된 관측 재동기화·IC-03/IC-15 판정도 남았다. Claude 수신 복구는 검증한 한 건의 로컬 transcript에 한정하고 Codex queued ID/attempt/가입 세대는 원래 출처를 유지한다. Phase 0 종료 후 중단·Phase 1 미착수와 formal review/다중 에이전트 사용자 요청 조건을 유지한다.
 - 미결: IC-03 전체 기술/UX·IC-13 private 배포·IC-15 서비스별 지원/기본값·DC-46 실제 키/탑별 편집 상태 수명. 현재 합성 fixture와 일부 사용자 확인을 요구 44개·시나리오 25개·수동 검증 34개 전체 합격으로 표시하지 않는다.

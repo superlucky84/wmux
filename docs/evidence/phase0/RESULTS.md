@@ -1180,3 +1180,26 @@ python3 -B spikes/participation/codex_item_receipt_probe.py --observed-report do
 ```
 
 확인 범위는 이 자기 중단 입력의 항목별 재관측이다. 미접수 확정·queued ID 영속 복구/pending 보존·멱등성·일관된 snapshot·사용 중인 TUI/초안·일반 논리적 완료는 미검증이며 기존 두 unverified/정리 flag를 승격하지 않는다. M-10/M-31·IC-15 전체 미완료, Phase 0 진행 중·Phase 1 미착수·Phase 0 종료 후 중단을 유지한다. 다음 독립 항목은 Claude 자체 CID 재개 뒤 원래 peer receipt 대조 가능성으로 옮기며 같은 Codex 미실행 queue 가정의 등록은 반복하지 않는다. 이번 후속은 미커밋이다.
+
+## Claude 자체 CID 재개 후 peer 수신 대조 — 2026-11-23
+
+`01900db`(`HEAD=origin/main`)의 clean 상태에서 시작했다. 기존 [peer 전달 실증](claude-peer-extended-home.json)의 live `origin.msg_id`·송신 PID·native user UUID와 [명시 재개 실증](claude-explicit-resume-current.json)의 shell-only 재개를 대조하고, Claude 2.1.323의 새 자체 TUI에 두 관측을 연결했다. 격리된 설정·더미 키·빈 도구 목록과 strict MCP 설정을 쓰고, 소유 loopback 서버는 지정한 peer 입력에 정해진 텍스트를 스트리밍했다. [Claude 스트리밍 형식](https://platform.claude.com/docs/en/build-with-claude/streaming).
+
+| 실행 | 관측 |
+| --- | --- |
+| [샌드박스](claude-peer-resume-sandbox-current.json) | 로컬 소켓 bind가 거절됐다. CLI TUI·peer 전송·POST 0건. |
+| [최초 호스트](claude-peer-resume-initial-current.json) | peer 쓰기 1건, native 수신 후보 1건. 전송 본문과 레코드의 완전 일치 검사에 실패했다. loopback POST 4건이 입력 검사에서 거절됐다. |
+| [호스트 진단](claude-peer-resume-diagnostic-current.json) | 별도 CID로 peer 1건과 로컬 고정 응답 1건을 관측했다. 전송 본문은 확장된 native 레코드에 포함됐다. 답변이 수신 UUID를 직접 부모로 가정한 검사에 실패했다. |
+| [최종 호스트](claude-peer-resume-current.json) | 별도 CID의 peer 1건·로컬 고정 응답 1건. 정상 종료 후 새 PID의 `SessionStart(resume)`에서 같은 CID를 확인했다. 재개 후 수신·답변 증거가 일치했고 peer 쓰기·loopback POST는 각각 0건이었다. |
+
+최종 실행은 전송 본문 전체가 native 레코드에 포함되고 고유 표식이 한 번만 나타나는지 확인했다. 재개 전후 `origin.msg_id`·`verifiedPeerPid`·user UUID·기록된 전체 본문 SHA256이 일치했다. 고정 `end_turn` 답변은 부모 연결을 따라 해당 입력에 결합됐고 답변 UUID·메시지 ID·직접 부모 UUID·내용 해시가 재개 후 동일했다. 전체 transcript SHA256은 달랐다. socket EOF의 전송 결과는 그대로 `delivery_unknown`으로 보존하고 수신 판정은 별도 레코드에서 얻었다.
+
+호스트 세 실행은 새 CID·새 dispatch에 각 한 번만 전송했다. 합계 peer 쓰기 3건·로컬 POST 6건·고정 응답 2건이며 실제 provider 입력/모델 응답 추가는 각각 0건이다. 누적 54/47을 유지한다. 최종 TUI 두 개는 `/exit`로 종료했고 자체 tmux 서버·peer socket 두 개·loopback 서버·임시 경로 정리와 기존 설정·바이너리 해시를 확인했다. [입력 집계](resume-input-ledger-current.json), [최종 대조](claude-peer-resume-summary-current.json).
+
+```sh
+python3 -B -m unittest discover -s spikes/participation -p 'test_*.py'
+python3 -B -m unittest discover -s spikes/claude -p 'test_*.py'
+python3 -B spikes/participation/claude_peer_resume_probe.py --project .cache/phase0-codex/proj --output docs/evidence/phase0/claude-peer-resume-current.json
+```
+
+참여 검사 126개(신규 10개)와 Claude 검사 29개가 통과했다. 검증 범위는 정상 종료 뒤 같은 자체 CID의 로컬 transcript 한 건이다. 장애 중 재개·사용자 대화 일반 복구·native 멱등성·일관된 관측 cursor·업무 완료는 미검증이며 M-10/M-31·IC-15 전체 판정은 열어 둔다. Phase 0 진행 중이며 변경은 미커밋이다.

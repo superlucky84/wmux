@@ -1,7 +1,7 @@
 # wmux 수동 검증 체크리스트
 
 - 상태: 제품 수동 검증 미완료. Phase 0 부분 실증과 자동 검사 근거를 별도 기록하며, 아래 항목을 전체 합격으로 체크하지 않는다.
-- 갱신일 2026-11-20
+- 갱신일 2026-11-23
 - 연결 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [구현 계획](IMPLEMENT.md)
 - 첫 버전 항목은 출시 전 필수이며, 다음 단계·이후 확장은 해당 기능의 출시 전에 적용한다.
 
@@ -306,6 +306,9 @@ Refs: RQ-04, RQ-21, RQ-22, RQ-35, UC-10, UC-11
 - 합격 기준: 없는 대상을 추측해 실행하지 않고 실제 등록 결과를 보여준다. peer 또는 인용 원문이 사용자 위임으로 승격되지 않는다.
 
 ### M-31. 서비스 기능·버전·출력 불명 처리
+
+- 2026-11-23 Claude 재개 후 수신 검사. 테스트 peer 입력 한 건의 CID·origin.msg_id·송신 PID·native user UUID·입력 해시와 로컬 고정 답변 연결을 기록한다. 종료 후 새 PID에서 같은 CID의 재개를 확인하고 이 값을 그대로 대조하며 재개 뒤 쓰기와 loopback 메시지 요청이 모두 0인지 확인한다. 누락·중복·내용 변경·답변 연결 불일치는 보류한다.
+- 2026-11-23 부분 결과. Claude 2.1.323의 동일 CID·새 PID에서 수신과 답변의 식별자·해시가 보존됐고 재개 뒤 전송과 메시지 요청은 각각 0건이었다. 10개 회귀로 다른 대상·중복·본문 변경·누락·잘못된 답변 연결을 확인했다. M-10·M-31 전체 판정은 열어 둔다. [최종 실행](evidence/phase0/claude-peer-resume-current.json).
 
 - 2026-11-20 근거 감사 계획: 서비스별 native 원본/버전과 실제 검사 소스에서 제출 ID·답변 결합·재접속 receipt·중복 제거·상태 경합·완료·일관된 snapshot/cursor 근거를 나눈다. allowlist/field 이름만의 기능, helper 종료 0·텍스트 marker·Stop·자체 DB 계약을 native 지원으로 올리지 않는지 대조한다. 원본 실패/미검증과 이전 summary hash를 보존한다.
 - 2026-11-20 감사 결과: [표/원본 대조](evidence/phase0/provider-support-current.json)에서 18개 보존 보고서와 소스 4개를 확인했다. 30개 지원 셀은 제한 14개·미검증 16개이며 새 native 검사 개수가 아니다. 버전별 queue/ID/답변·재개·hook/신뢰 경계와 자체 계약을 분리했다. Codex queue/list 허용 목록은 호출 성공이 아니고 clientId는 멱등성 증명이 아니며, Claude waiting 흡수·Antigravity marker/구조화 ID 부재와 raw unverified를 유지한다. 미검증은 기능 부재가 아니며 일반 자동 전달 출시 자격/IC-15·M-31 전체는 미확정·미체크다. 새 CLI/모델/전송 0개. [후속 대조](evidence/phase0/provider-support-summary-current.json).

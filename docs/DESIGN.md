@@ -1,7 +1,7 @@
 # wmux 설계 초안
 
 - 상태: 설계 초안과 Phase 0 진단·TUI·Codex 대기열 실증 도구 구현. 자동 전달·공유·예약의 제품 구현은 아직 없다. 문서·도움말·메타데이터 확인과 실제 작업 제어 검증을 구분한다.
-- 갱신일 2026-11-20
+- 갱신일 2026-11-23
 - 요구사항: [REQUIREMENTS.md](REQUIREMENTS.md)
 - 구현 계획: [IMPLEMENT.md](IMPLEMENT.md)
 - 검증 계획: [MANUAL_TEST_CHECKLIST.md](MANUAL_TEST_CHECKLIST.md)
@@ -307,13 +307,17 @@ Phase 0의 별도 `probe codex-shared`는 이미 실행 중인 daemon의 `versio
 
 이 감사 시점의 `internal/probe/codexlive.go`에서 `thread/queue/list`는 허용 목록에 있지만 직접 호출/성공 관측은 없다. allowlist를 receipt 조회 성공으로 바꾸지 않는다. 당시 native `queuedSubmission.id`를 파싱하는 코드는 있으나 자동 시작 성공 보고서에 그 ID가 보존되거나 항상 비어 있지 않다고 검사된 근거는 없다. 공유 probe의 ID 검사는 `queue/start` fallback에 한정된다. 입증한 `clientId` 결합을 queued ID의 영속 대조·같은 key 재제출의 중복 제거로 확대하지 않는다. 이후 별도 0.169.0 probe의 add/list·보관 기록 부분 관측은 5.5절이며 이 감사의 source/hash를 덮어쓰지 않는다.
 
-Claude의 live receipt는 같은 session·origin.msg_id·verifiedPeerPid에 결합된 native user UUID이며 EOF는 접수가 아니다. 최근 명시 재개 실증은 shell-only여서 예전 peer receipt를 재개 뒤 대조한 검사가 아니다. 질문/정확한 일회 권한 승인 중 peer의 현재 turn 흡수는 해당 경로의 부적격 근거로 유지한다. 원본에 결합된 답변 하나를 독립 원본/peer 완료 두 개로 세지 않는다. 합성 socket의 마지막 상태 읽기 뒤 waiting 전환은 native 원자적 조건부 전송의 존재/부재 판정이 아니다.
+Claude의 live receipt는 같은 session·origin.msg_id·verifiedPeerPid에 결합된 native user UUID로 대조한다. EOF 이후에도 native 레코드를 확인할 때까지 접수는 결과 불명이다. 2026-11-18 명시 재개 실증의 범위는 로컬 shell 기록과 참여 결합이었다. 질문/정확한 일회 권한 승인 중 peer의 현재 turn 흡수는 해당 경로의 부적격 근거로 유지한다. 원본과 peer의 업무 완료를 각각 인정하려면 각 입력에 결합된 별도 완료 증거가 필요하다. 합성 socket의 마지막 상태 읽기 뒤 waiting 전환은 현재 방식의 경합을 보여준다.
+
+2026-11-23 Claude 재개 후 대조 계획. 별도 tmux와 임시 Claude 설정에서 소유 pane·PID 시작 시각·registry CID·socket 소유권·idle을 확인한 뒤 테스트 peer frame을 한 번만 보낸다. provider 주소를 loopback으로 고정하고 더미 키로 지정된 입력에만 정해진 응답을 반환한다. 입력과 응답의 UUID·해시·답변 메시지 ID·부모 연결을 종료 전에 기록한다. 기존 프로세스 종료 후 관측한 CID만 `--resume`에 전달하고 새 PID·같은 CID의 SessionStart를 확인한다. 재개 후에는 같은 CID의 자체 transcript를 읽어 이전 수신 및 답변을 비교한다. 이 경로의 증거는 로컬 transcript에 한정하며 native 멱등성·일관된 관측 cursor·업무 완료는 별도 판정으로 남긴다. M-10, M-31.
+
+2026-11-23 결과. Claude 2.1.323은 제출된 전체 본문을 포함하는 확장된 입력 레코드를 저장했다. 새 PID의 같은 CID 재개 후 그 레코드 전체 해시와 `origin.msg_id`·`verifiedPeerPid`·user UUID가 일치했다. 고정 `end_turn` 답변은 `parentUuid`를 따라 해당 user UUID에 결합됐고 답변 UUID·메시지 ID·직접 부모 UUID·내용 해시가 보존됐다. 이 버전의 지원 근거는 자체 transcript 한 건의 재개 후 재관측으로 제한한다. 독립 전달 조건과 일반 복구·멱등성·업무 완료 검증은 남아 있다. [최종 실행](evidence/phase0/claude-peer-resume-current.json).
 
 Antigravity helper의 종료 0만으로 접수를 확정하지 않는다. command-child bootstrap의 CID·소유권·trajectory 입력/답변 결합을 확인했으나 native 구조화 dispatch ID·재접속 receipt/멱등성은 미검증이다. native 통합 raw의 `unverified`/정리 실패는 그대로 보존하고 같은 fixture 후속 종료 대조와 구분한다. cold hook 활성/비활성·현재 CID와 공개 연결 대안 9개의 감사도 모델 없는 인증된 RPC 참여를 성공으로 바꾸지 않는다. 일반 CLI 전체에서 불가능하다는 판정은 하지 않는다.
 
 현재 근거로 세 서비스 모두 일반 자동 전달의 출시 자격을 확정하지 않는다. 이전 `candidate`/`fixture_candidate`와 부분 성공은 보존한다. 정보 부족 시 보류·결과 불명 자동 재전송 금지·waiting 자동 전달 보류는 기존 설계의 적용이며, 새 제품 기능을 끄거나 세 서비스 지원 요구를 축소한 결정이 아니다. 명시 사용자 완료 처리도 작업/답변에 결합된 후속 설계 후보로 남고 구현된 UI/완료 권한으로 표시하지 않는다. native cursor가 없더라도 향후 검증한 일관된 snapshot 재동기화를 대안으로 검토할 수 있으며, 자체 fixture의 연속 순번을 backend의 필수 제공 기능으로 단정하지 않는다.
 
-남은 관문은 Codex의 queued ID 보존/자체 thread 재접속 대조·상태 경계, Claude의 자체 재개 뒤 peer receipt/독립 전달 조건, Antigravity의 동일 TUI에서 모델 없는 인증 결합과 실제 지원 범위 판단이다. 공통으로 명시 작업/답변의 완료 권한과 일관된 관측 재동기화가 필요하다. 이미 확인한 waiting 흡수·project 자기 신뢰 거절·hook 연결 필드 부재를 같은 조건으로 반복하지 않는다. IC-15/IC-03은 미결이며 세부 실행/현재 ledger·문서 해시는 [후속 대조](evidence/phase0/provider-support-summary-current.json)를 따른다. M-02, M-04, M-07, M-10, M-31.
+남은 관문은 Codex의 queued ID 보존/자체 thread 재접속 대조·상태 경계, Claude의 일반 재개 복구와 독립 전달 조건, Antigravity의 동일 TUI에서 모델 없는 인증 결합과 실제 지원 범위 판단이다. 공통으로 명시 작업/답변의 완료 권한과 일관된 관측 재동기화가 필요하다. 이미 확인한 waiting 흡수·project 자기 신뢰 거절·hook 연결 필드 부재를 같은 조건으로 반복하지 않는다. IC-15/IC-03은 미결이다. [지원 근거 감사 시점의 대조](evidence/phase0/provider-support-summary-current.json). M-02, M-04, M-07, M-10, M-31.
 
 ### 5.5. Codex queue ID와 보관 기록의 부분 대조
 

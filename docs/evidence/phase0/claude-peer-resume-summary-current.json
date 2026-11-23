@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "baseline_commit": "01900dbec7d9db4828145bca98a4bb70c135dd0c",
+  "provider_version": "2.1.323 (Claude Code)",
+  "binary_sha256": "5432918d904a9b6afef7bb79d20df24d76052eabc1f41bceb84091d21f8889a7",
+  "scope": "one owned peer receipt and one scripted reply matched in the local transcript after graceful exit and explicit same-CID restart; no native idempotency, consistency cursor, or logical completion established",
+  "reports_sha256": {
+    "claude-peer-resume-sandbox-current.json": "1e96f0d26bc2405da393936a57fa3bf41099746ad6555a8eca13648799c496cd",
+    "claude-peer-resume-initial-current.json": "cd3bf0fc186e1acda4f3be59fe9ac5c726f8d9ba41dd7630f6666751ee1d56f5",
+    "claude-peer-resume-diagnostic-current.json": "20df159973f099d25cb43a9a2a07c4065f7e85b2e0f8d9b024c09249c8a26ebd",
+    "claude-peer-resume-current.json": "da213bdb59bb704c236aa582a7dcdbb82b792ba58a224a4fc0bdacb76386da0b"
+  },
+  "source_sha256_at_final_execution": {
+    "spikes/participation/claude_peer_resume_probe.py": "33458e8ad891cdb0d600af2ad0156a85790768e4b843bc5afd2a9eb3e5fc74fb",
+    "spikes/participation/claude_resume_probe.py": "1c216ed81e54d93e389319de7981eb407a7273caf4cd0bb9d9b5fbbd2b809cba",
+    "spikes/participation/fixture_hook.py": "cc79a37fc69f40cb8aae79f56ef22c67de05db9f73c7c59696610670236bf21b",
+    "spikes/participation/binding.py": "33a710c2b4aaee26024deb5f5f2419d4b5e03efd5027ab418346f03439d2d47d",
+    "spikes/claude/reconcile.py": "369c79f8379712e899082539eb46f55fb830e00a0b49608000b2dcadc4445008",
+    "spikes/claude/peer_transport.py": "9dc75d1dc832ddc2b64522c25e7556304aac92e4e30dbbe226ad3280caeb2cad",
+    "spikes/claude/tui_failure_probe.py": "146870204cc3c4b0f1405ca13a0ad8390c45c25587d4b8f9f2f2380474408469"
+  },
+  "test_source_sha256": {
+    "spikes/participation/test_claude_peer_resume.py": "86d6298e2cb60907fac56b9913c58a973ea13874455a24dccd42880b4f51c9d3"
+  },
+  "documents_sha256": {
+    "docs/REQUIREMENTS.md": "ea362a8ded04067f2b08c660ea0ac8eeaf0cb1416fa788f630ff7559094b83f8",
+    "docs/DESIGN.md": "7ecef23b8181c4ac9c8d09f207b5198f86dfd1417f3819772f45734297912e76",
+    "docs/IMPLEMENT.md": "57e04dd6a3f0747de0eb9db838b93094a0df4616590b590a235c9dd679ecc2d1",
+    "docs/MANUAL_TEST_CHECKLIST.md": "5dfbca07095d7f7bc22cff40f9072ab447254e6911b96011e67659beb718fb41",
+    "docs/evidence/phase0/RESULTS.md": "7047d1b7458d9b8d81f74067507c8a4890a8cc59930214cd0282625ba97637a6"
+  },
+  "ledger_sha256": "4dd0687fc7b8d020ee0c0711df3c6120779a7127f228e751d37cd2fbef5b8b1b",
+  "verification": {
+    "same_cid_new_pid": true,
+    "original_input_and_bound_scripted_reply_equal": true,
+    "entire_transcript_hash_equal": false,
+    "post_resume_peer_writes": 0,
+    "post_resume_loopback_posts": 0,
+    "external_provider_inputs_added": 0,
+    "real_model_replies_added": 0,
+    "original_fixture_processes_absent": 7,
+    "all_temporary_paths_absent": true,
+    "participation_unit_tests_passed": 126,
+    "new_targeted_unit_tests_passed": 10,
+    "claude_unit_tests_passed": 29,
+    "python_3_9_grammar_files_checked": 2,
+    "local_markdown_link_targets_checked": 439,
+    "whitespace_checked": true
+  }
+}

@@ -1,7 +1,7 @@
 # tmux 기반 AI 세션 관제 도구 — 요구사항
 
 - 상태: Phase 0 진단·TUI 실증 진행 중. 제품의 자동 전달·공유·예약 제어 구현과 필수 연동 검증은 아직 완료하지 않았다.
-- 최종 갱신일 2026-11-18
+- 최종 갱신일 2026-11-23
 - 프로젝트 이름: 미정
 - GitHub 저장소: `superlucky84/wmux` (private).
 - 문서 위치: `docs/REQUIREMENTS.md` — 사용자가 선택한 프로젝트 전체 요구사항의 기준 문서.
@@ -753,6 +753,10 @@ Phase 0에서 Go·Bubble Tea 실증 화면을 구현하고 자동 편집 상태 
 - [ ] DC-46. 보조 session 기본안/기본 수명은 2026-11-06 사용자가 확정했다: 다른 client에 영향을 주는 window 이동에서만 생성·caller 사용 중 재사용·caller 이탈 후 원본 존재/빈 view/소유 확인 때 정리·원본 소실/다른 client 잔류 때 보존. 남은 항목은 호출 키·검색/접기/탑별 편집 상태 수명·실제 소속/가입 세대·기존 group/사용자 설정/다른 버전 검증이다. 데모 F3/F5와 임시 prefix+p는 제품 전역 키 확정이 아니다. 관련: RQ-12, RQ-14, RQ-26, RQ-31, RQ-44, IC-16, M-13, M-34.
 
 ## 9. 현재 단계와 다음 작업
+
+2026-11-23 Claude 재개 후 수신 대조 범위. 자체 Claude TUI의 idle 상태에서 고정 테스트 peer 입력 1개를 보내고, 확정된 수신의 CID·origin.msg_id·송신 PID·native user UUID·입력 해시를 기록한다. 별도 PID에서 같은 CID를 명시 재개한 뒤 같은 대화 기록에서 이 증거를 대조한다. 답변 연결은 로컬 테스트 서버의 고정 응답으로 확인하고 실제 provider 실행은 별도 근거로 다룬다. 기록이 누락되거나 중복되거나 달라지면 결과 불명으로 보류하고 재개 뒤 재전송 횟수는 0으로 유지한다. RQ-14, RQ-29, RQ-34, RQ-35, DC-35, IC-15, M-10, M-31.
+
+부분 결과. Claude 2.1.323에서 자체 CID 한 개를 새 PID로 재개했다. 재개 전후 `origin.msg_id`·송신 PID·native user UUID·전체 기록 입력 해시와 로컬 고정 답변의 연결이 일치했다. 전송 본문은 CLI가 확장한 레코드에 포함됐고 전체 transcript 해시는 재개 후 달라졌다. 재개 후 peer 전송과 로컬 메시지 요청은 각각 0건이었다. 일반 대화 복구·멱등성·관측 재동기화·업무 완료는 검증이 남아 있다. [실증 기록](evidence/phase0/claude-peer-resume-current.json).
 
 2026-11-20 Codex 항목별 복구 후속 범위: `469e7b7`의 clean 저장점(원격보다 2커밋 앞)에서 저장된 0.169.0 queue 요청 6종을 확인했다. add/update/start 요청에는 자동 시작 금지/일시정지 필드가 없어 이 schema에서 광고된 방법으로만 미실행 보류를 보장하지 않는다. 이는 모든 내부 기능 부재의 판정이 아니다. 새 제출 없이 이전 자체 보관 thread/turn의 items/list·items/read로 clientId/입력 hash를 대조한다. 지연/잘린 항목·페이지 누락/중복·다른 turn/item/client·내용 불일치는 보류하며, 보관된 입력 관측과 원래 queued ID/attempt·가입 세대의 native 재관측·멱등성/논리적 완료를 구분한다. RQ-14, RQ-22, RQ-29, RQ-34, RQ-35, IC-07, IC-09, IC-15, M-10, M-31.
 

@@ -454,5 +454,27 @@
     "prior_queue_tests_23_rerun": false,
     "http_model_request_count": "not_measured_globally; scoped loopback routes recorded",
     "scope": "one own archived interrupted input reobserved by native item ID; queued/attempt/epoch origins remain local/prior add, not native restoration"
+  },
+  "claude_peer_receipt_resume": {
+    "baseline_commit": "01900db",
+    "reports": [
+      "claude-peer-resume-sandbox-current.json",
+      "claude-peer-resume-initial-current.json",
+      "claude-peer-resume-diagnostic-current.json",
+      "claude-peer-resume-current.json"
+    ],
+    "claude_version": "2.1.323",
+    "separate_owned_peer_dispatches": 3,
+    "final_run_peer_dispatches": 1,
+    "explicit_native_resumes_with_receipt_matched": 1,
+    "loopback_messages_posts_all_runs": 6,
+    "local_scripted_responses_all_runs": 2,
+    "loopback_messages_posts_after_resume": 0,
+    "peer_writes_after_resume": 0,
+    "additional_confirmed_provider_fixture_inputs": 0,
+    "additional_ended_replies": 0,
+    "retry_of_unknown_provider_delivery": 0,
+    "new_targeted_unit_tests_passed": 10,
+    "scope": "one owned peer receipt and one scripted reply matched in the local transcript after graceful exit and explicit same-CID restart; no native idempotency, consistency cursor, or logical completion established"
   }
 }
