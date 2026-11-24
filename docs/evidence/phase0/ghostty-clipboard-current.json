@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "status": "unverified",
+  "fixture_only": true,
+  "ghostty_version": "1.4.0",
+  "tmux_version": "tmux 3.5a",
+  "platform_version": "15.6.1",
+  "ghostty_ime_tested": false,
+  "global_ghostty_config_changed": false,
+  "provider_submissions": 0,
+  "temporary_root": "/private/tmp/wmux-gclip-_h704ea2",
+  "fixture_pids": [
+    88635,
+    88636,
+    88639,
+    88649
+  ],
+  "attached_terminal": "xterm-ghostty",
+  "tmux_clipboard_feature_advertised": true,
+  "clipboard": {
+    "clipboard_change_count_unchanged": false,
+    "status": "fixture_text_not_observed",
+    "tmux_exit": 0
+  },
+  "reason": "fixture_text_not_observed",
+  "cleanup_complete": true
+}

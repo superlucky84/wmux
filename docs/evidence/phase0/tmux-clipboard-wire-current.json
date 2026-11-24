@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "status": "tmux_osc52_payload_verified",
+  "synthetic_outer_pty": true,
+  "tmux_version": "tmux 3.5a",
+  "ghostty_app_started": false,
+  "os_clipboard_accessed": false,
+  "provider_submissions": 0,
+  "temporary_root": "/private/tmp/wmux-clip-wire-mzkz5wlb",
+  "fixture_pids": [
+    89166,
+    89167,
+    89169
+  ],
+  "sequence_selector": "",
+  "sequence_decoded_bytes": 33,
+  "sequence_payload_sha256": "b12b6fae7a789870fe34ddd9fface2b5c558bc20938e2f8db9fb5ccbf4bdb86e",
+  "decoded_matches_input": true,
+  "tmux_buffer_matches_input": true,
+  "temporary_root_removed": true
+}

@@ -1296,3 +1296,17 @@ python3 -B spikes/tmux/tui_history_probe.py --binary bin/wmux-tui --output docs/
 ```
 
 최종 데모와 tmux 서버 종료·임시 경로 제거를 확인했다. 외부 provider 입력/응답은 0/0이며 누적 54/47이다. Ghostty의 실제 IME 조합 중 표시·OS 클립보드·마우스 조작은 별도로 남겼다. M-13/M-15·IC-03 전체 판정은 미체크이며 이번 변경은 미커밋이다. [결과 대조](tui-history-current.json).
+
+## Ghostty 클립보드와 tmux OSC 52 — 2026-11-24
+
+macOS 15.6.1의 Ghostty 1.4.0에서 자체 창과 tmux 3.5a 서버를 연결했다. 클라이언트의 `xterm-ghostty` 및 clipboard 기능을 확인했고, 합성 한글을 사용한 `set-buffer -w`는 종료 코드 0을 반환했다. 일반 클립보드 변경 카운터가 움직였지만 합성 텍스트를 관측하지 못했다. 이 테스트는 합성 텍스트가 그대로 남아 있을 때만 원래 내용을 복원하도록 했으므로 복원을 수행하거나 확인하지 못했다. 이후 읽기 검사에서도 테스트 표식은 발견되지 않았다. 테스트 프로세스와 임시 경로를 정리했다. [실제 Ghostty 결과](ghostty-clipboard-current.json).
+
+후속 실행은 같은 Ghostty terminfo를 격리 PTY의 tmux 클라이언트에 적용했다. 수신한 OSC 52의 대상 선택자는 빈 문자열이었다. Base64를 풀어 얻은 33바이트는 원래 한글 입력과 일치했고 tmux의 로컬 버퍼도 일치했다. 첫 실행에서도 바이트가 일치했지만 attached client 종료 대기가 시간 초과됐다. PTY의 파일 디스크립터를 닫는 순서를 바꾸고 종료 대기를 보강한 뒤 재실행해 자체 프로세스와 임시 경로가 제거됐음을 확인했다. 이 실행 중에는 macOS 클립보드에 접근하지 않았다. [초기 PTY 실행](tmux-clipboard-wire-initial-current.json), [최종 PTY 실행](tmux-clipboard-wire-current.json).
+
+```sh
+python3 -B spikes/tmux/tmux_clipboard_wire_probe.py \
+  --terminfo /Applications/Ghostty.app/Contents/Resources/terminfo \
+  --output /tmp/wmux-clipboard-wire-check.json
+```
+
+tmux의 기존 단위 검사 9개를 통과했다. 자체 입력 자동화와 화면 캡처 권한이 없어 실제 한글 조합을 재현하지 않았다. M-13의 조합 중 표시와 M-15의 macOS 일반 클립보드 전달은 미확인이다. 외부 provider 입력/응답은 0/0이며 누적 54/47이다. Phase 0 진행 중과 Phase 1 미착수를 유지한다.
