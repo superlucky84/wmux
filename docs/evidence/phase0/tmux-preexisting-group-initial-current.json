@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "status": "unverified",
+  "checks": {
+    "preexisting_members_share_same_windows": true
+  },
+  "fixture_pids": [
+    27966,
+    27968,
+    27972,
+    27976,
+    27994,
+    27999
+  ],
+  "tmux_version": "tmux 3.5a",
+  "binary_sha256": "942b9c25ed387ccfb02e88a89ca9f1d645114efc1037f83f6f0cd94f5d0f62ca",
+  "source_sha256": "546668321001e655f2a0e7e9c89834a5486104b8133e7c065587b9842ab0fa18",
+  "provider_submissions": 0,
+  "temporary_root": "/private/tmp/wmux-old-group-2n3n05ht",
+  "popup_diagnostic": {
+    "launch": {
+      "phase": null,
+      "outcome": null,
+      "route_kind": null
+    },
+    "fixture_frame_tail": "�────────────────────────────────────────────────────\u001b[39m───────────────────────────────────────────────────────────\u001b(B\u001b[m\u001b[?12l\u001b[?25h\u001b[1;11H\u001b[?25l\u001b[?12l\u001b[?25h\u001b[?7727h\u001b(B\u001b[m\u001b[?12l\u001b[?25h\u001b[?1006l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[1;1H\u001b[1;38r\u001b[1;11H\u001b[?25l\u001b[20;1H\u001b[32m─────────────────────────────────────────────────────────────\u001b[39m───────────────────────────────────────────────────────────\u001b(B\u001b[m\u001b[1;1HWMUX_A> p한글 초안 GROUP_TAIL\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\u001b[2BWMUX_B> \u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\u001b[?12l\u001b[?25h\u001b[1;11H"
+  },
+  "reason": "caller_popup_not_observed",
+  "temporary_root_removed": true,
+  "fixture_processes_absent": false
+}

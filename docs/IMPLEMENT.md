@@ -27,6 +27,10 @@ Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-14, RQ-15, RQ-21, RQ-22, RQ-23, RQ-24, RQ-2
 
 2026-11-25 DC-46 호출 키 실증. 현재 tmux에서 `p`·`M-p`·`P`는 점유, `F12`는 빈 슬롯으로 관측했다. 격리 서버에서는 `F12` 팝업과 기존 `p`의 이전 창 이동, 같은 키의 다른 테이블, 나중에 생긴 충돌, 서버 종료와 조회 오류를 포함한 여덟 관측을 통과했다. 현재 세션의 실제 키 설치와 제품 키 결정은 남아 있다. [실증 기록](evidence/phase0/RESULTS.md#tmux-팝업-호출-키와-기존-바인딩--2026-11-25).
 
+2026-11-25 DC-46 키 변경 경합. `e874f49`를 `origin/main`에 푸시한 뒤 자체 tmux 3.5a에서 조회와 변경 사이에 다른 client의 설정을 읽어들이게 했다. 명명 잠금 중에도 그 설정을 적용할 수 있었고 이전 조회 결과로 진행한 설치·제거가 각각 새 바인딩을 덮거나 지웠다. 기존 `p`는 보존됐다. 설치·제거의 동시 변경 보호는 미결이다. [실증 기록](evidence/phase0/RESULTS.md#tmux-호출-키-설치제거-경합--2026-11-25).
+
+2026-11-25 기존 tmux 그룹 실증. 기존 두 session이 window를 공유하는 환경에서 실제 팝업으로 단독 원본 client의 다른 window 이동, 복귀 후 한글 편집 위치, 원본 공유 중 다른 window 이동 보류, 같은 window의 호출자 한정 이동을 확인했다. 그룹 구성과 pane 프로세스를 포함한 여섯 관측이 통과했다. DC-46, M-34. [실증 기록](evidence/phase0/RESULTS.md#기존-tmux-그룹의-팝업-이동--2026-11-25).
+
 2026-11-24 Ghostty 클립보드 실증. `1bf6e38`과 origin/main이 일치하는 상태에서 자체 Ghostty 1.4.0 창과 tmux 3.5a를 사용했다. 별도 PTY에서 OSC 52를 디코딩해 원래 한글 입력 33바이트와 일치함을 확인했다. 실제 Ghostty 테스트에서는 일반 클립보드 변경 카운터가 움직였고 합성 텍스트와 원래 내용의 복원은 확인하지 못했다. 실제 IME 조합은 실행하지 않았다. M-13, M-15. [실증 기록](evidence/phase0/RESULTS.md#ghostty-클립보드와-tmux-osc-52--2026-11-24).
 
 2026-11-24 tmux 마우스 실증. `acfaa79`에서 기존 대화 기록 검사에 자체 PTY의 SGR 드래그·휠을 추가했다. 드래그 복사의 한글 25바이트와 복귀 뒤 초안·커서·읽던 행을 대조했고 휠의 tmux copy-mode 진입·복귀를 확인했다. 기존 6개를 포함해 8개 관측이 통과했다. M-13, M-15. [실증 기록](evidence/phase0/RESULTS.md#tmux-마우스-드래그-복사와-휠--2026-11-24).
@@ -407,6 +411,8 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- 기존 tmux 그룹(2026-11-25). 원본이 단독 client이면 다른 group member가 붙어 있어도 팝업의 직접 이동을 확인했다. 원본에 두 client가 붙으면 cross-window 이동을 보류하고 추가 view를 만들지 않았다. 같은 window에서는 호출자만 이동했다. 두 group member와 window·pane PID가 보존됐다. [검증 결과](evidence/phase0/tmux-preexisting-group-current.json).
+- DC-46 키 변경 경합(2026-11-25). 자체 서버에서 사전 조회 뒤 재로드, 같은 설명의 다른 명령 교체, 이전 조회를 근거로 한 덮어쓰기·제거를 재현했다. 명명 잠금은 따로 실행한 `source-file`을 막지 않았다. 현재 실제 서버와 사용자 설정에는 변경을 적용하지 않았다. [격리 결과](evidence/phase0/tmux-popup-key-races-current.json).
 - DC-46 호출 키(2026-11-25). 현재 `prefix` 테이블에서는 `F12`가 비어 있었다. 자체 PTY의 팝업·취소와 기존 `p` 이전 창 이동을 확인했다. 같은 키의 `root` 점유는 별도였고, 서버·테이블 오류는 조회 불가로 분류했다. 현재 서버는 읽기 조회만 했으며 키 선택·설치는 미결이다. [격리 결과](evidence/phase0/tmux-popup-key-current.json).
 - M-34 관제탑 왕복(2026-11-25). 두 TUI의 한글 두 줄 초안·읽던 행·커서·포커스 보존을 기존 팝업으로 확인했다. 호출 client만 이동했고 타이핑은 현재 탑에만 반영됐다. 같은 pane의 새 PID에 이전 선택을 적용하지 않았고 새 데모 시작 시 이전 초안은 남아 있지 않았다. 제품 재시작 후 복원과 설치 키는 미결이다. [관측 6개](evidence/phase0/tui-tower-drafts-current.json).
 - M-13/M-15 인계(2026-11-25). `1bf6e38`의 스크롤·키보드 복사, `acfaa79`의 OSC 52 바이트 대조, `fd42ed8`의 tmux 드래그·휠 실증이 `origin/main`에 있다. 후속 AppKit 실행에서 타입 선언과 실제 데이터 읽기를 확인했고, 쓰기를 거부한 실제 Ghostty에서도 복사 요청 두 건을 확인했다. 실제 한글 조합 중 표시와 일반 클립보드 원문 확인은 남아 있다. [AppKit 결과](evidence/phase0/ghostty-pasteboard-lifecycle-current.json), [Ghostty 거부 결과](evidence/phase0/ghostty-clipboard-policy-current.json).

@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "status": "tmux_preexisting_group_boundary_verified",
+  "checks": {
+    "preexisting_members_share_same_windows": true,
+    "sole_original_client_can_move_despite_peer_session_client": true,
+    "return_preserves_origin_draft_and_edit_point": true,
+    "shared_original_cross_window_does_not_join_existing_group": true,
+    "same_window_moves_only_caller_with_three_clients": true,
+    "original_group_windows_and_processes_preserved": true
+  },
+  "fixture_pids": [
+    32378,
+    32379,
+    32383,
+    32387,
+    32404,
+    32407,
+    32662
+  ],
+  "tmux_version": "tmux 3.5a",
+  "binary_sha256": "942b9c25ed387ccfb02e88a89ca9f1d645114efc1037f83f6f0cd94f5d0f62ca",
+  "source_sha256": "df5c4324e86399f8391e3df99614726d4716faac10a1073d24dbb7d0e379638b",
+  "provider_submissions": 0,
+  "temporary_root": "/private/tmp/wmux-old-group-vl9umh_i",
+  "temporary_root_removed": true,
+  "fixture_processes_absent": true
+}

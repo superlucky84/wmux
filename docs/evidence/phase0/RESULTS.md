@@ -1395,3 +1395,32 @@ python3 -B spikes/tmux/popup_key_probe.py --binary bin/wmux-tui \
 python3 -B spikes/tmux/popup_key_probe.py --current \
   --output /tmp/wmux-popup-key-host.json
 ```
+
+## tmux 호출 키 설치·제거 경합 — 2026-11-25
+
+별도 tmux 3.5a 서버에서 합성 `prefix F12`로 조회와 키 변경의 순서를 고정했다. 명명 채널을 `wait-for -L`로 잠근 채 별도 client의 `source-file`을 실행했다. tmux 3.5a의 `bind-key`는 같은 키의 기존 명령을 교체하며 명명 잠금은 이 테스트의 별도 설정 재로드를 막지 않았다. [tmux 바인딩 교체](https://github.com/tmux/tmux/blob/3.5a/key-bindings.c#L177-L205), [명명 잠금](https://github.com/tmux/tmux/blob/3.5a/cmd-wait-for.c#L183-L225).
+
+- 설치 전에는 빈 슬롯을 조회했다. 별도 client에서 같은 슬롯을 채우니 다시 읽은 점유 상태는 바뀌었다. 이전 조회 결과만 사용해 설치하면 새 바인딩이 덮였다.
+- 제거 전에는 실증용 바인딩의 전체 값을 조회했다. 별도 client에서 같은 설명을 유지한 채 명령을 바꾸자 전체 값의 재조회는 달라졌다. 이전 조회 결과만 사용해 제거하면 교체된 바인딩이 지워졌다.
+- 원래 `prefix p`는 보존됐다. 다섯 관측을 확인하고 명명 잠금·자체 서버·임시 경로를 정리했다. 외부 provider 입력·응답은 0/0이다.
+
+이 결과는 별도 조회와 변경 호출의 경계를 확인했다. 실제 세션의 키 설치·제거 방식과 동시 변경 보호는 DC-46에 남긴다. [원본](tmux-popup-key-races-current.json).
+
+```sh
+python3 -B spikes/tmux/popup_key_race_probe.py --output /tmp/wmux-popup-key-races.json
+```
+
+## 기존 tmux 그룹의 팝업 이동 — 2026-11-25
+
+tmux 3.5a의 격리 서버에 합성 pane 세 개를 두 window로 나누고 원본과 다른 session을 그룹으로 연결했다. 같은 그룹의 session은 window 집합을 공유하고 현재 window 선택은 session마다 독립적으로 관리한다. 기존 팝업 처리기와 callback으로 이동한 뒤 PTY에서 새로 읽은 session·pane과 합성 입력의 실제 도착을 대조했다. [tmux 그룹과 클라이언트 동작](https://github.com/tmux/tmux/blob/3.5a/tmux.1#L1307-L1311).
+
+- 원본에 호출 client만 있고 다른 그룹 session에 별도 client가 붙은 경우. 팝업으로 원본의 다른 window에 이동했다. 입력은 선택 pane에만 도착했고 다른 session의 client는 처음 위치에 남았다. 돌아온 뒤 한글 초안의 맨 앞 편집 위치에 입력을 이어 붙일 수 있었다.
+- 원본에도 client가 둘인 경우. 다른 window 선택은 `candidate_requires_source_without_other_group_members`로 보류됐고 추가 view는 생성되지 않았다. 같은 window의 pane 선택은 호출자에게만 적용됐다. 나머지 두 client의 session과 pane 및 이미 입력한 합성 내용은 유지됐다.
+- 기존 group의 두 session, window 목록, pane PID·시작 시각을 대조했다. 여섯 관측을 통과했고 자체 서버·pane·client와 임시 경로를 정리했다. 외부 provider 입력·응답은 0/0이다.
+
+초기에는 연속 합성 키의 `p`가 팝업을 열기 전에 초안에 들어갔다. 최종 실행은 자체 서버의 `assume-paste-time`을 0으로 두고 커서 맨 앞을 확인한 뒤 팝업 키를 보냈다. 초기 실행이 끝난 직후에는 일부 PID가 남아 있었고 후속 조회에서 종료를 확인했다. 제품 환경의 사용자 키 설정과 기존 그룹에 새 view를 추가하는 경로는 이번 판정 범위 밖에 있다. [초기 진단](tmux-preexisting-group-initial-current.json), [최종 실행](tmux-preexisting-group-current.json).
+
+```sh
+python3 -B spikes/tmux/preexisting_group_probe.py --binary bin/wmux-tui \
+  --output /tmp/wmux-preexisting-group.json
+```
