@@ -1424,3 +1424,18 @@ tmux 3.5a의 격리 서버에 합성 pane 세 개를 두 window로 나누고 원
 python3 -B spikes/tmux/preexisting_group_probe.py --binary bin/wmux-tui \
   --output /tmp/wmux-preexisting-group.json
 ```
+
+## 기존 tmux 그룹에 보조 세션을 추가했을 때 — 2026-11-25
+
+`66e8d73`을 `origin/main`에 푸시한 뒤 tmux 3.5a의 별도 서버에 기존 session 두 개와 합성 window 두 개를 준비했다. 기존 후보 코드는 새 view 생성을 보류했고 구성원 목록도 유지됐다. 이어서 tmux의 `new-session -d -t`로 테스트용 세 번째 session을 만들어 native 동작을 관측했다. [그룹 추가 구현](https://github.com/tmux/tmux/blob/3.5a/cmd-new-session.c#L284-L300), [그룹 window 계약](https://github.com/tmux/tmux/blob/3.5a/tmux.1#L1303-L1323).
+
+- view가 붙지 않은 상태에서 추가해도 원래 두 client가 연결된 session과 선택한 window는 유지됐다. view에서 다른 window를 골라도 기존 두 session의 선택은 바뀌지 않았다. view 생성 때 자체 `session-created` hook이 실행됐다.
+- `window-size smallest`에서 80×24 client를 view에 붙이니 세 session이 공유하는 window가 110×36에서 80×24로 줄었다. 작은 client를 떼니 원래 크기가 복원됐다. 같은 크기의 client를 `ignore-size`로 붙인 경우 110×36이 유지됐다.
+- view에서 자체 window를 하나 만들고 지우는 동작은 세 session의 window 목록에 반영됐다. 현재 정리 조건은 `retained_group_changed`로 view를 보존했다. 표식이 일치하고 붙은 client가 없는 테스트 view만 명시적으로 제거하니 기존 두 구성원, 선택, window 목록 및 pane PID·시작 시각이 유지됐다.
+
+아홉 관측을 통과했고, 자체 서버·client·pane과 임시 경로를 정리했다. 외부 provider 입력·응답은 0/0이다. 기존 그룹의 자동 view 생성·정리 정책과 사용자 hook이 있는 실제 환경의 판정은 DC-46에 남긴다. [원본](tmux-preexisting-group-view-current.json).
+
+```sh
+python3 -B spikes/tmux/preexisting_group_view_probe.py \
+  --output /tmp/wmux-preexisting-group-view.json
+```

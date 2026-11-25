@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "status": "tmux_existing_group_view_effects_verified",
+  "checks": {
+    "existing_candidate_declines_group_without_creating_view": true,
+    "detached_view_joins_without_changing_existing_selection": true,
+    "joining_view_runs_session_created_hook": true,
+    "view_window_selection_is_independent": true,
+    "smaller_view_resizes_shared_window": {
+      "before": "110x36",
+      "during": "80x24"
+    },
+    "ignore_size_view_preserves_shared_window_size": true,
+    "view_window_creation_and_removal_propagate_to_group": true,
+    "existing_cleanup_guard_retains_three_member_group_view": true,
+    "explicit_removal_of_empty_fixture_view_preserves_existing_group": true
+  },
+  "fixture_pids": [
+    51406,
+    51407,
+    51412,
+    51427,
+    51430,
+    51512,
+    51562,
+    51574
+  ],
+  "tmux_version": "tmux 3.5a",
+  "source_sha256": "e040e91e016076af14e9117cb44233d9756d1dc9240abf0ac694e3fab29f567d",
+  "provider_submissions": 0,
+  "temporary_root": "/private/tmp/wmux-existing-view-nm2hdgr4",
+  "temporary_root_removed": true,
+  "fixture_processes_absent": true
+}
