@@ -655,6 +655,8 @@ ccmux의 팝업 호출, 그룹 접기·펼치기와 Enter 선택을 참고했다
 
 2026-11-24 결과. Ghostty 1.4.0의 자체 클라이언트에서 tmux 3.5a 복사 명령이 종료 코드 0을 반환했다. macOS 일반 클립보드의 변경 카운터가 움직였고 합성 텍스트와 원래 내용의 복원은 확인하지 못했다. 후속 테스트에서는 Ghostty terminfo를 적용한 격리 PTY에서 OSC 52를 디코딩해 한글 33바이트를 tmux 버퍼 및 원문과 대조했다. M-15의 실제 클립보드 전달과 M-13의 조합 중 표시는 미확인이다. [실제 창과 가상 PTY 결과](evidence/phase0/RESULTS.md#ghostty-클립보드와-tmux-osc-52--2026-11-24).
 
+2026-11-24 마우스 실증. tmux 3.5a의 기본 바인딩과 `mouse on`을 사용한 자체 PTY에서 드래그로 선택한 한글 25바이트가 로컬 버퍼와 일치했다. 드래그를 놓을 때 copy-mode가 닫히고 이전 페이지·초안·커서가 유지됐다. 같은 설정에서 휠은 tmux copy-mode에 전달됐으며 TUI의 대화 페이지 이동은 `PgUp`/`PgDn`으로 확인했다. M-13, M-15. [PTY 실행 결과](evidence/phase0/tui-history-mouse-current.json), [tmux 3.5a 기본 바인딩](https://github.com/tmux/tmux/blob/3.5a/key-bindings.c#L419-L425).
+
 ## 12. 데이터와 복구
 
 2026-11-18 Phase 0 복구 계약 실증 계획: `spikes/store/dispatch_recovery_test.go`의 일회성 sender/receiver DB와 자체 loopback HTTP만 사용한다. sender는 claim/attempt를 commit한 뒤 최대 한 번 POST하고, receiver의 DB commit과 sender의 접수 commit을 각각 관측한다. 종료 주입 뒤 새 recovery child는 pause를 먼저 저장하고 미확인 dispatching을 delivery_unknown으로 둔다. 조회 capability가 있는 자체 receiver의 정확한 dispatch/attempt/native/epoch/payload hash receipt만 accepted로 대조하며, capability 부재·잘못된/불완전한 응답·재연결 대상 변경은 보류한다. recovery 경로는 GET만 허용하고 queued/unknown/accepted를 자동 재전송하지 않는다. 별도 두 sender의 경합에서도 실제 POST가 하나인지 검사한다. 이 schema/receipt는 제품 또는 서비스별 native 프로토콜이 아닌 disposable fixture다. native 멱등성/조회 capability·논리적 완료·전원 장애/제품 구현은 미검증으로 유지한다. M-09, M-10, M-31.

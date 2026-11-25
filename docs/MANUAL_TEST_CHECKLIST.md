@@ -216,6 +216,7 @@ Refs: RQ-26, RQ-31, QG-01, QG-02, QG-03, QG-04, QG-05, UC-13, UC-16
 - 2026-11-23 후속 계획. 긴 미리보기의 마지막 줄이 보이고 `PgUp`/`PgDn`이 줄바꿈된 기록을 이동하는지 확인한다. 읽는 중 새 상태·resize·F3 왕복을 한 뒤 같은 원문 위치와 별도 초안을 확인한다. tmux copy-mode에서 한글을 선택해 복사하고 자체 버퍼 바이트 및 복귀 뒤 초안/커서를 대조한다.
 - 2026-11-23 부분 결과. tmux 3.5a의 긴 미리보기 마지막 줄, 페이지 이동, 상태 갱신·resize·F3 후 읽는 위치, 한글 25바이트 로컬 버퍼 복사와 미제출 초안의 편집 위치를 확인했다. Ghostty의 실제 조합 중 표시, 마우스 조작과 OS 클립보드는 미체크다. [검증 결과](evidence/phase0/tui-history-current.json).
 - 2026-11-24 Ghostty 1.4.0 자체 창을 열어 tmux에 연결했다. 실행 환경에 화면 캡처와 입력 자동화 권한이 없어 실제 한글 조합 중 표시를 확인하지 못했다. [검증 기록](evidence/phase0/RESULTS.md#ghostty-클립보드와-tmux-osc-52--2026-11-24).
+- 2026-11-24 자체 PTY에서 SGR 드래그 복사 및 휠 조작 뒤 읽던 행과 한글 초안·커서가 보존됐다. 휠은 tmux copy-mode에서 동작했다. 실제 Ghostty 창의 물리 마우스 조작은 미확인이다. [PTY 근거](evidence/phase0/tui-history-mouse-current.json).
 
 - [ ] 한글 조합·영문 혼합·여러 줄·긴 붙여넣기 중 이벤트를 발생시키고, 스크롤·포커스·pane 크기를 바꾼다.
 - [x] 2026-11-06 현재 PC에서 사용자가 한글 상태의 F5·Ctrl+S 제출을 확인했다. F5·Ctrl+S·Ctrl+Enter/한글 키 이벤트 자동 검사와 Enter/paste/목록의 비제출 회귀도 통과했다. 실제 provider 전송은 없는 데모 동작이다.
@@ -236,6 +237,7 @@ Refs: RQ-06, RQ-07, RQ-27, RQ-28, UC-13, UC-14
 Refs: RQ-26, RQ-30, RQ-31, UC-09, UC-13, UC-16
 
 - 2026-11-24 부분 결과. Ghostty terminfo를 적용한 가상 PTY에서 tmux 3.5a의 OSC 52를 디코딩해 합성 한글 33바이트 원문을 확인했다. 실제 Ghostty 창을 사용한 시험에서 macOS 일반 클립보드의 합성 텍스트는 발견하지 못했다. [PTY 근거](evidence/phase0/tmux-clipboard-wire-current.json), [실제 창 근거](evidence/phase0/ghostty-clipboard-current.json).
+- 2026-11-24 자체 PTY에서 마우스 드래그 원문 25바이트를 tmux 로컬 버퍼에서 확인했다. 복사 뒤 초안과 편집 위치는 유지됐다. [마우스 근거](evidence/phase0/tui-history-mouse-current.json).
 - [ ] tmux에서 팝업·사이드바를 열고 대상 이동·미리보기·답변 복사·도움말을 사용한다.
 - 합격 기준: 같은 관제 상태를 보고, 단축키·복사 조작이 대상이나 입력 내용을 바꾸지 않는다. 지원하지 않는 클립보드 환경을 구분해 표시한다.
 

@@ -1310,3 +1310,19 @@ python3 -B spikes/tmux/tmux_clipboard_wire_probe.py \
 ```
 
 tmux의 기존 단위 검사 9개를 통과했다. 자체 입력 자동화와 화면 캡처 권한이 없어 실제 한글 조합을 재현하지 않았다. M-13의 조합 중 표시와 M-15의 macOS 일반 클립보드 전달은 미확인이다. 외부 provider 입력/응답은 0/0이며 누적 54/47이다. Phase 0 진행 중과 Phase 1 미착수를 유지한다.
+
+## tmux 마우스 드래그 복사와 휠 — 2026-11-24
+
+`acfaa79`에서 기존 데모를 별도 tmux 3.5a 서버로 실행했다. `mouse on`을 켠 자체 110×36 PTY에 SGR 누름·이동·뗌과 휠 입력을 보냈다. 시스템 복사 연동과 외부 복사 명령을 끈 상태에서 테스트했다.
+
+- 드래그하면 tmux copy-mode에 진입했고, 버튼을 떼면 모드가 닫혔다. 드래그 전 확인한 테스트 버퍼가 선택한 한글 25바이트로 바뀌었다. 기존 키보드 복사와 해시가 같았으며 읽던 행·초안·커서 좌표가 유지됐다.
+- 휠 위는 tmux copy-mode를 열었고 스크롤 오프셋은 0이었다. 휠 아래로 복귀한 뒤 TUI 대화 페이지·초안·커서와 복사 버퍼가 유지됐다. TUI 페이지 이동의 관측은 `PgUp`/`PgDn`에 해당한다.
+
+기존 키보드와 화면 검증 6개를 포함한 8개가 통과했고 테스트 프로세스와 임시 경로를 정리했다. 실제 Ghostty 창의 물리 마우스·IME·macOS 일반 클립보드는 이번 실행의 판정 범위에서 미확인으로 남는다. 외부 provider 입력/응답은 0/0이며 누적 54/47이다. [원본](tui-history-mouse-current.json).
+
+2026-11-25 같은 소스에서 `--mouse` 없이 실행한 기존 화면·키보드 검증 6개와 tmux 단위 검사 9개도 통과했다.
+
+```sh
+python3 -B spikes/tmux/tui_history_probe.py --binary bin/wmux-tui --mouse \
+  --output /tmp/wmux-tui-history-mouse.json
+```

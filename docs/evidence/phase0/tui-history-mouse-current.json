@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "status": "tmux_history_and_local_copy_buffer_verified",
+  "fixture_only": true,
+  "cases": {
+    "latest_long_preview_tail": {
+      "labels_visible": 16
+    },
+    "page_up_inside_one_preview": {
+      "first_visible": "WMUX_ROW_27 한글 복사",
+      "copied_row": "WMUX_ROW_28 한글 복사"
+    },
+    "tmux_buffer_copy_and_return": {
+      "selected_utf8_bytes": 25,
+      "cursor": [
+        16,
+        29
+      ]
+    },
+    "tmux_mouse_drag_copy_and_return": {
+      "selected_utf8_bytes": 25,
+      "cursor": [
+        16,
+        29
+      ]
+    },
+    "tmux_mouse_wheel_routes_to_copy_mode": {
+      "scroll_position": 0,
+      "application_page_unchanged": true,
+      "cursor": [
+        16,
+        29
+      ]
+    },
+    "new_status_keeps_page": {
+      "observed_tick": 8
+    },
+    "resize_and_picker_keep_page_and_edit_position": {
+      "first_visible": "WMUX_ROW_27 한글 복사",
+      "cursor": [
+        16,
+        19
+      ]
+    },
+    "page_down_follows_newest_with_unsubmitted_draft": {
+      "edited_in_place": true
+    }
+  },
+  "tmux_version": "tmux 3.5a",
+  "binary_sha256": "942b9c25ed387ccfb02e88a89ca9f1d645114efc1037f83f6f0cd94f5d0f62ca",
+  "source_sha256": "5006ad311e864d3265a6f5bcda021d42021b9d15511438347577c27065f65474",
+  "os_clipboard_tested": false,
+  "ghostty_ime_tested": false,
+  "provider_submissions": 0,
+  "synthetic_sgr_mouse": true,
+  "temporary_root": "/private/tmp/wmux-history-vsvogmal",
+  "fixture_pids": [
+    93476,
+    93477,
+    93817
+  ],
+  "copy_start": [
+    33,
+    9,
+    0
+  ],
+  "copy_end": [
+    54,
+    9,
+    0
+  ],
+  "copied_buffer_sha256": "88e19e11120cb767d91380cf82373330499dc7d8da27cbc91ac74198cc0afe60",
+  "copied_buffer_bytes": 25,
+  "mouse_copied_buffer_sha256": "88e19e11120cb767d91380cf82373330499dc7d8da27cbc91ac74198cc0afe60",
+  "mouse_copied_buffer_bytes": 25,
+  "demo_exit_observed": true,
+  "temporary_root_removed": true,
+  "fixture_processes_absent": true
+}
