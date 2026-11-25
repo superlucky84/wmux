@@ -43,7 +43,7 @@ def pid_absent(pid):
 
 
 @contextmanager
-def attached_client(tmux, socket, env, fixture_pids, columns, lines):
+def attached_client(tmux, socket, env, fixture_pids, columns, lines, *, session="fixture", flags=None):
     master, slave = os.openpty()
     child = None
     tty = os.ttyname(slave)
@@ -54,14 +54,16 @@ def attached_client(tmux, socket, env, fixture_pids, columns, lines):
 
     try:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", lines, columns, 0, 0))
-        command = ["tmux", "-S", str(socket), "-f", "/dev/null", "attach-session", "-t", "fixture"]
+        command = ["tmux", "-S", str(socket), "-f", "/dev/null", "attach-session", "-t", session]
+        if flags:
+            command.extend(("-f", flags))
         child = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave,
                                  preexec_fn=claim_terminal, env=env)
         fixture_pids.append(child.pid)
         os.close(slave)
         slave = None
         expected = f"{child.pid}|{tty}|{env['TERM']}"
-        wait_for(lambda: tmux("list-clients", "-F", "#{client_pid}|#{client_tty}|#{client_termname}").strip() == expected,
+        wait_for(lambda: expected in tmux("list-clients", "-F", "#{client_pid}|#{client_tty}|#{client_termname}").splitlines(),
                  "attached_client_not_observed")
         yield master
         tmux("detach-client", "-t", tty)

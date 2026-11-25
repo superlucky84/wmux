@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "status": "tmux_popup_key_coexistence_verified",
+  "provider_submissions": 0,
+  "tmux_version": "tmux 3.5a",
+  "checks": {
+    "default_prefix_slots": {
+      "p": "occupied",
+      "M-p": "occupied",
+      "P": "unbound",
+      "F12": "unbound"
+    },
+    "invalid_key_and_missing_table_are_indeterminate": true,
+    "root_and_prefix_bindings_are_distinct": true,
+    "candidate_recheck_detects_later_binding": true,
+    "candidate_opens_and_cancels_real_popup": true,
+    "default_previous_window_stays_functional": true,
+    "stopped_server": {
+      "slot": "indeterminate",
+      "socket_path_present": true
+    },
+    "missing_server_is_indeterminate": true
+  },
+  "fixture_pids": [
+    9262,
+    9263,
+    9265,
+    9284
+  ],
+  "fixture_prefix": "C-a",
+  "candidate": "F12",
+  "binary_sha256": "942b9c25ed387ccfb02e88a89ca9f1d645114efc1037f83f6f0cd94f5d0f62ca",
+  "source_sha256": "da5e629128ada05678ddaac187f38d84be8341794f5bb5f6ce6652d49ec38f56",
+  "temporary_root": "/private/tmp/wmux-popup-key-4l44nrnw",
+  "temporary_root_removed": true,
+  "fixture_processes_absent": true
+}

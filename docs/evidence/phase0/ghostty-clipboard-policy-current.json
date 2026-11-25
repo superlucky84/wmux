@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "status": "ghostty_osc52_write_denial_verified",
+  "ghostty_version": "1.4.0",
+  "tmux_version": "tmux 3.5a",
+  "macos_version": "15.6.1",
+  "clipboard_policy": {
+    "read": "deny",
+    "write": "deny"
+  },
+  "clipboard_destination_read_back": false,
+  "fixture_utf8_bytes": 33,
+  "fixture_sha256": "b12b6fae7a789870fe34ddd9fface2b5c558bc20938e2f8db9fb5ccbf4bdb86e",
+  "source_sha256": "16da7b9470bd48652dc71e4bc7f9f7b67fce4eab6645164625d7c2869a84ec22",
+  "provider_submissions": 0,
+  "cases": {
+    "copy_mode_off": {
+      "local_buffer_matched": true,
+      "new_denials": 0
+    },
+    "copy_mode_external": {
+      "local_buffer_matched": true,
+      "new_denials": 1
+    },
+    "set_buffer_local_off": {
+      "local_buffer_matched": true,
+      "new_denials": 0
+    },
+    "set_buffer_write_off": {
+      "local_buffer_matched": true,
+      "new_denials": 1
+    }
+  },
+  "fixture_pids": [
+    25000,
+    25019,
+    25046,
+    25050
+  ],
+  "temporary_root": "/private/tmp/wmux-gclip-policy-p8khis8i",
+  "terminal": "xterm-ghostty",
+  "temporary_root_removed": true,
+  "fixture_processes_absent": true
+}

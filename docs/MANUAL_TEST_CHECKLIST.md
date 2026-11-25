@@ -1,7 +1,7 @@
 # wmux 수동 검증 체크리스트
 
 - 상태: 제품 수동 검증 미완료. Phase 0 부분 실증과 자동 검사 근거를 별도 기록하며, 아래 항목을 전체 합격으로 체크하지 않는다.
-- 갱신일 2026-11-24
+- 갱신일 2026-11-25
 - 연결 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [구현 계획](IMPLEMENT.md)
 - 첫 버전 항목은 출시 전 필수이며, 다음 단계·이후 확장은 해당 기능의 출시 전에 적용한다.
 
@@ -238,6 +238,8 @@ Refs: RQ-26, RQ-30, RQ-31, UC-09, UC-13, UC-16
 
 - 2026-11-24 부분 결과. Ghostty terminfo를 적용한 가상 PTY에서 tmux 3.5a의 OSC 52를 디코딩해 합성 한글 33바이트 원문을 확인했다. 실제 Ghostty 창을 사용한 시험에서 macOS 일반 클립보드의 합성 텍스트는 발견하지 못했다. [PTY 근거](evidence/phase0/tmux-clipboard-wire-current.json), [실제 창 근거](evidence/phase0/ghostty-clipboard-current.json).
 - 2026-11-24 자체 PTY에서 마우스 드래그 원문 25바이트를 tmux 로컬 버퍼에서 확인했다. 복사 뒤 초안과 편집 위치는 유지됐다. [마우스 근거](evidence/phase0/tui-history-mouse-current.json).
+- 2026-11-25 고유 이름의 AppKit 테스트용 클립보드에서 타입 선언만으로 변경 카운터가 움직였고 원문은 데이터 쓰기 뒤에 읽혔다. 실제 세션의 전달 여부는 대상 클립보드에서 테스트 텍스트를 읽어 판정한다. [AppKit 근거](evidence/phase0/ghostty-pasteboard-lifecycle-current.json).
+- 2026-11-25 Ghostty 1.4.0의 클립보드 쓰기를 거부로 설정했다. tmux copy-mode의 `external`과 `off`에서의 명시적 `set-buffer -w`는 거부 로그 한 건씩을 남겼다. `off`에서 일반 copy-mode와 `-w` 없는 저장은 로컬 버퍼에 기록됐고 거부 로그는 없었다. [실제 Ghostty 근거](evidence/phase0/ghostty-clipboard-policy-current.json).
 - [ ] tmux에서 팝업·사이드바를 열고 대상 이동·미리보기·답변 복사·도움말을 사용한다.
 - 합격 기준: 같은 관제 상태를 보고, 단축키·복사 조작이 대상이나 입력 내용을 바꾸지 않는다. 지원하지 않는 클립보드 환경을 구분해 표시한다.
 
@@ -355,6 +357,8 @@ Refs: RQ-23, RQ-32, RQ-43, DC-44, IC-02
 
 Refs: RQ-12, RQ-14, RQ-26, RQ-27, RQ-31, RQ-44, UC-25, DC-45, DC-46, IC-16
 
+- 2026-11-25 별도 tmux 3.5a의 두 TUI 데모에서 팝업 취소와 선택, 호출 client만 이동, 한글 초안·커서·포커스·읽던 행, 다른 탑에 머무는 동안 상태 갱신·크기 변경, 새 PID로 바뀐 대상 거절을 확인했다. 살아 있는 데모 프로세스의 편집 상태를 확인했다. [실증 결과](evidence/phase0/tui-tower-drafts-current.json).
+- 2026-11-25 현재 tmux의 `prefix`는 읽기 전용으로 대조했다. 격리 서버에서 빈 `F12`에 팝업을 연결하고 기존 `p`의 이전 창 이동을 확인했다. 실제 후보 선택과 설치·제거는 미체크다. [호출 키 실증](evidence/phase0/tmux-popup-key-current.json).
 - [ ] 여러 관제탑에 같은 프로젝트·별칭의 세션을 두고 작업 중 단축키로 목록을 연다. 그룹별 소속·메인·상태를 확인하고 접기·펼치기·검색으로 탐색한다. 빈 탑과 검색 결과 없음도 확인한다.
 - [ ] 그룹 헤더 선택은 해당 관제 화면, 세션 선택은 정확한 원래 CLI로 이동하는지 확인한다. 목록에서 선택 중인 세션의 제외·종료·pane 재사용을 재현한다. 두 tmux 클라이언트 중 호출한 쪽만 이동하는지 확인한다.
 - [ ] 한글·여러 줄 초안을 둔 채 레이어를 열고 검색·취소한다. 관제탑 전환 후 돌아와 각 탑의 초안·커서·포커스·읽던 위치를 확인한다. 좁은 창과 상태 갱신 중에도 반복한다.

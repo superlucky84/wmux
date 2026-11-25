@@ -1,0 +1,18 @@
+{
+  "data_write_changed_count_after_declaration" : false,
+  "declaration_changed_count" : true,
+  "declaration_has_no_text_bytes" : true,
+  "fixture_utf8_bytes" : 33,
+  "general_pasteboard_accessed" : false,
+  "ghostty_app_started" : false,
+  "macos_version" : "Version 15.6.1 (Build 24G90)",
+  "pasteboard_scope" : "unique_test_name",
+  "pasteboard_text_type" : "public.utf8-plain-text",
+  "prior_fixture_text_written_and_read" : true,
+  "provider_submissions" : 0,
+  "raw_utf8_matches" : true,
+  "schema_version" : 1,
+  "set_data_succeeded" : true,
+  "status" : "private_pasteboard_lifecycle_verified",
+  "string_utf8_matches" : true
+}

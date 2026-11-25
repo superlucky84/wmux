@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "status": "tmux_tower_drafts_verified",
+  "checks": {
+    "cancel_keeps_auth_draft_and_caret": true,
+    "research_edit_stays_in_research": true,
+    "auth_round_trip_keeps_independent_edit_state": true,
+    "research_status_tick_while_away": 8,
+    "away_resize_restores_research_history_focus_and_caret": true,
+    "stale_tower_intent_rejected_after_demo_restart": true
+  },
+  "fixture_pids": [
+    88073,
+    88078,
+    88099,
+    88220,
+    88224,
+    89692
+  ],
+  "tmux_version": "tmux 3.5a",
+  "binary_sha256": "942b9c25ed387ccfb02e88a89ca9f1d645114efc1037f83f6f0cd94f5d0f62ca",
+  "source_sha256": "c3ee67879242170da81ff44bb86cfef9f37c2280622e1b148cc733d2f4670620",
+  "provider_submissions": 0,
+  "temporary_root": "/private/tmp/wmux-tower-drafts-hky4hnrt",
+  "tower_panes": {
+    "auth": "%0",
+    "research": "%1"
+  },
+  "temporary_root_removed": true,
+  "fixture_processes_absent": true
+}

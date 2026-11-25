@@ -1326,3 +1326,72 @@ tmux의 기존 단위 검사 9개를 통과했다. 자체 입력 자동화와 �
 python3 -B spikes/tmux/tui_history_probe.py --binary bin/wmux-tui --mouse \
   --output /tmp/wmux-tui-history-mouse.json
 ```
+
+## Ghostty 클립보드 타입과 AppKit 변경 카운터 — 2026-11-25
+
+Ghostty 1.4.0의 공개 소스에서 OSC 52의 빈 선택자는 `c`가 되고 `c`는 표준 클립보드로 전달된다. Base64 디코딩 본문은 `text/plain`으로 넘기며 macOS는 이를 `.string`에 매핑한다. 허용된 쓰기의 AppKit 호출 순서는 `declareTypes`, `setData`다. 11월 24일의 빈 선택자와 `.string` 읽기는 이 소스의 동작과 일치한다. [OSC 파서](https://github.com/ghostty-org/ghostty/blob/83fb95624b0439ee660c2679b43b38c8b63769cd/src/terminal/osc/parsers/clipboard_operation.zig#L24-L31), [선택자 전달](https://github.com/ghostty-org/ghostty/blob/83fb95624b0439ee660c2679b43b38c8b63769cd/src/termio/stream_handler.zig#L968-L977), [쓰기 본문](https://github.com/ghostty-org/ghostty/blob/83fb95624b0439ee660c2679b43b38c8b63769cd/src/Surface.zig#L2109-L2136), [macOS 타입 매핑](https://github.com/ghostty-org/ghostty/blob/83fb95624b0439ee660c2679b43b38c8b63769cd/macos/Sources/Helpers/Extensions/NSPasteboard%2BExtension.swift#L5-L15), [AppKit 쓰기](https://github.com/ghostty-org/ghostty/blob/83fb95624b0439ee660c2679b43b38c8b63769cd/macos/Sources/Ghostty/Ghostty.App.swift#L459-L471).
+
+macOS 15.6.1 호스트의 고유 이름 테스트용 클립보드에 합성 초기 텍스트를 넣은 뒤 같은 AppKit 호출 순서를 실행했다. `.string` 타입을 선언하니 변경 카운터가 움직였고 읽을 텍스트는 없었다. `setData`가 성공한 뒤 추가 카운터 변경 없이 raw 데이터와 문자열의 UTF-8이 각각 합성 원문 33바이트와 일치했다. 검사 종료 때 테스트용 클립보드를 해제했다. 초기 sandbox 실행은 테스트용 클립보드의 초기 쓰기에서 실패했고 호스트 실행은 통과했다. [호스트 결과](ghostty-pasteboard-lifecycle-current.json).
+
+이 결과로 변경 카운터만 움직인 경우를 재현했다. 이전 실제 Ghostty 시험에서 카운터가 움직인 원인과 원래 내용의 복원 여부는 미확인이다. 앱을 열거나 일반 클립보드에 접근한 횟수와 provider 입력·응답은 이번 실행에서 모두 0이다. M-13/M-15의 실제 Ghostty 관측은 계속 추적한다.
+
+```sh
+wmux_probe_dir=$(mktemp -d /tmp/wmux-pasteboard-XXXXXX)
+swiftc -warnings-as-errors -module-cache-path "$wmux_probe_dir/modules" \
+  spikes/tmux/ghostty_pasteboard_probe.swift -o "$wmux_probe_dir/probe"
+"$wmux_probe_dir/probe"
+```
+
+## Ghostty의 OSC 52 요청 수신과 쓰기 거부 — 2026-11-25
+
+macOS 15.6.1에서 클립보드 읽기·쓰기를 모두 거부하도록 설정한 Ghostty 1.4.0의 자체 창을 별도 tmux 3.5a에 연결했다. 붙은 `xterm-ghostty` 클라이언트가 자체 Ghostty 자식이며 클립보드 기능이 광고됨을 확인했다. 테스트 pane의 합성 한글을 선택하고 Ghostty 프로세스의 stderr에서 OSC 52 쓰기 거부 이벤트만 집계했다. Ghostty의 쓰기 함수는 정책을 먼저 확인하고 거부 시 Base64 디코딩 전에 반환한다. [Ghostty 쓰기 정책 구현](https://github.com/ghostty-org/ghostty/blob/v1.4.0/src/Surface.zig#L2109-L2133).
+
+| tmux 조작 | `set-clipboard` | 로컬 버퍼 33바이트 일치 | Ghostty의 새 거부 이벤트 |
+| --- | --- | --- | --- |
+| copy-mode 선택 복사 | `off` | 예 | 0 |
+| copy-mode 선택 복사 | `external` | 예 | 1 |
+| `set-buffer` | `off` | 예 | 0 |
+| 대상 클라이언트에 `set-buffer -w` | `off` | 예 | 1 |
+
+tmux는 copy-mode에서 `set-clipboard`를 검사한다. 명시적으로 `-w`와 클라이언트 대상을 준 `set-buffer`는 `off`에서도 OSC 52를 요청했다. 로컬 버퍼만 필요할 때는 `-w`를 생략할 수 있다. [tmux copy-mode](https://github.com/tmux/tmux/blob/3.5a/window-copy.c#L4481-L4496), [tmux set-buffer](https://github.com/tmux/tmux/blob/3.5a/cmd-set-buffer.c#L114-L126).
+
+네 경우 모두 기대 결과와 일치했고 tmux 단위 검사 9개도 통과했다. 자체 Ghostty·tmux 프로세스와 임시 경로 제거를 확인했다. 이번 실행에서 일반 클립보드를 읽거나 수정하지 않았다. M-15의 실제 일반 클립보드 원문 확인과 M-13의 실제 IME 조합 중 표시는 미확인이다. 외부 provider 입력·응답은 0/0이며 누적 54/47이다. [원본](ghostty-clipboard-policy-current.json).
+
+```sh
+python3 -B spikes/tmux/ghostty_clipboard_policy_probe.py \
+  --ghostty /Applications/Ghostty.app/Contents/MacOS/ghostty \
+  --output /tmp/wmux-ghostty-clipboard-policy.json
+```
+
+## 관제탑 왕복과 편집 상태 — 2026-11-25
+
+`fd42ed8`의 TUI 데모 바이너리를 별도 tmux 3.5a 서버의 `auth`, `research` session에 각각 실행했다. 서로 다른 60줄의 합성 기록과 한글 두 줄 초안을 준비한 뒤 기존 팝업으로 탑을 골랐다. 별도 검증 키로 두 PTY client의 현재 pane을 확인했고, 실제 PTY 입력이 현재 탑 초안의 커서 위치에 들어가는지 비교했다.
+
+- 팝업을 취소한 뒤 `auth`의 초안·편집 위치와 읽던 행이 유지됐다.
+- `research`로 이동해 넣은 수정은 `research`의 초안에 반영됐다. `auth`로 돌아온 뒤 넣은 수정은 `auth`의 초안에 반영됐고 `research`의 읽던 위치와 목록 포커스가 유지됐다. 다른 client는 `auth`에 남았다.
+- `research`를 떠나 있는 동안 8초 상태 갱신이 한 번 발생했고 그 뒤 창을 110×36에서 80×26으로 줄였다. 돌아와 같은 기록 행과 한글 초안을 확인했다. 목록 포커스를 입력창으로 돌리니 원래 편집 위치에 커서가 있었다.
+- 팝업을 열어 둔 채 `research`의 데모를 같은 pane에서 재시작했다. 기존 PID에 묶인 선택은 `target_replaced`로 거절됐다. 두 client는 `auth`에 남았고 `auth`의 편집 상태도 유지됐다. 새 `research` 데모는 이전 초안·기록이 없는 상태에서 시작했다.
+
+최종 여섯 관측과 기존 tmux 화면·마우스 회귀 8개, tmux 단위 검사 9개가 통과했다. 자체 서버·데모·클라이언트 PID와 임시 경로가 정리됐다. 외부 provider 입력·응답은 0/0이며 누적 54/47이다. 제품의 탑별 저장 수명과 실제 IME, 전역 키 설치는 열어 둔다. [원본](tui-tower-drafts-current.json).
+
+```sh
+python3 -B spikes/tmux/tower_draft_probe.py --binary bin/wmux-tui \
+  --output /tmp/wmux-tower-drafts.json
+```
+
+## tmux 팝업 호출 키와 기존 바인딩 — 2026-11-25
+
+tmux 3.5a에서 `list-keys -T prefix KEY`로 한 슬롯씩 확인했다. 기존 항목이 있으면 점유 상태, 지정한 키의 `unknown key`만 빈 상태로 분류했다. 잘못된 키, 존재하지 않는 테이블 또는 서버에 대한 응답은 조회 불가로 분류했다. 기본 `p`와 `M-p`는 이전 창 이동에 사용된다. [tmux 키 조회 구현](https://github.com/tmux/tmux/blob/3.5a/cmd-list-keys.c#L151-L163), [없는 키 응답](https://github.com/tmux/tmux/blob/3.5a/cmd-list-keys.c#L295-L300), [기본 바인딩](https://github.com/tmux/tmux/blob/3.5a/key-bindings.c#L371-L401).
+
+현재 pane과 서버 PID를 확인한 뒤 실제 세션에서 읽기 전용으로 조회했다. 현재 prefix는 `C-b`, 보조 prefix는 `C-a`였다. `prefix` 테이블에서 `p`·`M-p`·`P`는 점유됐고 `F12`는 비어 있었다. 기존 바인딩의 명령 본문은 수집 결과에 포함하지 않았다.
+
+별도 tmux 서버에서는 같은 `F12`의 `root` 점유와 `prefix` 여유를 구별했다. `prefix`에 바인딩이 생긴 뒤 재조회하면 점유로 판정했다. 테스트에서 다시 슬롯을 비운 뒤 `C-a`와 F12의 터미널 입력으로 실제 팝업을 열고 취소했다. `C-a` 뒤 `p`로 이전 창을 열었고 `prefix p`와 `root F12` 원래 항목의 일치를 확인했다.
+
+초기 실행은 종료한 서버의 소켓 경로가 남아 실패했다. 최종 실행에서는 서버 PID 종료를 확인한 뒤 남아 있는 소켓과 처음부터 없는 소켓을 각각 조회 불가로 분류했고 테스트 임시 경로를 정리했다. 여덟 관측과 기존 tmux 단위 검사 9개를 통과했다. 기존 세션의 키 설치·제거, 팝업 키의 제품 기본값, 조회와 설치 사이의 동시 변경 처리는 미결이다. 외부 provider 입력·응답은 0/0이다. [초기 실행](tmux-popup-key-initial-current.json), [최종 실행](tmux-popup-key-current.json).
+
+```sh
+python3 -B spikes/tmux/popup_key_probe.py --binary bin/wmux-tui \
+  --output /tmp/wmux-popup-key-check.json
+python3 -B spikes/tmux/popup_key_probe.py --current \
+  --output /tmp/wmux-popup-key-host.json
+```
