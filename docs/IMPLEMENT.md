@@ -419,6 +419,8 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- view와 `detach-on-destroy`(2026-11-26). 다른 사용자 session이 없어질 때 `off`, `no-detached`, `next`에서는 그 client가 wmux view로 옮겨졌다. 후보는 그동안 호출자의 이동을 보류하고 view를 보존했으며, 그 client가 떠난 뒤 정리했다. 현재 사용자 환경은 기본값 `on`이라 해당이 없다. 후보 코드는 바꾸지 않았다. [검증 결과](evidence/phase0/tmux-view-detach-on-destroy-current.json), [첫 fixture 기록](evidence/phase0/tmux-view-detach-on-destroy-initial-current.json).
+- DC-46 초안 수명 결정(2026-11-26). 관제탑 입력창의 초안 글과 커서를 관제탑별 0600 파일에 저장해 재시작 뒤 복원 표시와 함께 보여 준다. 자동 제출은 없고, 제출·비움·관제탑 삭제 때 지운다. 구현과 검증은 제품 단계에서 한다.
 - DC-46 호출 키 결정(2026-11-26). 제품 기본 키는 `prefix + F12`이고, 사용자가 이미 쓰이는 키도 확인을 받아 고를 수 있다. 설정 파일에 적힌 키는 교체할 줄을 안내만 하고, 빈 키는 실행 중 등록한 뒤 다시 읽어 확인한다. 개발자 환경에서는 ccmux를 `prefix + F12`로 옮기고 wmux가 `prefix + C-p`를 쓴다. 실제 사용자 설정 파일은 바꾸지 않았다. 설치 화면과 등록·해제 구현은 제품 단계에서 한다.
 - 기존 group 허용 설정과 일회 허용(2026-11-26). 설정 없이 기존 group으로 이동하면 group 구성원 수와 허용되지 않은 hook을 한 보류 결과로 돌려준다. `이번만 허용`으로 view가 합류했고, 사용 중 재사용 뒤 원본 복귀 때 정리되면서 허용도 끝나 다음 이동은 다시 보류됐다. 허용 뒤 구성원이 늘어난 group에는 적용되지 않았다. 설정을 켜면 묻지 않고 합류하고 정리됐다. 보류·허용 화면 자체는 제품 구현 전이다. [검증 결과](evidence/phase0/tmux-existing-group-join-current.json).
 - view와 `destroy-unattached`(2026-11-26). 현재 서버는 `off`라 영향이 없지만 `on`·`keep-last`·`keep-group`에서는 client 없이 만든 view가 즉시 없어졌다. 같은 명령 목록에서 자체 view에만 `off`를 설정해 네 값 모두 유지·정리됐고 전역 설정은 그대로였다. 경로를 정한 뒤 원본의 다른 client가 떠나면 callback이 이동을 보류했다. 확인 없이 옮긴 비교에서는 세 값에서 원본 session이 없어졌다. 첫 실행은 `-t =이름` 지정이 tmux에서 거절돼 멈췄고, 그 기록을 보존했다. [검증 결과](evidence/phase0/tmux-view-destroy-unattached-current.json), [초기 실패](evidence/phase0/tmux-view-destroy-unattached-initial-current.json).
@@ -519,4 +521,4 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 - 입력 집계는 확인 provider 입력 54개/종료 답변 47개다. 이전 native 통합 3개/3개에 이어 이번 Antigravity 진단 1개/1개를 추가했다. Claude/Codex pane 참여·Antigravity 가입 검사 자체·정리/회귀에는 모델 입력이 없다. `resume-input-ledger-current.json`에 각 범위와 추가 peer 0개·재전송 0개를 기록했다. 내부 HTTP 모델 요청 수는 측정하지 않았다. 기존 접수 불명 전송 1개는 제외한다.
 - 이번 자동 검사는 실제 자체 pane 38개와 단위/회귀 51개(참여 14·Antigravity 34·popup 3)다. 최종 소스 해시·38개 예상 이유·정리/바이너리·입력 집계를 통합 JSON으로 대조했다. Python 9개의 3.9 문법·JSON 8개·로컬 문서 링크 275개·문서 ID 165개/참조·whitespace도 확인했다. 자세한 근거는 RESULTS에 기록했다. 이전 등록 실패 6개·대화 결합 9개·bootstrap IPC 13개·장애 8개·TUI 17개/race/vet/build·Claude 29개·cron/Ghostty·tmux/루트/store의 근거도 유지한다.
 - 다음 작업. M-13에서 수정본 Ghostty로 실제 한글 조합 중 표시와 마우스 조작을 확인한다. 자체 PTY의 tmux 드래그 복사·휠 결과는 위 실증 기록을 따른다. M-15의 macOS 클립보드 복사는 테스트용 텍스트가 준비된 실제 세션에서 확인한다. IC-15의 실제 통합 검증은 5.8절의 서비스별 관문에 한정한다. Phase 0 종료 후 중단 조건을 유지한다.
-- 미결: IC-03 전체 기술/UX·IC-13 private 배포·IC-15 출시 자격·DC-46 호출 키 설치 구현(키 정책은 2026-11-26 확정)/탑별 편집 상태 수명. 현재 합성 fixture와 일부 사용자 확인을 요구 44개·시나리오 25개·수동 검증 34개 전체 합격으로 표시하지 않는다.
+- 미결: IC-03 전체 기술/UX·IC-13 private 배포·IC-15 출시 자격·DC-46 호출 키 설치 구현(키 정책은 2026-11-26 확정)/탑별 편집 상태 저장 구현(수명은 2026-11-26 확정). 현재 합성 fixture와 일부 사용자 확인을 요구 44개·시나리오 25개·수동 검증 34개 전체 합격으로 표시하지 않는다.

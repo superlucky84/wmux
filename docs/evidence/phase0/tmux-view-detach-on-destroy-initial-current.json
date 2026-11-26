@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "status": "tmux_view_detach_on_destroy_verified",
+  "checks": {
+    "on": {
+      "caller_in_view": {
+        "bystander_landed": "detached",
+        "cleanup": "removed"
+      },
+      "view_pending_cleanup": {
+        "bystander_landed": "detached",
+        "cleanup": "removed"
+      }
+    },
+    "off": {
+      "caller_in_view": {
+        "bystander_landed": "view",
+        "reuse_check": "view_has_unexpected_client",
+        "callback_holds_with_foreign_client": true,
+        "cleanup_with_foreign_client": "retained_attached_client",
+        "cleanup": "removed"
+      },
+      "view_pending_cleanup": {
+        "bystander_landed": "original",
+        "cleanup": "removed"
+      }
+    },
+    "no-detached": {
+      "caller_in_view": {
+        "bystander_landed": "original",
+        "cleanup": "removed"
+      },
+      "view_pending_cleanup": {
+        "bystander_landed": "original",
+        "cleanup": "removed"
+      }
+    },
+    "previous": {
+      "caller_in_view": {
+        "bystander_landed": "original",
+        "cleanup": "removed"
+      },
+      "view_pending_cleanup": {
+        "bystander_landed": "original",
+        "cleanup": "removed"
+      }
+    },
+    "next": {
+      "caller_in_view": {
+        "bystander_landed": "view",
+        "reuse_check": "view_has_unexpected_client",
+        "callback_holds_with_foreign_client": true,
+        "cleanup_with_foreign_client": "retained_attached_client",
+        "cleanup": "removed"
+      },
+      "view_pending_cleanup": {
+        "bystander_landed": "view",
+        "callback_holds_with_foreign_client": true,
+        "cleanup_with_foreign_client": "retained_attached_client",
+        "cleanup": "removed"
+      }
+    }
+  },
+  "fixture_pids": [
+    78036,
+    78037,
+    78041,
+    78047,
+    78050,
+    78085,
+    78087,
+    78164,
+    78186,
+    78286,
+    78287,
+    78291,
+    78297,
+    78299,
+    78333,
+    78335,
+    78437,
+    78439,
+    78477,
+    78478,
+    78482,
+    78488,
+    78491,
+    78525,
+    78527,
+    78597,
+    78599,
+    78634,
+    78635,
+    78639,
+    78645,
+    78648,
+    78682,
+    78684,
+    78869,
+    78871,
+    78919,
+    78920,
+    78924,
+    78930,
+    78932,
+    78966,
+    78968,
+    79058,
+    79060
+  ],
+  "tmux_version": "tmux 3.5a",
+  "source_sha256": {
+    "view_detach_on_destroy_probe.py": "8930daa5c18dedb6b1f1b54fffbf79596564ca399d0d7cbb5fbb3d6e362be7cb",
+    "grouped_window_probe.py": "abbe3dd0bce024aee692c1d5cc0c195360ba6612c12c26bdc7ce4cb40fe7cee7"
+  },
+  "provider_submissions": 0,
+  "user_configuration_changed": false,
+  "product_implemented": false,
+  "temporary_roots_removed": true,
+  "fixture_processes_absent": true
+}

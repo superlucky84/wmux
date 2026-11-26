@@ -1488,3 +1488,29 @@ python3 -B spikes/tmux/existing_group_join_probe.py --binary bin/wmux-tui \
 python3 -B spikes/tmux/view_destroy_unattached_probe.py \
   --output /tmp/wmux-view-destroy-unattached.json
 ```
+
+## helper view와 detach-on-destroy — 2026-11-26
+
+`detach-on-destroy`는 session이 없어질 때 그 session의 client를 어디로 보낼지 정한다. tmux 3.5a 소스에서 `on`(기본값)은 client를 떼어 내고, `off`는 가장 최근에 쓴 다른 session, `no-detached`는 client가 없는 가장 최근 session, `previous`·`next`는 이름 순서의 앞·뒤 session으로 보낸다. 값은 없어지는 session의 옵션에서 읽으므로 wmux view 쪽 설정으로는 이 선택을 막을 수 없다. [선택 규칙](https://github.com/tmux/tmux/blob/3.5a/server-fn.c#L398-L451), [이름 순서](https://github.com/tmux/tmux/blob/3.5a/session.c#L300-L332). 실제 사용자 환경은 읽기 전용 조회에서 `on`이었다.
+
+격리 서버마다 원본 session(window 두 개)에 호출 client와 다른 client를 붙이고, 이름이 가장 앞서는 client 없는 사용자 session을 하나 두었다. 호출자가 view 안에 있을 때와 원본으로 돌아와 view 정리를 기다릴 때 각각, client 하나가 붙은 별도 사용자 session을 `kill-session`으로 없앴다.
+
+| 값 | 호출자가 view 안에 있을 때 | view 정리를 기다릴 때 |
+|---|---|---|
+| `on` | client 분리 | client 분리 |
+| `off` | **view로 이동** | 원본으로 이동 |
+| `no-detached` | 다른 사용자 session으로 이동 | **view로 이동** |
+| `previous` | 원본으로 이동 | 원본으로 이동 |
+| `next` | **view로 이동** | **view로 이동** |
+
+- client가 view로 옮겨진 경우, 호출자가 view 안에 있으면 재사용 검사가 `view_has_unexpected_client`로 보류했다. 호출자의 view 안 이동 callback도 native 조건(view에 붙은 client가 호출자 하나)에서 멈춰 window가 바뀌지 않았다. 정리를 기다리는 경우에는 원본에서 view로 들어가는 callback이 멈춰 호출자가 원본에 남았다.
+- 두 경우 모두 정리는 `retained_attached_client`로 view를 보존했다. 옮겨 온 client는 그 자리에 그대로 두었다. view는 원본과 같은 window를 공유했다. 그 client가 떠난 뒤 정리는 `removed`였고 session 목록이 원래대로 돌아왔다.
+- 원본의 다른 client 위치와 선택 window, window 목록, pane PID와 시작 시각, 전역 옵션 값은 모든 경우에 그대로였다.
+- `previous`도 없어지는 session 바로 앞 이름이 view라면 view로 보낸다. 이 fixture의 이름 배치에서는 원본이 앞이었다.
+
+첫 실행에는 이름이 앞서는 client 없는 session이 없었다. 이때 `no-detached`의 정리 대기 경우에도 client가 원본으로 갔다. tmux가 이름순 첫 session을 먼저 후보로 잡은 뒤, 그 후보에 client가 붙어 있는지는 다시 거르지 않기 때문이다. 그 기록은 [초기 원본](tmux-view-detach-on-destroy-initial-current.json)에 보존했다. 그 session을 추가한 최종 코드로 세 번 연속 같은 결과가 나왔다. 후보 코드는 바꾸지 않았고 tmux 단위 검사 19개도 통과했다. 자체 서버·client·pane과 임시 경로를 정리했고 외부 provider 입력·응답은 0/0이다. 다른 client가 view에 머무는 동안 호출자에게 보여 줄 보류 안내와 원본으로 돌아가는 경로, 정리 지연을 줄이는 방법은 제품 단계에 남긴다. [원본](tmux-view-detach-on-destroy-current.json).
+
+```sh
+python3 -B spikes/tmux/view_detach_on_destroy_probe.py \
+  --output /tmp/wmux-view-detach-on-destroy.json
+```

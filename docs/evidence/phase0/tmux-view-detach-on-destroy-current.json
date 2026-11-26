@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "status": "tmux_view_detach_on_destroy_verified",
+  "checks": {
+    "on": {
+      "caller_in_view": {
+        "bystander_landed": "detached",
+        "cleanup": "removed"
+      },
+      "view_pending_cleanup": {
+        "bystander_landed": "detached",
+        "cleanup": "removed"
+      }
+    },
+    "off": {
+      "caller_in_view": {
+        "bystander_landed": "view",
+        "reuse_check": "view_has_unexpected_client",
+        "callback_holds_with_foreign_client": true,
+        "cleanup_with_foreign_client": "retained_attached_client",
+        "cleanup": "removed"
+      },
+      "view_pending_cleanup": {
+        "bystander_landed": "original",
+        "cleanup": "removed"
+      }
+    },
+    "no-detached": {
+      "caller_in_view": {
+        "bystander_landed": "other_user_session",
+        "cleanup": "removed"
+      },
+      "view_pending_cleanup": {
+        "bystander_landed": "view",
+        "callback_holds_with_foreign_client": true,
+        "cleanup_with_foreign_client": "retained_attached_client",
+        "cleanup": "removed"
+      }
+    },
+    "previous": {
+      "caller_in_view": {
+        "bystander_landed": "original",
+        "cleanup": "removed"
+      },
+      "view_pending_cleanup": {
+        "bystander_landed": "original",
+        "cleanup": "removed"
+      }
+    },
+    "next": {
+      "caller_in_view": {
+        "bystander_landed": "view",
+        "reuse_check": "view_has_unexpected_client",
+        "callback_holds_with_foreign_client": true,
+        "cleanup_with_foreign_client": "retained_attached_client",
+        "cleanup": "removed"
+      },
+      "view_pending_cleanup": {
+        "bystander_landed": "view",
+        "callback_holds_with_foreign_client": true,
+        "cleanup_with_foreign_client": "retained_attached_client",
+        "cleanup": "removed"
+      }
+    }
+  },
+  "fixture_pids": [
+    82530,
+    82531,
+    82535,
+    82539,
+    82544,
+    82547,
+    82580,
+    82582,
+    82743,
+    82745,
+    82779,
+    82780,
+    82784,
+    82788,
+    82793,
+    82796,
+    82830,
+    82832,
+    83090,
+    83092,
+    83126,
+    83127,
+    83131,
+    83135,
+    83140,
+    83143,
+    83177,
+    83179,
+    83292,
+    83294,
+    83456,
+    83457,
+    83461,
+    83465,
+    83471,
+    83474,
+    83509,
+    83511,
+    83639,
+    83641,
+    83685,
+    83686,
+    83690,
+    83694,
+    83699,
+    83702,
+    83735,
+    83737,
+    83827,
+    83829
+  ],
+  "tmux_version": "tmux 3.5a",
+  "source_sha256": {
+    "view_detach_on_destroy_probe.py": "fad4551055a669dda649ed9e8683e40372c6bbd40fa91705926ffbf52ed6e7e1",
+    "grouped_window_probe.py": "abbe3dd0bce024aee692c1d5cc0c195360ba6612c12c26bdc7ce4cb40fe7cee7"
+  },
+  "provider_submissions": 0,
+  "user_configuration_changed": false,
+  "product_implemented": false,
+  "temporary_roots_removed": true,
+  "fixture_processes_absent": true
+}
