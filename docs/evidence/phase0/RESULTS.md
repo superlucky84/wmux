@@ -1439,3 +1439,23 @@ python3 -B spikes/tmux/preexisting_group_probe.py --binary bin/wmux-tui \
 python3 -B spikes/tmux/preexisting_group_view_probe.py \
   --output /tmp/wmux-preexisting-group-view.json
 ```
+
+## 기존 tmux 그룹에 호출자 전용 view를 붙였을 때 — 2026-11-26
+
+`1ec0382`와 `origin/main`이 일치하는 상태에서 시작했다. 원본 session과 group 구성원 하나가 window 두 개를 공유하는 격리 tmux 3.5a 서버를 만들었다. 원본에는 호출 client(100×30, `active-pane`)와 다른 client(120×38)를, 구성원에는 client 하나(120×38)를 붙였다. `window-size smallest`에서 호출 client가 가장 작다. 실제 `prefix + p` 팝업으로 합성 pane 세 개 사이를 이동했다. `grouped_window_probe.py`의 기존 group 합류는 manifest의 `join_existing_group`을 켠 경우에만 동작한다. hook 허용은 manifest의 `approved_view_hooks`에 사용자가 허용한 항목을 적는 것으로 대신했다.
+
+- 생성 전에 전역과 원본 session에서 `session-created`, `session-closed`, `client-session-changed`, `after-new-session`, `after-set-option`, `after-switch-client`, `after-kill-session`을 읽는다. 전역 `client-session-changed` hook이 있으면 view를 만들지 않고 `view_hooks_present`로 보류했다. 보류 결과에는 범위·hook 이름·명령·명령 SHA256이 있었다. session 목록, 모든 client의 위치와 hook 표식은 그대로였다.
+- 그 항목을 허용하니 view가 세 번째 구성원으로 생성됐고 hook은 호출자가 view로 들어갈 때 실행됐다. 기록한 구성원에 view 하나만 더해졌고 window 목록이 같았다. 호출 client만 view의 대상 pane으로 옮겨졌고 입력도 그 pane에만 기록됐다. 원본의 다른 client와 구성원 client는 같은 session·pane에 남았으며 원본과 구성원의 선택 window도 바뀌지 않았다.
+- 다른 client가 보고 있는 window는 100×30을 유지했다. 호출 client는 원래 그룹에 붙어 있던 client이므로 view로 옮겨도 크기 계산에 들어가는 client가 바뀌지 않았고, view에서 본 window도 같은 정책의 100×30이었다. 그래서 `ignore-size`를 쓰지 않았다. tmux는 표시되지 않은 window의 크기를 나중에 맞추므로 표시 중인 window만 비교했다.
+- view 안에서의 다음 이동은 같은 view를 재사용했다. view 사용 중 hook 명령을 바꾸면 해시가 달라져 재사용도 보류됐고 호출자는 view에 그대로 있었다. 허용한 명령으로 되돌린 뒤 호출 client를 원본으로 옮기자 다음 팝업에서 빈 자체 view가 `removed`로 정리됐고 구성원은 원래 둘로 돌아왔다. 원본의 한글 초안과 맨 앞 편집 위치가 유지돼 `X`를 붙여 제출할 수 있었다. pane PID와 시작 시각도 같았다.
+- `session-created`에 `new-window`를 설정하면 먼저 보류됐고, 이때 window는 생기지 않았다. 그 hook을 허용하자 생성 뒤 대조가 window 목록 변화를 잡아 `view_join_changed_group:removed`로 보류하고 해당 허용을 철회했다. 자체 view만 제거됐고, hook이 만든 window는 기존 두 구성원에 그대로 남았다. 다음 시도는 생성 전에 다시 보류돼 window가 더 생기지 않았다. hook의 효과는 되돌릴 수 없으며 이 대조는 감지와 보류만 한다.
+- group이 없는 원본에서도 `session-created` hook이 있으면 view를 만들지 않았다. 허용한 뒤 생성하니 hook이 실행됐고 빈 view는 `removed`로 정리됐다.
+
+열 관측이 다섯 번 연속 통과했다. hook 허용을 넣기 전의 첫 실행들은 후보 코드에 들어가기 전, 초안의 맨 앞 이동을 확인하는 단계에서 멈췄다. 합성 pane의 libedit이 분할과 client 부착으로 크기가 두 번 바뀐 뒤 첫 줄의 커서를 16열에 표시했다. 둘째 줄부터는 8열이었다. 원본 session을 호출 client 크기로 만들어 두 번째 크기 변경을 없앴다. 첫 실패 기록은 [초기 원본](tmux-existing-group-join-initial-current.json)에 보존했다. 같은 후보 파일을 쓰는 조건부 이동 16개, 기존 그룹 경계 6개, 보조 세션 9개 probe와 tmux 단위 검사 14개도 다시 통과했다. 자체 서버·client·pane과 임시 경로를 정리했고 외부 provider 입력·응답은 0/0이다.
+
+사용자 결정(2026-11-26): 기존 다중 구성원 group은 기본 보류하고 설정으로 허용한 경우에만 합류한다. view hook은 일반 view 생성을 포함해 명령 단위로 허용받고, 명령이 바뀌거나 구조 변화가 생기면 다시 묻는다. 설정 이름·범위, 보류 화면의 일회 허용 병행, 실제 사용자 설정과 hook이 있는 환경, 다른 tmux 버전은 DC-46에 남긴다. [원본](tmux-existing-group-join-current.json).
+
+```sh
+python3 -B spikes/tmux/existing_group_join_probe.py --binary bin/wmux-tui \
+  --output /tmp/wmux-existing-group-join.json
+```

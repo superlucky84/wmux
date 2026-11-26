@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "status": "tmux_existing_group_join_candidate_verified",
+  "checks": {
+    "unapproved_view_hook_holds_before_creating_view": {
+      "pending": [
+        {
+          "scope": "global",
+          "hook": "client-session-changed",
+          "command_sha256": "2984858be894f96bf17895f1fbceef4f3f7ead7c092709434b74f3a49e5bf845"
+        }
+      ]
+    },
+    "approved_hook_runs_when_caller_enters_view": true,
+    "shared_original_moves_only_caller_into_joined_view": true,
+    "switching_existing_caller_keeps_other_clients_window_size": {
+      "other_clients": [
+        "99351|@0|100x30",
+        "99354|@0|100x30"
+      ],
+      "caller_in_view": "99348|@1|100x30"
+    },
+    "joined_view_is_reused_while_caller_uses_it": true,
+    "changed_hook_command_holds_reuse_until_confirmed_again": true,
+    "cleanup_after_return_restores_exact_existing_group": true,
+    "structural_change_by_approved_hook_holds_and_revokes_approval": {
+      "hook_window_remains_in_existing_group": true,
+      "next_attempt_holds_before_creation": true
+    },
+    "standalone_original_uses_same_hook_approval": true,
+    "original_group_windows_and_processes_preserved": true
+  },
+  "fixture_pids": [
+    99321,
+    99322,
+    99326,
+    99330,
+    99348,
+    99351,
+    99354,
+    99739,
+    99809
+  ],
+  "tmux_version": "tmux 3.5a",
+  "binary_sha256": "942b9c25ed387ccfb02e88a89ca9f1d645114efc1037f83f6f0cd94f5d0f62ca",
+  "source_sha256": {
+    "existing_group_join_probe.py": "2a9c30c44ab4bd59c5b731e1303d709ae72c546dee660f30dc5c29cc134ed6a5",
+    "grouped_window_probe.py": "221d7fc68faa1dc686f8f2077810225d72e74bdd7b231b9bc7ba24f82d41862a"
+  },
+  "provider_submissions": 0,
+  "user_configuration_changed": false,
+  "product_implemented": false,
+  "product_policy": "2026-11-26 user decision: existing groups opt-in; view hooks need exact command approval",
+  "temporary_root": "/private/tmp/wmux-join-group-7lis4fsr",
+  "temporary_root_removed": true,
+  "fixture_processes_absent": true
+}

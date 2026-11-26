@@ -1,5 +1,7 @@
+import hashlib
 import unittest
-from grouped_window_probe import SessionMissing, direct_route, navigation_kind, owner_checks, session_info, target_path, view_route
+from grouped_window_probe import (HooksPending, SessionMissing, create_view, direct_route, navigation_kind, owner_checks,
+                                  require_approved_hooks, session_info, target_path, view_hooks, view_route)
 
 
 class GroupedWindowScopeTests(unittest.TestCase):
@@ -74,3 +76,62 @@ class GroupedWindowScopeTests(unittest.TestCase):
         self.assertNotIn("switch-client", cross)
         with self.assertRaises(ValueError):
             direct_route(dict(self.caller, session="$2"), "$1", self.target, "single_window")
+
+
+class ViewHookApprovalTests(unittest.TestCase):
+    def fake(self, hooks_global="", hooks_session="", members="$1|source\n$3|source\n"):
+        calls = []
+        def tmux(*arguments):
+            calls.append(arguments)
+            if arguments[0] == "list-sessions" and "#{session_id}" == arguments[-1]:
+                return "".join(line.split("|")[0] + "\n" for line in members.splitlines())
+            if arguments[0] == "list-sessions":
+                return members
+            if arguments[0] == "display-message":
+                return "$1|source|" + ("source" if "$3" in members else "") + "|2|2|\n"
+            if arguments[0] == "show-hooks":
+                return hooks_global if arguments[1] == "-g" else hooks_session
+            raise AssertionError("stopped before " + arguments[0])
+        return tmux, calls
+
+    def test_only_nonempty_view_hooks_are_reported_with_scope_and_command_hash(self):
+        tmux, _ = self.fake("session-created\nclient-session-changed[0] set -g @x 1\npane-exited[0] run true\n",
+                            "session-closed[3] run-shell true\nafter-new-session\n")
+        hooks = view_hooks(tmux, "$1")
+        self.assertEqual([("global", "client-session-changed", "set -g @x 1"), ("session", "session-closed", "run-shell true")],
+                         [(item["scope"], item["hook"], item["command"]) for item in hooks])
+        self.assertEqual(hashlib.sha256(b"set -g @x 1").hexdigest(), hooks[0]["command_sha256"])
+        with self.assertRaises(ValueError):
+            view_hooks(tmux, "$1; kill-server")
+
+    def test_existing_group_is_declined_unless_join_is_requested(self):
+        tmux, calls = self.fake()
+        with self.assertRaisesRegex(ValueError, "candidate_requires_source_without_other_group_members"):
+            create_view(tmux, "$1", "a" * 32)
+        self.assertFalse(any(call[0] == "new-session" for call in calls))
+
+    def test_unapproved_hook_holds_before_creating_with_or_without_existing_group(self):
+        for members, join in (("$1|source\n$3|source\n", True), ("$1|\n", False)):
+            tmux, calls = self.fake(hooks_session="client-session-changed[0] run-shell true\n", members=members)
+            with self.assertRaises(HooksPending) as caught:
+                create_view(tmux, "$1", "a" * 32, join_existing_group=join)
+            self.assertEqual(["client-session-changed"], [item["hook"] for item in caught.exception.hooks])
+            self.assertFalse(any(call[0] == "new-session" for call in calls))
+
+    def test_approval_is_bound_to_scope_hook_and_exact_command(self):
+        tmux, _ = self.fake("session-created[0] new-window htop\n")
+        approved = view_hooks(tmux, "$1")
+        require_approved_hooks(tmux, "$1", approved)
+        for changed in ("session-created[0] new-window top\n", "session-closed[0] new-window htop\n"):
+            tmux, _ = self.fake(changed)
+            with self.assertRaises(HooksPending):
+                require_approved_hooks(tmux, "$1", approved)
+        tmux, _ = self.fake(hooks_session="session-created[0] new-window htop\n")
+        with self.assertRaises(HooksPending):
+            require_approved_hooks(tmux, "$1", approved)
+
+    def test_callback_requires_exact_recorded_member_count(self):
+        owner = {"original": "$1", "view": "$2", "group": "source", "marker": "a" * 32, "members": ["$1", "$2", "$3"]}
+        checks = "".join(owner_checks(owner))
+        self.assertIn("session_group_size},3", checks)
+        self.assertNotIn("session_group_size},2", checks)

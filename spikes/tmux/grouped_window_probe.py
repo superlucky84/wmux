@@ -2,6 +2,7 @@
 """Phase 0 grouped-window candidate; isolated tmux, synthetic panes, no provider."""
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -62,10 +63,66 @@ def group_members(tmux, group):
                   if line.split("|", 1)[1] == group)
 
 
-def create_view(tmux, original, marker):
+# Hooks that run only because a helper view is created, entered or removed.
+VIEW_HOOKS = ("session-created", "session-closed", "client-session-changed",
+              "after-new-session", "after-set-option", "after-switch-client", "after-kill-session")
+
+
+class HooksPending(ValueError):
+    """Hooks the user has not approved by exact command; shown for a one-time decision."""
+    def __init__(self, hooks):
+        super().__init__("view_hooks_present")
+        self.hooks = hooks
+
+
+class ViewChangedGroup(ValueError):
+    def __init__(self, cleanup, hooks):
+        super().__init__("view_join_changed_group:" + cleanup)
+        self.hooks = hooks
+
+
+def view_hooks(tmux, original):
+    found = []
+    for scope, arguments in (("global", ("-g",)), ("session", ("-t", checked_id(original, "$")))):
+        for line in tmux("show-hooks", *arguments).splitlines():
+            name, _, command = line.partition(" ")
+            hook = name.split("[", 1)[0]
+            if hook in VIEW_HOOKS and command.strip():
+                found.append({"scope": scope, "hook": hook, "command": command.strip(),
+                              "command_sha256": hashlib.sha256(command.strip().encode()).hexdigest()})
+    return sorted(found, key=lambda item: (item["scope"], item["hook"], item["command_sha256"]))
+
+
+def hook_key(item):
+    return (item["scope"], item["hook"], item["command_sha256"])
+
+
+def require_approved_hooks(tmux, original, approved):
+    allowed = {hook_key(item) for item in approved}
+    pending = [item for item in view_hooks(tmux, original) if hook_key(item) not in allowed]
+    if pending:
+        raise HooksPending(pending)
+
+
+def group_state(tmux, members):
+    return {"windows": windows(tmux, members[0]),
+            "selected": {member: tmux("display-message", "-p", "-t", member, "#{window_id}").strip() for member in members},
+            "clients": sorted(tmux("list-clients", "-F", "#{client_pid}|#{session_id}").splitlines()),
+            # tmux sizes windows lazily, so only windows that clients currently show are compared.
+            "sizes": sorted(tmux("list-clients", "-F", "#{client_pid}|#{window_id}|#{window_width}x#{window_height}").splitlines())}
+
+
+def owner_members(owner):
+    return owner.get("members") or sorted((owner["original"], owner["view"]))
+
+
+def create_view(tmux, original, marker, join_existing_group=False, approved_hooks=()):
     source = session_info(tmux, original)
-    if source["group"] and group_members(tmux, source["group"]) != [original]:
+    members = group_members(tmux, source["group"]) if source["group"] else [original]
+    if members != [original] and not join_existing_group:
         raise ValueError("candidate_requires_source_without_other_group_members")
+    require_approved_hooks(tmux, original, approved_hooks)
+    before = group_state(tmux, members)
     name = "wmux-view-" + marker[:12]
     size = tmux("show-options", "-t", original, "-v", "default-size").strip()
     if not size:
@@ -78,7 +135,14 @@ def create_view(tmux, original, marker):
     tmux("set-option", "-t", view, "@wmux_phase0_owner", marker)
     info = session_info(tmux, view)
     owner = {"original": original, "view": view, "marker": marker, "group": info["group"], "default_size": size}
-    if group_members(tmux, info["group"]) != sorted((original, view)) or windows(tmux, original) != windows(tmux, view):
+    owner["members"] = sorted(members + [view])
+    # Approved hooks have run by now. Hooks added after the check, or approved hooks that changed
+    # the group, cannot be undone, so hold the move and remove only the owned view.
+    hooks = view_hooks(tmux, original)
+    allowed = {hook_key(item) for item in approved_hooks}
+    if any(hook_key(item) not in allowed for item in hooks) or group_state(tmux, members) != before:
+        raise ViewChangedGroup(release_view(tmux, owner), hooks)
+    if group_members(tmux, info["group"]) != owner_members(owner) or windows(tmux, original) != windows(tmux, view):
         raise ValueError("view_group_not_exact")
     return owner
 
@@ -133,7 +197,8 @@ def owner_checks(owner):
     source_member = ("#{S:#{?#{&&:#{==:#{session_id}," + original + "},#{==:#{session_group}," +
                      owner["group"] + "}},1,}}")
     return ["#{==:#{session_id}," + view + "}", "#{==:#{@wmux_phase0_owner}," + owner["marker"] + "}",
-            "#{==:#{session_group}," + owner["group"] + "}", "#{==:#{session_group_size},2}",
+            "#{==:#{session_group}," + owner["group"] + "}",
+            "#{==:#{session_group_size}," + str(len(owner_members(owner))) + "}",
             "#{==:" + source_member + ",1}"]
 
 
@@ -160,7 +225,7 @@ def validate_view(tmux, owner, caller_pid):
     if view["marker"] != owner["marker"]:
         raise ValueError("view_owner_marker_changed")
     if (source["group"] != owner["group"] or view["group"] != owner["group"]
-            or group_members(tmux, owner["group"]) != sorted((owner["original"], owner["view"]))
+            or group_members(tmux, owner["group"]) != owner_members(owner)
             or windows(tmux, owner["original"]) != windows(tmux, owner["view"])):
         raise ValueError("view_group_changed")
     if any(row["session"] == owner["view"] and row["pid"] != caller_pid for row in clients(tmux).values()):
@@ -183,7 +248,7 @@ def release_view(tmux, owner):
     except (OSError, subprocess.SubprocessError):
         return "retained_source_unavailable"
     if (source["group"] != owner["group"] or view["group"] != owner["group"]
-            or group_members(tmux, owner["group"]) != sorted((owner["original"], owner["view"]))):
+            or group_members(tmux, owner["group"]) != owner_members(owner)):
         return "retained_group_changed"
     if any(row["session"] == owner["view"] for row in clients(tmux).values()):
         return "retained_attached_client"
@@ -237,6 +302,10 @@ def launch(directory, caller_pid, session, window, pane):
             current = clients(tmux).get(caller_pid)
             if not current or any(current[field] != caller[field] for field in ("pid", "name", "created", "session")):
                 raise ValueError("calling_client_changed")
+            approved = manifest.get("approved_view_hooks", [])
+            if "owner" in manifest:
+                # Reuse and cleanup run the same hooks again, so re-check the exact approval first.
+                require_approved_hooks(tmux, manifest["original"], approved)
             if "owner" in manifest and caller["session"] == manifest["original"]:
                 cleanup = release_view(tmux, manifest["owner"])
                 report["previous_view_cleanup"] = cleanup
@@ -247,7 +316,16 @@ def launch(directory, caller_pid, session, window, pane):
             kind = navigation_kind(caller, manifest["original"], source, target, clients(tmux), manifest.get("owner"))
             report["route_kind"] = kind
             if kind == "create_view":
-                manifest["owner"] = create_view(tmux, manifest["original"], uuid.uuid4().hex)
+                try:
+                    manifest["owner"] = create_view(tmux, manifest["original"], uuid.uuid4().hex,
+                                                    manifest.get("join_existing_group", False), approved)
+                except ViewChangedGroup as error:
+                    # The culprit cannot be told apart, so every hook present loses its approval.
+                    changed = {hook_key(item) for item in error.hooks}
+                    manifest["approved_view_hooks"] = [item for item in approved if hook_key(item) not in changed]
+                    private_json(directory / "manifest.json", manifest)
+                    report["revoked_view_hooks"] = [item for item in approved if hook_key(item) in changed]
+                    raise
                 private_json(directory / "manifest.json", manifest)
                 report["view_created"] = True
             if kind in ("create_view", "owned_view"):
@@ -259,6 +337,8 @@ def launch(directory, caller_pid, session, window, pane):
             report.update(outcome="callback_ready", target_pane=target["pane"])
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         report["outcome"] = str(error) if isinstance(error, ValueError) else type(error).__name__
+        if isinstance(error, HooksPending):
+            report["pending_view_hooks"] = error.hooks
     report["phase"] = "route_ready"
     private_json(directory / "latest.json", report)
 
