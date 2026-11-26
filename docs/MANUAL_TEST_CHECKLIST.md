@@ -363,6 +363,7 @@ Refs: RQ-12, RQ-14, RQ-26, RQ-27, RQ-31, RQ-44, UC-25, DC-45, DC-46, IC-16
 - 2026-11-25 두 session이 이미 그룹으로 연결된 격리 서버에서 원본의 단독·복수 client 및 같은 window의 이동을 나눠 확인했다. 원본에 두 client가 있을 때 다른 window 선택은 보류했고, 같은 window와 원본 단독 이동은 해당 호출자의 입력 대상을 확인했다. [기존 그룹 결과](evidence/phase0/tmux-preexisting-group-current.json).
 - 2026-11-25 격리된 기존 그룹에 세 번째 session을 추가해 선택 독립, 공유 window 목록·크기, 생성 hook, 빈 view 명시적 제거를 대조했다. 다중 구성원 그룹의 자동 추가·정리와 실제 사용자 hook은 미체크다. [보조 세션 결과](evidence/phase0/tmux-preexisting-group-view-current.json).
 - 2026-11-26 격리된 기존 그룹에서 실제 팝업으로 호출자 전용 view 합류·재사용·복귀 뒤 정리, 허용되지 않은 hook 보류, 명령 해시 허용과 변경 시 재보류, 구조를 바꾼 hook의 허용 철회, group이 없는 원본의 같은 규칙을 대조했다. 실제 사용자 설정·hook 환경, 다른 tmux 버전, 보류·허용 화면과 설정은 미체크다. [합류 결과](evidence/phase0/tmux-existing-group-join-current.json).
+- 2026-11-26 `destroy-unattached`의 네 값에서 자체 view의 생성·실제 callback 진입·복귀·정리, 원본의 다른 client가 떠난 뒤의 보류, 전역 설정 보존을 대조했다. `detach-on-destroy`와 실제 사용자 환경의 `on` 설정은 미체크다. [옵션 결과](evidence/phase0/tmux-view-destroy-unattached-current.json).
 - [ ] 여러 관제탑에 같은 프로젝트·별칭의 세션을 두고 작업 중 단축키로 목록을 연다. 그룹별 소속·메인·상태를 확인하고 접기·펼치기·검색으로 탐색한다. 빈 탑과 검색 결과 없음도 확인한다.
 - [ ] 그룹 헤더 선택은 해당 관제 화면, 세션 선택은 정확한 원래 CLI로 이동하는지 확인한다. 목록에서 선택 중인 세션의 제외·종료·pane 재사용을 재현한다. 두 tmux 클라이언트 중 호출한 쪽만 이동하는지 확인한다.
 - [ ] 한글·여러 줄 초안을 둔 채 레이어를 열고 검색·취소한다. 관제탑 전환 후 돌아와 각 탑의 초안·커서·포커스·읽던 위치를 확인한다. 좁은 창과 상태 갱신 중에도 반복한다.

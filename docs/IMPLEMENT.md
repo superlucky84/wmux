@@ -35,6 +35,8 @@ Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-14, RQ-15, RQ-21, RQ-22, RQ-23, RQ-24, RQ-2
 
 2026-11-26 기존 그룹 합류와 hook 허용. `1ec0382`와 origin/main이 일치하는 상태에서 `grouped_window_probe.py`에 선택형 기존 group 합류와 view hook 허용 규칙을 추가했다. 허용되지 않은 hook은 생성 전에 보류하고, 허용은 범위·hook·명령 해시로 고정한다. 생성 뒤 구성원·window·선택·client·표시 크기가 달라지면 자체 view를 제거하고 그때 있던 hook의 허용을 철회한다. group이 없는 원본에도 같은 규칙을 쓴다. 실제 팝업에서 열 관측을 다섯 번 연속 확인했고 기존 조건부 이동·그룹 경계·보조 세션 probe와 단위 검사 14개도 다시 통과했다. 기존 group 기본 보류·설정 허용과 hook 허용 방식은 2026-11-26 사용자 결정이며, 설정 이름·범위와 일회 허용 병행은 DC-46에 남긴다. [실증 기록](evidence/phase0/RESULTS.md#기존-tmux-그룹에-호출자-전용-view를-붙였을-때--2026-11-26).
 
+2026-11-26 view와 `destroy-unattached`. 읽기 전용으로 확인한 현재 tmux 서버에는 group과 view 관련 hook이 없고 `destroy-unattached off`였다. 격리 서버에서는 이 옵션이 `off`가 아니면 client 없는 view가 즉시 없어졌다. 후보를 두 가지로 고쳤다. 생성 명령 목록에서 자체 view에만 옵션을 덮어쓰고, callback 직전에 원본의 다른 client를 다시 확인한다. 네 값 모두 통과했다. [실증 기록](evidence/phase0/RESULTS.md#helper-view와-destroy-unattached--2026-11-26).
+
 2026-11-24 Ghostty 클립보드 실증. `1bf6e38`과 origin/main이 일치하는 상태에서 자체 Ghostty 1.4.0 창과 tmux 3.5a를 사용했다. 별도 PTY에서 OSC 52를 디코딩해 원래 한글 입력 33바이트와 일치함을 확인했다. 실제 Ghostty 테스트에서는 일반 클립보드 변경 카운터가 움직였고 합성 텍스트와 원래 내용의 복원은 확인하지 못했다. 실제 IME 조합은 실행하지 않았다. M-13, M-15. [실증 기록](evidence/phase0/RESULTS.md#ghostty-클립보드와-tmux-osc-52--2026-11-24).
 
 2026-11-24 tmux 마우스 실증. `acfaa79`에서 기존 대화 기록 검사에 자체 PTY의 SGR 드래그·휠을 추가했다. 드래그 복사의 한글 25바이트와 복귀 뒤 초안·커서·읽던 행을 대조했고 휠의 tmux copy-mode 진입·복귀를 확인했다. 기존 6개를 포함해 8개 관측이 통과했다. M-13, M-15. [실증 기록](evidence/phase0/RESULTS.md#tmux-마우스-드래그-복사와-휠--2026-11-24).
@@ -415,6 +417,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- view와 `destroy-unattached`(2026-11-26). 현재 서버는 `off`라 영향이 없지만 `on`·`keep-last`·`keep-group`에서는 client 없이 만든 view가 즉시 없어졌다. 같은 명령 목록에서 자체 view에만 `off`를 설정해 네 값 모두 유지·정리됐고 전역 설정은 그대로였다. 경로를 정한 뒤 원본의 다른 client가 떠나면 callback이 이동을 보류했다. 확인 없이 옮긴 비교에서는 세 값에서 원본 session이 없어졌다. 첫 실행은 `-t =이름` 지정이 tmux에서 거절돼 멈췄고, 그 기록을 보존했다. [검증 결과](evidence/phase0/tmux-view-destroy-unattached-current.json), [초기 실패](evidence/phase0/tmux-view-destroy-unattached-initial-current.json).
 - 기존 그룹 합류와 hook 허용(2026-11-26). 원본에 다른 client가 있는 window 이동에서 호출자 전용 view를 기존 group의 세 번째 구성원으로 만들었다. 호출자만 view로 옮겨졌고 다른 두 client의 session·pane·window 크기와 기존 구성원의 선택은 유지됐다. 사용 중 재사용과 원본 복귀 뒤 정리로 원래 두 구성원으로 돌아왔다. 허용되지 않은 hook은 생성 전에 보류했고, 허용한 hook은 실행됐으며, 명령이 바뀌면 다시 보류했다. 허용한 hook이 window를 만든 경우 자체 view만 제거하고 허용을 철회해 다음 시도는 생성 전에 보류했다. group이 없는 원본에도 같은 규칙을 확인했다. 사용자 결정: 기존 group은 기본 보류·설정 허용, view hook은 명령 단위 허용. 첫 실행들은 시험용 입력 프로그램(libedit)의 크기 변경 뒤 커서 표시 문제로 후보 코드 전에 멈췄고 첫 실패 기록을 보존했다. [검증 결과](evidence/phase0/tmux-existing-group-join-current.json), [초기 실패](evidence/phase0/tmux-existing-group-join-initial-current.json).
 - 기존 그룹의 보조 세션(2026-11-25). 세 번째 자체 session에서 선택은 독립적이고 window 생성·삭제와 작은 client의 크기는 그룹에 반영됐다. 작은 client의 `ignore-size`와 생성 hook 실행을 확인했다. 기존 정리 조건은 세 구성원 그룹에서 보조 session을 보존했다. 빈 자체 view를 명시적으로 제거한 뒤 기존 두 session과 pane PID를 재확인했다. [검증 결과](evidence/phase0/tmux-preexisting-group-view-current.json).
 - 기존 tmux 그룹(2026-11-25). 원본이 단독 client이면 다른 group member가 붙어 있어도 팝업의 직접 이동을 확인했다. 원본에 두 client가 붙으면 cross-window 이동을 보류하고 추가 view를 만들지 않았다. 같은 window에서는 호출자만 이동했다. 두 group member와 window·pane PID가 보존됐다. [검증 결과](evidence/phase0/tmux-preexisting-group-current.json).

@@ -130,11 +130,19 @@ def create_view(tmux, original, marker, join_existing_group=False, approved_hook
     if not re.fullmatch(r"\d+x\d+", size):
         raise ValueError("source_default_size_unknown")
     width, height = size.split("x")
-    view = tmux("new-session", "-d", "-t", original, "-s", name, "-x", width, "-y", height,
-                "-P", "-F", "#{session_id}").strip()
+    destroy = tmux("show-options", "-g", "-v", "destroy-unattached").strip()
+    if destroy not in ("off", "on", "keep-last", "keep-group"):
+        raise ValueError("destroy_unattached_unknown")
+    command = ["new-session", "-d", "-t", original, "-s", name, "-x", width, "-y", height, "-P", "-F", "#{session_id}"]
+    if destroy != "off":
+        # The detached view would be destroyed before the caller enters it. Override only on the
+        # owned view, in the same command list, so the server loop cannot run in between.
+        command += [";", "set-option", "-t", "=" + name + ":", "destroy-unattached", "off"]
+    view = tmux(*command).strip()
     tmux("set-option", "-t", view, "@wmux_phase0_owner", marker)
     info = session_info(tmux, view)
-    owner = {"original": original, "view": view, "marker": marker, "group": info["group"], "default_size": size}
+    owner = {"original": original, "view": view, "marker": marker, "group": info["group"], "default_size": size,
+             "destroy_unattached": destroy}
     owner["members"] = sorted(members + [view])
     # Approved hooks have run by now. Hooks added after the check, or approved hooks that changed
     # the group, cannot be undone, so hold the move and remove only the owned view.
@@ -215,6 +223,11 @@ def view_route(caller, owner, target):
         "#{m:*active-pane*,#{client_flags}}", "#{==:#{session_attached}," +
         ("1" if caller["session"] == owner["view"] else "0") + "}",
         "#{==:#{window_id}," + target["window"] + "}", "#{==:#{pane_pid}," + str(target["pid"]) + "}", "#{==:#{pane_dead},0}"]
+    if caller["session"] == owner["original"]:
+        # The view is only needed while another client stays on the original. Without it, leaving the
+        # original could also let destroy-unattached remove that session, so hold the move.
+        source_attached = ("#{S:#{?#{==:#{session_id}," + checked_id(owner["original"], "$") + "},#{session_attached},}}")
+        checks.append("#{e|>=:" + source_attached + ",2}")
     action = ("switch-client -t " + shlex.quote(owner["view"]) + " ; select-window -t " +
               shlex.quote(owner["view"] + ":" + target["window"]) + " ; select-pane -t " + shlex.quote(full))
     return "if-shell -F -t " + shlex.quote(full) + " " + shlex.quote(and_format(checks)) + " " + shlex.quote(action) + "\n"

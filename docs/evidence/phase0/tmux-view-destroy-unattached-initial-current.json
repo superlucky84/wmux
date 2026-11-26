@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "status": "unverified",
+  "checks": {
+    "off": {
+      "detached_view_without_override_survives": true,
+      "owned_view_survives_until_cleanup": true,
+      "cleanup": "removed",
+      "global_and_original_options_and_panes_preserved": true
+    }
+  },
+  "fixture_pids": [
+    15424,
+    15425,
+    15429,
+    15433,
+    15437,
+    15505,
+    15506,
+    15513,
+    15517,
+    15524
+  ],
+  "tmux_version": "tmux 3.5a",
+  "source_sha256": {
+    "view_destroy_unattached_probe.py": "a131c3eea1892d98063add07e26abbd225e5527223f82722e2f971ee00095c08",
+    "grouped_window_probe.py": "ad1fcc3fd29bda717c19b66c756b8802f0c85a349ffbff9067aaaf127e7a0ce3"
+  },
+  "provider_submissions": 0,
+  "user_configuration_changed": false,
+  "product_implemented": false,
+  "temporary_roots_removed": true,
+  "reason": "CalledProcessError",
+  "fixture_processes_absent": true
+}

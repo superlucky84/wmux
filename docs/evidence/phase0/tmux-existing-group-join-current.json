@@ -15,10 +15,10 @@
     "shared_original_moves_only_caller_into_joined_view": true,
     "switching_existing_caller_keeps_other_clients_window_size": {
       "other_clients": [
-        "99351|@0|100x30",
-        "99354|@0|100x30"
+        "25649|@0|100x30",
+        "25652|@0|100x30"
       ],
-      "caller_in_view": "99348|@1|100x30"
+      "caller_in_view": "25646|@1|100x30"
     },
     "joined_view_is_reused_while_caller_uses_it": true,
     "changed_hook_command_holds_reuse_until_confirmed_again": true,
@@ -31,27 +31,27 @@
     "original_group_windows_and_processes_preserved": true
   },
   "fixture_pids": [
-    99321,
-    99322,
-    99326,
-    99330,
-    99348,
-    99351,
-    99354,
-    99739,
-    99809
+    25619,
+    25620,
+    25624,
+    25628,
+    25646,
+    25649,
+    25652,
+    25933,
+    26130
   ],
   "tmux_version": "tmux 3.5a",
   "binary_sha256": "942b9c25ed387ccfb02e88a89ca9f1d645114efc1037f83f6f0cd94f5d0f62ca",
   "source_sha256": {
     "existing_group_join_probe.py": "2a9c30c44ab4bd59c5b731e1303d709ae72c546dee660f30dc5c29cc134ed6a5",
-    "grouped_window_probe.py": "221d7fc68faa1dc686f8f2077810225d72e74bdd7b231b9bc7ba24f82d41862a"
+    "grouped_window_probe.py": "ea66c8b94b042deb0afe6f632a30059d9d6f93bb9bb137148c29eab817e0ddb2"
   },
   "provider_submissions": 0,
   "user_configuration_changed": false,
   "product_implemented": false,
   "product_policy": "2026-11-26 user decision: existing groups opt-in; view hooks need exact command approval",
-  "temporary_root": "/private/tmp/wmux-join-group-7lis4fsr",
+  "temporary_root": "/private/tmp/wmux-join-group-w45i_xq0",
   "temporary_root_removed": true,
   "fixture_processes_absent": true
 }

@@ -45,8 +45,10 @@ class GroupedWindowScopeTests(unittest.TestCase):
         for check in ("client_pid},42", "client_created},123", "client_session},source", "session_attached},0",
                       "session_group_size},2", "@wmux_phase0_owner}," + "a" * 32, "pane_pid},99", "#{S:", "session_id},$1"):
             self.assertIn(check, command)
+        self.assertIn("#{e|>=:#{S:#{?#{==:#{session_id},$1},#{session_attached},}},2}", command)
         attached = view_route(dict(self.caller, session="$2", session_name="wmux-view-a"), self.owner, self.target)
         self.assertIn("session_attached},1", attached)
+        self.assertNotIn("#{e|>=:", attached)
         self.assertNotIn("switch-client -t %8", attached)
         with self.assertRaises(ValueError):
             view_route(dict(self.caller, session="$3"), self.owner, self.target)
@@ -135,3 +137,38 @@ class ViewHookApprovalTests(unittest.TestCase):
         checks = "".join(owner_checks(owner))
         self.assertIn("session_group_size},3", checks)
         self.assertNotIn("session_group_size},2", checks)
+
+
+class DestroyUnattachedTests(unittest.TestCase):
+    def creation(self, destroy):
+        class Created(Exception):
+            pass
+        calls = []
+        def tmux(*arguments):
+            calls.append(arguments)
+            if arguments[0] == "new-session":
+                raise Created()
+            if arguments[0] == "list-sessions":
+                return "$1\n" if arguments[-1] == "#{session_id}" else "$1|\n"
+            if arguments[0] == "display-message":
+                return "$1|source||0|1|\n" if "|" in arguments[-1] else "@1\n"
+            if arguments[0] == "show-options":
+                return destroy + "\n" if arguments[-1] == "destroy-unattached" else "80x24\n"
+            return ""
+        with self.assertRaises(Created):
+            create_view(tmux, "$1", "a" * 32)
+        return calls[-1]
+
+    def test_view_overrides_only_itself_in_the_creating_command_list(self):
+        for destroy in ("on", "keep-last", "keep-group"):
+            command = self.creation(destroy)
+            self.assertEqual(("new-session", "-d", "-t", "$1", "-s", "wmux-view-aaaaaaaaaaaa"), command[:6])
+            self.assertEqual((";", "set-option", "-t", "=wmux-view-aaaaaaaaaaaa:", "destroy-unattached", "off"), command[-6:])
+            self.assertNotIn("-g", command[command.index(";"):])
+
+    def test_view_is_created_without_override_when_option_is_off(self):
+        self.assertNotIn(";", self.creation("off"))
+
+    def test_unknown_option_value_holds_before_creation(self):
+        with self.assertRaisesRegex(ValueError, "destroy_unattached_unknown"):
+            self.creation("sometimes")

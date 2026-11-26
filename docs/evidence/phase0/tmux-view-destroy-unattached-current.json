@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "status": "tmux_view_destroy_unattached_verified",
+  "checks": {
+    "off": {
+      "detached_view_without_override_survives": true,
+      "callback_moves_caller_into_owned_view": true,
+      "cleanup": "removed",
+      "owned_view_survives_until_cleanup": true,
+      "callback_holds_when_other_original_client_left": true,
+      "global_and_original_options_and_panes_preserved": true,
+      "unguarded_switch_keeps_original": true
+    },
+    "on": {
+      "detached_view_without_override_survives": false,
+      "callback_moves_caller_into_owned_view": true,
+      "cleanup": "removed",
+      "owned_view_survives_until_cleanup": true,
+      "callback_holds_when_other_original_client_left": true,
+      "global_and_original_options_and_panes_preserved": true,
+      "unguarded_switch_keeps_original": false,
+      "unguarded_cleanup": "retained_source_missing"
+    },
+    "keep-last": {
+      "detached_view_without_override_survives": false,
+      "callback_moves_caller_into_owned_view": true,
+      "cleanup": "removed",
+      "owned_view_survives_until_cleanup": true,
+      "callback_holds_when_other_original_client_left": true,
+      "global_and_original_options_and_panes_preserved": true,
+      "unguarded_switch_keeps_original": false,
+      "unguarded_cleanup": "retained_source_missing"
+    },
+    "keep-group": {
+      "detached_view_without_override_survives": false,
+      "callback_moves_caller_into_owned_view": true,
+      "cleanup": "removed",
+      "owned_view_survives_until_cleanup": true,
+      "callback_holds_when_other_original_client_left": true,
+      "global_and_original_options_and_panes_preserved": true,
+      "unguarded_switch_keeps_original": false,
+      "unguarded_cleanup": "retained_source_missing"
+    }
+  },
+  "fixture_pids": [
+    24202,
+    24223,
+    24244,
+    24252,
+    24294,
+    24450,
+    24451,
+    24455,
+    24463,
+    24466,
+    24621,
+    24622,
+    24626,
+    24634,
+    24637,
+    24898,
+    24899,
+    24903,
+    24911,
+    24913
+  ],
+  "tmux_version": "tmux 3.5a",
+  "source_sha256": {
+    "view_destroy_unattached_probe.py": "cd0a15eef3153bf5a1232a66c31a80d58dba1a0b550a949f3cd4be8ef32e0d79",
+    "grouped_window_probe.py": "ea66c8b94b042deb0afe6f632a30059d9d6f93bb9bb137148c29eab817e0ddb2"
+  },
+  "provider_submissions": 0,
+  "user_configuration_changed": false,
+  "product_implemented": false,
+  "temporary_roots_removed": true,
+  "fixture_processes_absent": true
+}

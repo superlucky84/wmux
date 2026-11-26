@@ -1459,3 +1459,21 @@ python3 -B spikes/tmux/preexisting_group_view_probe.py \
 python3 -B spikes/tmux/existing_group_join_probe.py --binary bin/wmux-tui \
   --output /tmp/wmux-existing-group-join.json
 ```
+
+## helper view와 destroy-unattached — 2026-11-26
+
+`944c063` 커밋 뒤 실제 사용자 환경에서 view 동작에 영향을 주는 설정을 읽기 전용으로 확인했다. 현재 tmux 3.5a 서버의 session 14개는 모두 group이 없었다. view 관련 hook도 없었고, 그 밖의 전역 hook은 2개였다(명령은 기록하지 않음). `window-size latest`, `aggressive-resize off`, `destroy-unattached off`, `detach-on-destroy on`이었다. 따라서 현재 환경에서는 기존 group 보류와 hook 보류가 생기지 않는다.
+
+격리 서버마다 원본 session(window 두 개)에 호출 client와 다른 client를 붙이고, 전역 `destroy-unattached`를 바꿔 가며 확인했다. 호출자의 이동은 실제 `view_route` callback을 키 바인딩으로 호출 client에서 실행했다. 다른 client가 옮겨 갈 fixture session에는 그 session에만 이 옵션을 껐다.
+
+- 덮어쓰기 없이 client 없는 view를 만들면 `off`에서만 남았고 `on`, `keep-last`, `keep-group`에서는 즉시 없어졌다. 이 상태로는 callback에서 호출자를 view로 옮길 수 없다.
+- 후보는 `new-session ... ; set-option -t =<view 이름>: destroy-unattached off`를 한 명령 목록으로 실행한다. 네 값 모두에서 callback이 호출자를 view의 다른 window로 옮겼다. 다른 client와 원본의 선택 window는 그대로였다. 호출자가 원본으로 돌아온 뒤에도 view는 정리 전까지 남았고 정리 결과는 `removed`였다.
+- 경로를 정한 뒤 다른 client가 원본을 떠나면 callback이 이동을 보류했다. 호출자와 원본 session이 남았고 빈 view는 `removed`로 정리됐다. 같은 상황에서 확인 없이 호출자를 옮기면 `on`, `keep-last`, `keep-group`에서 원본 session이 없어졌다. 공유 window의 pane은 view에 남았고 정리는 `retained_source_missing`으로 view를 보존했다. `off`에서는 원본이 남았다.
+- 전역 값은 바꾼 값 그대로였고 원본 session에는 이 옵션의 지역 값이 생기지 않았다. 원본의 window 목록, pane PID와 시작 시각도 같았다.
+
+첫 실행은 `-t =<이름>`이 `no such session`으로 거절돼 `on`에서 멈췄다. session 이름 뒤에 `:`를 붙여야 정확한 이름 지정으로 해석됐고, 이름이 비슷한 다른 session에는 적용되지 않음을 따로 확인했다. 첫 실패 기록은 [초기 원본](tmux-view-destroy-unattached-initial-current.json)에 보존했다. 최종 코드로 세 번 연속 통과했다. 기존 group 합류 probe 10개, 조건부 이동 16개, 기존 그룹 경계 6개, 보조 세션 9개와 tmux 단위 검사 17개도 다시 통과했다. 자체 서버·client·pane과 임시 경로를 정리했고 외부 provider 입력·응답은 0/0이다. `detach-on-destroy`의 영향은 검증하지 않았다. [원본](tmux-view-destroy-unattached-current.json).
+
+```sh
+python3 -B spikes/tmux/view_destroy_unattached_probe.py \
+  --output /tmp/wmux-view-destroy-unattached.json
+```
