@@ -103,7 +103,7 @@ def exercise(root, binary, report):
                          "smallest_client_size_not_observed")
                     baseline_sizes = sizes(caller_pid)
                     private_json(root / "manifest.json", {
-                        "binary": str(binary), "original": original, "caller_pid": caller_pid, "join_existing_group": True,
+                        "binary": str(binary), "original": original, "caller_pid": caller_pid,
                         "targets": [{"key": key, "binding": target} for key, target in zip(keys, native)],
                     })
                     common = [sys.executable, "-B", str(driver), "--directory", str(root), "--caller-pid", "#{client_pid}",
@@ -175,42 +175,59 @@ def exercise(root, binary, report):
                             "screen": [line for line in screen(native[0]).splitlines() if line.strip()][-3:]}
                         raise
 
-                    def approve(pending):
-                        # Stands in for the user approving the exact hook commands shown on the hold screen.
+                    def approve(pending, group=None):
+                        # Stands in for "allow once" on the hold screen: the exact hook commands shown are
+                        # approved, and the exact group shown is granted for the next move only.
                         manifest = read("manifest.json")
                         manifest["approved_view_hooks"] = manifest.get("approved_view_hooks", []) + pending
+                        if group:
+                            manifest["group_join_once"] = group
                         private_json(root / "manifest.json", manifest)
+
+                    def setting(value):
+                        manifest = read("manifest.json")
+                        manifest["join_existing_tmux_group"] = value
+                        private_json(root / "manifest.json", manifest)
+
+                    held = "candidate_requires_source_without_other_group_members"
+                    shown_group = {"group": group, "members": members}
 
                     def marker():
                         return tmux("show-options", "-gqv", "@wmux_fixture_hook").strip()
 
                     approved_command = "set-option -g @wmux_fixture_hook fired"
                     tmux("set-hook", "-g", "client-session-changed", approved_command)
-                    result = choose(2, "view_hooks_present", "create_view")
+                    result = choose(2, held, "create_view")
                     pending = result.get("pending_view_hooks", [])
                     if [(item["scope"], item["hook"], item["command"]) for item in pending] != [
                             ("global", "client-session-changed", approved_command)]:
                         report["pending_view_hooks"] = pending
                         raise ValueError("pending_hook_not_reported_exactly")
+                    if result.get("pending_group_join") != shown_group:
+                        raise ValueError("pending_group_not_reported_exactly")
                     confirm_context(caller, caller_pid, original, initial_pane)
                     others_unchanged()
                     if sessions() != members or marker():
                         raise ValueError("hook_hold_changed_server")
-                    checks["unapproved_view_hook_holds_before_creating_view"] = {
+                    checks["existing_group_and_unapproved_hook_hold_on_one_screen_by_default"] = {
+                        "group_members": len(members),
                         "pending": [{key: item[key] for key in ("scope", "hook", "command_sha256")} for item in pending]}
 
-                    approve(pending)
+                    approve(pending, result["pending_group_join"])
                     choose(2, "callback_finished_unconfirmed", "create_view")
-                    owner = read("manifest.json")["owner"]
+                    manifest = read("manifest.json")
+                    owner = manifest["owner"]
                     view = owner["view"]
                     if (owner["members"] != sorted(members + [view]) or group_members(tmux, group) != owner["members"]
                             or windows(tmux, view) != original_windows):
                         raise ValueError("joined_view_membership_not_exact")
+                    if owner.get("group_join") != "once" or "group_join_once" in manifest:
+                        raise ValueError("one_time_grant_not_consumed")
                     confirm_context(caller, caller_pid, view, native[2]["pane"])
                     others_unchanged()
                     if marker() != "fired":
                         raise ValueError("approved_hook_did_not_run")
-                    checks["approved_hook_runs_when_caller_enters_view"] = True
+                    checks["allow_once_joins_and_approved_hook_runs_when_caller_enters_view"] = True
                     os.write(caller, b"JOIN_VIEW_C\r")
                     wait(lambda: read("input-C.json") == ["JOIN_VIEW_C"], "view_input_not_delivered")
                     if read("input-A.json") or read("input-B.json") or draft not in screen(native[0]):
@@ -261,12 +278,35 @@ def exercise(root, binary, report):
                     checks["cleanup_after_return_restores_exact_existing_group"] = True
                     tmux("set-hook", "-gu", "client-session-changed")
 
+                    # The one-time grant ended with the view; the next cross-window move asks again.
+                    result = choose(2, held, "create_view")
+                    if result.get("pending_group_join") != shown_group or result.get("pending_view_hooks") or sessions() != members:
+                        raise ValueError("one_time_grant_outlived_view")
+                    confirm_context(caller, caller_pid, original, initial_pane)
+                    others_unchanged()
+                    checks["one_time_grant_ends_with_view_cleanup"] = True
+
+                    # A grant applies only to the exact group shown; a member added since then asks again.
+                    approve([], shown_group)
+                    late = tmux("new-session", "-d", "-t", original, "-s", "late-peer", "-P", "-F", "#{session_id}").strip()
+                    result = choose(2, held, "create_view")
+                    grown = sorted(members + [late])
+                    if (result.get("pending_group_join") != {"group": group, "members": grown} or sessions() != grown
+                            or "group_join_once" in read("manifest.json")):
+                        raise ValueError("stale_grant_applied_to_changed_group")
+                    tmux("kill-session", "-t", late)
+                    if sessions() != members:
+                        raise ValueError("late_member_not_removed")
+                    confirm_context(caller, caller_pid, original, initial_pane)
+                    others_unchanged()
+                    checks["one_time_grant_bound_to_exact_group_members"] = True
+
                     # Even an approved hook may change the shared group; that cannot be undone.
                     tmux("set-hook", "-g", "session-created", "new-window -d /bin/sleep 60")
-                    result = choose(2, "view_hooks_present", "create_view")
+                    result = choose(2, held, "create_view")
                     if windows(tmux, original) != original_windows:
                         raise ValueError("hold_ran_structural_hook")
-                    approve(result["pending_view_hooks"])
+                    approve(result["pending_view_hooks"], result["pending_group_join"])
                     result = choose(2, "view_join_changed_group:removed", "create_view")
                     added = sorted(set(windows(tmux, original)) - set(original_windows))
                     remaining = [item["hook"] for item in read("manifest.json").get("approved_view_hooks", [])]
@@ -280,8 +320,10 @@ def exercise(root, binary, report):
                     confirm_context(caller, caller_pid, original, initial_pane)
                     others_unchanged()
                     with_hook_window = windows(tmux, original)
-                    choose(2, "view_hooks_present", "create_view")
-                    if windows(tmux, original) != with_hook_window or sessions() != members:
+                    result = choose(2, held, "create_view")
+                    if ([item["hook"] for item in result.get("pending_view_hooks", [])] != ["session-created"]
+                            or "group_join_once" in read("manifest.json")
+                            or windows(tmux, original) != with_hook_window or sessions() != members):
                         raise ValueError("revoked_hook_ran_again")
                     checks["structural_change_by_approved_hook_holds_and_revokes_approval"] = {
                         "hook_window_remains_in_existing_group": True, "next_attempt_holds_before_creation": True}
@@ -289,6 +331,26 @@ def exercise(root, binary, report):
                     tmux("kill-window", "-t", original + ":" + added[0])
                     confirm_context(caller, caller_pid, original, initial_pane)
                     others_unchanged()
+
+                    # With the setting on, the same move joins without asking; cleanup still restores the group.
+                    setting(True)
+                    choose(2, "callback_finished_unconfirmed", "create_view")
+                    owner = read("manifest.json")["owner"]
+                    if owner.get("group_join") != "setting" or group_members(tmux, group) != sorted(members + [owner["view"]]):
+                        raise ValueError("setting_join_not_exact")
+                    confirm_context(caller, caller_pid, owner["view"], native[2]["pane"])
+                    others_unchanged()
+                    os.write(caller, b"\x02u")
+                    wait(lambda: any(line == f"{caller_pid}|{original}" for line in
+                                     tmux("list-clients", "-F", "#{client_pid}|#{session_id}").splitlines()),
+                         "caller_did_not_return_to_original")
+                    result = choose(0, "callback_finished_unconfirmed", "same_window")
+                    if result.get("previous_view_cleanup") != "removed" or sessions() != members:
+                        raise ValueError("setting_view_not_removed")
+                    confirm_context(caller, caller_pid, original, initial_pane)
+                    others_unchanged()
+                    setting(False)
+                    checks["setting_on_joins_without_asking_and_cleans_up"] = True
 
         # The same approval rule applies when the original has no group yet.
         solo, solo_window, solo_pane = tmux("new-session", "-d", "-s", "solo", "-x", "100", "-y", "30", "-P", "-F",
@@ -298,7 +360,7 @@ def exercise(root, binary, report):
         tmux("set-hook", "-g", "session-created", "set-option -g @wmux_solo_hook fired")
         try:
             grouped_window_probe.create_view(tmux, solo, uuid.uuid4().hex)
-        except grouped_window_probe.HooksPending as error:
+        except grouped_window_probe.ViewPending as error:
             solo_pending = error.hooks
         else:
             raise ValueError("standalone_hook_not_held")
@@ -334,7 +396,7 @@ def main():
               "source_sha256": {name: hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
                                 for name in ("existing_group_join_probe.py", "grouped_window_probe.py")},
               "provider_submissions": 0, "user_configuration_changed": False, "product_implemented": False,
-              "product_policy": "2026-11-26 user decision: existing groups opt-in; view hooks need exact command approval"}
+              "product_policy": "2026-11-26 user decision: existing groups held unless join_existing_tmux_group or allow-once; view hooks need exact command approval"}
     try:
         with tempfile.TemporaryDirectory(prefix="wmux-join-group-", dir="/tmp") as temporary:
             root = Path(temporary).resolve()

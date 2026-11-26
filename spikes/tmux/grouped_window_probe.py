@@ -68,11 +68,12 @@ VIEW_HOOKS = ("session-created", "session-closed", "client-session-changed",
               "after-new-session", "after-set-option", "after-switch-client", "after-kill-session")
 
 
-class HooksPending(ValueError):
-    """Hooks the user has not approved by exact command; shown for a one-time decision."""
-    def __init__(self, hooks):
-        super().__init__("view_hooks_present")
+class ViewPending(ValueError):
+    """Hold shown on one screen: joining an existing group and/or hooks not approved by exact command."""
+    def __init__(self, hooks, group=None):
+        super().__init__("candidate_requires_source_without_other_group_members" if group else "view_hooks_present")
         self.hooks = hooks
+        self.group = group
 
 
 class ViewChangedGroup(ValueError):
@@ -97,11 +98,15 @@ def hook_key(item):
     return (item["scope"], item["hook"], item["command_sha256"])
 
 
-def require_approved_hooks(tmux, original, approved):
+def unapproved_hooks(tmux, original, approved):
     allowed = {hook_key(item) for item in approved}
-    pending = [item for item in view_hooks(tmux, original) if hook_key(item) not in allowed]
+    return [item for item in view_hooks(tmux, original) if hook_key(item) not in allowed]
+
+
+def require_approved_hooks(tmux, original, approved):
+    pending = unapproved_hooks(tmux, original, approved)
     if pending:
-        raise HooksPending(pending)
+        raise ViewPending(pending)
 
 
 def group_state(tmux, members):
@@ -116,12 +121,18 @@ def owner_members(owner):
     return owner.get("members") or sorted((owner["original"], owner["view"]))
 
 
-def create_view(tmux, original, marker, join_existing_group=False, approved_hooks=()):
+def create_view(tmux, original, marker, join_existing_group=False, approved_hooks=(), join_once=None):
+    """join_existing_group is the user's setting; join_once is a one-time grant for the exact group shown."""
     source = session_info(tmux, original)
     members = group_members(tmux, source["group"]) if source["group"] else [original]
-    if members != [original] and not join_existing_group:
-        raise ValueError("candidate_requires_source_without_other_group_members")
-    require_approved_hooks(tmux, original, approved_hooks)
+    group = None
+    if members != [original]:
+        group = {"group": source["group"], "members": members}
+        if join_existing_group is True or join_once == group:
+            group = None
+    pending = unapproved_hooks(tmux, original, approved_hooks)
+    if group or pending:
+        raise ViewPending(pending, group)
     before = group_state(tmux, members)
     name = "wmux-view-" + marker[:12]
     size = tmux("show-options", "-t", original, "-v", "default-size").strip()
@@ -144,6 +155,9 @@ def create_view(tmux, original, marker, join_existing_group=False, approved_hook
     owner = {"original": original, "view": view, "marker": marker, "group": info["group"], "default_size": size,
              "destroy_unattached": destroy}
     owner["members"] = sorted(members + [view])
+    if members != [original]:
+        # A one-time grant lasts as long as this view; cleanup ends it.
+        owner["group_join"] = "setting" if join_existing_group is True else "once"
     # Approved hooks have run by now. Hooks added after the check, or approved hooks that changed
     # the group, cannot be undone, so hold the move and remove only the owned view.
     hooks = view_hooks(tmux, original)
@@ -316,6 +330,10 @@ def launch(directory, caller_pid, session, window, pane):
             if not current or any(current[field] != caller[field] for field in ("pid", "name", "created", "session")):
                 raise ValueError("calling_client_changed")
             approved = manifest.get("approved_view_hooks", [])
+            # "Allow once" on the hold screen covers only the next move, whatever it turns out to be.
+            join_once = manifest.pop("group_join_once", None)
+            if join_once is not None:
+                private_json(directory / "manifest.json", manifest)
             if "owner" in manifest:
                 # Reuse and cleanup run the same hooks again, so re-check the exact approval first.
                 require_approved_hooks(tmux, manifest["original"], approved)
@@ -331,7 +349,7 @@ def launch(directory, caller_pid, session, window, pane):
             if kind == "create_view":
                 try:
                     manifest["owner"] = create_view(tmux, manifest["original"], uuid.uuid4().hex,
-                                                    manifest.get("join_existing_group", False), approved)
+                                                    manifest.get("join_existing_tmux_group", False), approved, join_once)
                 except ViewChangedGroup as error:
                     # The culprit cannot be told apart, so every hook present loses its approval.
                     changed = {hook_key(item) for item in error.hooks}
@@ -350,8 +368,10 @@ def launch(directory, caller_pid, session, window, pane):
             report.update(outcome="callback_ready", target_pane=target["pane"])
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         report["outcome"] = str(error) if isinstance(error, ValueError) else type(error).__name__
-        if isinstance(error, HooksPending):
+        if isinstance(error, ViewPending):
             report["pending_view_hooks"] = error.hooks
+            if error.group:
+                report["pending_group_join"] = error.group
     report["phase"] = "route_ready"
     private_json(directory / "latest.json", report)
 

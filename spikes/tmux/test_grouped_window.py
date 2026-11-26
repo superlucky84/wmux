@@ -1,6 +1,6 @@
 import hashlib
 import unittest
-from grouped_window_probe import (HooksPending, SessionMissing, create_view, direct_route, navigation_kind, owner_checks,
+from grouped_window_probe import (ViewPending, SessionMissing, create_view, direct_route, navigation_kind, owner_checks,
                                   require_approved_hooks, session_info, target_path, view_hooks, view_route)
 
 
@@ -106,16 +106,43 @@ class ViewHookApprovalTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             view_hooks(tmux, "$1; kill-server")
 
-    def test_existing_group_is_declined_unless_join_is_requested(self):
+    def test_existing_group_is_held_by_default_with_exact_group_shown(self):
         tmux, calls = self.fake()
-        with self.assertRaisesRegex(ValueError, "candidate_requires_source_without_other_group_members"):
+        with self.assertRaisesRegex(ViewPending, "candidate_requires_source_without_other_group_members") as caught:
             create_view(tmux, "$1", "a" * 32)
+        self.assertEqual({"group": "source", "members": ["$1", "$3"]}, caught.exception.group)
+        self.assertEqual([], caught.exception.hooks)
         self.assertFalse(any(call[0] == "new-session" for call in calls))
+
+    def test_group_and_hook_holds_are_reported_together(self):
+        tmux, calls = self.fake(hooks_global="session-created[0] run-shell true\n")
+        with self.assertRaises(ViewPending) as caught:
+            create_view(tmux, "$1", "a" * 32)
+        self.assertEqual(["$1", "$3"], caught.exception.group["members"])
+        self.assertEqual(["session-created"], [item["hook"] for item in caught.exception.hooks])
+        self.assertFalse(any(call[0] == "new-session" for call in calls))
+
+    def passes_hold(self, **options):
+        tmux, calls = self.fake()
+        try:
+            create_view(tmux, "$1", "a" * 32, **options)
+        except AssertionError:
+            pass  # the fake stops at the first state read after the hold
+        return calls[-1][0] == "list-windows"
+
+    def test_setting_or_one_time_grant_for_the_exact_group_passes_the_hold(self):
+        self.assertTrue(self.passes_hold(join_existing_group=True))
+        self.assertTrue(self.passes_hold(join_once={"group": "source", "members": ["$1", "$3"]}))
+        for stale in ({"group": "source", "members": ["$1", "$3", "$4"]}, {"group": "other", "members": ["$1", "$3"]}):
+            with self.assertRaises(ViewPending):
+                self.passes_hold(join_once=stale)
+        with self.assertRaises(ViewPending):
+            self.passes_hold(join_existing_group="yes")
 
     def test_unapproved_hook_holds_before_creating_with_or_without_existing_group(self):
         for members, join in (("$1|source\n$3|source\n", True), ("$1|\n", False)):
             tmux, calls = self.fake(hooks_session="client-session-changed[0] run-shell true\n", members=members)
-            with self.assertRaises(HooksPending) as caught:
+            with self.assertRaises(ViewPending) as caught:
                 create_view(tmux, "$1", "a" * 32, join_existing_group=join)
             self.assertEqual(["client-session-changed"], [item["hook"] for item in caught.exception.hooks])
             self.assertFalse(any(call[0] == "new-session" for call in calls))
@@ -126,10 +153,10 @@ class ViewHookApprovalTests(unittest.TestCase):
         require_approved_hooks(tmux, "$1", approved)
         for changed in ("session-created[0] new-window top\n", "session-closed[0] new-window htop\n"):
             tmux, _ = self.fake(changed)
-            with self.assertRaises(HooksPending):
+            with self.assertRaises(ViewPending):
                 require_approved_hooks(tmux, "$1", approved)
         tmux, _ = self.fake(hooks_session="session-created[0] new-window htop\n")
-        with self.assertRaises(HooksPending):
+        with self.assertRaises(ViewPending):
             require_approved_hooks(tmux, "$1", approved)
 
     def test_callback_requires_exact_recorded_member_count(self):

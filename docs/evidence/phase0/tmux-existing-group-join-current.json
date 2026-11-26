@@ -2,7 +2,8 @@
   "schema_version": 1,
   "status": "tmux_existing_group_join_candidate_verified",
   "checks": {
-    "unapproved_view_hook_holds_before_creating_view": {
+    "existing_group_and_unapproved_hook_hold_on_one_screen_by_default": {
+      "group_members": 2,
       "pending": [
         {
           "scope": "global",
@@ -11,47 +12,50 @@
         }
       ]
     },
-    "approved_hook_runs_when_caller_enters_view": true,
+    "allow_once_joins_and_approved_hook_runs_when_caller_enters_view": true,
     "shared_original_moves_only_caller_into_joined_view": true,
     "switching_existing_caller_keeps_other_clients_window_size": {
       "other_clients": [
-        "25649|@0|100x30",
-        "25652|@0|100x30"
+        "35415|@0|100x30",
+        "35418|@0|100x30"
       ],
-      "caller_in_view": "25646|@1|100x30"
+      "caller_in_view": "35412|@1|100x30"
     },
     "joined_view_is_reused_while_caller_uses_it": true,
     "changed_hook_command_holds_reuse_until_confirmed_again": true,
     "cleanup_after_return_restores_exact_existing_group": true,
+    "one_time_grant_ends_with_view_cleanup": true,
+    "one_time_grant_bound_to_exact_group_members": true,
     "structural_change_by_approved_hook_holds_and_revokes_approval": {
       "hook_window_remains_in_existing_group": true,
       "next_attempt_holds_before_creation": true
     },
+    "setting_on_joins_without_asking_and_cleans_up": true,
     "standalone_original_uses_same_hook_approval": true,
     "original_group_windows_and_processes_preserved": true
   },
   "fixture_pids": [
-    25619,
-    25620,
-    25624,
-    25628,
-    25646,
-    25649,
-    25652,
-    25933,
-    26130
+    35385,
+    35386,
+    35390,
+    35394,
+    35412,
+    35415,
+    35418,
+    35854,
+    36031
   ],
   "tmux_version": "tmux 3.5a",
   "binary_sha256": "942b9c25ed387ccfb02e88a89ca9f1d645114efc1037f83f6f0cd94f5d0f62ca",
   "source_sha256": {
-    "existing_group_join_probe.py": "2a9c30c44ab4bd59c5b731e1303d709ae72c546dee660f30dc5c29cc134ed6a5",
-    "grouped_window_probe.py": "ea66c8b94b042deb0afe6f632a30059d9d6f93bb9bb137148c29eab817e0ddb2"
+    "existing_group_join_probe.py": "a0fac8a16ead9431ef9b216e914ea5073da032ee2bbc1a3dcdd59d400fa57e89",
+    "grouped_window_probe.py": "abbe3dd0bce024aee692c1d5cc0c195360ba6612c12c26bdc7ce4cb40fe7cee7"
   },
   "provider_submissions": 0,
   "user_configuration_changed": false,
   "product_implemented": false,
-  "product_policy": "2026-11-26 user decision: existing groups opt-in; view hooks need exact command approval",
-  "temporary_root": "/private/tmp/wmux-join-group-w45i_xq0",
+  "product_policy": "2026-11-26 user decision: existing groups held unless join_existing_tmux_group or allow-once; view hooks need exact command approval",
+  "temporary_root": "/private/tmp/wmux-join-group-xxkixp3k",
   "temporary_root_removed": true,
   "fixture_processes_absent": true
 }
