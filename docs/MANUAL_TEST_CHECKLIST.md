@@ -213,6 +213,7 @@ Refs: RQ-01, RQ-34, RQ-35, RQ-36, UC-18, UC-19
 
 Refs: RQ-26, RQ-31, QG-01, QG-02, QG-03, QG-04, QG-05, UC-13, UC-16
 
+- 2026-11-26 사용자 요청: 이 항목의 사용자 직접 확인은 완성 뒤 최종 확인 때 한다.
 - 2026-11-23 후속 계획. 긴 미리보기의 마지막 줄이 보이고 `PgUp`/`PgDn`이 줄바꿈된 기록을 이동하는지 확인한다. 읽는 중 새 상태·resize·F3 왕복을 한 뒤 같은 원문 위치와 별도 초안을 확인한다. tmux copy-mode에서 한글을 선택해 복사하고 자체 버퍼 바이트 및 복귀 뒤 초안/커서를 대조한다.
 - 2026-11-23 부분 결과. tmux 3.5a의 긴 미리보기 마지막 줄, 페이지 이동, 상태 갱신·resize·F3 후 읽는 위치, 한글 25바이트 로컬 버퍼 복사와 미제출 초안의 편집 위치를 확인했다. Ghostty의 실제 조합 중 표시, 마우스 조작과 OS 클립보드는 미체크다. [검증 결과](evidence/phase0/tui-history-current.json).
 - 2026-11-24 Ghostty 1.4.0 자체 창을 열어 tmux에 연결했다. 실행 환경에 화면 캡처와 입력 자동화 권한이 없어 실제 한글 조합 중 표시를 확인하지 못했다. [검증 기록](evidence/phase0/RESULTS.md#ghostty-클립보드와-tmux-osc-52--2026-11-24).
@@ -236,6 +237,7 @@ Refs: RQ-06, RQ-07, RQ-27, RQ-28, UC-13, UC-14
 
 Refs: RQ-26, RQ-30, RQ-31, UC-09, UC-13, UC-16
 
+- 2026-11-26 사용자 요청: 이 항목의 사용자 직접 확인은 완성 뒤 최종 확인 때 한다.
 - 2026-11-24 부분 결과. Ghostty terminfo를 적용한 가상 PTY에서 tmux 3.5a의 OSC 52를 디코딩해 합성 한글 33바이트 원문을 확인했다. 실제 Ghostty 창을 사용한 시험에서 macOS 일반 클립보드의 합성 텍스트는 발견하지 못했다. [PTY 근거](evidence/phase0/tmux-clipboard-wire-current.json), [실제 창 근거](evidence/phase0/ghostty-clipboard-current.json).
 - 2026-11-24 자체 PTY에서 마우스 드래그 원문 25바이트를 tmux 로컬 버퍼에서 확인했다. 복사 뒤 초안과 편집 위치는 유지됐다. [마우스 근거](evidence/phase0/tui-history-mouse-current.json).
 - 2026-11-25 고유 이름의 AppKit 테스트용 클립보드에서 타입 선언만으로 변경 카운터가 움직였고 원문은 데이터 쓰기 뒤에 읽혔다. 실제 세션의 전달 여부는 대상 클립보드에서 테스트 텍스트를 읽어 판정한다. [AppKit 근거](evidence/phase0/ghostty-pasteboard-lifecycle-current.json).
@@ -364,7 +366,9 @@ Refs: RQ-12, RQ-14, RQ-26, RQ-27, RQ-31, RQ-44, UC-25, DC-45, DC-46, IC-16
 - 2026-11-25 격리된 기존 그룹에 세 번째 session을 추가해 선택 독립, 공유 window 목록·크기, 생성 hook, 빈 view 명시적 제거를 대조했다. 다중 구성원 그룹의 자동 추가·정리와 실제 사용자 hook은 미체크다. [보조 세션 결과](evidence/phase0/tmux-preexisting-group-view-current.json).
 - 2026-11-26 격리된 기존 그룹에서 실제 팝업으로 호출자 전용 view 합류·재사용·복귀 뒤 정리, 허용되지 않은 hook 보류, 명령 해시 허용과 변경 시 재보류, 구조를 바꾼 hook의 허용 철회, group이 없는 원본의 같은 규칙을 대조했다. 이어서 그룹·hook의 한 화면 보류, `이번만 허용`의 합류·view 정리 시 종료·구성원 변경 시 재보류, `join_existing_tmux_group` 설정의 합류·정리를 대조했다. 실제 사용자 설정·hook 환경, 다른 tmux 버전, 제품의 보류·허용 화면 표시는 미체크다. [합류 결과](evidence/phase0/tmux-existing-group-join-current.json).
 - 2026-11-26 `destroy-unattached`의 네 값에서 자체 view의 생성·실제 callback 진입·복귀·정리, 원본의 다른 client가 떠난 뒤의 보류, 전역 설정 보존을 대조했다. 실제 사용자 환경의 `on` 설정은 미체크다.
-- 2026-11-26 `detach-on-destroy`의 다섯 값에서 다른 사용자 session이 없어질 때 그 client가 옮겨 가는 곳을 대조했다. view로 옮겨진 경우 호출자의 재사용·진입 보류, view 보존, 그 client가 떠난 뒤 정리를 확인했다. 제품의 보류 안내와 다른 tmux 버전은 미체크다. [옵션 결과](evidence/phase0/tmux-view-detach-on-destroy-current.json). [옵션 결과](evidence/phase0/tmux-view-destroy-unattached-current.json).
+- 2026-11-26 `detach-on-destroy`의 다섯 값에서 다른 사용자 session이 없어질 때 그 client가 옮겨 가는 곳을 대조했다. view로 옮겨진 경우 호출자의 재사용·진입 보류, view 보존, 그 client가 떠난 뒤 정리를 확인했다. 제품의 보류 안내는 미체크다. [옵션 결과](evidence/phase0/tmux-view-detach-on-destroy-current.json).
+- 2026-11-26 tmux 3.8·3.4·3.3a에서 DC-46 probe 9종을 실행했다. 3.4는 모두 통과했고, 3.8은 `active-pane` 제거로 팝업 전 거절, 3.3a는 옵션 부족과 로컬 빌드 서버 종료가 있었다. 3.7.x는 미체크다. [버전 결과](evidence/phase0/tmux-version-matrix-current.json). [옵션 결과](evidence/phase0/tmux-view-destroy-unattached-current.json).
+- 2026-11-26 tmux 3.8 격리 서버의 실제 팝업에서 공유 선택 정책을 대조했다. 다른 client가 보는 window의 선택되지 않은 pane은 보류, 아무도 보지 않는 window와 이미 선택된 pane은 호출자만 이동, 선택 뒤 다른 client가 그 window로 오면 native callback이 보류했다. 실제 사용자 환경의 3.8과 제품의 보류 안내는 미체크다. [공유 선택 결과](evidence/phase0/tmux-shared-pane-current.json).
 - [ ] 여러 관제탑에 같은 프로젝트·별칭의 세션을 두고 작업 중 단축키로 목록을 연다. 그룹별 소속·메인·상태를 확인하고 접기·펼치기·검색으로 탐색한다. 빈 탑과 검색 결과 없음도 확인한다.
 - [ ] 그룹 헤더 선택은 해당 관제 화면, 세션 선택은 정확한 원래 CLI로 이동하는지 확인한다. 목록에서 선택 중인 세션의 제외·종료·pane 재사용을 재현한다. 두 tmux 클라이언트 중 호출한 쪽만 이동하는지 확인한다.
 - [ ] 한글·여러 줄 초안을 둔 채 레이어를 열고 검색·취소한다. 관제탑 전환 후 돌아와 각 탑의 초안·커서·포커스·읽던 위치를 확인한다. 좁은 창과 상태 갱신 중에도 반복한다.

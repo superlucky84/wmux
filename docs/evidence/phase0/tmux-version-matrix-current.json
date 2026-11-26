@@ -1,0 +1,345 @@
+{
+ "schema_version": 1,
+ "status": "tmux_version_matrix_observed",
+ "observed_on": "2026-11-26",
+ "baseline": "tmux 3.5a (Homebrew, user machine)",
+ "homebrew_stable": "3.8",
+ "builds": {
+  "3.8": {
+   "release_tarball_sha256": "e79c699c7e949dccd0a4a125e17b8d1261e311b16979dbc8eb34542f3966d82e",
+   "source": "https://github.com/tmux/tmux/releases/download/3.8/tmux-3.8.tar.gz",
+   "configure": "--disable-utf8proc --disable-jemalloc"
+  },
+  "3.4": {
+   "release_tarball_sha256": "551ab8dea0bf505c0ad6b7bb35ef567cdde0ccb84357df142c254f35a23e19aa",
+   "source": "https://github.com/tmux/tmux/releases/download/3.4/tmux-3.4.tar.gz",
+   "configure": "--disable-utf8proc with compat/queue.h preincluded (macOS sys/queue.h lacks TAILQ_REPLACE)"
+  },
+  "3.3a": {
+   "release_tarball_sha256": "e4fd347843bd0772c4f48d6dde625b0b109b7a380ff15db21e97c11a4dcdf93f",
+   "source": "https://github.com/tmux/tmux/releases/download/3.3a/tmux-3.3a.tar.gz",
+   "configure": "--disable-utf8proc with compat/queue.h preincluded (macOS sys/queue.h lacks TAILQ_REPLACE)"
+  }
+ },
+ "results": {
+  "3.8": {
+   "popup_key_probe": {
+    "status": "tmux_popup_key_coexistence_verified",
+    "reason": null,
+    "tmux_version": "tmux 3.8",
+    "checks_recorded": 8,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   },
+   "popup_key_race_probe": {
+    "status": "tmux_key_update_races_reproduced",
+    "reason": null,
+    "tmux_version": "tmux 3.8",
+    "checks_recorded": 5,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   },
+   "grouped_window_probe": {
+    "status": "unverified",
+    "reason": "view_selection_not_observed",
+    "tmux_version": "tmux 3.8",
+    "checks_recorded": 1,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0,
+    "stopped_at_shared_pane_hold": true
+   },
+   "preexisting_group_probe": {
+    "status": "unverified",
+    "reason": "unexpected_popup_route",
+    "tmux_version": "tmux 3.8",
+    "checks_recorded": 4,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0,
+    "stopped_at_shared_pane_hold": true
+   },
+   "preexisting_group_view_probe": {
+    "status": "tmux_existing_group_view_effects_verified",
+    "reason": null,
+    "tmux_version": "tmux 3.8",
+    "checks_recorded": 9,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   },
+   "existing_group_join_probe": {
+    "status": "unverified",
+    "reason": "unexpected_popup_route",
+    "tmux_version": "tmux 3.8",
+    "checks_recorded": 4,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0,
+    "stopped_at_shared_pane_hold": true
+   },
+   "view_destroy_unattached_probe": {
+    "status": "tmux_view_destroy_unattached_verified",
+    "reason": null,
+    "tmux_version": "tmux 3.8",
+    "checks_recorded": 4,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0,
+    "values_completed": [
+     "off",
+     "on",
+     "keep-last",
+     "keep-group"
+    ]
+   },
+   "view_detach_on_destroy_probe": {
+    "status": "tmux_view_detach_on_destroy_verified",
+    "reason": null,
+    "tmux_version": "tmux 3.8",
+    "checks_recorded": 5,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0,
+    "values_completed": [
+     "on",
+     "off",
+     "no-detached",
+     "previous",
+     "next"
+    ]
+   },
+   "tower_draft_probe": {
+    "status": "unverified",
+    "reason": "caller_popup_not_observed",
+    "tmux_version": "tmux 3.8",
+    "checks_recorded": 0,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   },
+   "shared_pane_probe": {
+    "status": "tmux_shared_pane_policy_verified",
+    "reason": null,
+    "tmux_version": "tmux 3.8",
+    "checks_recorded": 8,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   }
+  },
+  "3.4": {
+   "popup_key_probe": {
+    "status": "tmux_popup_key_coexistence_verified",
+    "reason": null,
+    "tmux_version": "tmux 3.4",
+    "checks_recorded": 8,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   },
+   "popup_key_race_probe": {
+    "status": "tmux_key_update_races_reproduced",
+    "reason": null,
+    "tmux_version": "tmux 3.4",
+    "checks_recorded": 5,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   },
+   "grouped_window_probe": {
+    "status": "grouped_window_candidate_verified",
+    "reason": null,
+    "tmux_version": "tmux 3.4",
+    "checks_recorded": 16,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   },
+   "preexisting_group_probe": {
+    "status": "tmux_preexisting_group_boundary_verified",
+    "reason": null,
+    "tmux_version": "tmux 3.4",
+    "checks_recorded": 6,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   },
+   "preexisting_group_view_probe": {
+    "status": "tmux_existing_group_view_effects_verified",
+    "reason": null,
+    "tmux_version": "tmux 3.4",
+    "checks_recorded": 9,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   },
+   "existing_group_join_probe": {
+    "status": "tmux_existing_group_join_candidate_verified",
+    "reason": null,
+    "tmux_version": "tmux 3.4",
+    "checks_recorded": 13,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   },
+   "view_destroy_unattached_probe": {
+    "status": "tmux_view_destroy_unattached_verified",
+    "reason": null,
+    "tmux_version": "tmux 3.4",
+    "checks_recorded": 4,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0,
+    "values_completed": [
+     "off",
+     "on",
+     "keep-last",
+     "keep-group"
+    ]
+   },
+   "view_detach_on_destroy_probe": {
+    "status": "tmux_view_detach_on_destroy_verified",
+    "reason": null,
+    "tmux_version": "tmux 3.4",
+    "checks_recorded": 5,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0,
+    "values_completed": [
+     "on",
+     "off",
+     "no-detached",
+     "previous",
+     "next"
+    ]
+   },
+   "tower_draft_probe": {
+    "status": "tmux_tower_drafts_verified",
+    "reason": null,
+    "tmux_version": "tmux 3.4",
+    "checks_recorded": 6,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   },
+   "shared_pane_probe": {
+    "status": "unverified",
+    "reason": "shared_pane_mode_requires_tmux_3_8",
+    "tmux_version": "tmux 3.4",
+    "checks_recorded": 0,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   }
+  },
+  "3.3a": {
+   "popup_key_probe": {
+    "status": "tmux_popup_key_coexistence_verified",
+    "reason": null,
+    "tmux_version": "tmux 3.3a",
+    "checks_recorded": 8,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   },
+   "popup_key_race_probe": {
+    "status": "tmux_key_update_races_reproduced",
+    "reason": null,
+    "tmux_version": "tmux 3.3a",
+    "checks_recorded": 5,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   },
+   "grouped_window_probe": {
+    "status": "grouped_window_candidate_verified",
+    "reason": null,
+    "tmux_version": "tmux 3.3a",
+    "checks_recorded": 16,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   },
+   "preexisting_group_probe": {
+    "status": "tmux_preexisting_group_boundary_verified",
+    "reason": null,
+    "tmux_version": "tmux 3.3a",
+    "checks_recorded": 6,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   },
+   "preexisting_group_view_probe": {
+    "status": "tmux_existing_group_view_effects_verified",
+    "reason": null,
+    "tmux_version": "tmux 3.3a",
+    "checks_recorded": 9,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   },
+   "existing_group_join_probe": {
+    "status": "tmux_existing_group_join_candidate_verified",
+    "reason": null,
+    "tmux_version": "tmux 3.3a",
+    "checks_recorded": 13,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   },
+   "view_destroy_unattached_probe": {
+    "status": "unverified",
+    "reason": "CalledProcessError",
+    "tmux_version": "tmux 3.3a",
+    "checks_recorded": 2,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0,
+    "values_completed": [
+     "off",
+     "on"
+    ]
+   },
+   "view_detach_on_destroy_probe": {
+    "status": "unverified",
+    "reason": "CalledProcessError",
+    "tmux_version": "tmux 3.3a",
+    "checks_recorded": 3,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0,
+    "values_completed": [
+     "on",
+     "off",
+     "no-detached"
+    ]
+   },
+   "tower_draft_probe": {
+    "status": "unverified",
+    "reason": "CalledProcessError",
+    "tmux_version": "tmux 3.3a",
+    "checks_recorded": 0,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   },
+   "shared_pane_probe": {
+    "status": "unverified",
+    "reason": "shared_pane_mode_requires_tmux_3_8",
+    "tmux_version": "tmux 3.3a",
+    "checks_recorded": 0,
+    "fixture_processes_absent": true,
+    "provider_submissions": 0
+   }
+  }
+ },
+ "source_sha256": {
+  "popup_key_probe.py": "da5e629128ada05678ddaac187f38d84be8341794f5bb5f6ce6652d49ec38f56",
+  "popup_key_race_probe.py": "8648ceb72b37fc6db995d54468981ecaf2ae9dc058b234ccb963b4b27e776c60",
+  "grouped_window_probe.py": "53842b493f38a74a4729cca8e4dd8aaafdb1aeaba76ec096aee20a030b9ed523",
+  "preexisting_group_probe.py": "df5c4324e86399f8391e3df99614726d4716faac10a1073d24dbb7d0e379638b",
+  "preexisting_group_view_probe.py": "e040e91e016076af14e9117cb44233d9756d1dc9240abf0ac694e3fab29f567d",
+  "existing_group_join_probe.py": "a0fac8a16ead9431ef9b216e914ea5073da032ee2bbc1a3dcdd59d400fa57e89",
+  "view_destroy_unattached_probe.py": "f2a9a1a7ddd6c468ae8f9100075ed97cd43a4212f6f84b5b11beb73cf8dd8722",
+  "view_detach_on_destroy_probe.py": "6ab40270b48462faea48b11412cc667cbdc5ec8b1ee53f3ccc0a0cbb07e57ee2",
+  "tower_draft_probe.py": "c3ee67879242170da81ff44bb86cfef9f37c2280622e1b148cc733d2f4670620",
+  "shared_pane_probe.py": "62d77f802965a6a625469384f574dfdbf35f60c34283aa4eeff170fb58fe7a17",
+  "popup_probe.py": "ba0b1765208075e9a317a098eebf51c5c709464522e7e414241fb5fb1e7247c6"
+ },
+ "binary_sha256": "942b9c25ed387ccfb02e88a89ca9f1d645114efc1037f83f6f0cd94f5d0f62ca",
+ "provider_submissions": 0,
+ "user_configuration_changed": false,
+ "system_tmux_changed": false,
+ "findings": {
+  "3.8": [
+   "CHANGES 3.7c->3.8: 'The active-pane client flag has been removed.'; attach-session -f active-pane is accepted but client_flags lacks it",
+   "candidate now selects shared mode on 3.8+ (pane_mode=shared); shared_pane_probe verified 8 checks with real popups: holds while another client shows the target window, moves the caller only otherwise, native callback re-checks at move time",
+   "grouped_window/preexisting_group/existing_group_join probes exercise moves into a window another client shows; on 3.8 they stop at the intended shared-pane hold",
+   "destroy-unattached and detach-on-destroy probes pass on 3.8 with the same results as 3.5a",
+   "tower_draft_probe uses the earlier popup_probe same-window path that requires the client flag; its subject (TUI draft retention) does not depend on tmux pane selection",
+   "CHANGES 3.7c->3.8: mouse option now defaults to on; menus now belong to the window; popups stayed on the calling client in shared_pane_probe"
+  ],
+  "3.4": [
+   "all nine client-mode probes verified; shared_pane_probe not applicable below 3.8"
+  ],
+  "3.3a": [
+   "destroy-unattached accepts only off/on (keep-last rejected by set-option); detach-on-destroy lacks previous/next",
+   "server segfaulted in tty_force_cursor_colour (tty_update_mode) during tower_draft_probe with this local macOS build; distro builds not checked"
+  ]
+ },
+ "dc46_policy": "2026-11-26 user decision B: tmux 3.8+ (no active-pane client flag) moves only when the target pane is already its window's selection or no other client shows the target window; otherwise hold. Below 3.8 the active-pane flag stays required."
+}

@@ -169,6 +169,46 @@ def create_view(tmux, original, marker, join_existing_group=False, approved_hook
     return owner
 
 
+# tmux 3.8 removed the active-pane client flag, so each window has one pane selection shared by its clients.
+SHARED_PANE_FROM = (3, 8)
+
+
+def server_version(tmux):
+    match = re.search(r"(\d+)\.(\d+)", tmux("display-message", "-p", "#{version}").strip())
+    if not match:
+        raise ValueError("tmux_version_unknown")
+    return int(match.group(1)), int(match.group(2))
+
+
+def pane_mode(tmux, caller):
+    """client: the caller has its own pane selection. shared: tmux 3.8+, where selecting a pane does it for everyone."""
+    if "active-pane" in caller["flags"].split(","):
+        return "client"
+    if server_version(tmux) >= SHARED_PANE_FROM:
+        return "shared"
+    raise ValueError("calling_client_independent_pane_flag_missing")
+
+
+def shared_pane_shown_elsewhere(tmux, caller_pid, session, target):
+    """With a shared selection, the move is held unless the pane is already selected or no other client shows its window."""
+    if tmux("display-message", "-p", "-t", target_path(session, target), "#{pane_active}").strip() == "1":
+        return False
+    return any(pid != str(caller_pid) and window == target["window"] for pid, window in
+               (line.split("|", 1) for line in tmux("list-clients", "-F", "#{client_pid}|#{window_id}").splitlines()))
+
+
+def pane_check(caller, target, mode):
+    if mode == "client":
+        return "#{m:*active-pane*,#{client_flags}}"
+    if mode != "shared":
+        raise ValueError("pane_mode_unknown")
+    window, own = checked_id(target["window"], "@"), checked_id(caller["session"], "$")
+    # Sessions whose current window is the target and that have a client other than the caller.
+    shown = ("#{S:#{?#{&&:#{==:#{window_id}," + window + "},#{e|>:#{session_attached},#{?#{==:#{session_id}," +
+             own + "},1,0}}},x,}}")
+    return "#{||:#{==:#{pane_active},1},#{==:" + shown + ",}}"
+
+
 def and_format(checks):
     condition = checks[-1]
     for check in reversed(checks[:-1]):
@@ -189,7 +229,7 @@ def navigation_kind(caller, original, source, target, rows, owner=None):
     return "create_view" if len(attached) > 1 else "single_window"
 
 
-def direct_route(caller, original, target, kind):
+def direct_route(caller, original, target, kind, mode="client"):
     if (kind not in ("same_window", "single_window") or caller.get("session") != original
             or type(caller.get("pid")) is not int or caller["pid"] <= 1
             or not re.fullmatch(r"\d+", caller.get("created", ""))
@@ -199,7 +239,7 @@ def direct_route(caller, original, target, kind):
     full = target_path(original, target)
     checks = ["#{==:#{session_id}," + original + "}", "#{==:#{client_pid}," + str(caller["pid"]) + "}",
               "#{==:#{client_created}," + caller["created"] + "}",
-              "#{==:#{client_session}," + caller["session_name"] + "}", "#{m:*active-pane*,#{client_flags}}",
+              "#{==:#{client_session}," + caller["session_name"] + "}", pane_check(caller, target, mode),
               "#{==:#{window_id}," + target["window"] + "}", "#{==:#{pane_pid}," + str(target["pid"]) + "}",
               "#{==:#{pane_dead},0}"]
     action = "select-pane -t " + shlex.quote(full)
@@ -224,7 +264,7 @@ def owner_checks(owner):
             "#{==:" + source_member + ",1}"]
 
 
-def view_route(caller, owner, target):
+def view_route(caller, owner, target, mode="client"):
     if (type(caller.get("pid")) is not int or caller["pid"] <= 1
             or not re.fullmatch(r"\d+", caller.get("created", ""))
             or not re.fullmatch(r"[A-Za-z0-9_-]+", caller.get("session_name", ""))
@@ -234,7 +274,7 @@ def view_route(caller, owner, target):
     full = target_path(owner["view"], target)
     checks = owner_checks(owner) + ["#{==:#{client_pid}," + str(caller["pid"]) + "}",
         "#{==:#{client_created}," + caller["created"] + "}", "#{==:#{client_session}," + caller["session_name"] + "}",
-        "#{m:*active-pane*,#{client_flags}}", "#{==:#{session_attached}," +
+        pane_check(caller, target, mode), "#{==:#{session_attached}," +
         ("1" if caller["session"] == owner["view"] else "0") + "}",
         "#{==:#{window_id}," + target["window"] + "}", "#{==:#{pane_pid}," + str(target["pid"]) + "}", "#{==:#{pane_dead},0}"]
     if caller["session"] == owner["original"]:
@@ -302,8 +342,8 @@ def launch(directory, caller_pid, session, window, pane):
                 or session not in (manifest["original"], manifest.get("owner", {}).get("view"))):
             raise ValueError("calling_client_not_fixture")
         caller["session_name"] = session_info(tmux, session)["name"]
-        if "active-pane" not in caller["flags"].split(","):
-            raise ValueError("calling_client_independent_pane_flag_missing")
+        mode = pane_mode(tmux, caller)
+        report["pane_mode"] = mode
         source = binding(tmux, session, window, pane)
         if source not in [item["binding"] for item in manifest["targets"]]:
             raise ValueError("calling_pane_replaced")
@@ -329,6 +369,8 @@ def launch(directory, caller_pid, session, window, pane):
             current = clients(tmux).get(caller_pid)
             if not current or any(current[field] != caller[field] for field in ("pid", "name", "created", "session")):
                 raise ValueError("calling_client_changed")
+            if mode == "shared" and shared_pane_shown_elsewhere(tmux, caller_pid, manifest["original"], target):
+                raise ValueError("shared_pane_target_window_shown_by_other_client")
             approved = manifest.get("approved_view_hooks", [])
             # "Allow once" on the hold screen covers only the next move, whatever it turns out to be.
             join_once = manifest.pop("group_join_once", None)
@@ -361,10 +403,10 @@ def launch(directory, caller_pid, session, window, pane):
                 report["view_created"] = True
             if kind in ("create_view", "owned_view"):
                 validate_view(tmux, manifest["owner"], caller_pid)
-                private_text(route, view_route(caller, manifest["owner"], target))
+                private_text(route, view_route(caller, manifest["owner"], target, mode))
                 report["view_session"] = manifest["owner"]["view"]
             else:
-                private_text(route, direct_route(caller, manifest["original"], target, kind))
+                private_text(route, direct_route(caller, manifest["original"], target, kind, mode))
             report.update(outcome="callback_ready", target_pane=target["pane"])
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         report["outcome"] = str(error) if isinstance(error, ValueError) else type(error).__name__

@@ -13,7 +13,7 @@ import termios
 import time
 import uuid
 
-from grouped_window_probe import binding, create_view, release_view, session_info, validate_view, view_route, windows
+from grouped_window_probe import binding, create_view, pane_mode, release_view, session_info, validate_view, view_route, windows
 from popup_probe import clients, private_text, tmux_for
 from tui_history_probe import attached_client, pid_absent, wait_for
 
@@ -120,7 +120,7 @@ def exercise(root, value, pids):
                 def callback(owner, target):
                     caller = dict(clients(tmux)[caller_pid])
                     caller["session_name"] = session_info(tmux, caller["session"])["name"]
-                    private_text(route, view_route(caller, owner, target))
+                    private_text(route, view_route(caller, owner, target, pane_mode(tmux, caller)))
                     os.write(caller_fd, b"\x02y")
                     time.sleep(0.5)
 

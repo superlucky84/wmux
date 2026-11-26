@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "status": "tmux_shared_pane_policy_verified",
+  "checks": {
+    "removed_flag_accepted_but_absent": true,
+    "same_window_held_while_other_client_shows_it": true,
+    "window_nobody_else_shows_moves_caller_only": {
+      "route_kind": "create_view",
+      "target_window_selection_now": "caller_target",
+      "note": "shared selection of the target window now points at the caller's pane; no other client showed it"
+    },
+    "already_selected_pane_moves_even_when_shown": true,
+    "inactive_pane_in_window_shown_by_other_client_held": true,
+    "native_callback_rechecks_viewers_after_preflight": {
+      "held_while_shown": true,
+      "moves_once_unshown": true
+    },
+    "sole_client_moves_directly_in_same_and_other_window": true,
+    "panes_and_processes_preserved": true
+  },
+  "model_calls": 0,
+  "provider_submissions": 0,
+  "isolated_server": true,
+  "user_configuration_changed": false,
+  "product_implemented": false,
+  "tmux_version": "tmux 3.8",
+  "source_sha256": {
+    "shared_pane_probe.py": "62d77f802965a6a625469384f574dfdbf35f60c34283aa4eeff170fb58fe7a17",
+    "grouped_window_probe.py": "53842b493f38a74a4729cca8e4dd8aaafdb1aeaba76ec096aee20a030b9ed523"
+  },
+  "server_version": "3.8",
+  "fixture_server_stopped": true,
+  "owned_clients_stopped": true,
+  "temporary_root_removed": true
+}

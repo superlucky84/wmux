@@ -1514,3 +1514,46 @@ python3 -B spikes/tmux/view_destroy_unattached_probe.py \
 python3 -B spikes/tmux/view_detach_on_destroy_probe.py \
   --output /tmp/wmux-view-detach-on-destroy.json
 ```
+
+## tmux 3.8·3.4·3.3a 호환성 — 2026-11-26
+
+GitHub release 파일로 tmux 3.8(Homebrew 현재 stable), 3.4, 3.3a를 세션 임시 폴더에 따로 빌드했다. 시스템의 tmux 3.5a는 바꾸지 않았다. macOS SDK의 `sys/queue.h`에는 `TAILQ_REPLACE`가 없어서 3.4와 3.3a는 tmux 자체의 `compat/queue.h`를 먼저 포함해 빌드했다. 3.8은 `--disable-jemalloc`으로 빌드했다. PATH만 바꿔 DC-46 관련 probe 9종을 같은 코드로 실행했다. 아래 표는 3.8 공유 선택 정책을 후보에 넣은 뒤 다시 실행한 결과다.
+
+| probe | 3.8 | 3.4 | 3.3a |
+|---|---|---|---|
+| 호출 키 공존·경합 (2종) | 통과 | 통과 | 통과 |
+| 조건부 이동 (16) | 공유 선택 보류에서 멈춤 | 통과 | 통과 |
+| 기존 그룹 경계 (6) | 공유 선택 보류에서 멈춤 | 통과 | 통과 |
+| 기존 그룹 보조 세션 (9) | 통과 | 통과 | 통과 |
+| 기존 그룹 합류 (13) | 공유 선택 보류에서 멈춤 | 통과 | 통과 |
+| `destroy-unattached` | 통과 | 통과 | `on`까지만 (`keep-last` 없음) |
+| `detach-on-destroy` | 통과 | 통과 | `no-detached`까지만 (`previous`·`next` 없음) |
+| 관제탑 초안 왕복 (6) | 팝업 전 거절 | 통과 | tmux 서버 비정상 종료 |
+| 3.8 공유 선택 (8) | 통과 | 해당 없음 | 해당 없음 |
+
+- **3.8:** 변경 기록에 "The active-pane client flag has been removed."라고 적혀 있다. `attach-session -f active-pane`은 오류 없이 받아들이지만 `client_flags`에 flag가 나타나지 않았다. 첫 실행에서 후보는 이 flag가 없으면 팝업을 열기 전에 `calling_client_independent_pane_flag_missing`으로 거절했고, native callback도 같은 조건에서 멈췄다. 다른 client의 입력 대상은 바뀌지 않았지만 이동도 할 수 없었다. 이후 사용자 결정에 따라 3.8 이상에는 아래의 공유 선택 정책을 넣었다. 다시 실행하니 옵션 probe 2종은 통과했다. 다른 client가 보는 window의 선택되지 않은 pane으로 옮기는 기존 probe 3종은 의도한 보류(`shared_pane_target_window_shown_by_other_client`)에서 멈췄다. 관제탑 초안 probe는 flag를 요구하는 이전 같은-window 경로(`popup_probe.py`)를 써서 여전히 팝업 전에 거절된다. 이 probe가 보는 TUI 초안 보존은 tmux pane 선택과 무관하다. 3.8에서 mouse 기본값이 on으로 바뀌고 menu가 window에 속하게 된 변경도 기록에 있으며 별도로 검증하지 않았다. [3.8 변경 기록](https://github.com/tmux/tmux/blob/3.8/CHANGES).
+- **3.4:** 9종 모두 3.5a와 같은 결과로 통과했다. 공유 선택 probe는 3.8 미만이라 실행하지 않고 멈춘다.
+- **3.3a:** `destroy-unattached`는 `off`와 `on`만, `detach-on-destroy`는 `off`·`on`·`no-detached`만 받는다. 관제탑 초안 probe 중에는 tmux 서버가 `tty_force_cursor_colour`에서 SIGSEGV로 종료됐다. 이 로컬 빌드에서만 확인했고 배포판 빌드에서는 확인하지 않았다.
+
+3.7.x는 확인하지 않았다. 자체 서버와 fixture를 정리했고 외부 provider 입력·응답은 0/0이다. [요약 원본](tmux-version-matrix-current.json).
+
+## tmux 3.8 공유 pane 선택 정책 — 2026-11-26
+
+사용자 결정 B. tmux 3.8은 `active-pane` client flag를 제거해 window마다 pane 선택이 하나뿐이다. 3.8 이상에서는 대상 pane이 이미 그 window의 선택이거나 대상 window를 보는 다른 client가 없을 때만 이동하고, 그렇지 않으면 보류한다.
+
+후보(`grouped_window_probe.py`)는 호출 client에 flag가 있으면 기존 방식을 쓴다. flag가 없고 서버 `#{version}`이 3.8 이상이면 공유 선택 방식을 쓴다. 3.8 미만에서 flag가 없으면 계속 거절한다. 공유 선택 방식은 선택 직후 한 번, 이동 직전 native callback에서 다시 확인한다. native 조건은 `#{pane_active}`이거나, 현재 window가 대상 window인 session 중 호출자 외 client가 붙은 session이 없는지를 `#{S:...}`로 검사한다. 이 조건식은 3.8·3.5a·3.4·3.3a에서 같은 값으로 평가됐다.
+
+자체 tmux 3.8 서버의 두 PTY client와 실제 팝업에서 확인한 8개 항목:
+
+| 항목 | 결과 |
+|---|---|
+| `attach -f active-pane`은 오류 없이 받지만 `client_flags`에 없음 | 확인 |
+| 두 client가 보는 같은 window의 다른 pane | 보류, 두 client의 입력 대상 그대로 |
+| 아무도 보지 않는 window의 pane | 호출자만 view로 이동, 물리 입력이 그 pane에만 도착, 다른 client는 그대로 |
+| 다른 client가 보는 window의 이미 선택된 pane | 호출자 이동, 다른 client 그대로 |
+| 다른 client가 보는 window의 선택되지 않은 pane | 보류, 공유 선택 그대로 |
+| 경로를 정한 뒤 다른 client가 대상 window로 옴 | native callback이 보류, 그 client가 떠나면 같은 callback으로 이동(대조) |
+| 호출자만 붙은 원본의 같은 window·다른 window | view 없이 직접 이동, 빈 view 정리 |
+| 원본 window 목록과 pane PID·시작 시각 | 유지 |
+
+호출자가 옮긴 window의 공유 선택은 호출자가 고른 pane이 된다. 나중에 그 window로 가는 다른 client는 그 pane에서 시작한다. tmux의 일반 동작이며, 그 시점에 입력 중인 다른 client의 대상은 바뀌지 않는다. 팝업은 3.8에서도 호출 client에만 표시됐다. 3.8에서 새로 생긴 modal pane이 있는 window와 3.7.x는 확인하지 않았다. 기존 probe 9종은 3.5a와 3.4에서 계속 통과했다. tmux 단위 검사 22개도 통과했다. 자체 서버와 fixture를 정리했고 외부 provider 입력·응답은 0/0이다. [원본](tmux-shared-pane-current.json), [버전 요약](tmux-version-matrix-current.json).

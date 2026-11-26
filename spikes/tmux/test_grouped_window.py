@@ -1,7 +1,8 @@
 import hashlib
 import unittest
-from grouped_window_probe import (ViewPending, SessionMissing, create_view, direct_route, navigation_kind, owner_checks,
-                                  require_approved_hooks, session_info, target_path, view_hooks, view_route)
+from grouped_window_probe import (ViewPending, SessionMissing, create_view, direct_route, navigation_kind, owner_checks, pane_mode,
+                                  require_approved_hooks, session_info, shared_pane_shown_elsewhere, target_path, view_hooks,
+                                  view_route)
 
 
 class GroupedWindowScopeTests(unittest.TestCase):
@@ -78,6 +79,55 @@ class GroupedWindowScopeTests(unittest.TestCase):
         self.assertNotIn("switch-client", cross)
         with self.assertRaises(ValueError):
             direct_route(dict(self.caller, session="$2"), "$1", self.target, "single_window")
+
+
+class SharedPaneTests(unittest.TestCase):
+    """tmux 3.8 removed the active-pane client flag; moves are allowed only where no other client is affected."""
+
+    def setUp(self):
+        self.caller = {"pid": 42, "created": "123", "session": "$1", "session_name": "source", "flags": "attached,focused"}
+        self.target = {"window": "@7", "pane": "%8", "pid": 99}
+        self.owner = {"original": "$1", "view": "$2", "group": "source", "marker": "a" * 32}
+
+    def version(self, value):
+        return lambda *arguments: value + "\n"
+
+    def test_mode_follows_client_flag_then_server_version(self):
+        self.assertEqual("client", pane_mode(self.version("3.5a"), dict(self.caller, flags="attached,active-pane")))
+        for value in ("3.8", "3.8a", "next-3.9", "4.0"):
+            self.assertEqual("shared", pane_mode(self.version(value), self.caller))
+        for value in ("3.7c", "3.5a", "3.3a"):
+            with self.assertRaisesRegex(ValueError, "calling_client_independent_pane_flag_missing"):
+                pane_mode(self.version(value), self.caller)
+        with self.assertRaisesRegex(ValueError, "tmux_version_unknown"):
+            pane_mode(self.version("master"), self.caller)
+
+    def test_shared_callbacks_recheck_other_viewers_instead_of_client_flag(self):
+        shown = ("#{||:#{==:#{pane_active},1},#{==:#{S:#{?#{&&:#{==:#{window_id},@7},#{e|>:#{session_attached},"
+                 "#{?#{==:#{session_id},$1},1,0}}},x,}},}}")
+        for command in (direct_route(self.caller, "$1", self.target, "same_window", "shared"),
+                        direct_route(self.caller, "$1", self.target, "single_window", "shared"),
+                        view_route(self.caller, self.owner, self.target, "shared")):
+            self.assertIn(shown, command)
+            self.assertNotIn("active-pane", command)
+        self.assertIn("session_id},$2},1,0", view_route(dict(self.caller, session="$2", session_name="wmux-view-a"),
+                                                      self.owner, self.target, "shared"))
+        self.assertIn("active-pane", direct_route(self.caller, "$1", self.target, "same_window"))
+        with self.assertRaisesRegex(ValueError, "pane_mode_unknown"):
+            direct_route(self.caller, "$1", self.target, "same_window", "other")
+
+    def fake(self, active, rows):
+        def tmux(*arguments):
+            if arguments[0] == "display-message":
+                self.assertEqual("$1:@7.%8", arguments[3])
+                return active + "\n"
+            return rows
+        return tmux
+
+    def test_preflight_holds_only_when_another_client_shows_target_window_and_pane_would_change(self):
+        self.assertFalse(shared_pane_shown_elsewhere(self.fake("0", "42|@7\n43|@9\n"), 42, "$1", self.target))
+        self.assertTrue(shared_pane_shown_elsewhere(self.fake("0", "42|@9\n43|@7\n"), 42, "$1", self.target))
+        self.assertFalse(shared_pane_shown_elsewhere(self.fake("1", "42|@9\n43|@7\n"), 42, "$1", self.target))
 
 
 class ViewHookApprovalTests(unittest.TestCase):
