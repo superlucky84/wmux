@@ -1,8 +1,8 @@
 import hashlib
 import unittest
-from grouped_window_probe import (ViewPending, SessionMissing, create_view, direct_route, navigation_kind, owner_checks, pane_mode,
-                                  require_approved_hooks, session_info, shared_pane_shown_elsewhere, target_path, view_hooks,
-                                  view_route)
+from grouped_window_probe import (ViewPending, SessionMissing, create_view, direct_route, modal_check, modal_pane_blocks,
+                                  navigation_kind, owner_checks, pane_mode, require_approved_hooks, session_info,
+                                  shared_pane_shown_elsewhere, target_path, view_hooks, view_route)
 
 
 class GroupedWindowScopeTests(unittest.TestCase):
@@ -128,6 +128,36 @@ class SharedPaneTests(unittest.TestCase):
         self.assertFalse(shared_pane_shown_elsewhere(self.fake("0", "42|@7\n43|@9\n"), 42, "$1", self.target))
         self.assertTrue(shared_pane_shown_elsewhere(self.fake("0", "42|@9\n43|@7\n"), 42, "$1", self.target))
         self.assertFalse(shared_pane_shown_elsewhere(self.fake("1", "42|@9\n43|@7\n"), 42, "$1", self.target))
+
+
+class ModalPaneTests(unittest.TestCase):
+    """tmux 3.8 ignores select-pane to any other pane while the window has a modal pane, without an error."""
+
+    def setUp(self):
+        self.caller = {"pid": 42, "created": "123", "session": "$1", "session_name": "source"}
+        self.target = {"window": "@7", "pane": "%8", "pid": 99}
+        self.owner = {"original": "$1", "view": "$2", "group": "source", "marker": "a" * 32}
+
+    def test_every_callback_rechecks_the_modal_pane_in_both_modes(self):
+        check = "#{||:#{==:#{window_modal_pane},},#{==:#{window_modal_pane},%8}}"
+        self.assertEqual(check, modal_check(self.target))
+        for mode in ("client", "shared"):
+            for command in (direct_route(self.caller, "$1", self.target, "same_window", mode),
+                            direct_route(self.caller, "$1", self.target, "single_window", mode),
+                            view_route(self.caller, self.owner, self.target, mode)):
+                self.assertIn(check, command)
+        with self.assertRaises(ValueError):
+            modal_check(dict(self.target, pane="%8}},1}"))
+
+    def test_preflight_holds_only_for_another_pane_of_a_window_with_a_modal_pane(self):
+        def fake(modal):
+            def tmux(*arguments):
+                self.assertEqual(("display-message", "-p", "-t", "$1:@7.%8", "#{window_modal_pane}"), arguments)
+                return modal + "\n"
+            return tmux
+        self.assertFalse(modal_pane_blocks(fake(""), "$1", self.target))
+        self.assertFalse(modal_pane_blocks(fake("%8"), "$1", self.target))
+        self.assertTrue(modal_pane_blocks(fake("%9"), "$1", self.target))
 
 
 class ViewHookApprovalTests(unittest.TestCase):

@@ -197,6 +197,20 @@ def shared_pane_shown_elsewhere(tmux, caller_pid, session, target):
                (line.split("|", 1) for line in tmux("list-clients", "-F", "#{client_pid}|#{window_id}").splitlines()))
 
 
+def modal_check(target):
+    """tmux 3.8 modal pane: while a window has one, select-pane to any other pane is ignored without an error.
+
+    Older versions do not know the variable and expand it to empty, so the same check holds on every version.
+    """
+    pane = checked_id(target["pane"], "%")
+    return "#{||:#{==:#{window_modal_pane},},#{==:#{window_modal_pane}," + pane + "}}"
+
+
+def modal_pane_blocks(tmux, session, target):
+    modal = tmux("display-message", "-p", "-t", target_path(session, target), "#{window_modal_pane}").strip()
+    return modal not in ("", target["pane"])
+
+
 def pane_check(caller, target, mode):
     if mode == "client":
         return "#{m:*active-pane*,#{client_flags}}"
@@ -241,7 +255,7 @@ def direct_route(caller, original, target, kind, mode="client"):
               "#{==:#{client_created}," + caller["created"] + "}",
               "#{==:#{client_session}," + caller["session_name"] + "}", pane_check(caller, target, mode),
               "#{==:#{window_id}," + target["window"] + "}", "#{==:#{pane_pid}," + str(target["pid"]) + "}",
-              "#{==:#{pane_dead},0}"]
+              "#{==:#{pane_dead},0}", modal_check(target)]
     action = "select-pane -t " + shlex.quote(full)
     if kind == "same_window":
         checks.append("#{==:#{window_active},1}")
@@ -276,7 +290,8 @@ def view_route(caller, owner, target, mode="client"):
         "#{==:#{client_created}," + caller["created"] + "}", "#{==:#{client_session}," + caller["session_name"] + "}",
         pane_check(caller, target, mode), "#{==:#{session_attached}," +
         ("1" if caller["session"] == owner["view"] else "0") + "}",
-        "#{==:#{window_id}," + target["window"] + "}", "#{==:#{pane_pid}," + str(target["pid"]) + "}", "#{==:#{pane_dead},0}"]
+        "#{==:#{window_id}," + target["window"] + "}", "#{==:#{pane_pid}," + str(target["pid"]) + "}", "#{==:#{pane_dead},0}",
+        modal_check(target)]
     if caller["session"] == owner["original"]:
         # The view is only needed while another client stays on the original. Without it, leaving the
         # original could also let destroy-unattached remove that session, so hold the move.
@@ -369,6 +384,8 @@ def launch(directory, caller_pid, session, window, pane):
             current = clients(tmux).get(caller_pid)
             if not current or any(current[field] != caller[field] for field in ("pid", "name", "created", "session")):
                 raise ValueError("calling_client_changed")
+            if modal_pane_blocks(tmux, manifest["original"], target):
+                raise ValueError("target_window_has_modal_pane")
             if mode == "shared" and shared_pane_shown_elsewhere(tmux, caller_pid, manifest["original"], target):
                 raise ValueError("shared_pane_target_window_shown_by_other_client")
             approved = manifest.get("approved_view_hooks", [])
@@ -631,6 +648,10 @@ def main():
             tmux("bind-key", "r", "source-file", str(directory / "direct-guard.conf"))
             other, other_fd = attach(original, "ignore-size")
             wait(lambda: len(clients(tmux)) == 2, "other_client_did_not_reattach")
+            # tmux 3.4/3.5a can lose a prefix key sent right after another client attaches; let both settle.
+            time.sleep(1)
+            fresh_context(other, other_fd)
+            fresh_context(caller, caller_fd)
             path = directory / ("context-" + str(caller.pid) + ".json")
             before = json.loads(path.read_text())["observed_ns"]
             os.write(caller_fd, b"\x02r")
@@ -738,6 +759,9 @@ def main():
             tmux("bind-key", "r", "source-file", str(directory / "guard.conf"))
             foreign2, foreign2_fd = attach(owner["view"], "ignore-size")
             wait(lambda: len(clients(tmux)) == 3, "native_guard_foreign_client_missing")
+            time.sleep(1)
+            fresh_context(foreign2, foreign2_fd)
+            fresh_context(caller, caller_fd)
             path = directory / ("context-" + str(caller.pid) + ".json")
             before = json.loads(path.read_text())["observed_ns"]
             os.write(caller_fd, b"\x02r")

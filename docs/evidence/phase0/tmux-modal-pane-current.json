@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "status": "tmux_floating_modal_pane_targets_verified",
+  "checks": {
+    "floating_pane_target_moves_caller_only": {
+      "route_kind": "create_view",
+      "pane_mode": "shared"
+    },
+    "select_pane_to_other_pane_is_ignored_without_error": {
+      "exit_code": 0,
+      "window_selection_stayed_on_modal_pane": true
+    },
+    "other_pane_of_modal_window_held_before_route": true,
+    "modal_pane_itself_moves_caller_only": true,
+    "native_callback_rechecks_modal_pane_after_preflight": {
+      "held_while_modal_open": true,
+      "moves_once_closed": true
+    },
+    "panes_and_processes_preserved": true
+  },
+  "model_calls": 0,
+  "provider_submissions": 0,
+  "isolated_server": true,
+  "user_configuration_changed": false,
+  "product_implemented": false,
+  "tmux_version": "tmux 3.8",
+  "binary_sha256": "53e508ea9c433e357897d722d29504d94960c6134665c25ac5442c15fdd02ac5",
+  "source_sha256": {
+    "modal_pane_probe.py": "764154de0407f1e99bd8ef3ebdd222aa3027f1c23fd6513c7d33b7eafa06faf1",
+    "grouped_window_probe.py": "ef4a87c5e5d69b206d1f511d40ec616c9c393dc5f70663e15f161e9b9fcbdf4c"
+  },
+  "server_version": "3.8",
+  "pane_mode": "shared",
+  "fixture_server_stopped": true,
+  "owned_clients_stopped": true,
+  "temporary_root_removed": true
+}

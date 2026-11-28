@@ -1,7 +1,7 @@
 # wmux 구현 계획
 
-- 상태: Phase 0 진행 중. 실행 가능한 진단·프로토콜·UI 실증 코드를 작성하며, 후속 제품 구현 단계는 미착수다. 실제 검증 결과와 미실행 항목을 구분해 기록한다.
-- 갱신일 2026-11-25
+- 상태: Phase 0 완료(2026-11-28). Phase 1 이후 제품 구현 단계는 미착수이며, 진입은 사용자 결정에 따른다. 실제 검증 결과와 미실행 항목을 구분해 기록한다.
+- 갱신일 2026-11-28
 - 기준 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [수동 검증](MANUAL_TEST_CHECKLIST.md)
 - 스택과 서비스별 연동 가능성은 Phase 0의 검증 항목이다. 이후 후보 코드 경로는 선정 결과에 따라 갱신한다.
 
@@ -14,8 +14,9 @@
 - CLI 도움말·문서 확인은 기존 대화 연결이나 전달 성공의 증거가 아니다.
 - 실제 검증은 별도 테스트용 프로젝트·세션에서 수행한다. 기존 사용 세션을 임의로 초대·중단하거나 설정을 덮어쓰지 않는다.
 - 단계 완료 후 리뷰 여부와 다음 단계 진행은 사용자 의사에 따른다. 이 계획의 작성은 구현 또는 외부 배포를 시작했다는 의미가 아니다.
+- 2026-11-28 사용자 결정: 사용자가 직접 해야 하는 확인은 모두 Phase 8에서 한다. 실제 Ghostty 입력기·물리 마우스·macOS 일반 클립보드·실제 사용 환경의 tmux 설정과 키 변경이 여기에 해당한다. Phase 0~7의 종료 조건은 자동 검사와 격리 실증으로 판정하고, 남은 사용자 확인은 Phase 8의 "사용자 직접 확인" 목록으로 옮긴다. 자동 검사나 격리 실증을 사용자 확인의 합격으로 쓰지 않는다.
 
-## Phase 0 — 기술·UX·기존 세션 연동 실증: 진행 중
+## Phase 0 — 기술·UX·기존 세션 연동 실증: 완료(2026-11-28)
 
 Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-14, RQ-15, RQ-21, RQ-22, RQ-23, RQ-24, RQ-26, RQ-36, RQ-43, RQ-44, IC-01, IC-02, IC-03, IC-05, IC-12, IC-15, IC-16, DC-44, DC-45, DC-46, M-01, M-02, M-04, M-07, M-13, M-17, M-18, M-19, M-30, M-31, M-33, M-34, RQ-34, RQ-35, IC-09, M-10, DC-16, RQ-37, M-09, RQ-05, RQ-06, RQ-29
 
@@ -86,10 +87,10 @@ Codex 부분 완료(2026-11-13): 첫 실행은 실제 shell 5개로 참여/해�
 
 2026-11-15 hooks 부분 완료: native/config 11개·단위 42개 통과. 전역 신뢰 변경 없이 정확한 key/hash의 요청별 신뢰와 미신뢰/변경된 정의의 실행 차단·재검토·설정 보존/제거/재적용을 확인했다. 새 ephemeral thread 10개에서 SessionStart 완료 16개·prompt 차단 10개, 로컬 `GET /v1/models` 11개·추론 요청 0개를 대조했다. CLI 0.167.2의 별도 app-server와 HTTP 서버/프로젝트 설정/임시 경로를 정리했고 공유 daemon 0.169.0을 보존했다. 초기 4개 runtime 미관측과 guarded HTTP 경로 미기록은 unverified로 유지한다. 서버 중단 후 최종 파일/잔여물 부재와 과거 자체 PID 6개 부재를 확인하고, 현재 endpoint를 새로 고정한 마지막 실행만 최종 근거로 사용했다. [실행](evidence/phase0/codex-hooks-runtime-current.json), [후속 대조](evidence/phase0/codex-hooks-summary-current.json).
 
-- [ ] 자체 Codex/Antigravity TUI의 실제 로컬 명령 경로와 최소 command-child 메타데이터를 모델 입력 없이 확인한다.
-- [ ] 확인한 provider별 근거를 참여·해제/재참여·실제 native 대화 전환 뒤 오래된 요청 차단과 연결한다. 근거가 부족한 경로는 미검증으로 보존한다.
-- [ ] hooks 설치/신뢰/적용 시점과 기존 설정 보존·제거/재적용의 가능한 경로를 구분해 기록한다.
-- [ ] 최소 입력 집계·바이너리/소스·자체 자원 정리와 단위 검사·문서/인계 상태를 동기화한다. Phase 0은 계속 진행하며 Phase 1에는 진입하지 않는다.
+- [x] 자체 Codex/Antigravity TUI의 실제 로컬 명령 경로와 최소 command-child 메타데이터를 모델 입력 없이 확인한다. 2026-11-28 Phase 0 종료 판정: Codex는 0.167.2의 실제 shell 자식에서 thread ID·daemon 계보·cwd를 모델 입력 없이 확인했다. Antigravity는 command-child의 CID·trajectory 결합을 확인했지만 진단 입력 1개를 썼고, 모델 없는 `!` shell 경로에는 필요한 필드가 없었다. Antigravity의 모델 없는 기존 TUI 결합은 Phase 2로 옮겼다.
+- [x] 확인한 provider별 근거를 참여·해제/재참여·실제 native 대화 전환 뒤 오래된 요청 차단과 연결한다. 근거가 부족한 경로는 미검증으로 보존한다. 2026-11-28 Phase 0 종료 판정: Claude(`/clear`·명시 재개)와 Codex(`/new`)는 실제 대화 전환 뒤 이전 결합 거절을 확인했다. Antigravity는 자체 CID 명시 재개까지 확인했고, 두 native 대화를 구별한 실증은 Phase 2로 옮겼다.
+- [x] hooks 설치/신뢰/적용 시점과 기존 설정 보존·제거/재적용의 가능한 경로를 구분해 기록한다. 2026-11-28 Phase 0 종료 판정: Claude의 실행 중 적용·제거, Codex 0.167.2의 요청별 신뢰와 0.169.0의 project 신뢰 쓰기 거절, Antigravity의 cold 활성·비활성과 live 반영 실패를 RESULTS와 DESIGN 5.4·5.9절에 구분해 기록했다. 제품 설치기는 Phase 2·6에서 구현한다.
+- [x] 최소 입력 집계·바이너리/소스·자체 자원 정리와 단위 검사·문서/인계 상태를 동기화한다. 2026-11-28 Phase 0 종료 때 문서 네 종과 인계 상태를 동기화했다. 누적 provider 입력·답변은 54/47에서 바뀌지 않았다.
 
 2026-11-16 Antigravity 재개: 사용자 계속 요청으로 HEAD `e7a7530`·`main...origin/main`·clean 상태에서 시작했다. 저장된 ctx의 미푸시 두 커밋 기록과 달리 현재 원격 추적 브랜치는 HEAD와 같다. 캐시 1.5.1의 기존 공식 archive SHA512와 실행 파일 SHA256을 대조했고 잔여 `wmux-agy-*` 임시 경로/프로젝트 fixture는 없다. 공식 `!` 로컬 명령·`/clear`부터 자체 TUI에서 확인한다. 모델 prompt를 추가하지 않으며 연결 필드 부재/미관측은 미검증으로 유지한다. 기존 사용자 설정과 원본 근거를 보존하고 Phase 1·formal review·다중 에이전트는 시작하지 않는다.
 
@@ -172,22 +173,22 @@ runtime 부분 완료: 최종 native 4개·참여 단위 61개가 통과했다. 
 pane 참여 결과: Claude 2.1.311의 정확한 PID registry와 Codex CLI/공유 daemon 0.167.1의 자체 `/status`에서 CLI 생성 대화 ID 두 개를 구별했다. Antigravity 1.5.1은 실제 명령 자식의 환경/RPC CID를 같은 실행 pane에 결합했다. 공통 검증은 잘못된 관제탑/세션·제외/재가입 세대·native 조회 중 가입 변경·실제 pane respawn/동일 socket 경로 서버 교체를 검사한다. 총 38개(13/13/12)와 단위/회귀 51개(참여 14·Antigravity 34·popup 3)를 통과했다. Claude/Codex 모델 입력 0개·Antigravity 진단 입력/답변 1개씩이며 누적 입력/답변은 54개/47개다. 실제 자원/설정 정리와 바이너리 전후 해시를 확인했다. 가입 상태와 native ID 변조는 fixture 범위이며 제품 registry/참여 명령·설정 UX는 미구현이다. [통합 근거](evidence/phase0/pane-participation-summary-current.json), [실증 기록](evidence/phase0/RESULTS.md).
 
 - [x] 설치 버전·CLI 인터페이스·실제 테스트 환경과 지원 기능 표를 기록한다. 미실증 기능을 확인된 것으로 표시하지 않는다.
-- [ ] Go 도구와 TUI 후보의 한글 입력·붙여넣기·스크롤·포커스·좁은 pane 동작을 비교 검증한다.
+- [x] Go 도구와 TUI 후보의 한글 입력·붙여넣기·스크롤·포커스·좁은 pane 동작을 비교 검증한다. 2026-11-28 IC-03 조건부 확정으로 Phase 0 범위를 닫았다. 실제 입력기 확인은 Phase 8에서 한다.
   - [x] 2026-11-09 실제 커서 전환·공통 렌더의 좌표 결합·입력창 높이 확보·긴 자동 줄바꿈 resize의 viewport 갱신을 구현했다. 6개 크기/3개 입력 18조합·placeholder·목록/포커스 이탈 중 resize와 복귀·좁은 화면 상태 식별을 포함해 TUI 17개 자동 검사/race/vet/build를 통과했다. `tui-real-cursor-home.json` 참조.
-  - [ ] 수정한 `./bin/wmux-tui`의 한글 조합 중 표시를 Ghostty에서 확인한다(M-13). 실제 입력기 조합은 자동 검사로 판정하지 않는다. 사용자가 확인 예정이라고 답했으며 실제 결과는 대기 중이다.
-- [ ] 합성 관제탑별 소속 세션 목록 레이어의 열기·접기·검색·선택 의도·취소를 실증한다(RQ-44, IC-16). 데모에서는 실제 관제탑·pane·전송 대상을 바꾸지 않는다. 전역 tmux 바인딩과 실제 이동의 합격은 별도다.
+  - Phase 8로 옮김(2026-11-28 사용자 결정): Ghostty의 한글 조합 중 표시 확인(M-13). 실제 입력기 조합은 자동 검사로 판정하지 않는다.
+- [x] 합성 관제탑별 소속 세션 목록 레이어의 열기·접기·검색·선택 의도·취소를 실증한다(RQ-44, IC-16). 데모에서는 실제 관제탑·pane·전송 대상을 바꾸지 않는다. 전역 tmux 바인딩과 실제 이동의 합격은 별도다. 2026-11-28 Phase 0 종료 판정: 아래 합성 실증과 tmux 3.4~3.8 이동 후보로 Phase 0 범위를 닫았다. 실제 조회 연결은 Phase 3, 실제 입력기 확인은 Phase 8에서 한다.
   - [x] F3/--picker 데모, 그룹별 소속·검색·접기·선택 미리보기·빈 탑·대상 소실·초안과 포커스 보존·좁은 화면 자동 검사, 80×24 PTY에서 세션 선택 미리보기와 정상 종료를 확인했다. 실제 입력기·제품 라우팅은 남았다.
   - [x] spikes/tmux의 별도 3.5a 서버·같은 window의 두 PTY client에서 실제 팝업·호출 client 한정 세션 이동/탑 복귀와 물리 입력 대상을 확인했다. 취소/왕복/리사이즈의 한글 초안·커서 보존, 같은 pane ID/새 PID 거절·active-pane 부재 차단·caller 연결 종료의 무전환을 통과했다. switch-client -c는 공통 pane을 바꿔 실패했으며 원래 키 대기열의 source-file/select-pane으로 보강했다. 전역 제품 키·다른 tmux 버전/window/session·실제 소속/가입 세대는 별도다.
   - [x] 2026-11-06 grouped 후보: 처음부터 그룹이 없는 원본에 호출 client 전용 session을 첫 유효 선택에서만 만들고 다른 window 이동·탑 복귀·원문 초안/편집 위치·두 client 실제 입력을 확인했다. 대상 PID/소유 표식/필수 flag/다른 client 부착 거절·native 최종 client 수 검사·빈 view 정리·원본 소실 시 마지막 pane 참조 보존도 통과했다. 기본안/기본 수명은 후속 사용자 결정으로 확정했다. 실제 제품 적용·기존 다중 session group·사용자 설정·다른 버전은 별도다.
   - [x] 2026-11-06 확정 추천안: 같은 window/단독 client 무생성·다른 client가 있는 window 이동만 view 생성·단독 이동 직전 부착 차단·caller 사용 중 재사용·caller 원본 복귀 후 빈 view 정리/재생성·원본 소실 보존을 별도 3.5a 서버에서 확인했다. 자동 검사 9개/관측 16개·서버/client 정리 true·모델 0회. `tmux-conditional-navigation-current.json` 참조. 제품 daemon/설치와 Phase 1은 미착수다.
 
-- [ ] Codex의 기존 thread 결합·대기열·이벤트와 메인 실행 후보를 검증한다. 초기 실행은 사용 한도로 차단됐고, 집 PC에서 입력 보강 후 격리 대기열 실증을 통과했다. 공유 daemon의 기존 pane 대응·메인 구조화 명령은 남았다.
+- [x] Codex의 기존 thread 결합·대기열·이벤트와 메인 실행 후보를 검증한다. 초기 실행은 사용 한도로 차단됐고, 집 PC에서 입력 보강 후 격리 대기열 실증을 통과했다. 공유 daemon의 기존 pane 대응·메인 구조화 명령은 남았다. 2026-11-28 Phase 0 종료 판정: 공유 daemon 0.167.1의 pane 초대와 메인 계획 반환(code_mode_host 알림 포함)을 이후 확인했다. 사용 중인 TUI의 queued ID 재관측·멱등성·상태 경합은 Phase 2로 옮겼다.
   - 2026-11-04 집 PC 재실행: 사용 한도는 회복했지만 첫 turn이 저장되지 않았다. 빠른 합성 키 입력이 TUI에 실제 제출됐는지 확인하도록 실증 입력을 bracketed paste와 composer 표시 확인으로 보강한다. 화면 원문·계정 정보는 증거에 저장하지 않는다.
   - [x] 보강 후 격리 서버에서 결합·초안 보존·초안 원문 제출·대기열 clientId/답변 결합·진행 중 turn 이후 순서 검증 통과. 모델 호출 5회, thread 보관 완료. 공유 daemon의 기존 세션·pane 대응은 남았다.
   - [x] `probe codex-shared`에서 기존 daemon을 유지한 채 같은 cwd의 테스트 TUI 두 개를 pane ID·PID·시작 시각과 명시적 대화 ID로 결합한다. 확인한 fixture thread만 RPC·이벤트·승인 응답 범위에 넣고, 대기열의 정확한 대상과 다른 fixture의 무변경을 확인한다. /status의 단일 Session 필드와 원본 turn·cwd 대조로 통과했다. 모델 호출 3회, 테스트 thread 2개 보관, 공유 daemon 유지. 임의 사용자 pane의 자동 결합은 미구현이다.
 
 이전 작업의 시작 상태(90eaaa2 저장 전): HEAD 3a655e8, 이전 턴의 문서·목록 데모·Codex 입력 보강·증거 16개 파일이 미커밋 상태다. 기존 변경을 유지하면서 공유 실증과 관측 클라이언트 범위 검사만 추가한다.
-- [ ] Claude의 기존 대화 식별·hooks 적용 시점·관측·안전한 전달·메인 스트림을 검증한다.
+- [x] Claude의 기존 대화 식별·hooks 적용 시점·관측·안전한 전달·메인 스트림을 검증한다. 2026-11-28 Phase 0 종료 판정: 아래 확인 범위로 닫고, 남은 두 항목은 Phase 2·4로 옮겼다.
   - [x] 모델 호출 없이 격리 TUI fixture의 명시적 session ID·pane PID와 해당 PID의 Claude registry만 대조해 peerProtocol 소켓 제공 여부를 확인한다. 신뢰·로그인 차단은 별도로 기록하고 키 파일·기존 사용자 대화는 읽지 않는다.
   - [x] 2026-11-05 사용자 승인 후 테스트 폴더만 Claude에서 신뢰했다. 터미널 fixture의 registry PID/sessionId/cwd와 peerProtocol 1·소켓·idle을 모델 0회로 확인했다.
   - [x] Python 표준 라이브러리 기반 `spikes/claude/probe.py`에서 직접 입력 → idle·답변 → 미제출 한글 초안 → 로컬 peer 소켓 전달 → transcript의 입력·답변·idle·초안 비병합을 확인한다. 키는 메모리에서만 쓰고 전송 후 불명 상태를 자동 재시도하지 않는다.
@@ -195,34 +196,34 @@ pane 참여 결과: Claude 2.1.311의 정확한 PID registry와 Codex CLI/공유
   - [x] `hooks_probe.py`로 SessionStart·UserPromptSubmit·Stop과 원본 입력 UUID/답변 ID를 2개 입력으로 대조했다. `--settings` 파일 수정은 실행 중 반영되지 않았고, 프로젝트 설정 watcher는 ConfigChange 후 변경 hook을 적용했다(추가 모델 0회).
   - [x] 권한 대기와 질문은 모두 native `waiting`이며 tool 이름·이벤트를 함께 봐야 한다. 권한 Esc 취소에는 오류 tool_result와 Stop 부재가 남았다. Read 실패에는 PostToolUseFailure 뒤 Stop/end_turn이 발생했다. 각 fixture 입력 1개이며 오류 결과를 업무 성공으로 승격하지 않는다.
   - [x] 실패 fixture에서 user형 tool_result를 새 사용자 지시로 오인하는 답변 결합 결함을 수정했다. 실제 기록 재생과 7개 Python 검사로 검증했다. 다른 입력·알 수 없는 도구 ID·혼합 메시지는 건너뛰지 않는다.
-  - [ ] cron 발화/복구·일반 논리적 업무 완료와 일반 권한/도구 조합은 남았다. 정확한 true 일회 승인 조합은 아래 후속 제한 판정을 따른다. 권한 waiting에서 peer를 보낸 뒤 자체 Esc 취소한 결과는 아래 최신 인계를 따른다. 질문 대기 중 전달의 별도 turn 보장은 아래 제한 판정을 따른다.
+  - Phase 2·4로 옮김(2026-11-28): cron 발화/복구·일반 논리적 업무 완료와 일반 권한/도구 조합. 정확한 true 일회 승인 조합은 아래 후속 제한 판정을 따른다. 권한 waiting에서 peer를 보낸 뒤 자체 Esc 취소한 결과는 아래 최신 인계를 따른다. 질문 대기 중 전달의 별도 turn 보장은 아래 제한 판정을 따른다.
   - [x] 배경 fixture 입력 1개에서 Stop/end_turn 뒤에도 shell task가 running임을 확인했다. 즉시 transcript 조회의 경합을 보강하고 기존 기록 재생으로 native backgroundTaskId·입력·답변·Stop을 결합했다. TUI와 자체 child를 정리했으며 모델 재호출은 하지 않았다.
   - [x] 자체 loopback HTTP 400·더미 key의 print fixture에서 Stop/StopFailure 없이 native result의 subtype=success/is_error=true·종료 코드 1을 확인했다. 실계정/실제 모델 추론 0이며 headless 실패 판정만 검증했다.
   - [x] 자체 loopback HTTP 400의 TUI에서 native isApiErrorMessage/apiErrorStatus=400·원본 입력/첨부 parent 연결·StopFailure의 답변 해시·idle을 확인했다. Stop은 없고 실제 계정/모델 추론은 0이다.
   - [x] 파일 신호로 자체 배경 작업을 종료한 뒤 completed task ID·자동 알림 입력 UUID·후속 답변/Stop·배경 목록 0을 확인했다. 수동 입력 1개와 자동 후속 turn 1개를 구분한다.
   - [x] 일반 native hooks 구성의 peerProtocol 1을 모델 0회로 사전 확인했다. 질문 waiting 중 next 메시지 1개는 질문을 유지했지만 해소 뒤 queued_command 첨부로 흡수됐고 독립 peer user/답변이 없었다. 기존 기록 재생으로 msg_id·native delivery ID·흡수 이유·원래 질문 답변/Stop을 대조했다. 해당 상태는 자동 전달 자격이 없다.
-  - [ ] cron 발화/복구·일반 도구/권한 조합·일반 업무 완료 전체와 상태 경합의 보류/복구는 남았다. 권한 Esc 취소와 true 일회 승인 결과는 서로 구분한다.
+  - Phase 2·4로 옮김(2026-11-28): cron 발화/복구·일반 도구/권한 조합·일반 업무 완료 전체와 상태 경합의 보류/복구. 권한 Esc 취소와 true 일회 승인 결과는 서로 구분한다.
   - [x] 8032696 이후 정확한 foreground `/usr/bin/true` 첫 요청만 일회 승인하는 추가 실증을 수행했다. 도구는 성공했지만 peer가 현재 turn에 흡수돼 원본 예상 답변과 독립 peer turn이 없었다. 원본 부모 관계에 연결된 peer 답변/Stop을 모델 0회 재생으로 확인했다. waiting은 계속 보류하며 입력 2개·종료 답변 1개·재전송 0·TUI/서버 종료/PID 소멸을 확인했다. 자동 검사 20개와 실행 flag 차단 4개 통과. `claude-permission-approval-current.json`, `claude-permission-approval-bound-current.json` 참조.
   - [x] 5e64cb6 이후 idle/working probe의 공통 쓰기 helper와 실제 합성 Unix socket에서 상태/대상 재검사·쓰기 전 차단·마지막 관측 뒤 waiting 전환·EOF/시간 초과/예상 밖 응답의 경계 7개를 검증했다. 최종 관측 뒤 waiting으로 바뀌면 frame이 도착해 재검사만으로 원자적 전송을 보장할 수 없었다. native 조건부 전송과 제품 영속 복구는 미검증이며 모델/provider 제출 0·thread/socket/directory 정리 true다. `claude-peer-write-races-current.json` 참조.
   - [x] 828cf12 이후 실제 2.1.311에서 고정된 이틀 뒤 cron 하나를 생성하고 그 native ID만 즉시 삭제했다. 두 입력/답변·도구 결과/PostToolUse·Stop의 예약 개수 1→0을 결합했고 원본 업무 완료로 승격하지 않았다. 모델 0회 재생/기록 변조 거절과 후속 PID 소멸을 확인했다. 실제 발화/복구·제품 엔진은 별도다. `claude-cron-stop-initial-current.json`, `claude-cron-stop-bound-current.json` 참조.
-- [ ] Antigravity의 기존 대화 결합·종료·백그라운드 작업·안전한 전달·메인 스트림을 검증한다.
+- [x] Antigravity의 기존 대화 결합·종료·백그라운드 작업·안전한 전달·메인 스트림을 검증한다. 2026-11-28 Phase 0 종료 판정: 아래 확인 범위로 닫고, 남은 항목은 Phase 2로 옮겼다.
   - [x] 공식 manifest의 1.5.0 macOS ARM64 archive와 추출 바이너리를 SHA512로 대조해 `.cache/antigravity/agy`에 준비했다. 버전·도움말·모델 6개·빈 stream-json 초기화·`/usage`를 모델 0회로 확인했다. native install·shell 설정 변경은 하지 않았다.
   - [x] 44945bf 이후 캐시 1.5.1의 공개 version/help와 명령 13개를 감사했다. 인증 상태 전용 root는 없었고 임의 인증 조회/프롬프트를 실행하지 않았다. 공유 메타데이터 runner의 process-only update opt-out·명령 allowlist·archive/전후 해시를 확인했다. 호스트 모델 목록 6개와 sandbox 실패를 구분하며 인증은 unknown이다. 자동 검사 15개·모델/provider 입력 0회. `antigravity-auth-interface-current.json`, `antigravity-metadata-optout-current.json` 참조.
   - [x] strict headless에서 `gemini-3.8-flash-low`의 고정 JSON 계획을 1개 입력으로 확인했다. 모델 목록 조회만으로 로그인 준비를 확정하지 않는다.
   - [x] 사용자 승인 후 정확한 테스트 폴더만 TUI에서 신뢰했다. 자체 PID의 리스너 2개를 확인했지만 일반 TUI의 인증값 없는 RPC는 401이었다. 자체 CSRF를 넣은 별도 서버의 빈 registry는 조회됐으나 실제 TUI 입력 경로는 확인하지 못했다. 이 준비·차단 확인은 모델 0회·전달 0회다.
-  - [ ] 임의 사용자 TUI의 참여 UX·일반 업무 완료/백그라운드/권한/질문/실패와 상태 경합은 남았다. 아래의 같은 TUI 전달·순서 실증과 구분하며 내부 flag의 별도 서버를 기존 TUI 결합 성공으로 처리하지 않는다.
+  - Phase 2로 옮김(2026-11-28): 임의 사용자 TUI의 참여 UX·일반 업무 완료/백그라운드/권한/질문/실패와 상태 경합. 아래의 같은 TUI 전달·순서 실증과 구분하며 내부 flag의 별도 서버를 기존 TUI 결합 성공으로 처리하지 않는다.
   - [x] 자체 프로젝트 hook의 SessionStart·PreInvocation 차단·Stop을 같은 대화 ID/부모 PID로 결합했다(모델 0회). run_command 자식에는 로컬 주소/CSRF/agentapi가 있었고, 자체 TUI 소유 포트에서 그 대화의 GetCascadeTrajectory HTTP 200을 확인했다. hook 자식의 필드 부재와 구분한다.
   - [x] 메모리 전용 bridge에서 native helper의 도움말/prefix를 대조하고 메시지 1회·한글 초안 보존/비병합·원문 Enter 제출을 입력 3개로 확인했다. 같은 대화의 step 0→3, 4→5(system message), 6→7과 idle을 결합했다. worker/TUI 정리·hooks 원복 완료. 임의 pane 참여·상태 조합·구조화 dispatch ID/idempotency는 남았다.
   - [x] --during-work의 입력 4개에서 전송 직전 RUNNING·원래 숫자 1~400 전체 답변 step 4→5·별도 system message 답변 6→7·한글 초안 원문 8→9를 확인했다. bootstrap에서 응답/수정본 중복으로 중단한 입력 1개는 자체 종료 DB/descriptor 재생으로 원인을 확인했다. 답변 결합은 plannerResponse.response로 고정했고 상태가 바뀌면 전송 전 차단한다. 두 실행의 worker/TUI 정리·hooks 복원도 확인했다.
   - [x] 2026-11-09 bootstrap 실패 이유 구분·private readiness·충돌/교체 경로 보존·worker 회수를 모델 없이 검증했다. Python 3.9.6 단위 19개·실제 bootstrap IPC 13개·기존 전송 장애 8개 통과, 모든 자체 worker/서버 정리 확인. native hook 전체·임의 pane 가입/영속 복구는 남았다. `antigravity-bridge-bootstrap-home.json`, `antigravity-bridge-faults-home.json` 참조.
   - [x] 2026-11-11 현재 PC의 캐시 1.5.1에서 strict bootstrap 명령 1회·private readiness·native peer·한글 초안 원문 제출의 입력/답변 3개씩을 확인했다. raw 보고서는 종료 판독 RuntimeError로 unverified를 유지하며 실제 TUI/worker 부재·hook 복원은 후속 모델 0개 검사로 확인했다. 종료 관측 경합을 별도로 재현/수정했고 자동 34개를 통과했다. 실제 당시 오류 분기는 미기록이다. `antigravity-native-integration-current.json`, `antigravity-native-integration-postflight-current.json` 참조.
-- [ ] 원래 CLI에서 입력 중인 상태와 관제 지시가 겹칠 때 원문과 대화 맥락이 보존되는지 확인한다.
-- [ ] 완료·응답 종료·질문·권한 요청·실패를 구분하고 마지막 답변을 원본 작업에 결합할 수 있는지 검증한다.
-- [ ] 구조화된 메인 명령 반환과 provider별 모델 선택·인증 경로를 검증한다. 서비스별 로그인 상태 확인 명령의 로그인·미로그인 출력과 종료 코드, Antigravity의 간접 확인 가능 여부를 모델 호출 없이 확인한다(설계 10.1절).
+- [x] 원래 CLI에서 입력 중인 상태와 관제 지시가 겹칠 때 원문과 대화 맥락이 보존되는지 확인한다. 2026-11-28 Phase 0 종료 판정: 세 서비스 모두 자체 fixture의 idle·도구 없는 작업 중에 한글 초안 보존과 비병합·원문 제출을 확인했다. 질문·권한 대기에서는 Claude가 입력을 현재 turn에 흡수해 자동 전달을 보류한다(DESIGN 5.8·5.9절). raw tmux 입력은 충돌을 막지 못해 자동 전달에 쓰지 않는다. 사용 중인 TUI의 통합 확인은 Phase 2와 Phase 8에서 한다.
+- [x] 완료·응답 종료·질문·권한 요청·실패를 구분하고 마지막 답변을 원본 작업에 결합할 수 있는지 검증한다. 2026-11-28 Phase 0 종료 판정: 응답 종료·질문·권한·실패·배경 상태의 구분과 답변 결합을 서비스별 자체 fixture에서, 완료 계약 73개와 사용자 완료 확인 33개를 자체 SQLite에서 확인했다. 응답 종료는 업무 완료가 아니며, 일반 업무 완료의 근거는 Phase 2(서비스별)와 Phase 4(조건부 규칙)로 옮겼다.
+- [x] 구조화된 메인 명령 반환과 provider별 모델 선택·인증 경로를 검증한다. 서비스별 로그인 상태 확인 명령의 로그인·미로그인 출력과 종료 코드, Antigravity의 간접 확인 가능 여부를 모델 호출 없이 확인한다(설계 10.1절). 2026-11-28 Phase 0 종료 판정: 세 서비스의 고정 계획 반환과 Codex·Claude의 로그인·미로그인 종료 코드를 확인했다. Antigravity에는 인증 상태 전용 명령이 없어 로그인 판정은 불명이다. 남은 항목은 Phase 4로 옮겼다.
   - [x] `spikes/planner/`의 고정 가상 ID/실행/조건 JSON Schema에서 Claude·Antigravity 각 1개 입력이 계획 검증·일반 도구 실행 0으로 통과했다. Codex는 2개 입력 모두 계획 반환은 통과했으나 native error item이 있어 전체 경로는 미검증이다. 두 번째 입력에서 오류 이벤트를 도구로 잘못 집계한 진단 코드를 수정했고 추가 모델 재호출은 하지 않았다.
   - [x] 추가 Codex 진단 입력 1개로 native error가 비활성화한 code_mode_host의 고정 제한 알림임을 확인했다. 정확한 알림 해시·실제 비활성 구성·도구 사용 0·유효한 계획을 재생해 현재 구성의 계획 반환을 통과로 판정했다. 다른 native 오류·구성은 계속 차단한다.
   - [x] `spikes/auth/`로 실제 호스트의 Codex·Claude 로그인(종료 코드 0)과 격리된 미로그인(종료 코드 1)을 모델 0회로 확인했다. 실제 logout·인증 파일 읽기·CODEX_HOME 변경은 하지 않았다. 제한된 sandbox의 자격 접근 실패와 호스트 계정 상태를 구분한다.
-  - [ ] 실제 등록 ID·사용자 위임·모호한 지시·모델 선택 UI와 적대적 도구 제한, 로그인/미로그인 전 조합은 남았다.
+  - Phase 4로 옮김(2026-11-28): 실제 등록 ID·사용자 위임·모호한 지시·모델 선택 UI와 적대적 도구 제한, 로그인/미로그인 전 조합.
 
 현재 구현·검증:
 
@@ -239,6 +240,27 @@ pane 참여 결과: Claude 2.1.311의 정확한 PID registry와 Codex CLI/공유
 기준 검증: 합성 이벤트만으로 추측하지 않고 테스트 세션에서 식별·전달·원래 입력·완료 근거를 관측한다. 사용한 입력과 기대 결과를 반복 가능한 형태로 기록한다. 실사용 대화·인증값은 증거 파일에 넣지 않는다.
 
 종료 조건: IC-03을 확정하거나 대체 후보를 기록하고, 세 서비스별 지원·미지원·불명 기능과 자동 전송 자격을 제시한다. raw tmux 입력만으로 입력 충돌을 보장할 수 없는 경우 성공으로 처리하지 않는다. 필수 요구를 충족할 경로가 없으면 대안과 영향을 정리하고 해당 연동을 전제로 한 구현에 진입하지 않는다.
+
+Phase 0 종료 판정(2026-11-28). 사용자가 남은 결정을 모두 권장안으로 정한 뒤 Phase 0을 닫았다. IC-03은 조건부 확정했다. 세 서비스의 확인·미지원·불명과 자동 전달 자격(세 서비스 모두 기존 TUI 자동 전달 보류)은 [DESIGN 5.9절](DESIGN.md#59-phase-0-종료-판정)에 정리했다. 그 절에 관문을 넘지 못할 때의 대안과 영향도 적었다. 자동 전달을 전제로 한 구현은 Phase 2의 서비스별 관문을 통과한 뒤에만 켠다. 남은 검증은 Phase 2(서비스 관문), Phase 4(메인 위임·로그인 조합), Phase 8(사용자 직접 확인)로 옮겼다. 누적 provider 입력·답변은 54/47이다.
+
+Files: Git 기준 `dd0b97c`(Phase 0 진입 전, 문서만 있던 상태)부터 2026-11-28 작업 트리까지 373개(추가 372, 수정 1). 전체 목록은 `git diff --name-status dd0b97c <Phase 0 종료 커밋>`으로 확인한다.
+
+```text
+M  docs/REQUIREMENTS.md
+A  docs/DESIGN.md, docs/IMPLEMENT.md, docs/MANUAL_TEST_CHECKLIST.md
+A  docs/evidence/phase0/            231 (RESULTS.md와 근거 JSON·JSONL·텍스트)
+A  .gitignore, Makefile, README.md, go.mod, package.json
+A  cmd/wmux/                          2
+A  internal/probe/                   14
+A  spikes/antigravity/               15
+A  spikes/auth/                       2
+A  spikes/claude/                    20
+A  spikes/participation/             45
+A  spikes/planner/                    2
+A  spikes/store/                      7
+A  spikes/tmux/                      19
+A  spikes/tui/                        7
+```
 
 ## Phase 1 — 관제 실행부·저장·통신 계약: 미착수
 
@@ -270,6 +292,10 @@ Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-14, RQ-15, RQ-16, RQ-17, RQ-19, RQ-29, RQ-3
 - [ ] 명시한 tmux 서버에서 최소 메타데이터로 초대 후보를 찾는다.
 - [ ] 관제에서 초대하는 흐름과 기존 pane에서 참여하는 흐름을 구현한다.
 - [ ] Codex, Claude, Antigravity 순서로 연결·이벤트·응답 읽기·전달 기능을 구현하고 각각 증거를 기록한다.
+- [ ] Phase 0에서 옮긴 서비스별 관문(2026-11-28). 그 시점의 CLI 버전에서 [DESIGN 5.9절](DESIGN.md#59-phase-0-종료-판정)의 "불명"과 5.8절의 해제 조건을 검증한다. 통과 전까지 그 서비스의 기존 TUI 자동 전달은 꺼 둔다.
+  - [ ] Codex: 사용 중인 TUI에서 원래 시도와 queued ID의 재관측, 입력·초안·상태 경합, 멱등성, 일반 업무 완료.
+  - [ ] Claude: 일반 재개 복구, 허용 상태의 독립 전달과 상태 경합 보류, cron 발화/복구, 일반 도구·권한 조합, 일반 업무 완료.
+  - [ ] Antigravity: 모델 없는 기존 TUI 인증 결합, 두 native 대화의 구별, 구조화 dispatch ID와 재접속 접수, 임의 TUI 참여 UX, 업무 완료·백그라운드·권한·질문·실패와 상태 경합, 로그인 판정.
 - [ ] provider·프로젝트 루트·배치를 지정한 새 세션 실행과 중복 실행 없는 등록 복구를 구현한다.
 - [ ] 제외와 작업 중단·재개·재시작을 구분하고 지원 불가 기능을 표시한다.
 - [ ] 기존 설정을 보존하는 초기 설정·연동 진단을 제공한다. 서비스별 로그인 상태를 구분하고 미로그인 대상의 초대·새 세션 실행·자동 전달을 막는다(RQ-43).
@@ -293,7 +319,7 @@ Refs: RQ-01, RQ-04, RQ-06, RQ-07, RQ-18, RQ-19, RQ-20, RQ-26, RQ-27, RQ-28, RQ-3
 - [ ] 관제탑 → 소속 세션 목록 레이어를 실제 조회에 연결하고, 탑 선택·pane 이동·취소를 구분한다. 안정된 ID·가입 세대를 재검사하고 탑별 초안과 검색·접기 상태를 보존한다(RQ-44, IC-16, M-34).
 - [ ] 완료·질문·권한 알림과 진단 화면을 연결한다. 로그인 필요·사용 한도 소진 상태와 조치 안내를 표시한다.
 
-기준 검증: 상태 갱신 중 편집 값·커서·스크롤이 유지되는지, 사라진 대상에 지시가 잘못 전달되지 않는지 검증한다. 한글 조합과 실제 붙여넣기·키 전달은 실제 터미널·tmux에서 수동 검증한다.
+기준 검증: 상태 갱신 중 편집 값·커서·스크롤이 유지되는지, 사라진 대상에 지시가 잘못 전달되지 않는지 검증한다. 한글 조합과 실제 붙여넣기·키 전달은 이 Phase에서 자동 검사와 격리 PTY로 확인하고, 실제 터미널의 사용자 수동 검증은 Phase 8에서 한다.
 
 종료 조건: 사용자가 원래 CLI와 관제 UI를 오가며 직접 지시·수동 중계를 할 수 있다. QG 항목은 실제 관측 근거로 판정한다.
 
@@ -310,6 +336,7 @@ Refs: RQ-05, RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-36, RQ-43, IC-02, IC-06, IC-1
 - [ ] 실제 등록 ID·오류를 받은 뒤 등록·실행 상태를 표시한다.
 - [ ] 현재 작업 완료와 마지막 답변 결합, 규칙 수정·취소와 전달 내역을 연결한다.
 - [ ] 메인 AI 사용 불가 시 직접 조작과 기존 규칙 감시·전달을 유지한다.
+- [ ] Phase 0에서 옮김(2026-11-28): 실제 등록 ID·사용자 위임·모호한 지시·모델 선택 UI와 적대적 도구 제한, 로그인/미로그인 전 조합, 조건부 규칙에 쓸 일반 업무 완료 근거, Claude cron 발화/복구.
 
 기준 검증: 모호한 대상·없는 작업·상충한 조건·형식이 잘못된 계획·위조한 사용자 출처·중복 도구 요청을 다룬다. 모델이 보낸 성공 문장만으로 등록·전달 상태가 바뀌지 않아야 한다.
 
@@ -383,6 +410,12 @@ Refs: RQ-01, RQ-02, RQ-03, RQ-04, RQ-05, RQ-06, RQ-07, RQ-08, RQ-09, RQ-10, RQ-1
 - [ ] 실제 터미널과 tmux에서 입력·스크롤·팝업·사이드바·알림을 확인한다.
 - [ ] 여러 관제탑과 같은 별칭·프로젝트의 세션을 두고 목록 호출·그룹 탐색·전환·취소·대상 소실·다중 tmux 클라이언트를 확인한다(RQ-44, M-34).
 - [ ] 수동 체크리스트의 첫 버전 항목에 버전·증거·판정을 기록한다.
+- [ ] 사용자 직접 확인(2026-11-28 사용자 결정으로 앞 Phase에서 옮겼다. 앞 Phase에서 새로 생기는 사용자 확인도 여기에 모은다).
+  - [ ] M-13: 제품 TUI의 Ghostty 한글 조합 중 표시(ㅎ→하→한)가 편집 위치에 바로 보이고, 여러 줄·줄 중간 편집·창 크기 변경·목록 왕복 뒤에도 같다. 실제 Ghostty 창의 물리 마우스 드래그와 휠도 확인한다.
+  - [ ] M-15: 실제 Ghostty와 tmux에서 복사한 테스트 텍스트가 macOS 일반 클립보드에 원문 그대로 들어간다. 테스트용 텍스트를 준비해 확인한다.
+  - [ ] M-34: 실제 Ghostty에서 관제탑 목록 호출·검색·접기·왕복과 탑별 초안 복원, 그룹·hook 보류·허용 화면, tmux 3.8 보류 안내를 확인한다.
+  - [ ] 개발자 환경의 호출 키 변경: `~/.tmux.conf.local`을 백업하고 사용자 승인을 받은 뒤 ccmux를 `prefix + F12`로 옮기고 wmux가 `prefix + C-p`를 쓴다.
+  - [ ] 사용자가 실제로 쓰는 tmux 버전과 설정(`detach-on-destroy`, `destroy-unattached`, hook)에서 목록 호출·이동·view 정리를 확인한다.
 
 기준 검증: 각 서비스의 필수 전달·기존 대화 보존·직접 입력 병행은 모두 실제로 확인한다. 조합은 위험도가 높은 경계를 우선하되 한 서비스의 합격으로 다른 서비스의 합격을 대신하지 않는다.
 
@@ -419,9 +452,12 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- Phase 0 종료(2026-11-28). 남은 Phase 0 체크 항목에 처리 내용을 적고 닫았다. 서비스별 판정은 [DESIGN 5.9절](DESIGN.md#59-phase-0-종료-판정)에 있고, 남은 검증은 Phase 2·4·8 목록으로 옮겼다. `Files:` 블록은 Phase 0 절 끝에 있다. Phase 1 진입, 리뷰, 커밋은 사용자 결정에 따른다.
+- 남은 결정 일괄 채택(2026-11-28). 사용자가 남은 결정 14개를 모두 권장안으로 정했다. DC-13은 macOS와 로컬 tmux 3.4 이상, DC-17·DC-43은 첫 버전 제외다. DC-46의 나머지는 3.8 보류 안내, view에 들어온 client의 보류와 주기 정리, 팝업 안 보류·허용 화면, 설정 화면의 허용 목록, `/` 검색·접힘 저장·고정 정렬·첫 선택 위치다. IC-03은 조건부 확정, IC-15는 지금의 자동 전달 보류를 Phase 0 판정으로 두고 Phase 2에서 다시 판정한다. 사용자 직접 확인은 모두 Phase 8로 옮겼다. 구현은 제품 단계에서 한다.
+- tmux 3.6b·3.7c와 3.8 modal pane(2026-11-28). 결정 2번에 따라 두 계열의 마지막 판과 modal pane을 확인했다. 3.7.x의 `list-keys` 단일 조회 회귀로 호출 키 점유를 구별할 수 없어 테이블 전체 목록으로 바꿨다. 3.8 modal pane이 있는 window의 다른 pane으로 가는 이동은 오류 없이 무시되므로, 경로를 만들기 전과 native callback에서 보류한다. 3.4·3.5a에서 다른 client가 붙은 직후 prefix 키가 사라지는 fixture 타이밍 문제도 고쳤다(HEAD 코드에서도 재현). 바뀐 코드로 3.8·3.7c·3.6b·3.5a·3.4에서 probe 11종을 다시 실행했고, tmux 단위 검사 28개가 통과했다. [실증 기록](evidence/phase0/RESULTS.md#tmux-36b37c와-38-modal-pane--2026-11-28), [버전 요약](evidence/phase0/tmux-version-matrix-current.json).
 - tmux 버전 호환성(2026-11-26). 3.8·3.4·3.3a를 임시 폴더에 빌드해 DC-46 probe 9종을 실행했다. 3.4는 모두 통과했다. 3.3a는 일부 옵션 값이 없고 로컬 빌드의 서버가 비정상 종료했다. Homebrew 현재 버전 3.8은 `active-pane` flag를 제거했다. [요약](evidence/phase0/tmux-version-matrix-current.json).
 - tmux 3.8 공유 선택 정책(2026-11-26). 사용자 결정 B에 따라 3.8 이상에서는 대상 pane이 이미 선택돼 있거나 대상 window를 보는 다른 client가 없을 때만 이동하고 그 밖에는 보류한다. 후보에 넣고 3.8 서버의 실제 팝업으로 8개 항목을 확인했다. 기존 probe 9종은 3.5a와 3.4에서 계속 통과했다. 3.8에서는 옵션 probe 2종도 통과했고, 다른 client가 보는 window로 옮기는 기존 probe 3종은 의도한 보류에서 멈췄다. 3.7.x와 modal pane은 확인하지 않았다. [검증 결과](evidence/phase0/tmux-shared-pane-current.json).
-- 최종 확인으로 미룬 것(2026-11-26 사용자 요청). 개발자 환경의 ccmux 키를 `prefix + F12`로 옮기는 실제 설정 변경과 M-13·M-15의 사용자 직접 확인은 완성 뒤 최종 확인 때 한다. 그 전에는 사용자 설정 파일을 바꾸지 않는다.
+- 사용자 직접 확인은 Phase 8로(2026-11-28 사용자 결정). 2026-11-26에 최종 확인으로 미룬 개발자 환경 키 변경과 M-13·M-15 확인을 포함해, 사용자가 직접 해야 하는 확인은 모두 Phase 8의 "사용자 직접 확인" 목록에서 한다. 그 전에는 사용자 설정 파일을 바꾸지 않는다.
 - view와 `detach-on-destroy`(2026-11-26). 다른 사용자 session이 없어질 때 `off`, `no-detached`, `next`에서는 그 client가 wmux view로 옮겨졌다. 후보는 그동안 호출자의 이동을 보류하고 view를 보존했으며, 그 client가 떠난 뒤 정리했다. 현재 사용자 환경은 기본값 `on`이라 해당이 없다. 후보 코드는 바꾸지 않았다. [검증 결과](evidence/phase0/tmux-view-detach-on-destroy-current.json), [첫 fixture 기록](evidence/phase0/tmux-view-detach-on-destroy-initial-current.json).
 - DC-46 초안 수명 결정(2026-11-26). 관제탑 입력창의 초안 글과 커서를 관제탑별 0600 파일에 저장해 재시작 뒤 복원 표시와 함께 보여 준다. 자동 제출은 없고, 제출·비움·관제탑 삭제 때 지운다. 구현과 검증은 제품 단계에서 한다.
 - DC-46 호출 키 결정(2026-11-26). 제품 기본 키는 `prefix + F12`이고, 사용자가 이미 쓰이는 키도 확인을 받아 고를 수 있다. 설정 파일에 적힌 키는 교체할 줄을 안내만 하고, 빈 키는 실행 중 등록한 뒤 다시 읽어 확인한다. 개발자 환경에서는 ccmux를 `prefix + F12`로 옮기고 wmux가 `prefix + C-p`를 쓴다. 실제 사용자 설정 파일은 바꾸지 않았고, 사용자 요청에 따라 최종 확인 때 바꾼다. 설치 화면과 등록·해제 구현은 제품 단계에서 한다.
@@ -523,5 +559,5 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 - 저장/계획 유지: modernc.org/sqlite의 CGo 비활성 합성 DB 5개 검사와 두 대상 cross compile, 세 provider의 고정 가상 계획 반환 근거를 유지한다. Codex는 정확한 code_mode_host 비활성 알림/구성/해시만 예상 제한으로 분류한다. 실제 저장 스키마·migration·등록/위임·공유/예약 실행은 후속 제품 단계다.
 - 입력 집계는 확인 provider 입력 54개/종료 답변 47개다. 이전 native 통합 3개/3개에 이어 이번 Antigravity 진단 1개/1개를 추가했다. Claude/Codex pane 참여·Antigravity 가입 검사 자체·정리/회귀에는 모델 입력이 없다. `resume-input-ledger-current.json`에 각 범위와 추가 peer 0개·재전송 0개를 기록했다. 내부 HTTP 모델 요청 수는 측정하지 않았다. 기존 접수 불명 전송 1개는 제외한다.
 - 이번 자동 검사는 실제 자체 pane 38개와 단위/회귀 51개(참여 14·Antigravity 34·popup 3)다. 최종 소스 해시·38개 예상 이유·정리/바이너리·입력 집계를 통합 JSON으로 대조했다. Python 9개의 3.9 문법·JSON 8개·로컬 문서 링크 275개·문서 ID 165개/참조·whitespace도 확인했다. 자세한 근거는 RESULTS에 기록했다. 이전 등록 실패 6개·대화 결합 9개·bootstrap IPC 13개·장애 8개·TUI 17개/race/vet/build·Claude 29개·cron/Ghostty·tmux/루트/store의 근거도 유지한다.
-- 다음 작업. M-13에서 수정본 Ghostty로 실제 한글 조합 중 표시와 마우스 조작을 확인한다. 자체 PTY의 tmux 드래그 복사·휠 결과는 위 실증 기록을 따른다. M-15의 macOS 클립보드 복사는 테스트용 텍스트가 준비된 실제 세션에서 확인한다. IC-15의 실제 통합 검증은 5.8절의 서비스별 관문에 한정한다. Phase 0 종료 후 중단 조건을 유지한다.
-- 미결: IC-03 전체 기술/UX·IC-13 private 배포·IC-15 출시 자격·DC-46 호출 키 설치 구현(키 정책은 2026-11-26 확정)/탑별 편집 상태 저장 구현(수명은 2026-11-26 확정). 현재 합성 fixture와 일부 사용자 확인을 요구 44개·시나리오 25개·수동 검증 34개 전체 합격으로 표시하지 않는다.
+- 다음 작업. Phase 0은 2026-11-28에 닫았다. 사용자가 정하면 Phase 1(관제 실행부·저장·통신 계약)을 가짜 provider로 시작한다. 그 전에 커밋과 ctxbin 인계 여부를 사용자에게 확인한다. M-13·M-15의 실제 Ghostty 확인은 Phase 8에서 한다. 자체 PTY의 tmux 드래그 복사·휠 결과는 위 실증 기록을 따른다.
+- 미결: IC-13 private 배포(Phase 6)·서비스별 자동 전달 자격(Phase 2에서 재판정)·DC-46 구현(호출 키 설치, 탑별 초안 저장, 보류·허용 화면, 허용 목록, 검색·접기 저장. 정책은 2026-11-26·2026-11-28 확정). IC-03은 2026-11-28 조건부 확정, IC-15는 같은 날 Phase 0 판정으로 확정했다. 현재 합성 fixture와 일부 사용자 확인을 요구 44개·시나리오 25개·수동 검증 34개 전체 합격으로 표시하지 않는다.

@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import time
 
 from popup_probe import tmux_for
 from tui_history_probe import attached_client, pid_absent, wait_for
@@ -21,13 +22,48 @@ def query(socket, *args):
                           capture_output=True, text=True, timeout=5)
 
 
-def slot(socket, table, key):
+def table_bindings(socket, table):
+    """Every binding of one table as {key: normalized line}, or None when the listing cannot be trusted.
+
+    A per-key query cannot be used to tell bound from free: tmux 3.7.x sends a single match to the client status
+    line instead of stdout and exits 0 for an unbound key, so both look like empty output. The full table is
+    printed on every checked version. An empty listing is indeterminate too, because 3.7.x also sends a table
+    with exactly one binding to the status line.
+    """
+    result = query(socket, "list-keys", "-T", table)
+    if result.returncode != 0 or result.stderr.strip():
+        return None
+    bindings = {}
+    for line in result.stdout.splitlines():
+        fields = line.split()
+        if not fields:
+            continue
+        index = fields.index("-T") if fields[0] == "bind-key" and "-T" in fields else -1
+        if index < 0 or index + 2 >= len(fields) or fields[index + 1] != table or fields[index + 2] in bindings:
+            return None
+        # Column padding differs between versions (3.8 prints two spaces), so compare normalized lines.
+        bindings[fields[index + 2]] = " ".join(fields)
+    return bindings or None
+
+
+def key_name_valid(socket, table, key):
+    """tmux itself parses the key name; only the error text is trusted here, never the (version-dependent) output."""
     result = query(socket, "list-keys", "-T", table, key)
-    if result.returncode == 0 and result.stdout.strip():
-        return "occupied"
-    if result.returncode == 1 and result.stderr.strip() == f"unknown key: {key}":
-        return "unbound"
-    return "indeterminate"
+    return result.returncode == 0 or (result.returncode == 1 and result.stderr.strip() == f"unknown key: {key}")
+
+
+def binding_line(socket, table, key):
+    if not key_name_valid(socket, table, key):
+        return None
+    bindings = table_bindings(socket, table)
+    return None if bindings is None else bindings.get(key, "")
+
+
+def slot(socket, table, key):
+    line = binding_line(socket, table, key)
+    if line is None:
+        return "indeterminate"
+    return "occupied" if line else "unbound"
 
 
 def current_slots(report):
@@ -68,7 +104,7 @@ def private_slots(root, binary, report):
         pids.append(int(destination.strip()))
         tmux("set-option", "-t", "fixture", "status", "off")
         tmux("set-option", "-t", "fixture", "prefix", "C-a")
-        default = query(socket, "list-keys", "-T", "prefix", "p").stdout
+        default = binding_line(socket, "prefix", "p") or ""
         observed = {key: slot(socket, "prefix", key) for key in ("p", "M-p", "P", CANDIDATE)}
         if (observed != {"p": "occupied", "M-p": "occupied", "P": "unbound", CANDIDATE: "unbound"}
                 or "previous-window" not in default):
@@ -80,7 +116,7 @@ def private_slots(root, binary, report):
         checks["invalid_key_and_missing_table_are_indeterminate"] = True
 
         tmux("bind-key", "-T", "root", CANDIDATE, "display-message", "owned root binding")
-        root_binding = query(socket, "list-keys", "-T", "root", CANDIDATE).stdout
+        root_binding = binding_line(socket, "root", CANDIDATE) or ""
         if slot(socket, "root", CANDIDATE) != "occupied" or slot(socket, "prefix", CANDIDATE) != "unbound":
             raise ValueError("root_binding_confused_with_prefix_slot")
         checks["root_and_prefix_bindings_are_distinct"] = True
@@ -107,6 +143,8 @@ def private_slots(root, binary, report):
                     pass
                 return "합성 대상".encode() in frame
 
+            # tmux 3.4/3.5a can lose a prefix key sent right after the client attaches; let it settle first.
+            time.sleep(1)
             os.write(master, b"\x01\x1b[24~")  # C-a, then xterm F12.
             wait_for(popup_ready, "alternate_key_did_not_open_popup")
             os.write(master, b"\x1b")
@@ -127,8 +165,8 @@ def private_slots(root, binary, report):
             auth_window = window_index()
             os.write(master, b"\x01p")
             wait_for(lambda: window_index() != auth_window, "default_key_did_not_select_previous_window")
-            if (query(socket, "list-keys", "-T", "prefix", "p").stdout != default
-                    or query(socket, "list-keys", "-T", "root", CANDIDATE).stdout != root_binding):
+            if (binding_line(socket, "prefix", "p") != default
+                    or binding_line(socket, "root", CANDIDATE) != root_binding):
                 raise ValueError("unrelated_binding_changed")
             checks["default_previous_window_stays_functional"] = True
     finally:

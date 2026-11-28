@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "status": "unverified",
+  "observed_on": "2026-11-28",
+  "tmux_version": "tmux 3.7c",
+  "note": "run with the unchanged candidate before the full-table key lookup; both probes stopped because every slot read as indeterminate (never as free)",
+  "reports": {
+    "popup_key_probe": {
+      "schema_version": 1,
+      "status": "unverified",
+      "provider_submissions": 0,
+      "tmux_version": "tmux 3.7c",
+      "checks": {},
+      "fixture_pids": [
+        22938,
+        22939,
+        22941
+      ],
+      "fixture_prefix": "C-a",
+      "candidate": "F12",
+      "binary_sha256": "53e508ea9c433e357897d722d29504d94960c6134665c25ac5442c15fdd02ac5",
+      "source_sha256": "da5e629128ada05678ddaac187f38d84be8341794f5bb5f6ce6652d49ec38f56",
+      "temporary_root": "/private/tmp/wmux-popup-key-21alu6dd",
+      "reason": "default_slot_results_unexpected",
+      "temporary_root_removed": true,
+      "fixture_processes_absent": true
+    },
+    "popup_key_race_probe": {
+      "schema_version": 1,
+      "status": "unverified",
+      "tmux_version": "tmux 3.7c",
+      "candidate": "F12",
+      "source_sha256": "8648ceb72b37fc6db995d54468981ecaf2ae9dc058b234ccb963b4b27e776c60",
+      "provider_submissions": 0,
+      "checks": {},
+      "fixture_pids": [
+        23003,
+        23004
+      ],
+      "temporary_root": "/private/tmp/wmux-key-race-ki_kbf6r",
+      "reason": "expected_binding_not_observed",
+      "temporary_root_removed": true,
+      "fixture_processes_absent": true
+    }
+  }
+}

@@ -1,7 +1,7 @@
 # Phase 0 실증 기록
 
-- 일자: 2026-11-04~09
-- 상태: 진행 중. 자동 전달·기존 네이티브 대화 연결·업무 완료 판정의 제품 합격은 아직 없다.
+- 일자: 2026-11-04~28
+- 상태: Phase 0 종료(2026-11-28, 판정은 [설계 5.9절](../../DESIGN.md#59-phase-0-종료-판정)). 자동 전달·기존 네이티브 대화 연결·업무 완료 판정의 제품 합격은 아직 없다.
 - 범위: Go 진단 CLI·Bubble Tea TUI, 세 provider의 격리 fixture·상태/전달 관측, 별도 tmux popup·SQLite driver 실증. 제품 자동화 구현은 포함하지 않는다.
 - 이전 완료 입력: 격리 Codex 5개 + 공유 daemon 3개 + Claude peer 2개 + Claude 확장 5개 = 15개. 이번 재개 후 hooks 2개 + 권한/Read 실패/질문 각 1개 + Claude/Antigravity 계획 각 1개 + Codex 계획 2개 = 9개 fixture 입력을 추가했다. 총 24개 중 이번 권한 취소·질문 대기는 최종 답변 종료 없이 정리했고, 나머지 22개는 답변 종료를 관측했다. 이는 CLI 입력/turn 기준이며 내부 HTTP 모델 요청 수는 아니다. 초기 다른 PC와 paste 보강 전의 미제출 시도, 모델 0회 검사는 별도다. 사용 중인 대화에는 지시·중단하지 않았고 공유 daemon을 재시작·종료하지 않았다.
 - 사용자 설정 변경: 다른 PC에 이어, 집 PC에서도 사용자 확인·승인 아래 `~/.codex/config.toml`에 테스트 폴더 `/Users/superlucky84/project/wmux/.cache/phase0-codex/proj`의 신뢰 항목 1개만 추가했다. 이 PC에 없던 Go 1.27.3을 Homebrew로 설치하고 고정된 TUI 모듈 의존성을 받았다.
@@ -1557,3 +1557,61 @@ GitHub release 파일로 tmux 3.8(Homebrew 현재 stable), 3.4, 3.3a를 세션 �
 | 원본 window 목록과 pane PID·시작 시각 | 유지 |
 
 호출자가 옮긴 window의 공유 선택은 호출자가 고른 pane이 된다. 나중에 그 window로 가는 다른 client는 그 pane에서 시작한다. tmux의 일반 동작이며, 그 시점에 입력 중인 다른 client의 대상은 바뀌지 않는다. 팝업은 3.8에서도 호출 client에만 표시됐다. 3.8에서 새로 생긴 modal pane이 있는 window와 3.7.x는 확인하지 않았다. 기존 probe 9종은 3.5a와 3.4에서 계속 통과했다. tmux 단위 검사 22개도 통과했다. 자체 서버와 fixture를 정리했고 외부 provider 입력·응답은 0/0이다. [원본](tmux-shared-pane-current.json), [버전 요약](tmux-version-matrix-current.json).
+
+## tmux 3.6b·3.7c와 3.8 modal pane — 2026-11-28
+
+2026-11-28 사용자 결정(권장안)에 따라 3.5a와 3.8 사이 버전과 3.8의 modal pane을 확인했다. GitHub release에는 3.6·3.6a·3.6b·3.7·3.7a·3.7b·3.7c가 있다. 각 계열의 마지막인 3.6b와 3.7c를 세션 임시 폴더에 따로 빌드했고, 3.8과 3.4도 바뀐 후보로 다시 실행했다. 시스템 tmux 3.5a와 사용자 설정은 바꾸지 않았다. 3.3a는 지원 범위(3.4 이상, DC-13) 밖이라 다시 빌드하지 않았다. TUI는 현재 `spikes/tui` 소스를 임시 폴더에 빌드해 썼고 `bin/`은 건드리지 않았다.
+
+**3.7.x의 `list-keys` 회귀.** 바뀌기 전 후보로 3.7c를 실행하니 호출 키 probe 2종이 멈췄다. `list-keys -T 테이블 키`가 일치한 바인딩 하나를 client 상태줄로 보내서 명령줄에서는 아무것도 출력되지 않았다. 바인딩이 없을 때도 "unknown key" 오류 없이 종료 코드 0이었다. 그래서 키 하나씩 조회해서는 점유된 키와 빈 키를 구별할 수 없다. 이전 후보는 두 경우를 모두 조회 불가로 분류해 빈 키로 잘못 보지는 않았지만, 이대로는 3.7.x에서 호출 키를 설치할 수 없다. 테이블 전체 목록(`list-keys -T 테이블`)은 정상이었다. 3.6b와 3.8에서는 단일 조회도 정상이다. [3.7c 첫 실행](tmux-key-lookup-3.7c-initial-current.json).
+
+- 후보(`popup_key_probe.py`)는 키 이름만 단일 조회로 검사한다. tmux가 돌려준 `invalid key` 오류만 믿고 출력은 보지 않는다. 점유 여부는 테이블 전체 목록에서 읽는다. 목록이 비었거나(3.7.x는 바인딩이 하나뿐인 테이블도 상태줄로 보낸다) 형식이 다르거나 오류가 있으면 조회 불가로 본다. 3.8은 열 사이 공백이 달라서 바인딩 문장은 공백을 정리해 비교한다.
+- 이 방식으로 3.6b·3.7c·3.8에서 `p`·`M-p` 점유, `P`·`F12` 빈 키, 잘못된 키 이름과 없는 테이블의 조회 불가가 같게 나왔다.
+
+**3.7의 floating pane.** 3.7부터 layout 위에 뜨는 floating pane(`new-pane`)이 있다. 다른 client가 원본에 있을 때 다른 window의 floating pane으로 옮기면 호출자 전용 view로 호출자만 이동했고, 입력이 그 pane에만 도착했다. 3.7c(client 방식)와 3.8(공유 선택 방식) 모두 같았다.
+
+**3.8의 modal pane.** `new-pane -O`로 연 modal pane은 그 window의 선택이 된다. 열려 있는 동안 그 window의 다른 pane으로의 `select-pane`은 종료 코드 0으로 끝나지만 아무것도 바꾸지 않는다(tmux 3.8 `window_set_active_pane`). 그대로 두면 wmux는 이동했다고 보지만 입력은 modal pane으로 간다. 후보(`grouped_window_probe.py`)에 두 가지를 넣었다.
+
+- 경로를 만들기 전에 대상 window의 `#{window_modal_pane}`을 읽어, 값이 있고 대상이 그 pane이 아니면 `target_window_has_modal_pane`으로 보류한다.
+- native callback에도 같은 조건을 넣었다. 이 변수를 모르는 3.7c 이하에서는 빈 값으로 펼쳐져 조건이 그대로 통과한다. 3.6b·3.5a에서 빈 값을, 3.7c에서 callback 통과를 확인했다.
+
+자체 3.8 서버의 두 PTY client와 실제 팝업에서 확인한 항목:
+
+| 항목 | 결과 |
+|---|---|
+| modal pane이 있는 window의 다른 pane으로 `select-pane` | 종료 코드 0, 선택은 modal pane 그대로 |
+| 그 window의 다른 pane을 목록에서 선택 | 경로를 만들기 전에 보류, 두 client 입력 대상 그대로 |
+| modal pane 자체를 선택 | 호출자만 이동, 입력이 modal pane에 도착 |
+| modal pane이 없을 때 경로를 정한 뒤 modal pane이 열림 | native callback이 보류, 닫힌 뒤 같은 callback으로 이동(대조) |
+| 다른 window의 floating pane 선택 | 호출자만 view로 이동 |
+| 원본 window 목록과 pane PID·시작 시각 | 유지 |
+
+`-K`로 연 modal pane은 prefix 키까지 그 pane으로 보내므로, 그 위에서는 wmux 목록을 열 수 없다. 이것은 사용자가 고른 tmux 동작이며 따로 확인하지 않았다. 첫 probe 실행 두 번은 fixture 오류로 멈췄다. 합성 입력 스크립트(`popup_probe.py --input`)가 A~E 태그만 받는데 다른 태그를 넘겨 그 pane이 바로 끝났다. probe만 고쳤고 후보와 공용 도우미는 바꾸지 않았다. 그 두 기록은 디버깅 중 덮어써서 보존하지 못했다.
+
+**fixture 안정화.** 바뀐 후보로 처음 돌린 매트릭스에서 3.5a와 3.4의 `grouped_window_probe`가 native·direct guard 대기에서 멈췄고, 3.4의 `popup_key_probe`도 팝업을 열지 못했다. 같은 실패가 HEAD 코드(`9c2a846`)에서도 재현돼 이번 변경 때문은 아니었다. tmux 메시지 기록에는 guard 키가 없었고, 호출자 pane에 `r`이 글자로 들어가 있었다. 다른 client가 막 붙은 직후에 보낸 prefix 키가 3.4·3.5a에서 사라진 것이다. 3.6b 이후에서는 나타나지 않았다. 원인은 확정하지 못했다(3.4의 기본 `escape-time`은 500ms, 3.5a 이후는 10ms다). 두 probe에서 client가 붙은 뒤 1초 기다리고, 붙은 client와 호출자가 prefix 왕복을 한 번씩 끝낸 다음 guard 키를 보내도록 고쳤다. 그 뒤 `grouped_window_probe`는 3.5a·3.4에서 각각 3번, `popup_key_probe`는 각각 2번 연속 통과했다. 후보의 이동 판단은 바꾸지 않았다. 제품은 사용자가 직접 누른 키로 동작하므로 이 fixture 문제와는 별개다.
+
+바뀐 후보로 다시 실행한 최종 결과(probe 11종):
+
+| probe | 3.8 | 3.7c | 3.6b | 3.5a | 3.4 |
+|---|---|---|---|---|---|
+| 호출 키 공존 | 통과 | 통과 | 통과 | 통과 | 통과 |
+| 호출 키 변경 경합 | 통과 | 통과 | 통과 | 통과 | 통과 |
+| 조건부 이동 | 공유 선택 보류에서 멈춤 | 통과 | 통과 | 통과 | 통과 |
+| 기존 그룹 경계 | 공유 선택 보류에서 멈춤 | 통과 | 통과 | 통과 | 통과 |
+| 기존 그룹 보조 세션 | 통과 | 통과 | 통과 | 통과 | 통과 |
+| 기존 그룹 합류 | 공유 선택 보류에서 멈춤 | 통과 | 통과 | 통과 | 통과 |
+| `destroy-unattached` | 통과 | 통과 | 통과 | 통과 | 통과 |
+| `detach-on-destroy` | 통과 | 통과 | 통과 | 통과 | 통과 |
+| 관제탑 초안 왕복 | 팝업 전 거절(이전 같은-window 경로) | 통과 | 통과 | 통과 | 통과 |
+| 3.8 공유 선택 (8) | 통과 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 |
+| floating·modal pane | 통과 (6) | 통과 (3) | 해당 없음 | 해당 없음 | 해당 없음 |
+
+3.8에서 멈춘 세 probe는 모두 의도한 보류(`shared_pane_target_window_shown_by_other_client`)에서 멈췄다. 2026-11-26과 같은 결과다. 3.8의 공유 선택 probe는 이번 실행에서 903초가 걸렸다(이전 7초). 결과는 통과였고 대기 중 시간 초과는 없었다. 같은 실행의 다른 probe도 일부 느려져 기기 절전이나 부하로 보이며 원인은 확인하지 않았다. 현재 근거 파일은 3.5a 실행(3.8 전용 probe는 3.8 실행)에서 다시 만들었다.
+
+tmux 단위 검사는 28개가 통과했다(기존 22개, modal 2개, 키 조회 4개). 자체 서버와 fixture를 정리했고 외부 provider 입력·응답은 0/0이다. 3.6·3.6a·3.7·3.7a·3.7b는 따로 실행하지 않았다. [버전 요약](tmux-version-matrix-current.json), [modal pane 결과](tmux-modal-pane-current.json).
+
+```sh
+# 임시 빌드의 tmux를 PATH 앞에 두고 실행한다. 시스템 tmux는 바꾸지 않는다.
+python3 -B spikes/tmux/modal_pane_probe.py --binary <wmux-tui> \
+  --output /tmp/wmux-modal-pane.json
+(cd spikes/tmux && python3 -B -m unittest)
+```

@@ -16,10 +16,10 @@
     "shared_original_moves_only_caller_into_joined_view": true,
     "switching_existing_caller_keeps_other_clients_window_size": {
       "other_clients": [
-        "64550|@0|100x30",
-        "64553|@0|100x30"
+        "9289|@0|100x30",
+        "9291|@0|100x30"
       ],
-      "caller_in_view": "64547|@1|100x30"
+      "caller_in_view": "9287|@1|100x30"
     },
     "joined_view_is_reused_while_caller_uses_it": true,
     "changed_hook_command_holds_reuse_until_confirmed_again": true,
@@ -35,27 +35,27 @@
     "original_group_windows_and_processes_preserved": true
   },
   "fixture_pids": [
-    64520,
-    64521,
-    64525,
-    64529,
-    64547,
-    64550,
-    64553,
-    64891,
-    65177
+    9260,
+    9261,
+    9265,
+    9269,
+    9287,
+    9289,
+    9291,
+    9628,
+    9797
   ],
   "tmux_version": "tmux 3.5a",
-  "binary_sha256": "942b9c25ed387ccfb02e88a89ca9f1d645114efc1037f83f6f0cd94f5d0f62ca",
+  "binary_sha256": "53e508ea9c433e357897d722d29504d94960c6134665c25ac5442c15fdd02ac5",
   "source_sha256": {
     "existing_group_join_probe.py": "a0fac8a16ead9431ef9b216e914ea5073da032ee2bbc1a3dcdd59d400fa57e89",
-    "grouped_window_probe.py": "53842b493f38a74a4729cca8e4dd8aaafdb1aeaba76ec096aee20a030b9ed523"
+    "grouped_window_probe.py": "ef4a87c5e5d69b206d1f511d40ec616c9c393dc5f70663e15f161e9b9fcbdf4c"
   },
   "provider_submissions": 0,
   "user_configuration_changed": false,
   "product_implemented": false,
   "product_policy": "2026-11-26 user decision: existing groups held unless join_existing_tmux_group or allow-once; view hooks need exact command approval",
-  "temporary_root": "/private/tmp/wmux-join-group-504z0de3",
+  "temporary_root": "/private/tmp/wmux-join-group-_8ff06yj",
   "temporary_root_removed": true,
   "fixture_processes_absent": true
 }

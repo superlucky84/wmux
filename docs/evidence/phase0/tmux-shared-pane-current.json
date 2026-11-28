@@ -26,7 +26,7 @@
   "tmux_version": "tmux 3.8",
   "source_sha256": {
     "shared_pane_probe.py": "62d77f802965a6a625469384f574dfdbf35f60c34283aa4eeff170fb58fe7a17",
-    "grouped_window_probe.py": "53842b493f38a74a4729cca8e4dd8aaafdb1aeaba76ec096aee20a030b9ed523"
+    "grouped_window_probe.py": "ef4a87c5e5d69b206d1f511d40ec616c9c393dc5f70663e15f161e9b9fcbdf4c"
   },
   "server_version": "3.8",
   "fixture_server_stopped": true,

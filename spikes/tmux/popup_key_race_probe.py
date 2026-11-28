@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from popup_key_probe import CANDIDATE, query, slot
+from popup_key_probe import CANDIDATE, binding_line, slot
 from popup_probe import private_text, tmux_for
 from tui_history_probe import pid_absent, wait_for
 
@@ -19,10 +19,10 @@ def exercise(root, report):
     checks = report["checks"]
 
     def binding(key):
-        result = query(socket, "list-keys", "-T", "prefix", key)
-        if result.returncode or not result.stdout.strip():
+        line = binding_line(socket, "prefix", key)
+        if not line:
             raise ValueError("expected_binding_not_observed")
-        return result.stdout
+        return line
 
     def config(name, marker):
         path = root / name

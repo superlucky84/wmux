@@ -3,7 +3,7 @@
   "status": "tmux_key_update_races_reproduced",
   "tmux_version": "tmux 3.5a",
   "candidate": "F12",
-  "source_sha256": "8648ceb72b37fc6db995d54468981ecaf2ae9dc058b234ccb963b4b27e776c60",
+  "source_sha256": "8978682e177b887380922dcea894e6cbd284b90ed71e656dead77431d3b04e2b",
   "provider_submissions": 0,
   "checks": {
     "checked_free_slot_became_occupied_under_wait_lock": true,
@@ -13,10 +13,10 @@
     "original_p_binding_preserved": true
   },
   "fixture_pids": [
-    93106,
-    93108
+    7880,
+    7881
   ],
-  "temporary_root": "/private/tmp/wmux-key-race-t4y98s4o",
+  "temporary_root": "/private/tmp/wmux-key-race-fc5e3evx",
   "temporary_root_removed": true,
   "fixture_processes_absent": true
 }
