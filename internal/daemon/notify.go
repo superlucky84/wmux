@@ -1,0 +1,124 @@
+package daemon
+
+import (
+	"context"
+	"encoding/json"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/store"
+	"github.com/superlucky84/wmux/internal/tmux"
+)
+
+// NotifySettings is the notification part of settings.json (DESIGN 11.2, DC-37 recommendation).
+type NotifySettings struct {
+	Enabled bool     `json:"enabled"`
+	Tmux    bool     `json:"tmux"`
+	MacOS   bool     `json:"macos"`
+	Events  []string `json:"events"` // waiting, response, error, unknown
+}
+
+// DefaultNotify is on, through the tower's tmux clients, for every kind.
+var DefaultNotify = NotifySettings{Enabled: true, Tmux: true, Events: []string{"waiting", "response", "error", "unknown"}}
+
+// Notice is one notification. It names the session and what happened, never reply content.
+type Notice struct {
+	ControllerID string `json:"controller_id"`
+	Kind         string `json:"kind"`
+	Text         string `json:"text"`
+}
+
+// Notifier delivers a notice; the default shows it on the tower's tmux clients and, if enabled, as a macOS notice.
+type Notifier func(ctx context.Context, n Notice, s NotifySettings, socket string)
+
+func defaultNotifier(ctx context.Context, n Notice, s NotifySettings, socket string) {
+	if s.Tmux && socket != "" {
+		client := tmux.Client{Socket: socket}
+		if clients, err := client.Clients(ctx); err == nil {
+			for _, c := range clients {
+				client.Run(ctx, "display-message", "-c", c.Name, "-d", "5000", "wmux · "+n.Text)
+			}
+		}
+	}
+	if s.MacOS {
+		script := `display notification "` + strings.ReplaceAll(strings.ReplaceAll(n.Text, `\`, ``), `"`, `'`) + `" with title "wmux"`
+		exec.CommandContext(ctx, "osascript", "-e", script).Run()
+	}
+}
+
+func (d *Daemon) notifySettings() NotifySettings {
+	var file struct {
+		Notifications *NotifySettings `json:"notifications"`
+	}
+	if found, err := store.ReadPrivateJSON(filepath.Join(d.Home, "settings.json"), &file); err != nil || !found || file.Notifications == nil {
+		return DefaultNotify
+	}
+	return *file.Notifications
+}
+
+// notice turns an event into a notice, or reports that it is not one.
+func (d *Daemon) notice(ctx context.Context, e controller.Event) (Notice, bool) {
+	var b struct {
+		Session  controller.SessionRef `json:"session"`
+		Activity controller.Activity   `json:"activity"`
+		State    string                `json:"state"`
+	}
+	json.Unmarshal(e.Body, &b)
+	alias := func(sessionID string) string {
+		if a, err := d.svc.Alias(ctx, sessionID); err == nil && a != "" {
+			return a
+		}
+		return "세션"
+	}
+	n := Notice{ControllerID: e.ControllerID}
+	switch {
+	case e.Kind == "session.observed" && b.Activity == "waiting_input":
+		n.Kind, n.Text = "waiting", alias(b.Session.SessionID)+" 질문 대기 · 원래 CLI에서 답해 주세요"
+	case e.Kind == "session.observed" && b.Activity == "waiting_permission":
+		n.Kind, n.Text = "waiting", alias(b.Session.SessionID)+" 권한 대기 · 원래 CLI에서 확인해 주세요"
+	case e.Kind == "session.observed" && b.Activity == controller.ActivityError:
+		n.Kind, n.Text = "error", alias(b.Session.SessionID)+" 오류"
+	case e.Kind == "task.response_ready":
+		session, _ := d.svc.TaskSession(ctx, e.Subject)
+		n.Kind, n.Text = "response", alias(session)+" 응답 종료 · 완료 확인 대기"
+	case (e.Kind == "dispatch.settled" || e.Kind == "dispatch.recovered") && b.State == "delivery_unknown":
+		session, _ := d.svc.InstructionSession(ctx, e.Subject)
+		n.Kind, n.Text = "unknown", alias(session)+"에 보낸 지시의 결과 불명 · 관제에서 받음/안 받음을 정해 주세요"
+	default:
+		return n, false
+	}
+	return n, true
+}
+
+// notifyNew sends a notice for each new event once. Events before the daemon started are not notified.
+func (d *Daemon) notifyNew(ctx context.Context) {
+	events, err := d.svc.EventsAfter(ctx, d.notified, 256)
+	if err != nil || len(events) == 0 {
+		return
+	}
+	settings := d.notifySettings()
+	send := d.Notices
+	if send == nil {
+		send = defaultNotifier
+	}
+	sockets := map[string]string{}
+	if towers, err := d.svc.Towers(ctx); err == nil {
+		for _, t := range towers {
+			sockets[t.ID] = t.TmuxServer
+		}
+	}
+	for _, e := range events {
+		d.notified = e.Seq
+		n, ok := d.notice(ctx, e)
+		if !ok || !settings.Enabled || !slices.Contains(settings.Events, n.Kind) {
+			continue
+		}
+		nctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		send(nctx, n, settings, sockets[n.ControllerID])
+		cancel()
+	}
+}

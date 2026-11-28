@@ -27,7 +27,7 @@
 | 실측 | 결과 | 근거 |
 | --- | --- | --- |
 | Codex queue 전달(탐색) | 소유 app-server의 `thread/queue/add`를 실행 중 TUI가 가져가 실행했다. rollout의 `client_id`가 보낸 값과 같았다. 작업 중 넣은 항목은 `thread/queue/list`에 보였다가 현재 작업 뒤에 실행됐다. | [codex-live-queue](codex-live-queue-current.json) |
-| Codex 제품 경로 | 초대 → 코드 → `!wmux join --code` → rollout 확인 → 직접 지시 → queue 전달 → TUI 소비 → "시작됨"까지 통과했다. 답변 단계는 사용자 Codex 계정 사용 한도로 모델이 답하지 못해 미확인이다. | `TestLiveCodexDeliveryThroughTheProduct`(사용 한도가 풀리면 다시 실행) |
+| Codex 제품 경로 | 초대 → 코드 → `!wmux join --code` → rollout 확인 → 직접 지시 → queue 전달 → TUI 소비 → "시작됨" → 답변 스냅샷 → `completion_pending`. 첫 실행은 계정 사용 한도로 답변 전에 멈췄고, 같은 날 20:22 한도가 풀린 뒤 다시 실행해 통과했다. | [codex-product-live](codex-product-live-current.json) |
 | Codex 실행·재시작 | `session launch` → 짝 맞추기 → idle 관측 → `session restart --confirm` → 같은 pane에서 `codex resume` → 다시 짝 맞추기로 같은 thread, 가입 세대 2를 확인했다. 모델 호출 0회. | [codex-launch-restart](codex-launch-restart-current.json) |
 | Claude peer 전달(탐색) | idle에서 보낸 peer 메시지가 `origin.msg_id`가 같은 별도 turn이 되고 답변이 그 항목을 부모로 이어졌다. 초안이 보존됐다. | [claude-live-peer](claude-live-peer-current.json) |
 | Claude 제품 경로·재시작 | `!wmux join` → 직접 지시 → peer 전달 → transcript 접수 → "시작됨" → 답변 스냅샷 → `completion_pending`. 이어서 idle 재시작(같은 pane, `claude --resume`) 뒤 새 세대에 보낸 지시가 이전 답을 이어 `WMUXLIVEPEER2`로 답했다. | [claude-product-live](claude-product-live-current.json) |
@@ -64,7 +64,7 @@ Phase 2에서 새로 넣은 최상위 검사는 33개다(실제 CLI가 필요한
 
 ## 범위 밖과 남은 것
 
-- Codex 답변 단계: 사용 한도가 풀린 뒤 `WMUX_LIVE_CODEX=1 WMUX_LIVE_CODEX_PROJECT=<신뢰한 테스트 폴더> go test -run TestLiveCodexDeliveryThroughTheProduct ./cmd/wmux`를 다시 실행한다.
+- Codex 답변 단계: 같은 날 다시 실행해 통과했다(위 표).
 - 승인·입력 대기 중의 Codex queue 동작, Claude의 도구·권한·cron 조합: 자동 전달을 구현하는 Phase 5 시작 때 판정한다.
 - Antigravity: 대화 ID와 로컬 전달 경로가 CLI에 생길 때 다시 본다.
 - 화면 연결(Phase 3), 메인 에이전트(Phase 4), 사용자 직접 확인(Phase 8).

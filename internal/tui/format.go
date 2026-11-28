@@ -1,0 +1,275 @@
+package tui
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/superlucky84/wmux/internal/controller"
+)
+
+// activityLabel is the Korean label of an observed activity.
+func activityLabel(a controller.Activity) string {
+	switch a {
+	case controller.ActivityIdle:
+		return "대기"
+	case controller.ActivityWorking:
+		return "작업 중"
+	case "waiting_input":
+		return "질문 대기"
+	case "waiting_permission":
+		return "권한 대기"
+	case controller.ActivityError:
+		return "오류"
+	case controller.ActivityDisconnected:
+		return "연결 끊김"
+	case controller.ActivityExited:
+		return "CLI 종료"
+	}
+	return "불명"
+}
+
+// needsAttention reports activities the user must act on in the original CLI.
+func needsAttention(a controller.Activity) bool {
+	return a == "waiting_input" || a == "waiting_permission" || a == controller.ActivityError
+}
+
+func instructionStateLabel(state string) string {
+	switch state {
+	case "registered":
+		return "대기"
+	case "waiting_condition":
+		return "조건 대기"
+	case "waiting_target":
+		return "보류"
+	case "dispatching":
+		return "전송 중"
+	case "accepted":
+		return "접수"
+	case "started":
+		return "시작"
+	case "not_sent":
+		return "안 보냄"
+	case "delivery_unknown":
+		return "결과 불명"
+	case "cancelled":
+		return "취소"
+	}
+	return state
+}
+
+func conditionLabel(c controller.ConditionKind) string {
+	switch c {
+	case controller.Immediate:
+		return "지금"
+	case "after_response":
+		return "응답 후"
+	case "after_task_completion":
+		return "완료 후"
+	}
+	return string(c)
+}
+
+func providerLabel(p string) string {
+	switch p {
+	case "codex":
+		return "Codex"
+	case "claude":
+		return "Claude"
+	case "antigravity":
+		return "Antigravity"
+	}
+	return p
+}
+
+func clip(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	r := []rune(s)
+	return string(r[:n-1]) + "…"
+}
+
+func clock(stamp string) string {
+	t, err := time.Parse(time.RFC3339Nano, stamp)
+	if err != nil {
+		return "--:--:--"
+	}
+	return t.Local().Format("15:04:05")
+}
+
+// eventNames resolves IDs in event bodies to what the user knows: aliases and instruction text.
+type eventNames struct {
+	aliases      map[string]string // session_id -> alias
+	instructions map[string]controller.Instruction
+	taskSession  map[string]string // task_run_id -> session_id
+}
+
+func (n eventNames) alias(sessionID string) string {
+	if a, ok := n.aliases[sessionID]; ok {
+		return a
+	}
+	return "?"
+}
+
+// describe turns one event into a history line. It never shows reply content (that is in the reply panel).
+func (n eventNames) describe(e controller.Event) string {
+	var b struct {
+		Session       controller.SessionRef `json:"session"`
+		Alias         string                `json:"alias"`
+		Provider      string                `json:"provider"`
+		Activity      controller.Activity   `json:"activity"`
+		TaskRunID     string                `json:"task_run_id"`
+		To            string                `json:"to"`
+		Reason        string                `json:"reason"`
+		Paused        bool                  `json:"paused"`
+		Enabled       bool                  `json:"enabled"`
+		Held          int                   `json:"held_instructions"`
+		InstructionID string                `json:"instruction_id"`
+		Target        controller.SessionRef `json:"target"`
+		Condition     string                `json:"condition"`
+		State         string                `json:"state"`
+		Resolution    string                `json:"resolution"`
+		Basis         string                `json:"basis"`
+		ProjectRoot   string                `json:"project_root"`
+	}
+	json.Unmarshal(e.Body, &b)
+	session := b.Session.SessionID
+	if session == "" && strings.HasPrefix(e.Kind, "session.") {
+		session = e.Subject
+	}
+	who := n.alias(session)
+	instruction := func() string {
+		id := b.InstructionID
+		if id == "" {
+			id = e.Subject
+		}
+		in, ok := n.instructions[id]
+		if !ok {
+			return "지시 " + id
+		}
+		return n.alias(in.Target.SessionID) + "에 보낸 지시 \"" + clip(in.Body, 30) + "\""
+	}
+	task := func() string {
+		id := b.TaskRunID
+		if id == "" {
+			id = e.Subject
+		}
+		return n.alias(n.taskSession[id])
+	}
+	var line string
+	switch e.Kind {
+	case "controller.created":
+		line = "관제탑을 만들었습니다"
+	case "controller.automation":
+		if b.Paused {
+			line = "자동화 일시정지 (" + b.Reason + ")"
+		} else {
+			line = "자동화 재개"
+		}
+	case "controller.sharing":
+		line = "공유 설정을 바꿨습니다"
+	case "session.invited":
+		line = b.Alias + " 참여 (" + providerLabel(b.Provider) + ")"
+	case "session.excluded":
+		line = fmt.Sprintf("%s 관제에서 제외 · 보류한 지시 %d", who, b.Held)
+	case "session.rejoined":
+		line = fmt.Sprintf("%s 다시 참여 (세대 %d)", who, b.Session.Epoch)
+	case "session.resumed":
+		line = fmt.Sprintf("%s 원래 대화로 다시 열림 (세대 %d)", who, b.Session.Epoch)
+	case "session.restarted":
+		line = fmt.Sprintf("%s 재시작 (세대 %d)", who, b.Session.Epoch)
+	case "session.pairing_issued":
+		line = who + " 대화 연결 코드 발급"
+	case "session.pairing_claimed":
+		line = who + " 대화 연결 확인 중"
+	case "session.paired":
+		line = who + " 대화 연결됨"
+	case "session.pairing_rejected":
+		line = who + " 대화 연결 거절: " + b.Reason
+	case "session.observed":
+		line = who + " " + activityLabel(b.Activity)
+	case "task.started":
+		line = who + " 작업 시작"
+	case "task.state":
+		line = task() + " 작업 " + taskStateLabel(controller.TaskState(b.To))
+	case "task.response_ready":
+		line = task() + " 응답 종료 · 답변 저장"
+	case "task.completed":
+		line = task() + " 작업 완료"
+	case "instruction.registered":
+		line = n.alias(b.Target.SessionID) + "에 지시 등록 (" + conditionLabel(controller.ConditionKind(b.Condition)) + ")"
+	case "instruction.condition_met":
+		line = instruction() + " 조건 충족"
+	case "instruction.condition_unreachable":
+		line = instruction() + " 조건을 이룰 수 없음: " + b.Reason
+	case "instruction.edited":
+		line = instruction() + " 수정"
+	case "instruction.cancelled":
+		line = instruction() + " 취소"
+	case "instruction.moved":
+		line = instruction() + " 순서 변경"
+	case "instruction.retry":
+		line = instruction() + " 다시 보내기"
+	case "instruction.started":
+		line = instruction() + " 시작됨"
+	case "dispatch.started":
+		line = instruction() + " 전송 중"
+	case "dispatch.settled", "dispatch.recovered":
+		line = instruction() + " " + instructionStateLabel(b.State)
+		if b.Reason != "" {
+			line += " (" + clip(b.Reason, 60) + ")"
+		}
+	case "dispatch.resolved":
+		line = instruction() + " 사용자 정리: " + b.Resolution
+	case "launch.requested":
+		line = "새 세션 실행 요청 " + b.Alias
+	case "launch.spawned", "launch.bound", "launch.failed":
+		line = "새 세션 " + b.Alias + " " + map[string]string{"launch.spawned": "pane 생성", "launch.bound": "참여",
+			"launch.failed": "실패: " + clip(b.Reason, 60)}[e.Kind]
+	default:
+		line = e.Kind
+	}
+	return clock(e.CreatedAt) + "  " + line
+}
+
+func taskStateLabel(s controller.TaskState) string {
+	switch s {
+	case controller.TaskQueued:
+		return "대기"
+	case controller.TaskActive:
+		return "진행"
+	case controller.TaskNeedsInput:
+		return "입력 필요"
+	case controller.TaskCompletionPending:
+		return "완료 확인 대기"
+	case controller.TaskCompleted:
+		return "완료"
+	case controller.TaskFailed:
+		return "실패"
+	case controller.TaskCancelled:
+		return "취소"
+	case controller.TaskNeedsReconciliation:
+		return "상태 확인 필요"
+	}
+	return string(s)
+}
+
+// learn records IDs an event introduces, so later lines can name them.
+func (n eventNames) learn(e controller.Event) {
+	var b struct {
+		Session   controller.SessionRef `json:"session"`
+		Alias     string                `json:"alias"`
+		TaskRunID string                `json:"task_run_id"`
+	}
+	json.Unmarshal(e.Body, &b)
+	if e.Kind == "session.invited" && b.Alias != "" {
+		n.aliases[b.Session.SessionID] = b.Alias
+	}
+	if b.TaskRunID != "" && b.Session.SessionID != "" {
+		n.taskSession[b.TaskRunID] = b.Session.SessionID
+	}
+}

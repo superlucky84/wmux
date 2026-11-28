@@ -409,7 +409,7 @@ Antigravity helper의 종료 0만으로 접수를 확정하지 않는다. comman
 | 원래 시도의 접수 재관측 | 확인. 시도별 결정적 `clientUserMessageId`를 대기 중에는 `thread/queue/list`, 실행 뒤에는 rollout의 `client_id`로 대조한다. | 확인. 시도별 결정적 `msg_id`를 transcript의 `origin.msg_id`로 대조한다. | 불명. |
 | native 멱등성 | 미지원(근거 없음). wmux는 결과 불명 시도를 다시 보내지 않는다. | 미지원(근거 없음). 같다. | 불명. |
 | 상태 확인과 제출의 원자성 | 제한. idle 확인 뒤 작업이 시작돼도 항목은 queue에 남아 그 뒤에 실행된다(실측). 승인·입력 대기 중의 queue 동작은 불명이라 그 상태에서는 보내지 않는다. | 미지원. 상태를 읽은 뒤 질문·권한 대기로 바뀌면 보낸 메시지가 현재 turn에 흡수된다(Phase 0). registry status가 `idle`일 때만 쓴다. | 불명. |
-| 지시의 답변 결합·업무 완료 | 제한. 실제 TUI에서 지시의 turn 시작("시작됨")까지 확인했다. 답변 단계는 사용자 Codex 계정의 사용 한도로 미확인이며 rollout 형식과 단위 검사만 통과했다. 오류로 끝난 turn은 답변 없이 `error`로 기록한다. | 확인. 답변 스냅샷과 `completion_pending`까지 확인했다. 완료 확정은 사용자 확인이다(7절). | 불명. |
+| 지시의 답변 결합·업무 완료 | 확인. 실제 TUI에서 지시의 turn 시작, 답변 스냅샷, `completion_pending`까지 확인했다(첫 실행은 계정 사용 한도로 답변 전에 멈췄고 한도가 풀린 뒤 다시 실행). 완료 확정은 사용자 확인이다(7절). 오류로 끝난 turn은 답변 없이 `error`로 기록한다. [근거](evidence/phase2/codex-product-live-current.json). | 확인. 답변 스냅샷과 `completion_pending`까지 확인했다. 완료 확정은 사용자 확인이다(7절). | 불명. |
 | 재개·재시작 | 확인. `codex resume <thread>`를 같은 pane에서 다시 띄우고, 다시 짝을 맞춰 같은 thread를 확인했다(모델 호출 없음). | 확인. 같은 pane에서 `claude --resume`으로 다시 띄웠고, 다음 지시가 이전 turn의 답을 이어서 답했다. | 미지원. 대화 ID를 받지 못해 `--conversation`을 지정할 수 없다. |
 | 로그인 판정 | 확인. `codex login status` 종료 코드. | 확인. `claude auth status`의 `loggedIn`만 읽는다. | 불명. 전용 명령이 없다. |
 | 작업 중단 | 미지원. TUI의 turn은 공유 daemon이 돌리고 wmux는 그 daemon을 다루지 않는다. | 미지원. peer protocol에 중단이 없고, 실행 중 TUI에 키를 보내지 않는다(5.2절). | 미지원. |
@@ -423,7 +423,7 @@ Antigravity helper의 종료 0만으로 접수를 확정하지 않는다. comman
 - `limited`: 사용자가 지금 보낸 것만 전달한다. 출처가 `user_direct`·`user_relay`이고 조건이 `immediate`인 지시다. 조건부 지시·규칙·메인 계획·자율 메시지는 "제한된 경로"라는 이유를 표시하고 보내지 않는다. 이유: 남은 위험(Claude의 대기 흡수 경합, native 멱등성 부재)은 idle에서만 쓰기와 결과 불명 재전송 금지로 묶이지만, 사용자가 보지 않는 사이의 자동 전달까지 맡기기에는 근거가 부족하다(5.9절 대안).
 - `unknown`·`unsupported`: 보내지 않고 이유를 표시한다.
 
-이 판정으로 5.9절의 대안이 적용된다. 조건부 전달·자동 중계처럼 자동 전달을 전제로 한 기능은 세 서비스 모두에서 비활성이다. Antigravity는 관측·목록·원래 pane 이동·미리보기와 원래 CLI에서의 직접 처리로 제한된다. 남은 관문(Codex 답변 단계와 승인 대기 중 queue 동작, Claude 도구·권한·cron 조합)은 자동 전달 기능을 구현하는 Phase 5 시작 때 그 시점의 버전으로 다시 판정한다.
+이 판정으로 5.9절의 대안이 적용된다. 조건부 전달·자동 중계처럼 자동 전달을 전제로 한 기능은 세 서비스 모두에서 비활성이다. Antigravity는 관측·목록·원래 pane 이동·미리보기와 원래 CLI에서의 직접 처리로 제한된다. 남은 관문(Codex 승인 대기 중 queue 동작, Claude 도구·권한·cron 조합)은 자동 전달 기능을 구현하는 Phase 5 시작 때 그 시점의 버전으로 다시 판정한다.
 
 ## 6. 세션 초대·제외·실행
 
@@ -637,7 +637,7 @@ RQ-43에 따라 서비스별 인증 상태를 `not_installed`, `logged_out`, `us
 - `unknown`을 `ready`로 승격하지 않는다. 확인 명령이 없는 서비스는 실제 조회 성공 근거가 생길 때까지 `unknown`이다.
 - 상태는 CLI가 실행되는 환경의 관측이다. 에이전트 sandbox에서 Keychain 접근이 제한되면 실제 호스트 계정이 로그인돼 있어도 Claude가 loggedIn=false를 반환한 사례를 확인했다. 이를 사용자 계정이 실제 로그아웃됐다는 근거로 일반화하거나 무조건 재로그인을 요구하지 않는다. 실패한 환경과 자격 저장소 접근 전제를 함께 표시한다.
 
-Phase 2 구현(2026-11-28). 상태 값은 `ready`·`logged_out`·`not_installed`·`unknown`을 쓴다. Codex는 `codex login status`의 종료 코드(0과 "Logged in"이면 `ready`, 0이 아니면 `logged_out`, 실행 파일이 없으면 `not_installed`), Claude는 `claude auth status`의 `loggedIn`만 읽고 나머지 필드(계정 정보 포함)는 저장하지 않는다. Antigravity는 `unknown`이다. 결과는 1분 동안 재사용한다. `logged_out`·`not_installed`이면 초대·참여·새 세션·재개·재시작을 거절하고, 전달 준비 검사에서도 보내지 않는다. `usage_limited`는 아직 판정하지 않는다. 사용 한도로 실패한 turn은 오류 관측으로 남는다. `wmux setup`은 상태 폴더·tmux 3.4 이상·CLI 버전과 로그인을 확인만 하고 설정 파일을 바꾸지 않는다.
+Phase 2 구현(2026-11-28). 상태 값은 `ready`·`logged_out`·`not_installed`·`unknown`을 쓴다. Codex는 `codex login status`의 종료 코드(0과 "Logged in"이면 `ready`, 0이 아니면 `logged_out`, 실행 파일이 없으면 `not_installed`), Claude는 `claude auth status`의 `loggedIn`만 읽고 나머지 필드(계정 정보 포함)는 저장하지 않는다. Antigravity는 `unknown`이다. 결과는 1분 동안 재사용한다. `logged_out`·`not_installed`이면 초대·참여·새 세션·재개·재시작을 거절하고, 전달 준비 검사에서도 보내지 않는다. `usage_limited`는 Phase 3에서 Codex에 넣었다: 로그인이 `ready`이면 소유 app-server의 `account/rateLimits/read`(모델 호출 없음)에서 `ordinaryUsageAllowed`와 소진된 창의 `resetsAt`만 읽고, 허용되지 않으면 `usage_limited`(풀리는 시각 표시)로 둔다. 이때 초대·참여는 받고 전달은 기다린다. [근거](evidence/phase3/codex-usage-limit-current.json). Claude·Antigravity의 한도는 모델 없이 읽는 경로를 확인하지 않아 판정하지 않으며, 한도로 실패한 turn은 오류 관측으로 남는다. `wmux setup`은 상태 폴더·tmux 3.4 이상·CLI 버전과 로그인을 확인만 하고 설정 파일을 바꾸지 않는다.
 
 메인 에이전트에는 관제 조회·지시·중계·규칙 등록·목록·일시정지 같은 제한된 관제 도구 또는 구조화 명령을 제공한다. 프로젝트 코드를 직접 변경하는 일반 실행 권한은 현재 관제 역할의 필수 범위가 아니다. 네이티브 CLI 자체의 도구·권한 제한도 provider마다 검증한다. 구조화 계획만 반환하는 경로를 사용하더라도 출력 검증이 CLI 내부의 일반 도구 실행까지 차단한다고 가정하지 않는다. 필요한 제한을 제공할 수 없는 경로는 실증 전 완전 지원으로 표시하지 않는다.
 
@@ -752,6 +752,36 @@ ccmux의 팝업 호출, 그룹 접기·펼치기와 Enter 선택을 참고했다
 
 2026-11-25 실제 터미널 전달 확인. 쓰기를 거부하도록 실행한 Ghostty 1.4.0에서 tmux 3.5a `set-clipboard external`의 copy-mode와 `set-clipboard off`에서의 명시적 `set-buffer -w`가 각각 OSC 52 거부 로그 한 건을 남겼다. `off`의 copy-mode와 일반 `set-buffer`에서는 로그가 없었고 네 경우 모두 tmux 로컬 버퍼에 한글 원문이 남았다. 로컬 버퍼에만 저장하는 조작은 `-w`를 생략한다. M-15의 실제 일반 클립보드 읽기 대조는 남아 있다. [전달 검증](evidence/phase0/RESULTS.md#ghostty의-osc-52-요청-수신과-쓰기-거부--2026-11-25).
 
+### 11.2. Phase 3 화면 계약
+
+2026-11-28 Phase 3 진입 때 권장안으로 정한 화면·조작 계약이다. 사용자가 바꿀 수 있다(바꾸면 이 절과 검사를 고친다). 세부 키는 실제 터미널 확인(Phase 8)에서 조정한다.
+
+- 실행: `wmux ui --tower ID`는 관제탑 화면, `wmux pick`은 목록 레이어만 연다. `wmux popup`은 tmux 키 바인딩이 부르는 실행부로, 호출한 client의 팝업에 목록 레이어를 띄우고 선택 결과에 따라 원래 pane 이동이나 관제탑 화면 열기를 한다. 화면은 데몬의 스냅샷과 이벤트만 읽고 DB에 직접 쓰지 않는다.
+- 배치: 넓은 화면은 세션 목록 | 기록 | (선택) 상세, 아래에 입력창이다. 폭 96 미만은 기록·세션·상세를 탭으로 바꾼다. 머리줄에는 항상 관제탑 이름, 메인 상태, 공유·자동화 상태, 현재 지시 대상이 보인다. 화면이 36×17보다 작으면 넓혀 달라는 안내만 보이고 초안은 유지한다.
+- 대상과 전달 시점: 입력이 `!A 내용`이면 별칭 A의 세션이 대상이다. 그 밖에는 목록에서 고른 세션이 대상이다(메인 에이전트는 Phase 4). 전달 시점은 `지금`·`응답 후`·`완료 후`를 F7로 고르고 머리줄에 보인다. 제출(F5·Ctrl+S) 직전에 대상의 `session_id`·가입 세대를 다시 확인하고, 사라졌거나 세대가 바뀌었으면 제출하지 않고 이유를 보인다. 상태 갱신으로 제출되지 않으며 Enter는 줄바꿈이다.
+- 전달 상태: 보낸 지시는 대기열에 등록 ID·상태(대기·전송 중·접수·시작·안 보냄·결과 불명·보류)와 대기 이유로 보인다. 결과 불명은 사용자가 "받음"·"안 받음"으로 정리하고, 안 보냄은 다시 시도할 수 있다.
+- 답변: 선택한 세션의 최근 답변 스냅샷을 시각·작업과 함께 고른다. 고른 답변은 복사하거나, 다른 세션에 추가 지시와 함께 수동 중계한다. 중계 전에 출처(세션·작업·시각)와 전달될 전체 내용을 미리 보여 준다.
+- 복사: tmux 로컬 버퍼(`set-buffer`, `-w` 없이)와 macOS 일반 클립보드(`pbcopy`)에 쓴다. OSC 52는 쓰지 않는다(Ghostty 실제 클립보드는 Phase 8 확인). 어느 쪽이 됐는지 보인다.
+- 미리보기: 가입한 세션의 pane만, 사용자가 열거나 새로 고칠 때 결합을 다시 확인한 뒤 화면 끝 일부를 읽어 보여 준다. 저장하지 않고 키를 보내지 않는다.
+- 기록: 관제탑의 이벤트(지시 등록·전달 결과·작업 상태·답변·가입 변화·알림)를 한 줄씩 보인다. 읽던 위치는 11.1절의 원문 위치 기준을 쓴다(새 항목·폭 변경 뒤에도 유지, 끝에 닿으면 최신을 따라감).
+- 초안: 관제탑별로 데몬의 초안 저장(`draft.*`)을 쓰고 복원하면 표시한다(11.1절 결정).
+- 도움말·오버레이: F1 도움말, F8 진단(로그인·능력·tmux), F3 목록 레이어. 오버레이는 입력창 포커스와 초안을 그대로 둔다.
+- 알림(DC-37 권장안): 데몬이 보낸다. 기본으로 켜고 대상 사건은 질문·권한 대기, 응답 종료(완료 확인 대기), 오류, 결과 불명이다. 방식은 관제탑 tmux 서버에 붙은 client에 `display-message`(기본 켬)와 macOS 알림(`osascript`, 기본 끔)이다. 같은 사건은 한 번만 알린다. 설정은 상태 폴더의 `settings.json`(0600)에 둔다.
+- 화면 상태 파일: 목록 레이어의 접힘(`controller_id`별)과 tmux 허용 목록(`join_existing_tmux_group`, 허용한 hook의 이름·해시)은 상태 폴더의 0600 파일이다. hook 명령 원문은 보류 화면에만 보이고 파일·로그에는 남기지 않는다.
+
+Phase 3 구현(2026-11-28).
+
+- 호출 경로: `wmux keys install`이 상태 폴더의 `tmux-keys.conf`를 tmux에 읽힌다. 바인딩은 `run-shell "wmux popup --socket #{socket_path} --client #{client_name} --caller-pid #{client_pid} --pane #{pane_id}"` 다음 `source-file -q -F <상태 폴더>/routes/route-#{client_pid}.conf`다. `popup`은 그 client의 경로 파일을 빈 내용으로 바꾸고 `display-popup -E -c <client>`로 `wmux pick`을 띄운 뒤 닫힐 때까지 기다린다. `pick`이 이동을 정하면 경로 파일에 `if-shell -F` 조건 명령을 쓰고, 키 바인딩이 같은 client의 명령 대기열에서 그 파일을 읽어 실행한다(Phase 0 후보와 같은 방식). 취소하면 빈 경로가 남는다.
+- 이동 정책: Phase 0 후보(`spikes/tmux/grouped_window_probe.py`)를 `internal/tmux/move.go`로 옮겼다. 호출자 session 안의 같은 window(`same_window`), 호출자 혼자인 session의 다른 window(`single_window`), 다른 session에 client가 없을 때(`switch_session`), 다른 session의 현재 window(`switch_session_window`), 그 밖에는 호출자 전용 view(`create_view`, 사용 중에는 `owned_view`로 재사용)다. 모든 경로는 tmux가 이동 순간에 호출자 PID·생성 시각·session 이름, 대상 pane PID·dead·modal pane, 경우별 attached 수를 다시 확인한다. 이전 view는 호출자가 떠났으면 다음 이동 전에 정리한다. pane의 session으로 wmux view가 보고되면(window 공유) group에서 원본을 찾아 그 원본 기준으로 계획한다.
+- 3.8 미만에서 호출 client에 `active-pane`이 없을 때(11.1절 결정: 이동하지 않음): 보류 화면에 "이 화면에 켜고 이동"·"닫기"를 둔다. 사용자가 고르면 그 client에만 `refresh-client -f active-pane`을 켜고 다시 계획한다. 다른 client와 설정 파일은 건드리지 않는다.
+- 보류 화면: 기존 group·hook은 `이번만 허용`(보인 group·hook 그대로, 이 이동 한 번)·`항상 허용(설정 켜기)`·`취소`, 3.8 공유 선택은 `미리보기`·`닫기`, 다른 tmux 서버·결합 변경·제외된 세션은 `닫기`만 둔다. view를 만드는 동안 group이나 화면이 바뀌면 view만 지우고, 그때 있던 hook의 허용을 철회한다.
+- 상태 파일(모두 0600): `picker-folds.json`(접힘), `tmux-allow.json`(group 허용·hook 이름과 해시), `tmux-views.json`(호출 client별 view와 그 서버), `tmux-keys.conf`, `routes/route-<client PID>.conf`, `settings.json`(알림). 빈 view는 관제탑 화면이 떠 있으면 30초마다, 아니면 다음 팝업 때 정리한다.
+- 호출 키: `wmux keys status|install|remove`. 키가 사용자 설정 파일(`~/.tmux.conf`, `~/.tmux.conf.local`, `~/.config/tmux/tmux.conf`)에 적혀 있으면 실행 중에 바꾸지 않고 그 줄을 보여 준다. 다른 명령이 쓰는 키는 `--yes`가 있어야 바꾼다. 등록·해제 뒤 표 전체를 다시 읽어 확인하고, 다른 키가 바뀌었으면 알리기만 한다. 항상 쓰려면 붙여 넣을 `source-file` 한 줄을 안내한다.
+- 관제탑 화면: `wmux ui`는 자기 pane에 `@wmux_tower`를 달아 목록 레이어가 탑 헤더의 Enter로 돌아올 수 있게 한다. 그 탑의 화면이 이 서버에 없으면 호출자 session의 새 window에 띄운 뒤 옮긴다. F3은 화면 안의 목록으로, 탑을 바꾸거나 대상 세션을 고른다(초안은 탑마다 따로 보존). 원래 pane 이동은 tmux 키로만 한다(화면 안에서는 누가 눌렀는지 알 수 없어 다른 client를 옮길 위험이 있다).
+- 주의 목록: 목록 레이어에서 `a`로 질문·권한 대기·오류·결과 불명·안 보냄이 있는 세션만 본다.
+- 사이드바: `wmux sidebar`는 지금 pane 옆에 같은 관제탑 화면을 좁게 연다(같은 실행부·상태).
+- 구조화 CLI: `wmux send --to A [--when now|response|completion] [--after B]`, `wmux queue`, `wmux replies [--copy N]`. 메인 에이전트 없이 대상·시점·자료를 직접 고른다.
+
 ## 12. 데이터와 복구
 
 2026-11-18 Phase 0 복구 계약 실증 계획: `spikes/store/dispatch_recovery_test.go`의 일회성 sender/receiver DB와 자체 loopback HTTP만 사용한다. sender는 claim/attempt를 commit한 뒤 최대 한 번 POST하고, receiver의 DB commit과 sender의 접수 commit을 각각 관측한다. 종료 주입 뒤 새 recovery child는 pause를 먼저 저장하고 미확인 dispatching을 delivery_unknown으로 둔다. 조회 capability가 있는 자체 receiver의 정확한 dispatch/attempt/native/epoch/payload hash receipt만 accepted로 대조하며, capability 부재·잘못된/불완전한 응답·재연결 대상 변경은 보류한다. recovery 경로는 GET만 허용하고 queued/unknown/accepted를 자동 재전송하지 않는다. 별도 두 sender의 경합에서도 실제 POST가 하나인지 검사한다. 이 schema/receipt는 제품 또는 서비스별 native 프로토콜이 아닌 disposable fixture다. native 멱등성/조회 capability·논리적 완료·전원 장애/제품 구현은 미검증으로 유지한다. M-09, M-10, M-31.
@@ -797,10 +827,12 @@ Phase 1의 제품 저장소(`internal/store/`)는 Phase 0 spike의 fixture 스�
 - 요청한 프로세스(Phase 2): macOS는 `LOCAL_PEERCRED`·`LOCAL_PEERPID`, Linux는 `SO_PEERCRED`로 상대의 UID·PID를 받아 요청에 싣는다. `wmux join`의 계보 확인에 쓴다.
 - Phase 2 메서드: `session.candidates`·`session.invite`·`session.join`·`session.exclude`·`session.launch`·`session.resume`·`session.restart`·`providers.status`. CLI를 띄우는 요청은 클라이언트가 1분까지 기다린다.
 - 관측 주기 중 가입 세대가 끝난 세션(제외·재개·재시작과 겹침)은 그 주기에서 건너뛴다. 이 경합으로 데몬이 멈추던 문제를 반복 검사로 찾아 고쳤다.
+- Phase 3 메서드: `session.locate`(가입·결합을 다시 확인한 지금의 pane), `session.preview`(같은 확인 뒤 화면 끝 일부, 저장 안 함), `sessions.panes`(목록 레이어의 첫 행 선택용, 재확인 없음), `replies.list`, `events.recent`. `instruction.rule`은 작업 ID 대신 `source_session`(그 세대의 현재 작업)을 받을 수 있다.
+- 알림(Phase 3): 데몬이 관측·전송 주기마다 새 이벤트 중 질문·권한 대기, 오류, 응답 종료, 결과 불명을 한 번씩 알린다. 시작 전 이벤트는 알리지 않는다. 내용은 별칭과 상황뿐이며 답변 원문을 넣지 않는다.
 
 ### 12.3. Phase 1 기본 동작
 
-Phase 1에서 정하고 구현한 기본 동작이다. 권장안으로 넣었으며 사용자가 바꿀 수 있다(바꾸면 이 절과 검사를 고친다).
+Phase 1에서 정하고 구현한 기본 동작이다. 권장안으로 넣었으며 사용자가 바꿀 수 있다(바꾸면 이 절과 검사를 고친다). 2026-11-28 사용자 결정: 그대로 수용.
 
 | # | 기본 동작 | 이유 |
 | --- | --- | --- |
@@ -817,7 +849,7 @@ Phase 1에서 정하고 구현한 기본 동작이다. 권장안으로 넣었으
 
 ### 12.4. Phase 2 기본 동작
 
-Phase 2에서 정하고 구현한 기본 동작이다. 권장안으로 넣었으며 사용자가 바꿀 수 있다(바꾸면 이 절과 검사를 고친다).
+Phase 2에서 정하고 구현한 기본 동작이다. 권장안으로 넣었으며 사용자가 바꿀 수 있다(바꾸면 이 절과 검사를 고친다). 2026-11-28 사용자 결정: IC-17과 함께 그대로 수용. 전용 연결 방식은 만들지 않고 Phase 5 시작 때 Codex·Claude 관문을 다시 판정한다.
 
 | # | 기본 동작 | 이유 |
 | --- | --- | --- |
@@ -829,6 +861,22 @@ Phase 2에서 정하고 구현한 기본 동작이다. 권장안으로 넣었으
 | 6 | 새 세션의 CLI가 30초 안에 뜨지 않으면 실행 실패로 기록하고 pane은 사용자에게 남긴다. 다시 실행하지 않는다. | 6.3절. 중복 실행을 막는다. |
 | 7 | 로그인이 `unknown`인 서비스(Antigravity)는 초대를 막지 않고 상태만 보여 준다. | 확인 명령이 없을 뿐 로그아웃이라는 근거가 없다. 전달은 능력 수준으로 따로 막힌다. |
 | 8 | 작업 중단은 제공하지 않고 원래 CLI에서 Esc로 멈추도록 안내한다. | 5.10절. 실행 중 TUI에 키를 보내지 않는다(5.2절). |
+
+### 12.5. Phase 3 기본 동작
+
+Phase 3에서 정하고 구현한 기본 동작이다. 권장안으로 넣었으며 사용자가 바꿀 수 있다(바꾸면 이 절과 검사를 고친다).
+
+| # | 기본 동작 | 이유 |
+| --- | --- | --- |
+| 1 | 보내기는 F5·Ctrl+S, Enter는 줄바꿈이다. 한글 자판의 Ctrl+ㄴ도 보내기다. | Phase 0 데모에서 사용자가 확인한 키를 유지한다. |
+| 2 | 대상은 `!별칭`이 우선이고, 없으면 목록에서 고른 세션이다. 고른 뒤 가입 세대가 바뀌면 한 번 보내지 않고 알린다. | 재시작·재참여된 세션에 모르고 보내지 않는다. |
+| 3 | "응답 후"·"완료 후"는 목록에서 고른 세션의 현재 작업을 기준으로 한다(`!B`로 대상만 따로 지정 가능). | 메인 에이전트 없이도 조건부 지시를 명시적으로 만든다. 전달은 `verified` 경로에서만 된다(IC-17). |
+| 4 | 미리보기는 사용자가 열거나 새로 고칠 때만 읽는다. | 가입하지 않은 내용과 불필요한 화면을 읽지 않는다. |
+| 5 | 복사는 tmux 로컬 버퍼와 macOS `pbcopy`에 쓰고 OSC 52는 쓰지 않는다. | Ghostty 실제 클립보드 확인(Phase 8) 전에는 확인된 경로만 쓴다. |
+| 6 | 알림은 켬, tmux client 메시지 켬, macOS 알림 끔, 대상은 질문·권한·오류·응답 종료·결과 불명이다. | 원래 CLI에서 할 일이 생겼을 때 놓치지 않게 하되 시스템 알림은 사용자가 켠다. |
+| 7 | 3.8 미만에서 `active-pane`이 없으면 이동하지 않고, 사용자가 고를 때만 그 client에 켠다. | 11.1절 결정(플래그 없으면 거절)을 지키며 쓸 수 있는 길을 둔다. |
+| 8 | 빈 view는 관제탑 화면이 떠 있으면 30초마다, 아니면 다음 팝업 때 정리한다. | 사용자 tmux에 hook을 설치하지 않는다(11.1절 결정). |
+| 9 | 원래 pane 이동은 tmux 키로만 하고, 관제탑 화면의 F3 목록은 탑·대상 선택만 한다. | 화면 안에서는 키를 누른 client를 알 수 없다. |
 
 ## 13. 후속 기능의 경계
 
@@ -854,4 +902,4 @@ Phase 0은 스택·한글 입력과 각 서비스의 기존 세션 결합, 안�
 
 IC-01은 현재 구현의 기본안으로 선택했고, IC-02는 사용자가 확인했다. IC-15는 2026-11-28 Phase 0 판정으로 확정했고(5.9절), 서비스별 기존 TUI 자동 전달은 같은 날 Phase 2에서 다시 판정했다(5.10절: Codex·Claude `limited`, Antigravity `unknown`, `verified` 없음). IC-03은 같은 날 조건부 확정했다. IC-13의 private 배포는 미결이다. UI 조작·공유 그룹 단위·자료 보존·확장 규칙의 상세 정책도 요구사항의 열린 DC 항목에 연결해 유지한다.
 
-Phase 2 뒤 남은 검증: Codex 답변 단계(사용 한도가 풀린 뒤 `TestLiveCodexDeliveryThroughTheProduct` 재실행)와 승인·입력 대기 중의 queue 동작, Claude의 도구·권한·cron 조합, Antigravity의 대화 ID·로컬 전달 경로(CLI가 제공할 때). 앞의 두 서비스는 Phase 5 시작 때 다시 판정한다. 실제 사용자 pane에서의 참여·재시작 사용감은 Phase 8에서 사용자가 확인한다.
+Phase 2 뒤 남은 검증: Codex 승인·입력 대기 중의 queue 동작(답변 단계는 같은 날 재실행으로 확인), Claude의 도구·권한·cron 조합, Antigravity의 대화 ID·로컬 전달 경로(CLI가 제공할 때). 앞의 두 서비스는 Phase 5 시작 때 다시 판정한다. 실제 사용자 pane에서의 참여·재시작 사용감은 Phase 8에서 사용자가 확인한다.

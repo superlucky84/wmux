@@ -33,6 +33,9 @@ type Daemon struct {
 	ClaudeRoot string
 	// SkipTmuxCheck skips the start-up tmux version check (tests that never touch tmux).
 	SkipTmuxCheck bool
+	// Notices delivers notices (tests); nil uses the tower's tmux clients and settings.json.
+	Notices  Notifier
+	notified int64
 	// Launch overrides the command line of new sessions (tests); LaunchWait bounds waiting for the CLI to start.
 	Launch     LaunchCommand
 	LaunchWait time.Duration
@@ -112,6 +115,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 	go func() { serveErr <- server.Serve(ctx) }()
 	close(ready)
 	dispatcher := d.svc.NewDispatcher(d.Adapters)
+	if snap, err := d.svc.Snapshot(ctx); err == nil {
+		d.notified = snap.Seq // only what happens from now on is notified
+	}
 	ticker := time.NewTicker(d.Interval)
 	defer ticker.Stop()
 	// stop closes the socket before the database closes, so no request is served by a stopped daemon.
@@ -143,6 +149,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 			if observed || len(report.Attempts) > 0 {
 				server.Notify()
 			}
+			d.notifyNew(pass)
 		}
 	}
 }

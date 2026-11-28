@@ -1,0 +1,89 @@
+package daemon
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/tmux"
+)
+
+// Location is where a member session's CLI runs now, after its binding was checked again (DESIGN 11.1 선택 계약).
+type Location struct {
+	controller.SessionRef
+	Alias      string `json:"alias"`
+	TmuxSocket string `json:"tmux_socket"`
+	ServerKey  string `json:"server_key"`
+	PaneID     string `json:"pane_id"`
+	PanePID    int    `json:"pane_pid"`
+	WindowID   string `json:"window_id"`
+	TmuxSess   string `json:"tmux_session_id"`
+}
+
+// locate checks the membership and its recorded binding against the pane as it is now. A pane reused by another
+// process, a restarted server or another CLI is refused, never re-bound.
+func (h *handler) locate(ctx context.Context, controllerID string, ref controller.SessionRef) (Location, error) {
+	if err := h.d.svc.Verify(ctx, controllerID, ref, nil); err != nil {
+		return Location{}, err
+	}
+	recorded, err := h.d.svc.RecordedBinding(ctx, ref)
+	if err != nil {
+		return Location{}, err
+	}
+	socket, err := h.towerSocket(ctx, controllerID, "")
+	if err != nil {
+		return Location{}, err
+	}
+	bound, err := bindPane(ctx, socket, recorded.PaneID)
+	if err != nil {
+		return Location{}, codedError{code: "binding_changed", err: fmt.Errorf("pane %s: %w", recorded.PaneID, err)}
+	}
+	bound.binding.NativeConversationID = recorded.NativeConversationID
+	if err := h.d.svc.Verify(ctx, controllerID, ref, &bound.binding); err != nil {
+		return Location{}, err
+	}
+	return Location{SessionRef: ref, Alias: h.aliasOf(ctx, controllerID, ref.SessionID), TmuxSocket: socket,
+		ServerKey: bound.binding.TmuxServer, PaneID: bound.pane.ID, PanePID: bound.pane.PID, WindowID: bound.pane.WindowID,
+		TmuxSess: bound.pane.SessionID}, nil
+}
+
+// Preview is the end of a member pane's screen, read on request. It is not stored.
+type Preview struct {
+	Location
+	Lines []string `json:"lines"`
+}
+
+func (h *handler) preview(ctx context.Context, controllerID string, ref controller.SessionRef, lines int) (Preview, error) {
+	if lines <= 0 || lines > 200 {
+		lines = 40
+	}
+	loc, err := h.locate(ctx, controllerID, ref)
+	if err != nil {
+		return Preview{}, err
+	}
+	out, err := tmux.Client{Socket: loc.TmuxSocket}.Run(ctx, "capture-pane", "-p", "-J", "-t", loc.PaneID, "-S", fmt.Sprint(-lines))
+	if err != nil {
+		return Preview{}, err
+	}
+	text := strings.TrimRight(out, "\n ")
+	all := strings.Split(text, "\n")
+	if len(all) > lines {
+		all = all[len(all)-lines:]
+	}
+	return Preview{Location: loc, Lines: all}, nil
+}
+
+// memberPanes maps each active member of the towers to the pane its binding records (not re-checked: used only to
+// pick the first row of the list layer).
+func (h *handler) memberPanes(ctx context.Context) (map[string]string, error) {
+	members, err := h.d.svc.ActiveMembers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	panes := map[string]string{}
+	for _, m := range members {
+		panes[m.Ref.SessionID] = m.Binding.TmuxServer + "|" + m.Binding.PaneID
+	}
+	return panes, nil
+}

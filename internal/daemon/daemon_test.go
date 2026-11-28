@@ -33,9 +33,12 @@ type running struct {
 	stop     func()
 }
 
-func start(t *testing.T, home string, provider *fake.Provider) *running {
+func start(t *testing.T, home string, provider *fake.Provider, options ...func(*Daemon)) *running {
 	t.Helper()
 	d := &Daemon{Home: home, Adapters: map[string]controller.Adapter{"fake": provider}, Interval: 20 * time.Millisecond, Version: "test"}
+	for _, option := range options {
+		option(d)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- d.Run(ctx) }()

@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"time"
 
 	"github.com/superlucky84/wmux/internal/probe"
@@ -61,7 +62,19 @@ func runSetup(args []string, out io.Writer) error {
 		}
 	}
 	logins := map[string]func() (providers.LoginState, string){
-		"codex":  func() (providers.LoginState, string) { return codex.CheckLogin(ctx, "codex") },
+		"codex": func() (providers.LoginState, string) {
+			state, detail := codex.CheckLogin(ctx, "codex")
+			if state != providers.LoggedIn {
+				return state, detail
+			}
+			if app, err := codex.StartAppServer(ctx, "codex", os.TempDir()); err == nil {
+				defer app.Close()
+				if usage, err := codex.ReadUsage(ctx, app); err == nil && !usage.Allowed {
+					return providers.UsageLimited, codex.UsageDetail(usage)
+				}
+			}
+			return state, detail
+		},
 		"claude": func() (providers.LoginState, string) { return claude.CheckLogin(ctx, "claude") },
 		"agy": func() (providers.LoginState, string) {
 			return providers.LoginUnknown, "Antigravity has no login status command; check it in the CLI"

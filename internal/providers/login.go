@@ -10,12 +10,12 @@ import (
 // (RQ-43); it only runs the CLI's status command.
 type LoginState string
 
-// The names follow DESIGN 10.1. usage_limited is not detected yet: a turn that fails on the limit is observed as an
-// error.
+// The names follow DESIGN 10.1. usage_limited is read for Codex from its own account answer (no model call).
 const (
 	LoggedIn     LoginState = "ready"
 	NotLoggedIn  LoginState = "logged_out"
 	NotInstalled LoginState = "not_installed"
+	UsageLimited LoginState = "usage_limited"
 	LoginUnknown LoginState = "unknown"
 )
 

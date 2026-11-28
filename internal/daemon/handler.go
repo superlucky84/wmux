@@ -101,8 +101,10 @@ type instructionParams struct {
 	Target          controller.SessionRef    `json:"target"`
 	Condition       controller.ConditionKind `json:"condition"`
 	SourceTaskRunID string                   `json:"source_task_run_id"`
-	MaterialReplyID string                   `json:"material_reply_id"`
-	Body            string                   `json:"body"`
+	// SourceSession names "the current task of this membership" when the client does not know task IDs (rules).
+	SourceSession   controller.SessionRef `json:"source_session"`
+	MaterialReplyID string                `json:"material_reply_id"`
+	Body            string                `json:"body"`
 }
 
 type changeParams struct {
@@ -157,6 +159,19 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		var p instructionParams
 		if err := decode(params, &p); err != nil {
 			return nil, err
+		}
+		if method == "instruction.rule" && p.SourceTaskRunID == "" && p.SourceSession.SessionID != "" {
+			if err := svc.Verify(ctx, p.ControllerID, p.SourceSession, nil); err != nil {
+				return nil, err
+			}
+			latest, err := svc.LatestTask(ctx, p.SourceSession)
+			if err != nil {
+				return nil, err
+			}
+			if latest == "" {
+				return nil, fmt.Errorf("%w: the source session has no task yet", controller.ErrInvalid)
+			}
+			p.SourceTaskRunID = latest
 		}
 		request := controller.InstructionRequest{Target: p.Target, Condition: p.Condition, SourceTaskRunID: p.SourceTaskRunID,
 			MaterialReplyID: p.MaterialReplyID, Body: p.Body}
@@ -215,6 +230,40 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		return h.continueSession(ctx, p, method == "session.restart")
 	case "providers.status":
 		return h.providerStatus(ctx), nil
+	case "session.locate", "session.preview":
+		var p struct {
+			towerParams
+			Session controller.SessionRef `json:"session"`
+			Lines   int                   `json:"lines"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		if method == "session.locate" {
+			return h.locate(ctx, p.ControllerID, p.Session)
+		}
+		return h.preview(ctx, p.ControllerID, p.Session, p.Lines)
+	case "sessions.panes":
+		return h.memberPanes(ctx)
+	case "replies.list":
+		var p struct {
+			towerParams
+			SessionID string `json:"session_id"`
+			Limit     int    `json:"limit"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return svc.RecentReplies(ctx, p.ControllerID, p.SessionID, p.Limit)
+	case "events.recent":
+		var p struct {
+			towerParams
+			Limit int `json:"limit"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return svc.TowerEvents(ctx, p.ControllerID, p.Limit)
 	case "session.exclude":
 		var p struct {
 			towerParams

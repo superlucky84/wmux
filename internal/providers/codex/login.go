@@ -32,13 +32,71 @@ func CheckLogin(ctx context.Context, binary string) (providers.LoginState, strin
 	return providers.LoginUnknown, "codex login status did not run: " + err.Error()
 }
 
-// Login implements providers.LoginChecker with a short cache.
+// Usage is what `account/rateLimits/read` says about ordinary use. Only these fields are read; the answer also
+// names the account, which wmux does not keep.
+type Usage struct {
+	Allowed  bool
+	ResetsAt time.Time // when the exhausted window ends (zero when unknown)
+}
+
+// ReadUsage asks an app-server for the account's limits. Codex 0.172.0 answers without a model call.
+func ReadUsage(ctx context.Context, app *AppServer) (Usage, error) {
+	var answer struct {
+		Allowed    *bool `json:"ordinaryUsageAllowed"`
+		RateLimits struct {
+			Primary, Secondary *struct {
+				UsedPercent float64 `json:"usedPercent"`
+				ResetsAt    int64   `json:"resetsAt"`
+			}
+		} `json:"rateLimits"`
+	}
+	if err := app.Call(ctx, "account/rateLimits/read", map[string]any{}, &answer); err != nil {
+		return Usage{}, err
+	}
+	if answer.Allowed == nil {
+		return Usage{}, errors.New("rate limit answer without ordinaryUsageAllowed")
+	}
+	u := Usage{Allowed: *answer.Allowed}
+	for _, w := range []*struct {
+		UsedPercent float64 `json:"usedPercent"`
+		ResetsAt    int64   `json:"resetsAt"`
+	}{answer.RateLimits.Primary, answer.RateLimits.Secondary} {
+		if !u.Allowed && w != nil && w.UsedPercent >= 100 && w.ResetsAt > 0 {
+			if at := time.Unix(w.ResetsAt, 0); u.ResetsAt.IsZero() || at.After(u.ResetsAt) {
+				u.ResetsAt = at
+			}
+		}
+	}
+	return u, nil
+}
+
+// UsageDetail is the line shown for an exhausted limit.
+func UsageDetail(u Usage) string {
+	if u.ResetsAt.IsZero() {
+		return "Codex 사용 한도 소진 · 풀린 뒤 다시 보냅니다"
+	}
+	return "Codex 사용 한도 소진 · " + u.ResetsAt.Local().Format("01-02 15:04") + "에 풀림"
+}
+
+// Login implements providers.LoginChecker with a short cache. A logged-in account whose ordinary use is not allowed
+// is usage_limited: delivery waits, joins are allowed. A failed limit check leaves the login state as it is.
 func (a *Adapter) Login(ctx context.Context) (providers.LoginState, string) {
 	a.mu.Lock()
 	if a.login == nil {
 		binary := a.Binary
 		a.login = &providers.LoginCache{TTL: time.Minute, Check: func(ctx context.Context) (providers.LoginState, string) {
-			return CheckLogin(ctx, binary)
+			state, detail := CheckLogin(ctx, binary)
+			if state != providers.LoggedIn {
+				return state, detail
+			}
+			app, err := a.server(ctx)
+			if err != nil {
+				return state, detail
+			}
+			if usage, err := ReadUsage(ctx, app); err == nil && !usage.Allowed {
+				return providers.UsageLimited, UsageDetail(usage)
+			}
+			return state, detail
 		}}
 	}
 	cache := a.login

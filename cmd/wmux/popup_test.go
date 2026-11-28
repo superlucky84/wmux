@@ -1,0 +1,112 @@
+package main
+
+import (
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// popupClient is a tmux client attached through `script`, so keys reach its own queue and popups open on it.
+type popupClient struct {
+	stdin io.WriteCloser
+	pid   int
+	name  string
+}
+
+func (w *joinWorld) attachClient(session string) *popupClient {
+	w.t.Helper()
+	before := w.tmux("list-clients", "-F", "#{client_name}")
+	cmd := exec.Command("script", "-q", "/dev/null", "tmux", "-S", w.socket, "attach", "-t", session, "-f", "active-pane")
+	stdin, _ := cmd.StdinPipe()
+	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
+	if err := cmd.Start(); err != nil {
+		w.t.Fatal(err)
+	}
+	w.t.Cleanup(func() { stdin.Close(); cmd.Process.Kill(); cmd.Wait() })
+	for i := 0; i < 100; i++ {
+		for _, line := range strings.Split(w.tmux("list-clients", "-F", "#{client_name} #{client_pid}"), "\n") {
+			f := strings.Fields(line)
+			if len(f) == 2 && !strings.Contains(before, f[0]) {
+				pid, _ := strconv.Atoi(f[1])
+				time.Sleep(time.Second) // a prefix sent right after attaching can be lost (Phase 0 fixture finding)
+				return &popupClient{stdin: stdin, pid: pid, name: f[0]}
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	w.t.Fatal("client did not attach")
+	return nil
+}
+
+func (c *popupClient) keys(s string) {
+	io.WriteString(c.stdin, s)
+	time.Sleep(150 * time.Millisecond)
+}
+
+func TestPopupKeyMovesTheCallingClientToTheChosenSession(t *testing.T) {
+	w := newJoinWorld(t)
+	binary := filepath.Join(w.dir, "wmux")
+	if out, err := exec.Command("go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v %s", err, out)
+	}
+	pane := w.agent("codex", "WMUX_FAKE_AGENT=idle")
+	if out, err := w.cli("session", "invite", "--tower", w.tower, "--pane", pane, "--alias", "A"); err != nil {
+		t.Fatalf("invite: %v %s", err, out)
+	}
+	ctxFile := filepath.Join(w.dir, "ctx")
+	w.tmux("bind-key", "-T", "prefix", "q", "run-shell", "echo '#{pane_id}' > "+ctxFile)
+	keys := exec.Command(binary, "keys", "install", "--socket", w.socket, "--key", "F11")
+	keys.Env = append(os.Environ(), "WMUX_TMUX_CONFIG_FILES=")
+	if out, err := keys.CombinedOutput(); err != nil || !strings.Contains(string(out), "등록했습니다") {
+		t.Fatalf("keys install: %v %s", err, out)
+	}
+	status := exec.Command(binary, "keys", "status", "--socket", w.socket, "--key", "F11")
+	if out, _ := status.CombinedOutput(); !strings.Contains(string(out), "wmux 목록 레이어") {
+		t.Fatalf("keys status: %s", out)
+	}
+	again := exec.Command(binary, "keys", "install", "--socket", w.socket, "--key", "q")
+	again.Env = keys.Env
+	if out, err := again.CombinedOutput(); err == nil || !strings.Contains(string(out), "다른 명령이 씁니다") {
+		t.Fatalf("a used key was taken without --yes: %s", out)
+	}
+
+	caller := w.attachClient("base")
+	where := func() string {
+		os.Remove(ctxFile)
+		caller.keys("\x02q")
+		for i := 0; i < 60; i++ {
+			if data, err := os.ReadFile(ctxFile); err == nil && len(data) > 0 {
+				return strings.TrimSpace(string(data))
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		return ""
+	}
+	start := where()
+	caller.keys("\x02\x1b[23~") // prefix + F11 opens the list layer in a popup on this client
+	time.Sleep(1500 * time.Millisecond)
+	caller.keys("\x1b[B") // from the tower header down to A
+	caller.keys("\r")
+	time.Sleep(time.Second)
+	if got := where(); got != pane {
+		route, _ := os.ReadFile(filepath.Join(w.home, "routes", "route-"+strconv.Itoa(caller.pid)+".conf"))
+		t.Fatalf("client at %s (started %s), want %s; route %q", got, start, pane, route)
+	}
+	// Esc closes the layer without moving.
+	caller.keys("\x02\x1b[23~")
+	time.Sleep(1500 * time.Millisecond)
+	caller.keys("\x1b")
+	time.Sleep(800 * time.Millisecond)
+	if got := where(); got != pane {
+		t.Fatalf("cancel moved the client to %s", got)
+	}
+	remove := exec.Command(binary, "keys", "remove", "--socket", w.socket, "--key", "F11")
+	if out, err := remove.CombinedOutput(); err != nil || !strings.Contains(string(out), "지웠습니다") {
+		t.Fatalf("keys remove: %v %s", err, out)
+	}
+}

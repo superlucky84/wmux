@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "observed_on": "2026-11-28",
+  "status": "codex_product_path_with_reply_verified",
+  "codex_cli": "0.172.0",
+  "tmux": "3.5a",
+  "model_prompts": 1,
+  "path": "daemon + codex adapter; invite -> pairing code -> !wmux join --code -> rollout confirms; instruction.direct -> thread/queue/add from the owned app-server -> TUI runs it -> started -> reply snapshot -> completion_pending",
+  "result": {
+    "events": [
+      "daemon.recovered",
+      "controller.created",
+      "session.invited",
+      "session.pairing_issued",
+      "session.pairing_claimed",
+      "session.paired",
+      "session.observed",
+      "instruction.registered",
+      "dispatch.started",
+      "dispatch.settled",
+      "task.started",
+      "session.observed",
+      "instruction.started",
+      "session.observed",
+      "task.response_ready",
+      "task.state",
+      "session.observed"
+    ],
+    "instruction_state": "started",
+    "receipt": "codex-queue",
+    "reply": "WMUXLIVEONE",
+    "task_state": "completion_pending",
+    "thread_bound": true
+  },
+  "source_sha256": {
+    "cmd/wmux/live_codex_test.go": "48496f99096977682c5bf53cb9c74ed22075727d741c0a239ffd3af8a0c28adb",
+    "internal/providers/codex/adapter.go": "adde7258c3054473eb9cb20bf608b04d93af5f36e51978a7f9db41f548a96223",
+    "internal/providers/codex/rollout.go": "cc11692e08db56824e337d2470e7a8c28a193f763ed1058b746d43bb8f8417ce",
+    "internal/providers/codex/login.go": "0219b7ea296d1c6b33e9dfce23bf976ae325cc9675d805ead76402e214be845f",
+    "internal/daemon/observe.go": "19b563b92c08a00f8fd3890e89bc8711e9f5324acccbfa2c78d2460e53992e66"
+  },
+  "earlier_run": "the same test stopped at the reply earlier the same day because the account had reached its usage limit; rerun after the limit reset (20:21)",
+  "command": "WMUX_LIVE_CODEX=1 WMUX_LIVE_CODEX_PROJECT=<trusted test folder> go test -run TestLiveCodexDeliveryThroughTheProduct ./cmd/wmux"
+}

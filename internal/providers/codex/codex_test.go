@@ -61,6 +61,15 @@ func fakeServer(queueFile string) {
 			reply["result"] = map[string]any{"queuedSubmission": item}
 		case "thread/queue/list":
 			reply["result"] = map[string]any{"data": items, "nextCursor": nil}
+		case "account/rateLimits/read":
+			limited := os.Getenv("WMUX_FAKE_LIMITED") == "1"
+			used := 40
+			if limited {
+				used = 100
+			}
+			reply["result"] = map[string]any{"ordinaryUsageAllowed": !limited, "rateLimits": map[string]any{
+				"primary":   map[string]any{"usedPercent": used, "windowDurationMins": 300, "resetsAt": 1795864896},
+				"secondary": map[string]any{"usedPercent": 16, "windowDurationMins": 10080, "resetsAt": 1796451696}}}
 		default:
 			reply["error"] = map[string]any{"code": -32601, "message": "unexpected method " + req.Method}
 		}
@@ -264,5 +273,26 @@ func TestEventsFromStartsAtTheEndAfterAJoin(t *testing.T) {
 	}
 	if again, _, _ := w.adapter.EventsFrom(thread, next); len(again) != 0 {
 		t.Fatal("events repeated after the cursor")
+	}
+}
+
+func TestUsageLimitIsReadFromTheAccountAnswer(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	app, err := w.adapter.server(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u, err := ReadUsage(ctx, app); err != nil || !u.Allowed || !u.ResetsAt.IsZero() {
+		t.Fatalf("allowed: %+v %v", u, err)
+	}
+	w.adapter.Close()
+	t.Setenv("WMUX_FAKE_LIMITED", "1")
+	if app, err = w.adapter.server(ctx); err != nil {
+		t.Fatal(err)
+	}
+	u, err := ReadUsage(ctx, app)
+	if err != nil || u.Allowed || u.ResetsAt.Unix() != 1795864896 || !strings.Contains(UsageDetail(u), "에 풀림") {
+		t.Fatalf("limited: %+v %v", u, err)
 	}
 }

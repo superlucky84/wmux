@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "observed_on": "2026-11-28",
+  "codex_cli": "0.172.0",
+  "model_prompts": 0,
+  "method": "own stdio `codex app-server`: initialize, then `account/rateLimits/read` once, while the account had reached its limit; only the shape and the limit fields were kept",
+  "result": {
+    "ordinaryUsageAllowed": false,
+    "primary": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAt_present": true
+    },
+    "secondary": {
+      "usedPercent_below_100": true,
+      "windowDurationMins": 10080
+    },
+    "other_fields_seen": [
+      "limitId",
+      "credits",
+      "rateLimitReachedType",
+      "rateLimitsByLimitId",
+      "rateLimitResetCredits"
+    ],
+    "account_fields_kept": "none"
+  },
+  "product": "`wmux setup` printed `usage_limited · Codex 사용 한도 소진 · 11-28 20:21에 풀림`; the Codex adapter reports usage_limited, so delivery waits and joins are allowed",
+  "not_checked": "Claude Code and Antigravity limits (no model-free reading verified)"
+}

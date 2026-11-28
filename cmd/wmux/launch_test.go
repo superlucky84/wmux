@@ -237,3 +237,33 @@ func TestResumeAndRestartOpenTheSameConversationAsANewEpoch(t *testing.T) {
 		t.Fatalf("commands %v: want launch, then resume twice", resumed)
 	}
 }
+
+func TestStructuredCommandsWorkWithoutTheMainAgent(t *testing.T) {
+	w := newJoinWorld(t)
+	pane := w.agent("codex", "WMUX_FAKE_AGENT=idle")
+	if out, err := w.cli("session", "invite", "--tower", w.tower, "--pane", pane, "--alias", "A"); err != nil {
+		t.Fatalf("invite: %v %s", err, out)
+	}
+	out, err := w.cli("send", "--tower", w.tower, "--to", "A", "테스트를", "작성해줘")
+	if err != nil || !strings.Contains(out, "등록했습니다") {
+		t.Fatalf("send: %v %s", err, out)
+	}
+	if _, err := w.cli("send", "--tower", w.tower, "--to", "A", "--when", "completion", "다음 일"); err == nil {
+		t.Fatal("a rule on a session without a task was accepted")
+	}
+	if _, err := w.cli("send", "--tower", w.tower, "--to", "Z", "없음"); err == nil {
+		t.Fatal("unknown alias accepted")
+	}
+	out, err = w.cli("queue", "--tower", w.tower, "--to", "A")
+	if err != nil || !strings.Contains(out, "registered") || !strings.Contains(out, "테스트를 작성해줘") {
+		t.Fatalf("queue: %v %s", err, out)
+	}
+	out, err = w.cli("replies", "--tower", w.tower, "--to", "A")
+	if err != nil || !strings.Contains(out, "저장된 답변이 없습니다") {
+		t.Fatalf("replies: %v %s", err, out)
+	}
+	out, err = w.cli("ui", "--tower", w.tower, "--snapshot", "--width", "130", "--height", "30")
+	if err != nil || !strings.Contains(out, "A  Codex") || !strings.Contains(out, "에 지시 등록") {
+		t.Fatalf("ui snapshot: %v\n%s", err, out)
+	}
+}
