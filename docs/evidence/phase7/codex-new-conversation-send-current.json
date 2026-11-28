@@ -1,0 +1,13 @@
+{
+  "activity_after_new": "idle",
+  "answer_on_screen": false,
+  "codex_cli": "0.172.0",
+  "dispatched": true,
+  "instruction_state": "started",
+  "location_prompt": true,
+  "old_rollout_grew_bytes": 115452,
+  "old_thread_queue_items": 0,
+  "old_thread_turns_started": 1,
+  "reason": "",
+  "receipt_kind": "codex-queue"
+}

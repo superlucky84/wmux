@@ -1,0 +1,12 @@
+{
+  "activity_after_new": "idle",
+  "codex_cli": "0.172.0",
+  "loaded_list_watched_seconds": 20,
+  "location_prompt": true,
+  "model_prompts": 0,
+  "old_thread_loaded_after_new": true,
+  "old_thread_loaded_before_new": true,
+  "pane_title_changed_on_new": false,
+  "pane_title_set_by_cli": true,
+  "unloaded_after": "-1ns"
+}

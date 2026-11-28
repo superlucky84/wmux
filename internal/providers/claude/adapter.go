@@ -1,7 +1,6 @@
 package claude
 
 import (
-	"bufio"
 	"context"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -21,6 +20,7 @@ import (
 	"time"
 
 	"github.com/superlucky84/wmux/internal/providers"
+	"github.com/superlucky84/wmux/internal/providers/lines"
 )
 
 // Adapter delivers to an idle Claude Code session as a peer message on its messaging socket and confirms the
@@ -238,34 +238,32 @@ func (a *Adapter) TranscriptPath(sessionID string) (string, error) {
 	return matches[0], nil
 }
 
-// Records reads complete transcript lines from offset.
+// Records reads complete transcript lines from offset. A transcript shorter than offset is lines.ErrRewound.
 func (a *Adapter) Records(sessionID string, offset int64) ([]Record, int64, error) {
 	path, err := a.TranscriptPath(sessionID)
 	if err != nil {
 		return nil, offset, err
 	}
-	file, err := os.Open(path)
+	read, end, err := lines.Read(path, offset)
 	if err != nil {
 		return nil, offset, err
 	}
-	defer file.Close()
-	if _, err := file.Seek(offset, io.SeekStart); err != nil {
-		return nil, offset, err
-	}
-	reader := bufio.NewReaderSize(file, 256*1024)
 	var out []Record
-	position := offset
-	for {
-		line, err := reader.ReadBytes('\n')
-		if err != nil {
-			break // a partial last line waits for the next read
-		}
-		if rec, ok := parseRecord(position, line); ok {
+	for _, l := range read {
+		if rec, ok := parseRecord(l.Offset, l.Data); ok && !l.Skipped {
 			out = append(out, rec)
 		}
-		position += int64(len(line))
 	}
-	return out, position, nil
+	return out, end, nil
+}
+
+// End is the offset after the transcript's last complete line (where a new observer starts).
+func (a *Adapter) End(sessionID string) (int64, error) {
+	path, err := a.TranscriptPath(sessionID)
+	if err != nil {
+		return 0, err
+	}
+	return lines.End(path)
 }
 
 func parseRecord(offset int64, line []byte) (Record, bool) {

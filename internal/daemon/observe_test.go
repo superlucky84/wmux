@@ -1,0 +1,198 @@
+package daemon
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/proc"
+	"github.com/superlucky84/wmux/internal/providers/codex"
+	"github.com/superlucky84/wmux/internal/providers/fake"
+	"github.com/superlucky84/wmux/internal/store"
+)
+
+func rolloutLine(kind, turn string) string {
+	if kind == "task_complete" {
+		return fmt.Sprintf(`{"type":"event_msg","payload":{"type":"task_complete","turn_id":%q,"last_agent_message":"done"}}`, turn) + "\n"
+	}
+	return fmt.Sprintf(`{"type":"event_msg","payload":{"type":%q,"turn_id":%q}}`, kind, turn) + "\n"
+}
+
+// A rollout that became shorter than the stored cursor was replaced: the observer must not trust the old state or
+// replay the new file as new work. The activity becomes unknown (no delivery until a fresh idle) and observation goes
+// on from the new end.
+func TestAReplacedRecordMakesTheStateUnknownAndIsNotReplayed(t *testing.T) {
+	home := shortHome(t)
+	codexHome := t.TempDir()
+	thread := "0193f3a2-1111-7222-8333-444455556666"
+	dir := filepath.Join(codexHome, "sessions", "2026", "11", "29")
+	os.MkdirAll(dir, 0o700)
+	rollout := filepath.Join(dir, "rollout-2026-11-29T00-00-00-"+thread+".jsonl")
+	filler := `{"type":"response_item","payload":{"type":"function_call_output","output":"` + strings.Repeat("o", 4096) + `"}}` + "\n"
+	os.WriteFile(rollout, []byte(rolloutLine("task_started", "old")+filler+rolloutLine("task_complete", "old")), 0o600)
+	r := start(t, home, fake.New(), func(d *Daemon) { d.Adapters["codex"] = &codex.Adapter{Home: codexHome} })
+	c, _ := dial(t, home)
+	var tower controller.Controller
+	if err := call(t, c, "tower.create", map[string]string{"name": "replace", "main_provider": "fake"}, &tower); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	svc := r.d.Service()
+	ref, err := svc.Invite(ctx, tower.ID, "C", "codex", controller.Binding{NativeConversationID: thread})
+	if err != nil {
+		t.Fatal(err)
+	}
+	activity := func() controller.Activity {
+		towers, _ := svc.Towers(ctx)
+		for _, tw := range towers {
+			for _, s := range tw.Sessions {
+				if s.SessionID == ref.SessionID {
+					return s.Activity
+				}
+			}
+		}
+		return ""
+	}
+	cursor := func() string {
+		members, _ := svc.ActiveMembers(ctx)
+		for _, m := range members {
+			if m.Ref.SessionID == ref.SessionID {
+				return m.Cursor
+			}
+		}
+		return ""
+	}
+	eventually(t, "the join reads the current state", func() bool { return activity() == controller.ActivityIdle && cursor() != "" })
+	f, _ := os.OpenFile(rollout, os.O_APPEND|os.O_WRONLY, 0)
+	f.WriteString(rolloutLine("task_started", "now"))
+	f.Close()
+	eventually(t, "a new turn is seen", func() bool { return activity() == controller.ActivityWorking })
+
+	replaced := rolloutLine("task_started", "x") + rolloutLine("task_complete", "x")
+	os.WriteFile(rollout, []byte(replaced), 0o600) // shorter than the cursor
+	eventually(t, "the replacement makes the state unknown", func() bool { return activity() == controller.ActivityUnknown })
+	if got := cursor(); got != codex.Cursor(rollout, int64(len(replaced))) {
+		t.Fatalf("cursor %q", got)
+	}
+	if _, found, _ := svc.TaskByNativeTurn(ctx, ref, "x"); found {
+		t.Fatal("the replaced file was replayed as new work")
+	}
+	f, _ = os.OpenFile(rollout, os.O_APPEND|os.O_WRONLY, 0)
+	f.WriteString(rolloutLine("task_started", "y") + rolloutLine("task_complete", "y"))
+	f.Close()
+	eventually(t, "observation goes on after the replacement", func() bool { return activity() == controller.ActivityIdle })
+	if _, found, _ := svc.TaskByNativeTurn(ctx, ref, "y"); !found {
+		t.Fatal("the turn after the replacement was not observed")
+	}
+}
+
+// A delivery whose outcome cannot be recorded stops the daemon (fail-stop); the next start pauses every tower,
+// settles the attempt from the provider's own record and never submits it again.
+func TestAFailedOutcomeRecordStopsTheDaemonAndTheRestartSettlesIt(t *testing.T) {
+	home := shortHome(t)
+	provider := fake.New()
+	provider.Lookup = true
+	d := &Daemon{Home: home, Adapters: map[string]controller.Adapter{"fake": provider}, Interval: 20 * time.Millisecond, Version: "test"}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- d.Run(ctx) }()
+	<-d.Ready()
+	c, _ := dial(t, home)
+	w := setup(t, &running{d: d, provider: provider}, c)
+	// Another connection to the same database, as a disk error would: the outcome update fails.
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(home, store.DatabaseName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TRIGGER injected_fault BEFORE UPDATE OF state ON dispatch_attempts WHEN NEW.state <> 'dispatching'
+BEGIN SELECT RAISE(ABORT, 'injected fault'); END`); err != nil {
+		t.Fatal(err)
+	}
+	call(t, c, "instruction.direct", map[string]any{"controller_id": w.tower, "target": w.a, "body": "기록 실패"}, nil)
+	idle(t, &running{d: d}, w, w.a, "a-idle")
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "injected fault") {
+			t.Fatalf("daemon stopped with %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the daemon went on after an outcome it could not record")
+	}
+	c.Close()
+	if provider.Received() != 1 {
+		t.Fatalf("received %d", provider.Received())
+	}
+	if _, err := db.Exec("DROP TRIGGER injected_fault"); err != nil {
+		t.Fatal(err)
+	}
+	r2 := start(t, home, provider)
+	c2, hello := dial(t, home)
+	var view SnapshotView
+	json.Unmarshal(hello.Snapshot, &view)
+	if len(view.Daemon.Recovery.Attempts) != 1 || view.Daemon.Recovery.Attempts[0].State != "accepted" || !view.Towers[0].AutomationPaused {
+		t.Fatalf("recovery %+v paused %v", view.Daemon.Recovery, view.Towers[0].AutomationPaused)
+	}
+	idle(t, r2, w, w.a, "a-idle-after")
+	call(t, c2, "automation.resume", map[string]any{"controller_id": w.tower}, nil)
+	time.Sleep(150 * time.Millisecond)
+	if len(provider.Calls()) != 1 {
+		t.Fatalf("submitted again after the restart: %d calls", len(provider.Calls()))
+	}
+}
+
+// The agent CLI of a joined pane exits, or its PID now belongs to another process (a different start time): the
+// session becomes exited and nothing is sent to it, even when the provider would accept (IC-05).
+func TestAGoneOrReusedAgentProcessGetsNothing(t *testing.T) {
+	for _, reused := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reused=%v", reused), func(t *testing.T) {
+			home := shortHome(t)
+			provider := fake.New()
+			r := start(t, home, provider)
+			c, _ := dial(t, home)
+			var tower controller.Controller
+			if err := call(t, c, "tower.create", map[string]string{"name": "gone", "main_provider": "fake"}, &tower); err != nil {
+				t.Fatal(err)
+			}
+			agent := exec.Command("sleep", "60")
+			if err := agent.Start(); err != nil {
+				t.Fatal(err)
+			}
+			defer agent.Process.Kill()
+			ctx := context.Background()
+			started := proc.Started(ctx, agent.Process.Pid)
+			if reused {
+				started = "an earlier process"
+			}
+			svc := r.d.Service()
+			ref, err := svc.Invite(ctx, tower.ID, "A", "fake", controller.Binding{AgentPID: agent.Process.Pid, AgentStarted: started})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reused {
+				idle(t, r, world{tower: tower.ID}, ref, "a-idle")
+				agent.Process.Kill()
+				agent.Wait()
+			}
+			activity := func() controller.Activity {
+				towers, _ := svc.Towers(ctx)
+				return towers[0].Sessions[0].Activity
+			}
+			eventually(t, "the session is exited", func() bool { return activity() == controller.ActivityExited })
+			call(t, c, "instruction.direct", map[string]any{"controller_id": tower.ID, "target": ref, "body": "없는 CLI"}, nil)
+			time.Sleep(200 * time.Millisecond)
+			if len(provider.Calls()) != 0 {
+				t.Fatalf("sent to a gone agent: %d", len(provider.Calls()))
+			}
+		})
+	}
+}

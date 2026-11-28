@@ -2,6 +2,7 @@ package transport
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -277,5 +278,54 @@ func TestRequestsCarryThePeerProcess(t *testing.T) {
 	}
 	if !who.OK || who.PID != os.Getpid() || who.UID != os.Getuid() {
 		t.Fatalf("peer %+v, want pid %d uid %d", who, os.Getpid(), os.Getuid())
+	}
+}
+
+func TestAnOversizedOrBrokenRequestEndsOnlyThatConnection(t *testing.T) {
+	home := shortHome(t)
+	s := serve(t, home, &memHandler{})
+	conn, err := net.Dial("unix", s.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	reader := bufio.NewReader(conn)
+	go func() {
+		conn.Write([]byte(`{"v":1,"type":"request","id":"1","method":"hello","params":{"client":"`))
+		chunk := bytes.Repeat([]byte("x"), 1<<20)
+		for i := 0; i < 10; i++ {
+			if _, err := conn.Write(chunk); err != nil {
+				return
+			}
+		}
+	}()
+	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	line, err := reader.ReadBytes('\n')
+	var f Frame
+	if err != nil || json.Unmarshal(line, &f) != nil || f.Error == nil || f.Error.Code != "frame_too_large" {
+		t.Fatalf("oversized: %q %v", line, err)
+	}
+	for _, broken := range []string{"not json", "\xff\xfe", `{"v":1,"type":"request","id":`} {
+		c, err := net.Dial("unix", s.Path())
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Write([]byte(broken + "\n"))
+		c.SetReadDeadline(time.Now().Add(2 * time.Second))
+		r := bufio.NewReader(c)
+		line, _ := r.ReadBytes('\n')
+		if json.Unmarshal(line, &f) != nil || f.Error == nil || f.Error.Code != "bad_frame" {
+			t.Errorf("%q: %q", broken, line)
+		}
+		c.Close()
+	}
+	// The daemon still serves a well-formed client.
+	good, err := net.Dial("unix", s.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer good.Close()
+	if f := rawRequest(t, good, bufio.NewReader(good), `{"v":1,"type":"request","id":"9","method":"hello","params":{}}`); f.Error != nil {
+		t.Fatalf("hello after the broken clients: %+v", f.Error)
 	}
 }

@@ -50,6 +50,8 @@ wmux send --tower <ID> --to A "테스트를 작성해 줘"        # 화면 없�
 
 Codex는 `!` 명령이 공유 daemon에서 돌아 pane을 증명할 수 없어서, 초대가 주는 코드로 `!wmux join --code 코드`를 한 번 실행해 연결합니다. 전체 명령은 `wmux help`에 있습니다.
 
+> **Codex에서 대화를 바꾸면 다시 참여하세요.** 참여한 pane에서 `/new`나 `/resume`으로 다른 대화를 열면 wmux는 그것을 알 수 없어서, 이전 대화로 보낸 지시가 화면에 보이지 않게 실행될 수 있습니다. `wmux session exclude` 뒤 다시 초대하세요. (Claude Code의 `/clear`는 wmux가 알아채고 보내지 않습니다.)
+
 ## 제거
 
 ```sh

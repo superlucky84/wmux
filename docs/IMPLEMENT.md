@@ -610,7 +610,7 @@ M  docs/REQUIREMENTS.md, docs/DESIGN.md, docs/IMPLEMENT.md, docs/MANUAL_TEST_CHE
 
 종료 조건: 패키지와 검증 근거가 준비된다. public 전환·새 외부 저장소 생성·배포 공개는 사용자가 정한 범위에서 별도로 수행하며, 준비 완료를 실제 공개 완료로 기록하지 않는다.
 
-## Phase 7 — Test Hardening: 미착수
+## Phase 7 — Test Hardening: 완료(미해결 결함 1건, DC-47)
 
 Refs: RQ-12, RQ-13, RQ-14, RQ-15, RQ-22, RQ-34, RQ-35, RQ-36, RQ-37, RQ-38, IC-05, IC-06, IC-07, IC-08, IC-09, M-04, M-07, M-09, M-10, M-17, M-18, M-22, M-23, M-24, M-31, M-32
 
@@ -618,12 +618,32 @@ Refs: RQ-12, RQ-13, RQ-14, RQ-15, RQ-22, RQ-34, RQ-35, RQ-36, RQ-37, RQ-38, IC-0
 
 후보 범위: 상태·저장·정책·provider fixture·장애 주입 테스트와 발견된 결함 수정.
 
-- [ ] 중복·역순·누락 이벤트와 provider 재시작을 재현한다.
-- [ ] native 입력과 제출, 일시정지와 제출, 제외와 재초대의 경합을 재현한다.
-- [ ] 전송 직전·직후와 DB 커밋 경계에서 실패를 주입한다.
-- [ ] 잘린·큰·낯선 출력, 대화 ID 변경, 오래된 상태 근거를 테스트한다.
-- [ ] 실제 실패에서 발견한 회귀 사례를 남기고 구현을 그대로 재작성하는 테스트는 피한다.
-- [ ] 간헐 실패를 반복 실행으로 찾는다. 2026-11-29 Phase 6 중 `make test` 한 번에서 `cmd/wmux`가 실패했고 이름을 남기지 못했다. 캐시 없는 재실행에서는 재현되지 않았다([Phase 6 기록](evidence/phase6/RESULTS.md)).
+2026-11-29 진입 기록. Phase 6을 푸시(`ca57f4a..647c697`)한 뒤 사용자가 다음 Phase 진행을 요청했다. 시작 HEAD `647c697`, `main...origin/main`, 작업 트리 clean. 실제 CLI는 자체 tmux 서버와 테스트 폴더에서만, 모델 호출은 이 세션의 허락 범위에서 쓴다. 같은 날 사용자 요청으로 Phase 6의 `brew style`이 받았던 `homebrew/core` tap을 지웠다(`brew untap homebrew/core`, 1.5GB).
+
+- [x] 중복·역순·누락 이벤트와 provider 재시작을 재현한다. 중복 관측은 Phase 1 검사가 있다. 이번에 기록 파일이 교체·잘린 경우(저장 위치보다 짧음)를 재현했고, 고친 뒤 상태를 "모름"으로 두고 새 끝부터 읽는다(Codex·Claude, 데몬 수준 검사 포함). CLI가 끝나거나 PID가 다른 프로세스로 재사용되면 보내지 않는다(실제 자식 프로세스). 이 과정에서 `ps`가 답하지 않는 일시적 실패를 "종료"로 보던 결함을 찾아 고쳤다(관측·재개·재시작 세 곳).
+- [x] native 입력과 제출, 일시정지와 제출, 제외와 재초대의 경합을 재현한다. 준비 검사와 전송 호출 안에서 사용자 동작을 일으켜 정확한 순서를 만든다: 고른 뒤 확정 전의 제외·일시정지·수정·취소·CLI 입력·재참여 6가지는 그 회차에 보내지 않고, 이후에는 동작별 규칙대로만 보낸다. 전송 중 제외는 결과를 잃지 않는다.
+- [x] 전송 직전·직후와 DB 커밋 경계에서 실패를 주입한다. SQLite 트리거로 확정 전 3곳·결과 기록 3곳에서 실패시켰다(결과 기록은 provider 기록 조회 있음·없음 각각). 실제 데몬은 결과 기록 실패에서 멈추고 다시 시작하면 일시정지로 열려 provider 기록으로 접수 처리했다. 모두 다시 보내지 않았다.
+- [x] 잘린·큰·낯선 출력, 대화 ID 변경, 오래된 상태 근거를 테스트한다. 결함: Codex rollout을 한 번에 16MB까지만 읽어, 16MB가 넘는 기록(개발 기기 131개 중 2개)에서 참여 위치를 중간으로 잡고 옛 turn을 새 작업으로 읽었다. 줄 단위 읽기(`internal/providers/lines`)로 고쳤다. 큰 한 줄은 건너뛴다. 요청 프레임은 8MB 상한. 퍼즈 검사 4개. 대화 ID 변경: Claude `/clear`는 보내지 않음(검사). **Codex `/new`는 미해결 결함**: 실제 TUI에서 옛 thread로 보낸 지시가 화면에 보이지 않게 실행됐고, Codex 0.172에서 화면 말고는 감지할 값을 찾지 못했다(DC-47, 결정 전에는 README 안내만).
+- [x] 실제 실패에서 발견한 회귀 사례를 남기고 구현을 그대로 재작성하는 테스트는 피한다. 고정 너비 시각의 정렬(Phase 5)과 계획 스키마의 빈 enum(Phase 4)에 회귀 검사를 더했다. 이번 결함 검사는 옛 코드에서 실패하는 것을 확인했다(rollout: 옛 코드는 `old15`를 작업 중으로 읽음).
+- [x] 간헐 실패를 반복 실행으로 찾는다. Phase 6 중 한 번 실패한 `cmd/wmux`는 캐시 없는 실행 16회(전체 11회, `cmd/wmux`만 5회)와 CPU를 좁힌(GOMAXPROCS=2) 병렬 부하 실행 3회에서 재현되지 않았다. 실패 이름이 남지 않아 원인은 모른다. 기록만 남기고 Phase 8에서도 반복 실행한다.
+
+정적 검사: `go vet`·`-race` 통과. `govulncheck`는 자동 모드에서 실행이 막혀 돌리지 못했다(사용자가 원하면 `go run golang.org/x/vuln/cmd/govulncheck@latest ./...`).
+
+Phase 7 완료 기록(2026-11-29). 종료 조건 중 "결과 불명 전송이 자동 중복 실행으로 이어지지 않는다"는 실패 주입·경합 검사로 확인했다. "미해결 필수 결함을 통과로 표시하지 않는다"에 따라 Codex 대화 전환(DC-47)을 미해결로 남긴다. [근거](evidence/phase7/RESULTS.md).
+
+Files (Phase 7):
+
+```text
+A  internal/providers/lines/lines.go, lines_test.go
+M  internal/providers/codex/rollout.go, adapter.go; internal/providers/claude/adapter.go(줄 단위 읽기, 교체 감지)
+M  internal/daemon/observe.go(교체된 기록, ps 무응답), internal/daemon/continue.go(재개·재시작의 ps 무응답), internal/proc/proc.go(StartTime)
+M  internal/transport/transport.go(요청 프레임 상한), internal/probe/codexshared.go(SharedLoadedThreads, 실측용)
+A  tests: internal/controller/faults_test.go, races_test.go; internal/daemon/observe_test.go; internal/providers/{codex,claude}/fuzz_test.go;
+   internal/planner/fuzz_test.go; cmd/wmux/live_codex_new_test.go
+M  tests: internal/providers/codex/codex_test.go, internal/providers/claude/claude_test.go, internal/transport/transport_test.go, internal/proc/proc_test.go
+M  README.md, docs/REQUIREMENTS.md(DC-47), docs/DESIGN.md(5.10, 12.8), docs/IMPLEMENT.md, docs/MANUAL_TEST_CHECKLIST.md
+A  docs/evidence/phase7/RESULTS.md, codex-new-conversation-send-current.json, codex-new-conversation-loaded-current.json
+``` 2026-11-29 Phase 6 중 `make test` 한 번에서 `cmd/wmux`가 실패했고 이름을 남기지 못했다. 캐시 없는 재실행에서는 재현되지 않았다([Phase 6 기록](evidence/phase6/RESULTS.md)).
 
 기준 검증: 채택 스택의 단위·통합 테스트와 정적 검사를 수행한다. 자동 검사만으로 실제 한글 입력이나 세 서비스 동시 사용을 통과 처리하지 않는다.
 
@@ -684,6 +704,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- Phase 7 종료(2026-11-29). 실제 결함 3개를 고쳤다(16MB가 넘는 Codex rollout의 참여 위치·상태, `ps` 무응답을 종료로 본 판정, 요청 프레임 무제한). 교체된 기록 감지, DB 실패 주입, 경합 순서, 퍼즈, 회귀 검사를 더했다. 실제 Codex로 `/new` 뒤 옛 thread로 보낸 지시가 화면에 보이지 않게 실행되는 결함을 재현했고 사용자 결정(DC-47)으로 남겼다. 결과는 [Phase 7 실증 기록](evidence/phase7/RESULTS.md), 기본 동작은 [DESIGN 12.8절](DESIGN.md#128-phase-7-기본-동작)에 있다. 다음은 DC-47 결정과 Phase 8(통합 검증·첫 대체 판정)이며 진입은 사용자 결정에 따른다.
 - Phase 6 종료(2026-11-29). 실행 파일의 버전·빌드 정보와 `wmux version`, 배포 묶음과 formula를 만드는 `scripts/release.sh`(service·caveats·test, `brew style` 통과), launchd의 짧은 PATH 보강, migration 전 DB 백업, hello의 데몬 버전과 버전 차이 안내, 사용자 설정 키 보존 검사, 인증값 부재 검사, 제품 README와 [RELEASING](RELEASING.md)을 넣었다. 결과는 [Phase 6 실증 기록](evidence/phase6/RESULTS.md), 계약은 [DESIGN 14.1절](DESIGN.md#141-phase-6-배포업데이트-계약)에 있다. 태그·Release·formula 커밋은 공개 결정에 따르고, 실제 설치·업데이트 확인은 Phase 8의 M-20·M-21이다. 다음은 Phase 7(Test Hardening)이며 진입은 사용자 결정에 따른다.
 - Phase 5 종료(2026-11-29). 관문 재판정(Codex `verified`, Claude `limited`), 일시정지의 정밀한 규칙과 대기열 선택 결함 수정, 시각 저장 형식 결함 수정, 관제탑 단위 공유와 에이전트 명령(`peers`·`tell`·`inbox`)·왕복 한도, F4·F6을 넣었다. 실제 Codex로 승인 대기 중 queue 동작과 에이전트 메시지 전달을 확인했다. 결과는 [Phase 5 실증 기록](evidence/phase5/RESULTS.md), 계약은 [DESIGN 9.1절](DESIGN.md#91-phase-5-공유자율-대화일시정지-계약), 기본 동작은 [DESIGN 12.7절](DESIGN.md#127-phase-5-기본-동작)에 있다. 다음은 Phase 6(Homebrew 배포·설정·업데이트)이며 진입은 사용자 결정에 따른다.
 - Phase 4 종료(2026-11-28). 메인 에이전트(서비스·모델 선택과 확인, 도구 없는 headless 계획, 데몬 검증·제안·사용자 확인 뒤 한 번에 등록), 완료 확인과 대기열 수정·전달 내역을 넣었다. 세 서비스의 계획과 적대적 입력, Claude 메인의 제품 경로를 실측했다(최종 모델 호출 7회). 결과는 [Phase 4 실증 기록](evidence/phase4/RESULTS.md), 계약은 [DESIGN 10.2절](DESIGN.md#102-phase-4-메인-에이전트-계약), 기본 동작은 [DESIGN 12.6절](DESIGN.md#126-phase-4-기본-동작)에 있다. 다음은 Phase 5(공유 정책·자동 대화·일시정지와 복구 통합, Codex·Claude 관문 재판정)이며 진입은 사용자 결정에 따른다.

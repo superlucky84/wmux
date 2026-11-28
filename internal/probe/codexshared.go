@@ -408,3 +408,38 @@ func CodexShared(ctx context.Context, options CodexLiveOptions) (report CodexSha
 	report.Status, report.AutomaticDelivery = "shared_binding_verified", "candidate"
 	return report
 }
+
+// SharedLoadedThreads asks the running shared Codex daemon which thread IDs are loaded in memory (thread/loaded/list).
+// It returns IDs only, never starts or restarts the daemon, and sends nothing else (Phase 7 conversation-switch check).
+func SharedLoadedThreads(ctx context.Context) ([]string, error) {
+	version, err := runningDaemon(ctx)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := dialUnixWebSocket(ctx, version.SocketPath)
+	if err != nil {
+		return nil, err
+	}
+	client := NewLiveRPC(conn, "initialize", "thread/loaded/list")
+	defer client.Close()
+	callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if _, err := client.Call(callCtx, "initialize", map[string]any{"clientInfo": map[string]string{"name": "wmux_loaded_check", "version": "0"},
+		"capabilities": map[string]any{"experimentalApi": true}}); err != nil {
+		return nil, err
+	}
+	if err := client.Notify("initialized"); err != nil {
+		return nil, err
+	}
+	raw, err := client.Call(callCtx, "thread/loaded/list", map[string]any{})
+	if err != nil {
+		return nil, err
+	}
+	var list struct {
+		Data []string `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil, err
+	}
+	return list.Data, nil
+}

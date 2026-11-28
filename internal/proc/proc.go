@@ -4,6 +4,7 @@ package proc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -112,13 +113,32 @@ func (t Table) IsDescendant(pid int, ancestor Process) bool {
 	return false
 }
 
-// Started reads one process's start time, or "" when it is gone.
+// Started reads one process's start time, or "" when it is gone or could not be read. Decisions that act on a
+// process being gone use StartTime, which tells the two apart.
 func Started(ctx context.Context, pid int) string {
+	started, _, _ := StartTime(ctx, pid)
+	return started
+}
+
+// StartTime reads one process's start time. found is false with a nil error only when ps ran and reported no such
+// process. An error means ps itself did not answer (for example a failed fork, or the context ending), which says
+// nothing about the process: it must not be taken as "gone".
+func StartTime(ctx context.Context, pid int) (started string, found bool, err error) {
 	cmd := exec.CommandContext(ctx, "ps", "-p", strconv.Itoa(pid), "-o", "lstart=")
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
 	out, err := cmd.Output()
-	if err != nil {
-		return ""
+	started = strings.Join(strings.Fields(string(out)), " ")
+	var exit *exec.ExitError
+	switch {
+	case ctx.Err() != nil:
+		return "", false, fmt.Errorf("read start time of %d: %w", pid, ctx.Err())
+	case err == nil && started != "":
+		return started, true, nil
+	case (err == nil || errors.As(err, &exit) && exit.ExitCode() == 1) && started == "":
+		return "", false, nil
+	case err == nil:
+		return "", false, fmt.Errorf("read start time of %d: unexpected output", pid)
+	default:
+		return "", false, fmt.Errorf("read start time of %d: %w", pid, err)
 	}
-	return strings.Join(strings.Fields(string(out)), " ")
 }

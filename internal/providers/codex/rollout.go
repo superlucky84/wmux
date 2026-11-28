@@ -1,14 +1,14 @@
 package codex
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/superlucky84/wmux/internal/providers/lines"
 )
 
 // Home is $CODEX_HOME or ~/.codex.
@@ -120,34 +120,22 @@ func ParseLine(offset int64, line []byte) Event {
 }
 
 // ReadFrom reads complete lines from offset and returns their events and the offset after the last complete line.
-// A partial last line is left for the next read.
+// A partial last line is left for the next read; a line too large to parse is an Other event. A file shorter than
+// offset is lines.ErrRewound.
 func ReadFrom(path string, offset int64) ([]Event, int64, error) {
-	file, err := os.Open(path)
+	read, end, err := lines.Read(path, offset)
 	if err != nil {
 		return nil, offset, err
 	}
-	defer file.Close()
-	if _, err := file.Seek(offset, io.SeekStart); err != nil {
-		return nil, offset, err
-	}
-	data, err := io.ReadAll(io.LimitReader(file, 16*1024*1024))
-	if err != nil {
-		return nil, offset, err
-	}
-	var events []Event
-	position := offset
-	for {
-		end := bytes.IndexByte(data, '\n')
-		if end < 0 {
-			break
+	events := make([]Event, 0, len(read))
+	for _, l := range read {
+		if l.Skipped {
+			events = append(events, Event{Offset: l.Offset, Kind: Other, Native: "skipped_large_line"})
+			continue
 		}
-		if line := bytes.TrimSpace(data[:end]); len(line) > 0 {
-			events = append(events, ParseLine(position, line))
-		}
-		position += int64(end + 1)
-		data = data[end+1:]
+		events = append(events, ParseLine(l.Offset, l.Data))
 	}
-	return events, position, nil
+	return events, end, nil
 }
 
 // Cursor is the stored position of an observer: "<path>|<offset>".

@@ -11,6 +11,7 @@ import (
 	"github.com/superlucky84/wmux/internal/proc"
 	"github.com/superlucky84/wmux/internal/providers/claude"
 	"github.com/superlucky84/wmux/internal/providers/codex"
+	"github.com/superlucky84/wmux/internal/providers/lines"
 	"github.com/superlucky84/wmux/internal/tmux"
 )
 
@@ -40,10 +41,18 @@ func (d *Daemon) observe(ctx context.Context) (bool, error) {
 
 // observeMember records what changed for one active membership.
 func (d *Daemon) observeMember(ctx context.Context, m controller.Member) (bool, error) {
-	if m.Binding.AgentPID > 0 && proc.Started(ctx, m.Binding.AgentPID) != m.Binding.AgentStarted {
-		return d.svc.RecordObservation(ctx, m.ControllerID, controller.Observation{Ref: m.Ref,
-			SourceEventID: "agent-gone:" + m.Binding.AgentStarted, Activity: controller.ActivityExited,
-			Body: []byte(fmt.Sprintf("agent %d started %s is gone", m.Binding.AgentPID, m.Binding.AgentStarted))})
+	if m.Binding.AgentPID > 0 {
+		// Only a process known to be gone (or replaced) ends the session: a failed ps says nothing, and recording
+		// "gone" from it would also hide the real exit later (the same source event ID is applied once).
+		started, found, err := proc.StartTime(ctx, m.Binding.AgentPID)
+		if err == nil && (!found || started != m.Binding.AgentStarted) {
+			return d.svc.RecordObservation(ctx, m.ControllerID, controller.Observation{Ref: m.Ref,
+				SourceEventID: "agent-gone:" + m.Binding.AgentStarted, Activity: controller.ActivityExited,
+				Body: []byte(fmt.Sprintf("agent %d started %s is gone", m.Binding.AgentPID, m.Binding.AgentStarted))})
+		}
+		if err != nil {
+			return false, nil // look again on the next pass
+		}
 	}
 	switch m.Provider {
 	case "claude":
@@ -64,9 +73,6 @@ func (d *Daemon) observeCodex(ctx context.Context, a *codex.Adapter, m controlle
 		return false, nil
 	}
 	events, next, err := a.EventsFrom(thread, m.Cursor)
-	if err != nil {
-		return false, nil // no rollout yet: nothing to observe
-	}
 	svc, cid, ref := d.svc, m.ControllerID, m.Ref
 	changed := false
 	record := func(source string, activity controller.Activity, task string, newInput bool) error {
@@ -74,6 +80,12 @@ func (d *Daemon) observeCodex(ctx context.Context, a *codex.Adapter, m controlle
 			TaskRunID: task, Body: []byte(source + "|" + string(activity)), NewInput: newInput})
 		changed = changed || applied
 		return err
+	}
+	if errors.Is(err, lines.ErrRewound) {
+		return d.rewound(ctx, m, "codex", next, record)
+	}
+	if err != nil {
+		return false, nil // no rollout yet: nothing to observe
 	}
 	if m.Cursor == "" {
 		// First look after the join: record the current state; earlier turns are history, not new work.
@@ -283,13 +295,21 @@ func (d *Daemon) observeClaude(ctx context.Context, a *claude.Adapter, m control
 	}
 	if offset < 0 {
 		// After the join: history is not new work.
-		_, end, err := a.Records(session, 0)
+		end, err := a.End(session)
 		if err != nil {
 			return changed, nil
 		}
 		return true, svc.SetObserveCursor(ctx, cid, ref, codex.Cursor(path, end))
 	}
 	records, end, err := a.Records(session, offset)
+	if errors.Is(err, lines.ErrRewound) {
+		at, endErr := a.End(session)
+		if endErr != nil {
+			return changed, nil
+		}
+		did, err := d.rewound(ctx, m, "claude", codex.Cursor(path, at), record)
+		return changed || did, err
+	}
 	if err != nil {
 		return changed, nil
 	}
@@ -346,4 +366,15 @@ func (d *Daemon) observeClaude(ctx context.Context, a *claude.Adapter, m control
 		}
 	}
 	return changed, nil
+}
+
+// rewound handles a record file that became shorter than the stored position (replaced or cut): nothing after the old
+// position can be trusted, so the activity becomes unknown (no delivery until a fresh idle is seen) and observation
+// continues from the new end without replaying it.
+func (d *Daemon) rewound(ctx context.Context, m controller.Member, provider, next string,
+	record func(string, controller.Activity, string, bool) error) (bool, error) {
+	if err := record(provider+":rewound:"+next, controller.ActivityUnknown, "", false); err != nil {
+		return false, err
+	}
+	return true, d.svc.SetObserveCursor(ctx, m.ControllerID, m.Ref, next)
 }

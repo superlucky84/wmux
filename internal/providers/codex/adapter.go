@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/superlucky84/wmux/internal/providers"
+	"github.com/superlucky84/wmux/internal/providers/lines"
 )
 
 // Adapter delivers to a Codex thread through the thread's native queue. The TUI that owns the thread consumes the
@@ -153,6 +154,11 @@ func (a *Adapter) State(thread string) (State, error) {
 		a.states[path] = t
 	}
 	events, end, err := ReadFrom(path, t.offset)
+	if errors.Is(err, lines.ErrRewound) {
+		// The record was replaced: what was replayed from it says nothing now. Replay the new file from the start.
+		*t = tracked{}
+		events, end, err = ReadFrom(path, 0)
+	}
 	if err != nil {
 		return State{}, err
 	}
@@ -164,7 +170,8 @@ func (a *Adapter) State(thread string) (State, error) {
 }
 
 // EventsFrom reads the thread's rollout events after a stored cursor. An empty cursor starts at the current end, so
-// history from before the join is not replayed as new work.
+// history from before the join is not replayed as new work. A record shorter than the cursor is lines.ErrRewound,
+// returned with a cursor at the new end (nothing in it is replayed).
 func (a *Adapter) EventsFrom(thread, cursor string) ([]Event, string, error) {
 	path, err := FindRollout(a.Home, thread)
 	if err != nil {
@@ -175,13 +182,20 @@ func (a *Adapter) EventsFrom(thread, cursor string) ([]Event, string, error) {
 		offset = at
 	}
 	if offset < 0 {
-		_, end, err := ReadFrom(path, 0)
+		end, err := lines.End(path)
 		if err != nil {
 			return nil, cursor, err
 		}
 		return nil, Cursor(path, end), nil
 	}
 	events, end, err := ReadFrom(path, offset)
+	if errors.Is(err, lines.ErrRewound) {
+		at, endErr := lines.End(path)
+		if endErr != nil {
+			return nil, cursor, endErr
+		}
+		return nil, Cursor(path, at), err
+	}
 	if err != nil {
 		return nil, cursor, err
 	}

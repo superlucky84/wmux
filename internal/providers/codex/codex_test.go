@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/superlucky84/wmux/internal/providers"
+	"github.com/superlucky84/wmux/internal/providers/lines"
 )
 
 // TestMain turns a copy of the test binary into a fake `codex app-server`: queue state lives in WMUX_FAKE_QUEUE
@@ -275,6 +277,49 @@ func TestEventsFromStartsAtTheEndAfterAJoin(t *testing.T) {
 	}
 	if again, _, _ := w.adapter.EventsFrom(thread, next); len(again) != 0 {
 		t.Fatal("events repeated after the cursor")
+	}
+}
+
+// Real rollouts pass 16MB (two of 131 on the development machine, 2026-11-29). The join must start at the real end
+// and the state must come from the last turn, not from whatever was in the first 16MB.
+func TestALongRolloutIsReadToItsRealEnd(t *testing.T) {
+	w := newWorld(t)
+	output := strings.Repeat("o", 1<<20)
+	var history []string
+	for i := 0; i < 20; i++ {
+		turn := fmt.Sprintf("old%d", i)
+		history = append(history, started(turn, "user"),
+			fmt.Sprintf(`{"type":"response_item","payload":{"type":"function_call_output","output":%q}}`, output), completed(turn, "done"))
+	}
+	history = append(history, started("current", "user")) // the session is working now
+	w.append(history...)
+	if state, err := w.adapter.State(thread); err != nil || !state.Working || state.TurnID != "current" {
+		t.Fatalf("state %+v %v", state, err)
+	}
+	events, cursor, err := w.adapter.EventsFrom(thread, "")
+	info, _ := os.Stat(w.rollout)
+	if err != nil || len(events) != 0 || cursor != Cursor(w.rollout, info.Size()) {
+		t.Fatalf("join cursor %s (size %d) %v %d", cursor, info.Size(), err, len(events))
+	}
+	w.append(completed("current", "answer"))
+	events, _, _ = w.adapter.EventsFrom(thread, cursor)
+	if len(events) != 1 || events[0].Kind != TurnCompleted || events[0].TurnID != "current" || events[0].Reply != "answer" {
+		t.Fatalf("after the join: %+v", events)
+	}
+}
+
+func TestAReplacedRolloutIsNotReplayed(t *testing.T) {
+	w := newWorld(t)
+	w.append(started("a", "user"), completed("a", "one"), started("b", "user"), completed("b", "two"))
+	_, cursor, _ := w.adapter.EventsFrom(thread, "")
+	w.adapter.State(thread)
+	os.WriteFile(w.rollout, []byte(started("c", "user")+"\n"), 0o600) // shorter than the cursor
+	events, next, err := w.adapter.EventsFrom(thread, cursor)
+	if !errors.Is(err, lines.ErrRewound) || len(events) != 0 || next != Cursor(w.rollout, int64(len(started("c", "user"))+1)) {
+		t.Fatalf("rewound: %+v %s %v", events, next, err)
+	}
+	if state, err := w.adapter.State(thread); err != nil || !state.Working || state.TurnID != "c" {
+		t.Fatalf("state after the replacement %+v %v", state, err)
 	}
 }
 

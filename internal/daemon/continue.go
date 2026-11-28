@@ -75,7 +75,15 @@ func (h *handler) continueSession(ctx context.Context, p continueParams, restart
 	if root == "" {
 		root = p.ProjectRoot
 	}
-	alive := c.Last.AgentPID > 0 && proc.Started(ctx, c.Last.AgentPID) == c.Last.AgentStarted
+	alive := false
+	if c.Last.AgentPID > 0 {
+		started, found, err := proc.StartTime(ctx, c.Last.AgentPID)
+		if err != nil {
+			// Not knowing whether the old CLI still runs must not open the same conversation twice.
+			return AttachResult{}, codedError{code: "agent_state_unknown", err: err}
+		}
+		alive = found && started == c.Last.AgentStarted
+	}
 	client := tmux.Client{Socket: socket}
 	target := p.Target
 	if target == "" && c.Last.PaneID != "" {
@@ -154,14 +162,20 @@ func waitDead(ctx context.Context, client tmux.Client, pane string) bool {
 
 // stopAgent asks the verified CLI process to exit and waits for it. It never escalates to SIGKILL.
 func stopAgent(ctx context.Context, pid int, started string) error {
-	if proc.Started(ctx, pid) != started {
+	gone := func() (bool, error) {
+		now, found, err := proc.StartTime(ctx, pid)
+		return err == nil && (!found || now != started), err
+	}
+	if done, err := gone(); err != nil {
+		return codedError{code: "agent_state_unknown", err: err}
+	} else if done {
 		return nil
 	}
 	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
 		return fmt.Errorf("stop the CLI: %w", err)
 	}
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
-		if proc.Started(ctx, pid) != started {
+		if done, _ := gone(); done { // an unanswered ps is not an exit: keep waiting
 			return nil
 		}
 	}

@@ -3,6 +3,7 @@ package proc
 import (
 	"context"
 	"os"
+	"os/exec"
 	"testing"
 )
 
@@ -46,5 +47,25 @@ func TestSnapshotSeesThisProcessAndItsParent(t *testing.T) {
 	}
 	if Started(context.Background(), 999999) != "" {
 		t.Fatal("missing process has a start time")
+	}
+}
+
+func TestStartTimeTellsAGoneProcessFromAnUnansweredPS(t *testing.T) {
+	ctx := context.Background()
+	if started, found, err := StartTime(ctx, os.Getpid()); err != nil || !found || started == "" {
+		t.Fatalf("this process: %q %v %v", started, found, err)
+	}
+	cmd := exec.Command("true")
+	cmd.Run()
+	if started, found, err := StartTime(ctx, cmd.Process.Pid); err != nil || found || started != "" {
+		t.Fatalf("an exited process: %q %v %v", started, found, err)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, found, err := StartTime(cancelled, os.Getpid()); err == nil || found {
+		t.Fatalf("ps that never ran was taken as an answer: %v %v", found, err)
+	}
+	if Started(cancelled, os.Getpid()) != "" {
+		t.Fatal("Started without an answer")
 	}
 }

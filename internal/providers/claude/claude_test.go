@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/superlucky84/wmux/internal/providers"
+	"github.com/superlucky84/wmux/internal/providers/lines"
 )
 
 const session = "229c7920-1111-4222-8333-444455556666"
@@ -176,5 +178,37 @@ func TestTranscriptRecordsKeepPromptsRepliesAndPeerIDs(t *testing.T) {
 	status, at, err := w.adapter.Status(session)
 	if err != nil || status != "idle" || at != 7 {
 		t.Fatalf("status %s %d %v", status, at, err)
+	}
+}
+
+// /clear keeps the process and its messaging socket but gives the registry entry a new session ID. The joined session
+// is then gone from the registry: nothing is written, so the new conversation never receives what was meant for the
+// old one (IC-05). The transcript reader also handles a transcript that was cut or replaced.
+func TestAClearedConversationIsNotWrittenTo(t *testing.T) {
+	w := newWorld(t, "idle")
+	ctx := context.Background()
+	if ready, _, _ := w.adapter.Ready(ctx, providers.Target{NativeID: session}); !ready {
+		t.Fatal("not ready before /clear")
+	}
+	data, _ := json.Marshal(map[string]any{"pid": 4242, "sessionId": "9f0e1d2c-1111-4222-8333-444455556666", "status": "idle",
+		"statusUpdatedAt": 9, "peerProtocol": 1, "messagingSocketPath": filepath.Join(w.root, "m.sock"), "cwd": "/tmp"})
+	os.WriteFile(filepath.Join(w.root, "sessions", "4242.json"), data, 0o600)
+	if ready, reason, _ := w.adapter.Ready(ctx, providers.Target{NativeID: session}); ready || !strings.Contains(reason, "no running registry entry") {
+		t.Fatalf("ready after /clear: %v %s", ready, reason)
+	}
+	result, err := w.adapter.Submit(ctx, submitRequest("att_1"))
+	if err != nil || result.Outcome != providers.NotSent {
+		t.Fatalf("submit after /clear: %+v %v", result, err)
+	}
+	select {
+	case f := <-w.frames:
+		t.Fatalf("frame written to the new conversation: %+v", f)
+	case <-time.After(100 * time.Millisecond):
+	}
+	w.append(`{"type":"user","uuid":"u1","message":{"role":"user","content":"a"}}`)
+	_, end, _ := w.adapter.Records(session, 0)
+	os.WriteFile(w.transcript, nil, 0o600)
+	if _, _, err := w.adapter.Records(session, end); !errors.Is(err, lines.ErrRewound) {
+		t.Fatalf("cut transcript: %v", err)
 	}
 }

@@ -269,7 +269,12 @@ func (c *serverConn) run(ctx context.Context) {
 	reader := bufio.NewReaderSize(c.conn, 64*1024)
 	subscribed := false
 	for {
-		line, err := reader.ReadBytes('\n')
+		line, err := readLine(reader, MaxRequestBytes)
+		if errors.Is(err, errFrameTooLarge) {
+			c.send(Frame{Type: "response", Error: &Error{Code: "frame_too_large",
+				Message: fmt.Sprintf("a request is limited to %d bytes", MaxRequestBytes)}})
+			return
+		}
 		if err != nil {
 			return
 		}
@@ -375,5 +380,26 @@ func (c *serverConn) stream(ctx context.Context, cursor int64) {
 		case <-wake:
 		case <-time.After(time.Second):
 		}
+	}
+}
+
+// MaxRequestBytes bounds one request frame, so a broken client cannot make the daemon hold an endless line.
+const MaxRequestBytes = 8 << 20
+
+var errFrameTooLarge = errors.New("frame too large")
+
+// readLine reads one newline-terminated line of at most limit bytes.
+func readLine(r *bufio.Reader, limit int) ([]byte, error) {
+	var line []byte
+	for {
+		chunk, err := r.ReadSlice('\n')
+		if len(line)+len(chunk) > limit {
+			return nil, errFrameTooLarge
+		}
+		line = append(line, chunk...)
+		if err == bufio.ErrBufferFull {
+			continue
+		}
+		return line, err
 	}
 }
