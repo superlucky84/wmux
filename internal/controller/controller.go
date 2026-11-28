@@ -116,6 +116,8 @@ type Binding struct {
 	PaneID               string `json:"pane_id,omitempty"`
 	PanePID              int    `json:"pane_pid,omitempty"`
 	PaneStarted          string `json:"pane_started,omitempty"`
+	AgentPID             int    `json:"agent_pid,omitempty"`
+	AgentStarted         string `json:"agent_started,omitempty"`
 	NativeConversationID string `json:"native_conversation_id,omitempty"`
 }
 
@@ -161,14 +163,41 @@ func (s *Service) Invite(ctx context.Context, controllerID, alias, provider stri
 }
 
 func insertMembership(tx *sql.Tx, ref SessionRef, b Binding, now string) error {
-	var pid any
-	if b.PanePID > 0 {
-		pid = b.PanePID
+	positive := func(n int) any {
+		if n > 0 {
+			return n
+		}
+		return nil
 	}
 	_, err := tx.Exec(`INSERT INTO memberships (session_id, epoch, state, tmux_server, pane_id, pane_pid, pane_started,
-native_conversation_id, joined_at) VALUES (?, ?, 'active', ?, ?, ?, ?, ?, ?)`, ref.SessionID, ref.Epoch, nullable(b.TmuxServer),
-		nullable(b.PaneID), pid, nullable(b.PaneStarted), nullable(b.NativeConversationID), now)
+agent_pid, agent_started, native_conversation_id, joined_at) VALUES (?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?)`, ref.SessionID, ref.Epoch,
+		nullable(b.TmuxServer), nullable(b.PaneID), positive(b.PanePID), nullable(b.PaneStarted), positive(b.AgentPID),
+		nullable(b.AgentStarted), nullable(b.NativeConversationID), now)
 	return err
+}
+
+// RecordedBinding returns the binding stored with a membership.
+func (s *Service) RecordedBinding(ctx context.Context, ref SessionRef) (Binding, error) {
+	var b Binding
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		b, err = recordedBinding(tx, ref)
+		return err
+	})
+	return b, err
+}
+
+func recordedBinding(tx *sql.Tx, ref SessionRef) (Binding, error) {
+	var server, pane, started, agentStarted, native sql.NullString
+	var pid, agentPID sql.NullInt64
+	err := tx.QueryRow(`SELECT tmux_server, pane_id, pane_pid, pane_started, agent_pid, agent_started, native_conversation_id
+FROM memberships WHERE session_id = ? AND epoch = ?`, ref.SessionID, ref.Epoch).Scan(&server, &pane, &pid, &started, &agentPID,
+		&agentStarted, &native)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Binding{}, fmt.Errorf("%w: membership %s/%d", ErrNotFound, ref.SessionID, ref.Epoch)
+	}
+	return Binding{TmuxServer: server.String, PaneID: pane.String, PanePID: int(pid.Int64), PaneStarted: started.String,
+		AgentPID: int(agentPID.Int64), AgentStarted: agentStarted.String, NativeConversationID: native.String}, err
 }
 
 func requireController(tx *sql.Tx, controllerID string) error {
@@ -290,15 +319,10 @@ func (s *Service) Verify(ctx context.Context, controllerID string, ref SessionRe
 		if observed == nil {
 			return nil
 		}
-		var recorded Binding
-		var server, pane, started, native sql.NullString
-		var pid sql.NullInt64
-		if err := tx.QueryRow(`SELECT tmux_server, pane_id, pane_pid, pane_started, native_conversation_id FROM memberships
-WHERE session_id = ? AND epoch = ?`, ref.SessionID, ref.Epoch).Scan(&server, &pane, &pid, &started, &native); err != nil {
+		recorded, err := recordedBinding(tx, ref)
+		if err != nil {
 			return err
 		}
-		recorded = Binding{TmuxServer: server.String, PaneID: pane.String, PanePID: int(pid.Int64),
-			PaneStarted: started.String, NativeConversationID: native.String}
 		if recorded != *observed {
 			return ErrBindingChanged
 		}
@@ -353,4 +377,18 @@ func (s *Service) SetAutomationPaused(ctx context.Context, controllerID string, 
 		}
 		return s.event(tx, controllerID, "controller.automation", controllerID, map[string]any{"paused": paused, "reason": reason})
 	})
+}
+
+// ActiveByPane finds the live membership bound to a pane of a tmux server, if any.
+func (s *Service) ActiveByPane(ctx context.Context, serverKey, paneID string) (controllerID string, ref SessionRef, found bool, err error) {
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		e := tx.QueryRow(`SELECT s.controller_id, m.session_id, m.epoch FROM memberships m JOIN sessions s ON s.session_id = m.session_id
+WHERE m.state = 'active' AND m.tmux_server = ? AND m.pane_id = ?`, serverKey, paneID).Scan(&controllerID, &ref.SessionID, &ref.Epoch)
+		if errors.Is(e, sql.ErrNoRows) {
+			return nil
+		}
+		found = e == nil
+		return e
+	})
+	return controllerID, ref, found, err
 }

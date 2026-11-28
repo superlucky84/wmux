@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "observed_on": "2026-11-28",
+  "status": "codex_launch_pairing_restart_verified",
+  "codex_cli": "0.172.0",
+  "tmux": "3.5a",
+  "model_prompts": 0,
+  "path": "wmux session launch (new window, intent recorded and pane marked first) -> pairing code -> !wmux join --code in the TUI -> rollout confirms -> idle observed -> session restart --confirm (SIGTERM, remain-on-exit, respawn-pane with codex resume <thread>) -> new pairing code -> !wmux join --code -> same thread confirmed as epoch 2",
+  "result": {
+    "agent_is_pane_process": true,
+    "epoch_after_restart": 2,
+    "launched_and_paired": true,
+    "new_cli_process": true,
+    "same_pane": true,
+    "same_thread": true
+  },
+  "source_sha256": {
+    "cmd/wmux/live_codex_restart_test.go": "81e8e7b59f9d1bd2984389e12d7e538b2911ea3ca1fc4acb312769de6ab9c36b",
+    "internal/daemon/continue.go": "2628f7c05c3969d57bce4d4d44ee499d4adad7f1af4119659dc5ed3998ab72d1",
+    "internal/daemon/launch.go": "eecca64be9cd4dacb376faf5d88884c55fa97b99d2983e95acc061bdd5135f4e",
+    "internal/daemon/observe.go": "b7718ef40666be9777a5e81b7406683a17e0456f4a0c29e7dcfe72b181d75236",
+    "internal/providers/codex/pairing.go": "7245ae7b8dc0a720bbd0c9e363e9c33aa23115c0132e508b7c8d9a63cbfd5979"
+  },
+  "command": "WMUX_LIVE_CODEX_RESTART=1 WMUX_LIVE_CODEX_PROJECT=<trusted test folder> go test -run TestLiveCodexLaunchAndRestartKeepTheThread ./cmd/wmux"
+}

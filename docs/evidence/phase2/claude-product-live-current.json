@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "observed_on": "2026-11-28",
+  "status": "claude_product_path_and_restart_verified",
+  "claude_code": "2.1.326",
+  "tmux": "3.5a",
+  "model_prompts": 2,
+  "path": "daemon + claude adapter; !wmux join (ancestry); instruction.direct; peer delivery at idle; transcript receipt; observer start link and reply snapshot; session restart --confirm at idle (SIGTERM, remain-on-exit, respawn-pane with claude --resume in the same pane); second instruction to the new epoch answered from the earlier turn",
+  "result": {
+    "agent_pid_bound": true,
+    "instruction_state": "started",
+    "receipt_kind": "claude-transcript",
+    "reply": "WMUXLIVEPEER",
+    "restart": {
+      "epoch_after": 2,
+      "epoch_before": 1,
+      "new_cli_process": true,
+      "reply_after_restart": "WMUXLIVEPEER2",
+      "same_conversation": true
+    },
+    "session_bound": true,
+    "task_state": "completion_pending"
+  },
+  "source_sha256": {
+    "cmd/wmux/live_claude_test.go": "c93782470dd8e85636e2592cdd15649afce46387a1ad07517ac7af9045f418c6",
+    "internal/providers/claude/adapter.go": "e75b86f28df08275d60dd98e65924db187f9e961ed0fa0caa13f46fb6aa8d820",
+    "internal/daemon/observe.go": "b7718ef40666be9777a5e81b7406683a17e0456f4a0c29e7dcfe72b181d75236",
+    "internal/daemon/sessions.go": "9a3a873157bd2b6b5e8505f6e79ec5722f79b3e08e350d48ae2264080820e1d3",
+    "internal/daemon/continue.go": "2628f7c05c3969d57bce4d4d44ee499d4adad7f1af4119659dc5ed3998ab72d1",
+    "internal/daemon/launch.go": "eecca64be9cd4dacb376faf5d88884c55fa97b99d2983e95acc061bdd5135f4e"
+  },
+  "finding": "the first restart attempt stopped the only pane of the test tmux server, so the server exited with it; restart now keeps the pane with remain-on-exit and respawns it in place",
+  "command": "WMUX_LIVE_CLAUDE=1 WMUX_LIVE_CLAUDE_RESTART=1 WMUX_LIVE_CLAUDE_PROJECT=<test folder> go test -run TestLiveClaudeDeliveryThroughTheProduct ./cmd/wmux"
+}

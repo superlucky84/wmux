@@ -60,6 +60,10 @@ func (h *memHandler) Call(ctx context.Context, method string, params json.RawMes
 	if method == "echo" {
 		return params, nil
 	}
+	if method == "whoami" {
+		peer, ok := PeerFrom(ctx)
+		return map[string]any{"ok": ok, "pid": peer.PID, "uid": peer.UID}, nil
+	}
 	return nil, codeErr("unknown_method")
 }
 
@@ -252,5 +256,26 @@ func TestReconnectResumesAfterTheLastAppliedEvent(t *testing.T) {
 	}
 	if got := collect(t, c, 2); got[0] != 3 || got[1] != 4 {
 		t.Fatalf("resumed events %v", got)
+	}
+}
+
+func TestRequestsCarryThePeerProcess(t *testing.T) {
+	home := shortHome(t)
+	serve(t, home, &memHandler{})
+	c, _, err := Dial(context.Background(), home, 0, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	var who struct {
+		OK  bool `json:"ok"`
+		PID int  `json:"pid"`
+		UID int  `json:"uid"`
+	}
+	if err := c.Call(context.Background(), "whoami", struct{}{}, &who); err != nil {
+		t.Fatal(err)
+	}
+	if !who.OK || who.PID != os.Getpid() || who.UID != os.Getuid() {
+		t.Fatalf("peer %+v, want pid %d uid %d", who, os.Getpid(), os.Getuid())
 	}
 }

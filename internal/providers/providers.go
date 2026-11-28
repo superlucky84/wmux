@@ -51,10 +51,12 @@ func LevelOf(d Described, c Capability) Level {
 	return Unknown
 }
 
-// Target is the membership a request is bound to.
+// Target is the membership a request is bound to, with the native conversation recorded for it (empty when the
+// conversation is not known).
 type Target struct {
 	SessionID string `json:"session_id"`
 	Epoch     int    `json:"epoch"`
+	NativeID  string `json:"native_id,omitempty"`
 }
 
 // SubmitRequest is one dispatch attempt. The attempt is committed before Submit is called.

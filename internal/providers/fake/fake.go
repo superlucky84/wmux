@@ -39,6 +39,8 @@ type Provider struct {
 	notReady map[string]string
 	// Lookup enables the receiptLookup capability.
 	Lookup bool
+	// SubmitLevel overrides the reported submit capability (default verified).
+	SubmitLevel providers.Level
 }
 
 // New returns a provider that accepts every submission unless scripted otherwise.
@@ -82,6 +84,9 @@ func (p *Provider) Received() int {
 func (p *Provider) Capabilities() map[providers.Capability]providers.Support {
 	caps := map[providers.Capability]providers.Support{
 		providers.CapSubmit: {Level: providers.Verified, Version: "fake", Reason: "scripted test double"},
+	}
+	if p.SubmitLevel != "" {
+		caps[providers.CapSubmit] = providers.Support{Level: p.SubmitLevel, Version: "fake"}
 	}
 	if p.Lookup {
 		caps[providers.CapReceiptLookup] = providers.Support{Level: providers.Verified, Version: "fake"}

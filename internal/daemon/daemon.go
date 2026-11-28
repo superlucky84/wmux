@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/providers/claude"
 	"github.com/superlucky84/wmux/internal/store"
+	"github.com/superlucky84/wmux/internal/tmux"
 	"github.com/superlucky84/wmux/internal/transport"
 )
 
@@ -27,12 +29,33 @@ type Daemon struct {
 	Interval time.Duration
 	Main     MainStatus
 	Version  string
+	// ClaudeRoot overrides the Claude config directory read for session identity (tests).
+	ClaudeRoot string
+	// SkipTmuxCheck skips the start-up tmux version check (tests that never touch tmux).
+	SkipTmuxCheck bool
+	// Launch overrides the command line of new sessions (tests); LaunchWait bounds waiting for the CLI to start.
+	Launch     LaunchCommand
+	LaunchWait time.Duration
 
 	ready    chan struct{}
 	once     sync.Once
 	server   *transport.Server
 	svc      *controller.Service
 	recovery controller.RecoveryReport
+}
+
+func (d *Daemon) launchWait() time.Duration {
+	if d.LaunchWait > 0 {
+		return d.LaunchWait
+	}
+	return 30 * time.Second
+}
+
+func (d *Daemon) claudeRoot() string {
+	if d.ClaudeRoot != "" {
+		return d.ClaudeRoot
+	}
+	return claude.Root()
 }
 
 // Ready is closed once recovery finished and the socket accepts connections.
@@ -61,6 +84,11 @@ func (d *Daemon) Run(ctx context.Context) error {
 	if d.Main == nil {
 		d.Main = func() string { return "unavailable: main agent executor is not part of Phase 1" }
 	}
+	if !d.SkipTmuxCheck {
+		if _, err := tmux.CheckInstalled(ctx); err != nil {
+			return fmt.Errorf("wmux needs tmux 3.4 or newer: %w", err)
+		}
+	}
 	db, err := store.Open(ctx, d.Home)
 	if err != nil {
 		return err
@@ -72,6 +100,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 		return fmt.Errorf("recover: %w", err)
 	}
 	h := &handler{d: d}
+	if err := h.recoverLaunches(ctx); err != nil {
+		return fmt.Errorf("recover launches: %w", err)
+	}
 	server, err := transport.Listen(d.Home, h)
 	if err != nil {
 		return err
@@ -83,23 +114,33 @@ func (d *Daemon) Run(ctx context.Context) error {
 	dispatcher := d.svc.NewDispatcher(d.Adapters)
 	ticker := time.NewTicker(d.Interval)
 	defer ticker.Stop()
+	// stop closes the socket before the database closes, so no request is served by a stopped daemon.
+	stop := func(err error) error {
+		server.Close()
+		<-serveErr
+		return err
+	}
 	for {
 		select {
 		case <-ctx.Done():
-			server.Close()
-			<-serveErr
-			return nil
+			return stop(nil)
 		case err := <-serveErr:
+			server.Close()
 			return err
 		case <-ticker.C:
 			// A pass is never cut off half way: shutdown is checked between passes, and Submit is bounded by the
-			// dispatcher timeout.
-			report, err := dispatcher.RunOnce(context.WithoutCancel(ctx))
+			// dispatcher timeout. Observation comes first so a delivery sees the latest state.
+			pass := context.WithoutCancel(ctx)
+			observed, err := d.observe(pass)
+			if err != nil {
+				return stop(fmt.Errorf("observe: %w", err))
+			}
+			report, err := dispatcher.RunOnce(pass)
 			if err != nil {
 				// A failed pass leaves attempts as they are; the next start's recovery settles them.
-				return fmt.Errorf("dispatch: %w", err)
+				return stop(fmt.Errorf("dispatch: %w", err))
 			}
-			if len(report.Attempts) > 0 {
+			if observed || len(report.Attempts) > 0 {
 				server.Notify()
 			}
 		}
@@ -128,6 +169,7 @@ func coded(err error) error {
 		{controller.ErrRevisionConflict, "revision_conflict"}, {controller.ErrAlreadyHanded, "already_handed"},
 		{controller.ErrInvalid, "invalid"}, {controller.ErrAliasInUse, "alias_in_use"},
 		{controller.ErrTransition, "transition"}, {controller.ErrCompletionEvidence, "completion_evidence"},
+		{tmux.ErrPaneGone, "pane_gone"}, {tmux.ErrServerChanged, "server_changed"},
 	} {
 		if errors.Is(err, pair.target) {
 			return codedError{code: pair.code, err: err}

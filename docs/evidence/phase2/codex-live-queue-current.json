@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "observed_on": "2026-11-28",
+  "status": "codex_live_tui_queue_verified",
+  "environment": {
+    "codex_cli": "0.172.0",
+    "tmux": "3.5a",
+    "tui_mode": "plain codex (own app-server, not --remote)",
+    "isolated_tmux": true,
+    "project": ".cache/phase0-codex/proj (trusted in Phase 0)"
+  },
+  "source_sha256": {
+    "spikes/codex/queue_cli_probe.py": "dde850dfb4459d142e846553ae126e73a6e1b75f99ee6b5e905c93c99c1e217a",
+    "spikes/codex/queue_add_probe.py": "696392b0feade9f03985b93c1c4b0589b1591b68de7e0abb50cb02c313ce06cc"
+  },
+  "model_prompts": 5,
+  "findings": {
+    "shell_command_gives_thread_id": true,
+    "codex_queue_cli": {
+      "exit": 0,
+      "stdout_shape": "Queued message <queued id> for thread <thread id>.",
+      "idle_tui_ran_it": true,
+      "draft_preserved_while_queued_turn_ran": true,
+      "queued_turn_ran_with_draft": true,
+      "queued_id_reobserved_in_rollout": false,
+      "note": "the printed queued id is not the rollout client_id; the CLI gives no caller-chosen id"
+    },
+    "thread_queue_add_from_owned_stdio_app_server": {
+      "idle_tui_ran_it": true,
+      "rollout_client_id_equals_client_user_message_id": true,
+      "owned_app_server_started_no_turn": true,
+      "queued_while_tui_busy_listed_with_ids": true,
+      "busy_turn_not_interrupted_and_queued_ran_after": [
+        "user",
+        "queue"
+      ],
+      "busy_client_id_matched": true,
+      "queue_empty_after_run": true
+    }
+  },
+  "turns_sample": [
+    [
+      "user",
+      "01a220dc-367f-73e3-b7cb-482e2b0fdf47",
+      "1adc32ed-da68-408b-9adc-4f631f85314a"
+    ],
+    [
+      "complete",
+      "01a220dc-367f-73e3-b7cb-482e2b0fdf47",
+      "WMUXQTHREE"
+    ],
+    [
+      "started",
+      "01a220dc-45f9-7470-8588-bdce8fe2ee91",
+      "user"
+    ],
+    [
+      "user",
+      "01a220dc-45f9-7470-8588-bdce8fe2ee91",
+      "d502a976-5033-44e1-b078-c0e96dac897b"
+    ],
+    [
+      "complete",
+      "01a220dc-45f9-7470-8588-bdce8fe2ee91",
+      "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n"
+    ],
+    [
+      "started",
+      "01a220dc-513b-7533-b59f-aba1dcf2fa8a",
+      "queue"
+    ],
+    [
+      "user",
+      "01a220dc-513b-7533-b59f-aba1dcf2fa8a",
+      "cfc834ca-a855-418f-8e5f-1538a38ca2a8"
+    ],
+    [
+      "complete",
+      "01a220dc-513b-7533-b59f-aba1dcf2fa8a",
+      "WMUXQFOUR"
+    ]
+  ],
+  "not_checked": [
+    "idempotency of thread/queue/add with a repeated clientUserMessageId",
+    "approval or question prompts while an item is queued",
+    "a TUI that is not running when the item is queued",
+    "draft preservation with thread/queue/add (checked with codex queue)"
+  ],
+  "user_configuration_changed": false,
+  "shared_daemon_used": false
+}

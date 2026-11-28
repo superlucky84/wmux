@@ -13,14 +13,19 @@ import (
 
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/daemon"
+	"github.com/superlucky84/wmux/internal/providers"
+	"github.com/superlucky84/wmux/internal/providers/antigravity"
+	"github.com/superlucky84/wmux/internal/providers/claude"
+	"github.com/superlucky84/wmux/internal/providers/codex"
 	"github.com/superlucky84/wmux/internal/store"
 	"github.com/superlucky84/wmux/internal/transport"
 )
 
-const controlHelp = `  daemon run           관제 데몬을 전경에서 실행 (Ctrl+C로 종료)
+const controlHelp = `  setup [--json]       상태 폴더·tmux 3.4+·CLI 버전과 로그인 확인 (설정은 바꾸지 않음)
+  daemon run           관제 데몬을 전경에서 실행 (Ctrl+C로 종료)
   daemon status [--json]
                        데몬 상태와 관제탑 요약
-  tower create NAME [--main-provider P] [--main-model M]
+  tower create NAME [--main-provider P] [--main-model M] [--tmux-socket S]
                        관제탑 만들기
   tower list [--json]  관제탑과 소속 세션 목록`
 
@@ -39,8 +44,10 @@ func runDaemon(args []string, out io.Writer) error {
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		// No provider adapter is connected in Phase 1; instructions wait with the reason shown in daemon status.
-		d := &daemon.Daemon{Home: home, Version: version, Adapters: map[string]controller.Adapter{}}
+		codexAdapter := codex.New()
+		defer codexAdapter.Close()
+		d := &daemon.Daemon{Home: home, Version: version, Adapters: map[string]controller.Adapter{
+			"codex": codexAdapter, "claude": claude.New(), "antigravity": antigravity.New()}}
 		go func() {
 			select {
 			case <-d.Ready():
@@ -93,6 +100,7 @@ func runTower(args []string, out io.Writer) error {
 		flags.SetOutput(io.Discard)
 		provider := flags.String("main-provider", "", "메인 서비스")
 		model := flags.String("main-model", "", "메인 모델")
+		socket := flags.String("tmux-socket", "", "관제탑이 쓰는 tmux 서버 socket (기본: 현재 tmux)")
 		if len(args) < 2 {
 			return fmt.Errorf("관제탑 이름을 지정해 주세요")
 		}
@@ -105,7 +113,11 @@ func runTower(args []string, out io.Writer) error {
 		}
 		defer client.Close()
 		var created controller.Controller
-		if err := callDaemon(client, "tower.create", controller.Controller{Name: args[1], MainProvider: *provider, MainModel: *model}, &created); err != nil {
+		if *socket == "" {
+			*socket = tmuxSocketFromEnv()
+		}
+		if err := callDaemon(client, "tower.create", controller.Controller{Name: args[1], MainProvider: *provider, MainModel: *model,
+			TmuxServer: *socket}, &created); err != nil {
 			return err
 		}
 		_, err = fmt.Fprintf(out, "%s %s\n", created.ID, created.Name)
@@ -150,9 +162,47 @@ func connect(home string) (*transport.Client, error) {
 }
 
 func callDaemon(client *transport.Client, method string, params, out any) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	return callDaemonFor(client, 10*time.Second, method, params, out)
+}
+
+// callDaemonFor waits longer for requests that start a CLI.
+func callDaemonFor(client *transport.Client, timeout time.Duration, method string, params, out any) error {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	return client.Call(ctx, method, params, out)
+}
+
+// runProviders shows what each provider supports and why, and its login state.
+func runProviders(args []string, out io.Writer) error {
+	asJSON := len(args) == 1 && args[0] == "--json"
+	home, err := store.DefaultHome()
+	if err != nil {
+		return err
+	}
+	client, err := connect(home)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	var list []daemon.ProviderStatus
+	if err := callDaemonFor(client, time.Minute, "providers.status", nil, &list); err != nil {
+		return err
+	}
+	if asJSON {
+		return writeJSON(out, list)
+	}
+	for _, p := range list {
+		fmt.Fprintf(out, "%s  로그인: %s\n", p.Provider, p.Login)
+		for _, capability := range []providers.Capability{providers.CapBind, providers.CapObserve, providers.CapSubmit, providers.CapReceiptLookup,
+			providers.CapInterrupt, providers.CapResume, providers.CapRestart} {
+			support, ok := p.Capabilities[capability]
+			if !ok {
+				support = providers.Support{Level: providers.Unknown}
+			}
+			fmt.Fprintf(out, "  %-14s %-12s %s\n", capability, support.Level, support.Reason)
+		}
+	}
+	return nil
 }
 
 func printTowers(out io.Writer, towers []controller.TowerSummary) {
@@ -177,4 +227,198 @@ func printTowers(out io.Writer, towers []controller.TowerSummary) {
 			fmt.Fprintf(out, "    %-6s %-12s %-18s 주의 %d\n", s.Alias, s.Provider, s.Activity, s.Attention)
 		}
 	}
+}
+
+const sessionHelp = `  join --tower ID --alias A [--session S] | join --code CODE
+                       에이전트 CLI 안에서 실행해 그 pane을 관제탑에 참여 (예: !wmux join ...)
+  session candidates --tower ID
+                       관제탑 tmux 서버의 pane 후보 (화면 내용은 읽지 않음)
+  session invite --tower ID --pane %N --alias A
+                       관제에서 pane 초대
+  session launch --tower ID --provider P --root DIR --alias A [--target T] [--split]
+                       새 세션 실행 (실행 의도를 먼저 기록, 재시작 때 다시 띄우지 않음)
+  session resume --tower ID --session S [--root DIR] [--target T] [--split]
+                       CLI가 끝난 세션의 원래 대화를 새 pane에서 다시 열기
+  session restart --tower ID --session S --confirm
+                       idle인 CLI를 종료하고 원래 대화로 다시 열기
+  session exclude --tower ID --session S
+                       관제에서만 제외 (CLI와 작업은 그대로)
+  providers [--json]   서비스별 기능 수준(전달·중단·재개·재시작)과 로그인 상태`
+
+// nativeEnvKeys are the only environment values a join passes on: the conversation IDs agent CLIs give their
+// commands.
+var nativeEnvKeys = []string{"CODEX_THREAD_ID", "ANTIGRAVITY_CONVERSATION_ID"}
+
+func runJoin(args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("join", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	tower := flags.String("tower", "", "관제탑 ID")
+	alias := flags.String("alias", "", "세션 별칭")
+	session := flags.String("session", "", "제외됐던 세션에 다시 참여")
+	code := flags.String("code", "", "관제에서 초대할 때 받은 짝 맞추기 코드")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	socket, pane := tmuxSocketFromEnv(), os.Getenv("TMUX_PANE")
+	// Without TMUX_PANE the daemon finds the pane from this process's ancestry on the tower's tmux server.
+	if *code == "" && (*tower == "" || (*alias == "" && *session == "")) {
+		return fmt.Errorf("--tower와 --alias(또는 --session)를 지정해 주세요")
+	}
+	env := map[string]string{}
+	for _, key := range nativeEnvKeys {
+		if value := os.Getenv(key); value != "" {
+			env[key] = value
+		}
+	}
+	home, err := store.DefaultHome()
+	if err != nil {
+		return err
+	}
+	client, err := connect(home)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	var result daemon.AttachResult
+	if err := callDaemon(client, "session.join", map[string]any{"controller_id": *tower, "alias": *alias, "session_id": *session,
+		"tmux_socket": socket, "pane_id": pane, "native_env": env, "code": *code}, &result); err != nil {
+		return err
+	}
+	if result.Pending {
+		_, err = fmt.Fprintf(out, "확인 중입니다: 세션 %s. 이 명령의 기록을 확인한 뒤 대화가 연결됩니다\n", result.SessionID)
+		return err
+	}
+	_, err = fmt.Fprintf(out, "참여했습니다: 세션 %s (가입 세대 %d)\n", result.SessionID, result.Epoch)
+	return err
+}
+
+func tmuxSocketFromEnv() string {
+	value := os.Getenv("TMUX")
+	for i := 0; i < len(value); i++ {
+		if value[i] == ',' {
+			return value[:i]
+		}
+	}
+	return value
+}
+
+func runSession(args []string, out io.Writer) error {
+	if len(args) == 0 {
+		return fmt.Errorf("session candidates 또는 session invite를 지정해 주세요")
+	}
+	flags := flag.NewFlagSet("session "+args[0], flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	tower := flags.String("tower", "", "관제탑 ID")
+	pane := flags.String("pane", "", "pane ID (%N)")
+	alias := flags.String("alias", "", "세션 별칭")
+	socket := flags.String("tmux-socket", "", "tmux 서버 socket (관제탑에 없을 때)")
+	asJSON := flags.Bool("json", false, "JSON 결과")
+	provider := flags.String("provider", "", "새 세션의 서비스 (codex, claude, antigravity)")
+	root := flags.String("root", "", "새 세션의 프로젝트 루트 (절대 경로)")
+	target := flags.String("target", "", "새 창을 열 tmux session, 또는 나눌 pane")
+	split := flags.Bool("split", false, "target pane을 나눠서 실행")
+	sessionID := flags.String("session", "", "세션 ID")
+	confirm := flags.Bool("confirm", false, "실행 중인 CLI 종료에 동의 (restart)")
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	if *tower == "" {
+		return fmt.Errorf("--tower를 지정해 주세요")
+	}
+	home, err := store.DefaultHome()
+	if err != nil {
+		return err
+	}
+	client, err := connect(home)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	switch args[0] {
+	case "candidates":
+		var list []daemon.Candidate
+		if err := callDaemon(client, "session.candidates", map[string]any{"controller_id": *tower, "tmux_socket": *socket}, &list); err != nil {
+			return err
+		}
+		if *asJSON {
+			return writeJSON(out, list)
+		}
+		for _, c := range list {
+			state := string(c.Provider)
+			if state == "" {
+				state = "-"
+			}
+			if c.JoinedSessionID != "" {
+				state += " (참여 중)"
+			}
+			fmt.Fprintf(out, "%-5s %-24s %-12s %s\n", c.ID, state, c.Command, c.CWD)
+		}
+		return nil
+	case "launch":
+		placement := "window"
+		if *split {
+			placement = "split"
+		}
+		var result daemon.AttachResult
+		if err := callDaemonFor(client, time.Minute, "session.launch", map[string]any{"controller_id": *tower, "provider": *provider, "project_root": *root,
+			"alias": *alias, "target": *target, "placement": placement, "tmux_socket": *socket}, &result); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "새 세션을 실행했습니다: 세션 %s\n", result.SessionID)
+		if result.PairingCode != "" {
+			fmt.Fprintf(out, "대화 연결: 그 pane의 CLI 안에서 !wmux join --code %s 를 실행해 주세요 (15분 안에 한 번)\n", result.PairingCode)
+		}
+		return nil
+	case "resume", "restart":
+		placement := "window"
+		if *split {
+			placement = "split"
+		}
+		var result daemon.AttachResult
+		if err := callDaemonFor(client, time.Minute, "session."+args[0], map[string]any{"controller_id": *tower, "session_id": *sessionID,
+			"project_root": *root, "target": *target, "placement": placement, "confirm": *confirm, "tmux_socket": *socket}, &result); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "원래 대화를 다시 열었습니다: 세션 %s (가입 세대 %d). 이전 세대의 미전달 지시는 보류됩니다.\n", result.SessionID, result.Epoch)
+		if result.PairingCode != "" {
+			fmt.Fprintf(out, "대화 연결: 그 pane의 CLI 안에서 !wmux join --code %s 를 실행해 주세요 (15분 안에 한 번)\n", result.PairingCode)
+		}
+		return nil
+	case "exclude":
+		// The request names the membership epoch shown now, so a stale view is refused.
+		var towers []controller.TowerSummary
+		if err := callDaemon(client, "tower.list", struct{}{}, &towers); err != nil {
+			return err
+		}
+		ref := controller.SessionRef{SessionID: *sessionID}
+		for _, t := range towers {
+			for _, s := range t.Sessions {
+				if t.ID == *tower && s.SessionID == *sessionID {
+					ref.Epoch = s.Epoch
+				}
+			}
+		}
+		if ref.Epoch == 0 {
+			return fmt.Errorf("관제탑 %s에 참여 중인 세션 %s가 없습니다", *tower, *sessionID)
+		}
+		var result map[string]any
+		if err := callDaemon(client, "session.exclude", map[string]any{"controller_id": *tower, "session": ref, "reason": "user excluded"},
+			&result); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "관제에서 제외했습니다. CLI와 진행 중인 작업은 그대로입니다.")
+		return nil
+	case "invite":
+		var result daemon.AttachResult
+		if err := callDaemon(client, "session.invite", map[string]any{"controller_id": *tower, "pane_id": *pane, "alias": *alias,
+			"tmux_socket": *socket}, &result); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "초대했습니다: 세션 %s (가입 세대 %d)\n", result.SessionID, result.Epoch)
+		if result.PairingCode != "" {
+			fmt.Fprintf(out, "대화 연결: 그 pane의 CLI 안에서 !wmux join --code %s 를 실행해 주세요 (15분 안에 한 번)\n", result.PairingCode)
+		}
+		return nil
+	}
+	return fmt.Errorf("알 수 없는 session 명령: %s", args[0])
 }

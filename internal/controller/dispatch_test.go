@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/superlucky84/wmux/internal/providers"
 	"github.com/superlucky84/wmux/internal/providers/fake"
 	"github.com/superlucky84/wmux/internal/store"
 )
@@ -63,10 +64,7 @@ func TestReadyInstructionIsHandedOnceWithAReceipt(t *testing.T) {
 	}
 	calls := f.provider.Calls()
 	if len(calls) != 1 || calls[0].Payload != "테스트 실행해" || calls[0].PayloadSHA256 != digest([]byte("테스트 실행해")) ||
-		calls[0].Target != (struct {
-			SessionID string `json:"session_id"`
-			Epoch     int    `json:"epoch"`
-		}{f.ref.SessionID, 1}) {
+		calls[0].Target != (providers.Target{SessionID: f.ref.SessionID, Epoch: 1, NativeID: "native-1"}) {
 		t.Fatalf("calls %+v", calls)
 	}
 	if f.state(id) != "accepted" {
@@ -393,5 +391,31 @@ func TestReadyInstructionsGoInRegistrationOrder(t *testing.T) {
 	f.run()
 	if calls := f.provider.Calls(); len(calls) != 1 || calls[0].Payload != "규칙\n\n---\n자료" {
 		t.Fatalf("calls %+v", calls)
+	}
+}
+
+func TestLimitedDeliveryCarriesOnlyDirectInstructionsAndUnknownCarriesNothing(t *testing.T) {
+	f := newDispatchFixture(t)
+	f.provider.SubmitLevel = providers.Limited
+	target := f.invite(f.auth, "B")
+	task := f.start(f.auth, f.ref)
+	f.complete(f.auth, f.ref, task, f.capture(f.auth, task, "r1", "결과"))
+	rule := f.register(f.auth, InstructionRequest{Origin: OriginUserRule, Target: target, Condition: AfterTaskCompletion, SourceTaskRunID: task, Body: "검토"})
+	f.observe(f.auth, target, "b-idle", ActivityIdle, "", false)
+	report := f.run()
+	if f.state(rule) != "registered" || len(f.provider.Calls()) != 0 || report.Waiting[rule] == "" {
+		t.Fatalf("rule sent over a limited path: %s %+v", f.state(rule), report)
+	}
+	direct := f.register(f.auth, InstructionRequest{Origin: OriginUserDirect, Target: f.ref, Condition: Immediate, Body: "지금"})
+	f.idle()
+	f.run()
+	if f.state(direct) != "accepted" {
+		t.Fatalf("direct instruction over a limited path: %s", f.state(direct))
+	}
+	f.provider.SubmitLevel = providers.Unknown
+	another := f.direct("또")
+	f.idle()
+	if report := f.run(); f.state(another) != "registered" || report.Waiting[another] == "" || len(f.provider.Calls()) != 1 {
+		t.Fatalf("sent with unknown delivery: %s %+v", f.state(another), report)
 	}
 }

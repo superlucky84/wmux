@@ -1,6 +1,6 @@
 # wmux 구현 계획
 
-- 상태: Phase 0·Phase 1 완료(2026-11-28). Phase 2 진입은 사용자 결정에 따른다. 실제 검증 결과와 미실행 항목을 구분해 기록한다.
+- 상태: Phase 0·Phase 1 완료(2026-11-28). Phase 2 진행 중(2026-11-28 진입). 실제 검증 결과와 미실행 항목을 구분해 기록한다.
 - 갱신일 2026-11-28
 - 기준 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [수동 검증](MANUAL_TEST_CHECKLIST.md)
 - 스택과 서비스별 연동 가능성은 Phase 0의 검증 항목이다. 이후 후보 코드 경로는 선정 결과에 따라 갱신한다.
@@ -317,7 +317,7 @@ A  internal/transport/      5 (transport.go, client.go, peer_darwin.go, peer_lin
 A  internal/daemon/         3 (daemon.go, handler.go, 검사 1)
 ```
 
-## Phase 2 — tmux와 세 서비스의 기존·새 세션 연결: 미착수
+## Phase 2 — tmux와 세 서비스의 기존·새 세션 연결: 완료(2026-11-28)
 
 Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-14, RQ-15, RQ-16, RQ-17, RQ-19, RQ-29, RQ-32, RQ-43, IC-05, IC-06, IC-07, IC-11, IC-12, IC-15, M-02, M-03, M-04, M-16, M-17, M-18, M-19, M-22, M-31, M-33
 
@@ -325,20 +325,69 @@ Refs: RQ-02, RQ-03, RQ-12, RQ-13, RQ-14, RQ-15, RQ-16, RQ-17, RQ-19, RQ-29, RQ-3
 
 후보 범위: `internal/tmux/`, `internal/providers/`, 초기 설정·hooks 연결부.
 
-- [ ] 명시한 tmux 서버에서 최소 메타데이터로 초대 후보를 찾는다.
-- [ ] 관제에서 초대하는 흐름과 기존 pane에서 참여하는 흐름을 구현한다.
-- [ ] Codex, Claude, Antigravity 순서로 연결·이벤트·응답 읽기·전달 기능을 구현하고 각각 증거를 기록한다.
-- [ ] Phase 0에서 옮긴 서비스별 관문(2026-11-28). 그 시점의 CLI 버전에서 [DESIGN 5.9절](DESIGN.md#59-phase-0-종료-판정)의 "불명"과 5.8절의 해제 조건을 검증한다. 통과 전까지 그 서비스의 기존 TUI 자동 전달은 꺼 둔다.
-  - [ ] Codex: 사용 중인 TUI에서 원래 시도와 queued ID의 재관측, 입력·초안·상태 경합, 멱등성, 일반 업무 완료.
-  - [ ] Claude: 일반 재개 복구, 허용 상태의 독립 전달과 상태 경합 보류, cron 발화/복구, 일반 도구·권한 조합, 일반 업무 완료.
-  - [ ] Antigravity: 모델 없는 기존 TUI 인증 결합, 두 native 대화의 구별, 구조화 dispatch ID와 재접속 접수, 임의 TUI 참여 UX, 업무 완료·백그라운드·권한·질문·실패와 상태 경합, 로그인 판정.
-- [ ] provider·프로젝트 루트·배치를 지정한 새 세션 실행과 중복 실행 없는 등록 복구를 구현한다.
-- [ ] 제외와 작업 중단·재개·재시작을 구분하고 지원 불가 기능을 표시한다.
-- [ ] 기존 설정을 보존하는 초기 설정·연동 진단을 제공한다. 서비스별 로그인 상태를 구분하고 미로그인 대상의 초대·새 세션 실행·자동 전달을 막는다(RQ-43).
+2026-11-28 진입 기록. 사용자가 Phase 1 커밋을 푸시(`202fbaa..02ad768`)하게 한 뒤 Phase 2 진행을 요청했고, 이번 세션에서는 모델 호출이 필요할 때 따로 묻지 않고 실행하도록 허락했다. 시작 HEAD는 `02ad768`, `main...origin/main`, 작업 트리 clean. 설치 버전은 tmux 3.5a, Codex CLI 0.172.0, Claude Code 2.1.326, Antigravity(`agy`) 1.5.16이다(진행 중 같은 날 1.5.19로 자동 업데이트되어 Antigravity 판정은 1.5.19로 했다). 세 서비스 모두 Phase 0에서 검증한 버전보다 새것이므로 5.9절의 관문을 이 버전으로 다시 검증한다. 사용 중인 사용자 pane·대화·공유 daemon·전역 설정은 바꾸지 않고, 자체 tmux 서버와 테스트 폴더에서 검증한다.
+
+작업 단계. 각 단계는 단위·race 검사와 자체 tmux 실증을 통과한 뒤 넘어간다.
+
+1. tmux 연결부(`internal/tmux/`): 명시한 서버의 식별(socket 경로·dev/inode·서버 PID·시작 시각), pane 최소 메타데이터, 프로세스 계보, provider CLI 감지, 결합 캡처와 재검사. 화면 내용은 읽지 않는다.
+2. 초대·참여 흐름: 관제탑의 tmux 서버에서 후보 조회, 관제에서 초대(pane 결합), 기존 pane에서 `wmux join`(호출 프로세스가 그 pane CLI의 자손인지 데몬이 확인하고, native ID는 CLI가 준 근거로만 받는다), 이전 결합 거절.
+3. 서비스 어댑터: 로그인 상태 구분(RQ-43), 능력 보고, 관측과 응답 읽기. Codex → Claude → Antigravity.
+4. 서비스별 관문 실증(실제 CLI·모델 호출): 통과한 서비스만 기존 TUI 자동 전달 능력을 `verified`로 올린다. 통과 못 한 경로는 `limited`·`unknown`으로 두고 자동 전달을 막는다.
+5. 새 세션 실행: provider·프로젝트 루트·배치 지정, 실행 의도를 먼저 기록하고 재시작 때 표식으로 찾아 중복 실행하지 않는다.
+6. 제외와 작업 중단·재개·재시작을 구분하고 지원 불가 기능을 표시한다.
+7. 초기 설정·진단: 기존 설정 보존, 서비스별 로그인 구분, 미로그인 대상의 초대·새 세션·자동 전달 차단.
+
+진행 기록.
+
+- 1단계 완료(2026-11-28). `internal/proc/`(ps의 PID·부모·시작 시각·실행 파일, 계보), `internal/tmux/`(socket 경로를 명시한 서버만 사용, 서버 식별 키 `socket|dev:inode|pid|시작 시각`, pane 메타데이터, 정확한 pane 조회, provider CLI 감지)를 넣었다. 화면 내용은 읽지 않는다. tmux 3.5a는 없는 pane을 조회하면 오류 대신 빈 값을 돌려주므로 이를 `ErrPaneGone`으로 본다. 한 pane에 서로 다른 CLI가 둘 있으면 추측하지 않고 모호함으로 알린다. 같은 socket 경로의 새 서버, pane respawn을 다른 결합으로 구별했다. macOS에서 시스템 바이너리(`/bin/sleep`)의 복사본은 코드 서명 때문에 SIGKILL되므로, 가짜 CLI는 검사 바이너리의 복사본으로 만든다.
+- 2단계 완료(2026-11-28). 결합에 에이전트 CLI 프로세스(PID·시작 시각)를 더했다(migration 0002, v1 DB를 데이터 보존한 채 올림). 통신 계층은 연결한 프로세스의 UID·PID를 요청에 싣는다(macOS `LOCAL_PEERCRED`·`LOCAL_PEERPID`). 데몬 메서드 `session.candidates`·`session.invite`·`session.join`·`session.exclude`와 CLI `wmux join`, `wmux session candidates|invite`, `tower create --tmux-socket`을 넣었다. 참여는 요청 프로세스가 그 pane 에이전트 CLI의 자손일 때만 받는다. 대화 ID는 Claude는 CLI PID의 레지스트리(같은 PID·pane과 같은 cwd·peerProtocol 1·사용자 소유 socket을 그 프로세스가 연 것을 `lsof`로 확인, 키 파일은 읽지 않음), Codex·Antigravity는 참여 명령이 CLI에게서 물려받은 `CODEX_THREAD_ID`·`ANTIGRAVITY_CONVERSATION_ID`로만 받는다. 관제에서 초대한 Codex·Antigravity pane은 대화 ID를 비워 두고 추측하지 않는다. 살아 있는 결합이 있는 pane은 같은 요청의 반복만 같은 세션을 돌려주고, 그 밖에는 `pane_taken`으로 거절한다. 자체 tmux와 가짜 CLI로 통합 검사 3개를 통과했다.
+- 3단계 Codex(2026-11-28). Codex 0.172.0 실측: wmux가 띄운 stdio app-server의 `thread/queue/add`(우리가 정한 `clientUserMessageId`)를 실행 중인 일반 TUI가 가져가 실행했고 rollout의 `client_id`가 그 값과 같았다. 작업 중 넣은 항목은 `thread/queue/list`에 보였다가 현재 작업 뒤에 실행됐다. [근거](evidence/phase2/codex-live-queue-current.json). `internal/providers/codex/`(app-server 클라이언트·허용 메서드 3개, rollout 읽기, 시도별 결정적 client id, 제출·준비·접수 조회)와 데몬 관측(작업 시작·사용자 입력·응답 종료·실패한 turn 구분)을 넣었다. 실측으로 바뀐 설계: Codex 0.172.0은 `!` 명령을 TUI가 아니라 공유 daemon에서 실행한다(부모 계보가 daemon, `$TMUX`는 사용자 기본 서버, `TMUX_PANE` 없음). 그래서 Codex는 계보로 pane을 증명할 수 없어, 관제 초대가 일회용 짝 맞추기 코드를 발급하고 그 CLI의 `!wmux join --code`가 대화 ID를 주장하며, 데몬이 rollout에서 발급 뒤 그 코드가 든 셸 명령과 pane과 같은 cwd를 확인한 뒤 결합한다(migration 0004). 실제 제품 경로 검사는 짝 맞추기 확인·전송·TUI 소비·"시작됨"까지 통과했고, 답변 단계는 사용자 Codex 계정의 사용 한도로 모델이 답하지 못해 미확인이다(한도가 풀리면 다시 실행). 이때 오류로 끝난 turn은 답변 없이 `error`로 기록되도록 고쳤다.
+- 3단계 Claude(2026-11-28). Claude Code 2.1.326 실측: `!` 명령이 CLI의 자식으로 돌고 `TMUX_PANE`이 있다. idle에서 보낸 peer 메시지는 기록에 `origin.msg_id`가 같은 별도 turn이 되고 답변이 그 항목을 부모로 이어졌다. 초안도 보존됐다. [근거](evidence/phase2/claude-live-peer-current.json). `internal/providers/claude/`(제출은 idle에서만, 쓴 뒤 기록의 접수 항목을 기다림, 시도별 결정적 msg_id, 접수 조회, 기록 읽기)와 데몬 관측(레지스트리 상태, 사용자 항목, `end_turn` 답변)을 넣었다. 실제 제품 경로 검사(`!wmux join` → 직접 지시 → peer 전달 → 접수 → "시작됨" → 답변 스냅샷 → `completion_pending`)를 통과했다. [근거](evidence/phase2/claude-product-live-current.json).
+- 3단계 Antigravity(2026-11-28). `!` 명령은 CLI의 자식으로 돌지만 대화 ID가 없다. 업데이트 전후의 첫 실측에서는 `TMUX_PANE`도 없었고, 1.5.19에서는 `TMUX_PANE`이 있었다. [근거](evidence/phase2/antigravity-shell-env-current.json). 참여 요청에 pane이 없으면 데몬이 요청 프로세스의 계보로 관제탑 서버의 pane을 찾도록 일반화했다. Antigravity는 pane만 결합하고 대화 ID는 비워 두며, 기존 TUI로의 로컬 전달 경로가 없어 제출 능력은 `unknown`으로 보고한다. 전송 담당자는 제출 능력이 `verified`·`limited`가 아니면 보내지 않는다. `wmux daemon run`은 세 어댑터를 붙여 실행한다.
+- 3단계 로그인(2026-11-28). 상태 값을 DESIGN 10.1절 이름(`ready`·`logged_out`·`not_installed`·`unknown`)으로 정했다. Codex는 `codex login status` 종료 코드, Claude는 `claude auth status`의 `loggedIn`만 읽고(계정 필드는 버림), Antigravity는 `unknown`이다. 1분 캐시를 두고 전달 준비 검사에서도 확인한다.
+- 4단계 관문 판정(2026-11-28). 실제 CLI로 판정했다: [DESIGN 5.10절](DESIGN.md#510-phase-2-서비스별-관문-판정). 세 서비스 모두 `verified`에 이르지 않았다(Codex·Claude 전달 `limited`, Antigravity `unknown`). 전송 담당자는 `limited` 경로로 사용자가 지금 보낸 지시(`user_direct`·`user_relay`, 조건 `immediate`)만 보내고, 조건부·규칙·메인 계획·자율 전달은 이유를 표시해 대기시킨다. Claude 제품 경로는 같은 pane 재시작 뒤 이어지는 답까지 통과했다. Codex 답변 단계는 계정 사용 한도로 미확인이다.
+- 5단계 새 세션 실행(2026-11-28). `session.launch`·`wmux session launch`: 실행 의도를 먼저 기록하고(migration 0005), 별칭·절대 경로를 pane 생성 전에 검사한 뒤 새 창이나 나눈 pane에서 CLI를 실행하고 `@wmux_launch` 표식을 단다. Claude는 `--session-id`로 대화 ID를 정해 registry로 확인하고, Codex는 짝 맞추기 코드를 안내한다. 재시작 때는 표식으로만 찾아 마저 결합하고, 표식이 없으면 실패로 남겨 다시 띄우지 않는다. 결합 직후 멈춘 경우도 같은 결합이면 그 세션으로 마무리한다.
+- 6단계 제외·중단·재개·재시작(2026-11-28). [DESIGN 6.4절](DESIGN.md#64-제외작업-중단재개재시작). 재개·재시작은 같은 세션의 새 가입 세대이고 이전 세대 지시를 보류한다(`Continue`). 재시작은 idle·사용자 확인 뒤 검증한 CLI에 SIGTERM만 보내고, CLI가 pane 자신이면 `remain-on-exit`로 pane을 남겨 같은 자리에서 다시 띄운다(자체 서버의 하나뿐인 pane에서 서버가 함께 꺼지는 것을 실측으로 찾았다). 작업 중단은 세 서비스 모두 미지원으로 보고한다. `wmux providers`가 능력 수준과 이유를 보여 준다. 실측: Claude 재시작 뒤 이어지는 답, Codex 실행·재시작 뒤 같은 thread 재확인(모델 호출 0회).
+- 7단계 초기 설정·진단(2026-11-28). `wmux setup`은 상태 폴더·tmux 3.4 이상·CLI 버전과 로그인을 확인만 하고 설정 파일을 바꾸지 않는다. 데몬도 시작 때 tmux 3.4 이상을 확인한다. 로그아웃·미설치 서비스는 초대·참여·새 세션·재개·재시작을 거절한다.
+- 마무리 수정(2026-11-28). 반복 실행에서 재개·재시작 검사가 6회 중 3회 실패했다. 관측 주기가 막 끝난 가입 세대에 기록하려다 오류가 났고, 그 오류로 데몬이 멈췄으며 socket이 열린 채 "database is closed"를 응답했다. 끝난 세대는 그 주기에서 건너뛰고(짝 맞추기 확인도 같음), 데몬은 어떤 이유로 멈추든 DB보다 socket을 먼저 닫는다. 수정 뒤 race 20회와 전체 묶음 4회가 통과했다. 짝 맞추기의 단위 검사(codex·controller)를 더했다.
+
+- [x] 명시한 tmux 서버에서 최소 메타데이터로 초대 후보를 찾는다. 1·2단계.
+- [x] 관제에서 초대하는 흐름과 기존 pane에서 참여하는 흐름을 구현한다. 2·3단계(Codex는 짝 맞추기 코드).
+- [x] Codex, Claude, Antigravity 순서로 연결·이벤트·응답 읽기·전달 기능을 구현하고 각각 증거를 기록한다. 3단계. Antigravity는 pane 결합만 되고 나머지는 `unknown`·미지원으로 보고한다.
+- [x] Phase 0에서 옮긴 서비스별 관문(2026-11-28). 그 시점의 CLI 버전에서 [DESIGN 5.9절](DESIGN.md#59-phase-0-종료-판정)의 "불명"과 5.8절의 해제 조건을 검증한다. 통과 전까지 그 서비스의 기존 TUI 자동 전달은 꺼 둔다.
+  - [x] Codex: 사용 중인 TUI에서 원래 시도와 queued ID의 재관측, 입력·초안·상태 경합, 멱등성, 일반 업무 완료. 판정 `limited`(5.10절). 재관측·queue 경합 확인, native 멱등성 미지원, 승인 대기 중 queue와 답변 단계 미확인.
+  - [x] Claude: 일반 재개 복구, 허용 상태의 독립 전달과 상태 경합 보류, cron 발화/복구, 일반 도구·권한 조합, 일반 업무 완료. 판정 `limited`(5.10절). 재시작 뒤 이어지는 답·idle 독립 전달·답변 스냅샷 확인, 대기 흡수 경합은 idle에서만 써서 피함, cron·도구·권한 조합 미확인.
+  - [x] Antigravity: 모델 없는 기존 TUI 인증 결합, 두 native 대화의 구별, 구조화 dispatch ID와 재접속 접수, 임의 TUI 참여 UX, 업무 완료·백그라운드·권한·질문·실패와 상태 경합, 로그인 판정. 판정 `unknown`(5.10절). `!wmux join`으로 pane은 결합되지만 대화 ID가 없어 나머지는 판정할 수 없다. 로그인도 `unknown`.
+- [x] provider·프로젝트 루트·배치를 지정한 새 세션 실행과 중복 실행 없는 등록 복구를 구현한다. 5단계.
+- [x] 제외와 작업 중단·재개·재시작을 구분하고 지원 불가 기능을 표시한다. 6단계.
+- [x] 기존 설정을 보존하는 초기 설정·연동 진단을 제공한다. 서비스별 로그인 상태를 구분하고 미로그인 대상의 초대·새 세션 실행·자동 전달을 막는다(RQ-43). 3·7단계.
 
 기준 검증: 세 서비스별 기존 대화 유지, 네이티브 ID 결합, 직접 입력과 관제 입력의 교차 사용, pane 재사용, 잘못된 cwd, 권한 대기 중 전달, 제외 후 오래된 전송 차단을 검증한다.
 
 종료 조건: 세 서비스의 검증표에 근거가 있고, 가입하지 않은 세션의 내용을 수집하지 않는다. 불명 상태에서 자동 전송하지 않으며, 지원하지 못한 필수 기능이 있으면 후속 단계에서 해결된 것으로 가정하지 않는다.
+
+Phase 2 종료 판정(2026-11-28). 기준 검증: 세 서비스별 기존 대화 유지(초대·참여가 CLI를 건드리지 않음, Claude·Codex 재시작 뒤 같은 대화), 네이티브 ID 결합(Claude registry, Codex 짝 맞추기, Antigravity는 없음), 직접 입력과 관제 입력의 교차(Claude idle 전달, Codex queue, 직접 입력은 새 입력으로 관측), pane 재사용(`pane_taken`, 같은 socket의 새 서버·respawn 구별), 잘못된 cwd(짝 맞추기의 cwd 불일치 거절, 상대 경로 실행 거절), 권한 대기 중 전달(Claude는 status가 idle일 때만, Codex는 대기 상태에서 보내지 않음), 제외 후 오래된 전송 차단(제외·재개·재시작 때 이전 세대 지시 보류)을 자동 검사와 자체 실측으로 확인했다. 종료 조건: 세 서비스의 검증표와 근거는 [DESIGN 5.10절](DESIGN.md#510-phase-2-서비스별-관문-판정)과 [Phase 2 실증 기록](evidence/phase2/RESULTS.md)에 있다. 관측은 가입한 세션의 대화 기록만 읽는다. 전송 담당자는 `unknown`·`unsupported`에서 보내지 않고, `limited`에서는 사용자가 지금 보낸 지시만 보낸다. 충족하지 못한 필수 기능(세 서비스의 `verified` 전달, 작업 중단, Antigravity의 대화 결합)은 해결된 것으로 가정하지 않고 5.10절에 남겼다. 남은 실측(Codex 답변 단계)은 사용 한도가 풀린 뒤 다시 실행한다. 정한 기본 동작은 [DESIGN 12.4절](DESIGN.md#124-phase-2-기본-동작)에 모았다.
+
+Files: Git 기준 `02ad768`(Phase 1 종료 커밋)부터 2026-11-28 작업 트리까지 70개(추가 52, 수정 18). 전체 목록은 `git diff --name-status 02ad768 <Phase 2 종료 커밋>`으로 확인한다.
+
+```text
+M  cmd/wmux/control.go, cmd/wmux/main.go
+M  docs/DESIGN.md, docs/IMPLEMENT.md, docs/MANUAL_TEST_CHECKLIST.md, docs/REQUIREMENTS.md
+M  internal/controller/controller.go, dispatch.go, dispatch_test.go
+M  internal/daemon/daemon.go, handler.go
+M  internal/providers/providers.go, fake/fake.go
+M  internal/store/store_test.go
+M  internal/transport/transport.go, peer_darwin.go, peer_linux.go, transport_test.go
+A  cmd/wmux/                 6 (setup.go, 검사 5: join, launch, live_claude, live_codex, live_codex_restart)
+A  docs/evidence/phase2/     6 (RESULTS.md, 근거 JSON 5)
+A  internal/controller/      5 (observing.go, pairing.go, launches.go, resume.go, 검사 1)
+A  internal/daemon/          5 (sessions.go, observe.go, launch.go, continue.go, 검사 1)
+A  internal/proc/            2 (proc.go, 검사 1)
+A  internal/tmux/            4 (tmux.go, version.go, 검사 2)
+A  internal/providers/      16 (login.go, 검사 1, codex/ 8, claude/ 4, antigravity/ 2)
+A  internal/store/schema/    5 (0002~0006)
+A  spikes/codex/ 2, spikes/claude/phase2_probe.py
+```
 
 ## Phase 3 — 기본 관제 UI·명령·알림: 미착수
 
@@ -488,6 +537,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- Phase 2 종료(2026-11-28). tmux 연결부, 초대·참여(Codex는 짝 맞추기 코드), 세 서비스 어댑터, 새 세션 실행, 재개·재시작, 로그인 확인과 `wmux setup`을 구현했다. 관문 판정은 [DESIGN 5.10절](DESIGN.md#510-phase-2-서비스별-관문-판정): 세 서비스 모두 `verified`가 아니어서 조건부 전달·자동 중계는 비활성이고, `limited`(Codex·Claude)에는 사용자가 지금 보낸 지시만 보낸다. 결과는 [Phase 2 실증 기록](evidence/phase2/RESULTS.md), 기본 동작은 [DESIGN 12.4절](DESIGN.md#124-phase-2-기본-동작)에 있다. 남은 실측: Codex 답변 단계(사용 한도가 풀린 뒤 재실행). 다음은 Phase 3(기본 관제 UI)이며 진입과 위 판정의 수용은 사용자 결정에 따른다.
 - Phase 1 종료(2026-11-28). 관제 실행부·저장·통신 계약을 가짜 provider로 구현·검증했다. 결과는 [Phase 1 실증 기록](evidence/phase1/RESULTS.md), 정한 기본 동작은 [DESIGN 12.3절](DESIGN.md#123-phase-1-기본-동작)에 있다. 다음은 Phase 2(tmux와 세 서비스 연결)이며 진입은 사용자 결정에 따른다.
 - Phase 0 종료(2026-11-28). 남은 Phase 0 체크 항목에 처리 내용을 적고 닫았다. 서비스별 판정은 [DESIGN 5.9절](DESIGN.md#59-phase-0-종료-판정)에 있고, 남은 검증은 Phase 2·4·8 목록으로 옮겼다. `Files:` 블록은 Phase 0 절 끝에 있다. Phase 1 진입, 리뷰, 커밋은 사용자 결정에 따른다.
 - 남은 결정 일괄 채택(2026-11-28). 사용자가 남은 결정 14개를 모두 권장안으로 정했다. DC-13은 macOS와 로컬 tmux 3.4 이상, DC-17·DC-43은 첫 버전 제외다. DC-46의 나머지는 3.8 보류 안내, view에 들어온 client의 보류와 주기 정리, 팝업 안 보류·허용 화면, 설정 화면의 허용 목록, `/` 검색·접힘 저장·고정 정렬·첫 선택 위치다. IC-03은 조건부 확정, IC-15는 지금의 자동 전달 보류를 Phase 0 판정으로 두고 Phase 2에서 다시 판정한다. 사용자 직접 확인은 모두 Phase 8로 옮겼다. 구현은 제품 단계에서 한다.

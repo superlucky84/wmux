@@ -46,8 +46,15 @@ type DispatchReport struct {
 }
 
 type candidate struct {
-	instructionID, controllerID, sessionID, provider, body, material string
-	epoch, revision                                                  int
+	instructionID, controllerID, sessionID, provider, body, material, nativeID, origin, condition string
+	epoch, revision                                                                               int
+}
+
+// directOnly reports whether a limited delivery path may carry this instruction: only what the user sends right now
+// (a direct instruction, or a reply the user picked to relay). Conditional, rule, plan and autonomous deliveries need
+// a verified path (DESIGN 5.10).
+func (c candidate) directOnly() bool {
+	return (c.origin == "user_direct" || c.origin == "user_relay") && c.condition == "immediate"
 }
 
 var errNotReady = errors.New("not ready")
@@ -65,7 +72,19 @@ func (d *Dispatcher) RunOnce(ctx context.Context) (DispatchReport, error) {
 			report.Waiting[c.instructionID] = "no adapter for provider " + c.provider
 			continue
 		}
-		target := providers.Target{SessionID: c.sessionID, Epoch: c.epoch}
+		if described, ok := adapter.(providers.Described); ok {
+			switch level := providers.LevelOf(described, providers.CapSubmit); {
+			case level == providers.Verified:
+			case level == providers.Limited && c.directOnly():
+			case level == providers.Limited:
+				report.Waiting[c.instructionID] = "delivery to " + c.provider + " is limited: only instructions the user sends now are delivered"
+				continue
+			default:
+				report.Waiting[c.instructionID] = "delivery is " + string(level) + " for " + c.provider
+				continue
+			}
+		}
+		target := providers.Target{SessionID: c.sessionID, Epoch: c.epoch, NativeID: c.nativeID}
 		if ready, reason, err := adapter.Ready(ctx, target); err != nil || !ready {
 			if err != nil {
 				reason = "readiness unknown: " + err.Error()
@@ -96,20 +115,20 @@ func (d *Dispatcher) RunOnce(ctx context.Context) (DispatchReport, error) {
 func (d *Dispatcher) candidates(ctx context.Context) ([]candidate, error) {
 	var list []candidate
 	err := d.svc.tx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT m.session_id, m.epoch, s.provider, s.controller_id FROM memberships m
+		rows, err := tx.Query(`SELECT m.session_id, m.epoch, s.provider, s.controller_id, coalesce(m.native_conversation_id, '') FROM memberships m
 JOIN sessions s ON s.session_id = m.session_id JOIN controllers c ON c.controller_id = s.controller_id
 WHERE m.state = 'active' AND c.automation_paused = 0 AND c.deleted_at IS NULL ORDER BY s.created_at, m.session_id`)
 		if err != nil {
 			return err
 		}
 		type target struct {
-			sessionID, provider, controllerID string
-			epoch                             int
+			sessionID, provider, controllerID, nativeID string
+			epoch                                       int
 		}
 		var targets []target
 		for rows.Next() {
 			var t target
-			if err := rows.Scan(&t.sessionID, &t.epoch, &t.provider, &t.controllerID); err != nil {
+			if err := rows.Scan(&t.sessionID, &t.epoch, &t.provider, &t.controllerID, &t.nativeID); err != nil {
 				rows.Close()
 				return err
 			}
@@ -129,7 +148,7 @@ WHERE m.state = 'active' AND c.automation_paused = 0 AND c.deleted_at IS NULL OR
 				return err
 			}
 			if found {
-				c.provider, c.controllerID = t.provider, t.controllerID
+				c.provider, c.controllerID, c.nativeID = t.provider, t.controllerID, t.nativeID
 				list = append(list, c)
 			}
 		}
@@ -164,10 +183,10 @@ WHERE i.target_session_id = ? AND a.state = 'accepted'`, ref.SessionID).Scan(&la
 func nextInstruction(tx *sql.Tx, ref SessionRef) (candidate, bool, error) {
 	c := candidate{sessionID: ref.SessionID, epoch: ref.Epoch}
 	var material sql.NullString
-	err := tx.QueryRow(`SELECT i.instruction_id, i.revision, i.body, r.content FROM instructions i
+	err := tx.QueryRow(`SELECT i.instruction_id, i.revision, i.body, r.content, i.origin, i.condition_kind FROM instructions i
 LEFT JOIN reply_snapshots r ON r.reply_id = i.material_reply_id
 WHERE i.target_session_id = ? AND i.target_epoch = ? AND i.state = 'registered' ORDER BY i.queue_position, i.created_at, i.instruction_id LIMIT 1`,
-		ref.SessionID, ref.Epoch).Scan(&c.instructionID, &c.revision, &c.body, &material)
+		ref.SessionID, ref.Epoch).Scan(&c.instructionID, &c.revision, &c.body, &material, &c.origin, &c.condition)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, false, nil
 	}
@@ -186,7 +205,7 @@ func payload(body, material string) string {
 // claim re-checks everything inside one transaction and commits the attempt before anything is submitted.
 func (d *Dispatcher) claim(ctx context.Context, c candidate) (providers.SubmitRequest, error) {
 	request := providers.SubmitRequest{AttemptID: d.svc.newID("att"), InstructionID: c.instructionID, Revision: c.revision,
-		Target: providers.Target{SessionID: c.sessionID, Epoch: c.epoch}}
+		Target: providers.Target{SessionID: c.sessionID, Epoch: c.epoch, NativeID: c.nativeID}}
 	request.Payload = payload(c.body, c.material)
 	request.PayloadSHA256 = digest([]byte(request.Payload))
 	err := d.svc.tx(ctx, func(tx *sql.Tx) error {
@@ -300,8 +319,10 @@ func (s *Service) Recover(ctx context.Context, adapters map[string]Adapter) (Rec
 			return err
 		}
 		rows, err := tx.Query(`SELECT a.attempt_id, a.instruction_id, a.instruction_revision, a.membership_epoch, a.payload_sha256,
-i.target_session_id, i.controller_id, s.provider FROM dispatch_attempts a JOIN instructions i ON i.instruction_id = a.instruction_id
-JOIN sessions s ON s.session_id = i.target_session_id WHERE a.state = 'dispatching' ORDER BY a.started_at`)
+i.target_session_id, i.controller_id, s.provider, coalesce(m.native_conversation_id, '') FROM dispatch_attempts a
+JOIN instructions i ON i.instruction_id = a.instruction_id JOIN sessions s ON s.session_id = i.target_session_id
+LEFT JOIN memberships m ON m.session_id = i.target_session_id AND m.epoch = a.membership_epoch
+WHERE a.state = 'dispatching' ORDER BY a.started_at`)
 		if err != nil {
 			return err
 		}
@@ -309,7 +330,7 @@ JOIN sessions s ON s.session_id = i.target_session_id WHERE a.state = 'dispatchi
 		for rows.Next() {
 			var o open
 			if err := rows.Scan(&o.request.AttemptID, &o.request.InstructionID, &o.request.Revision, &o.request.Target.Epoch,
-				&o.request.PayloadSHA256, &o.request.Target.SessionID, &o.controllerID, &o.provider); err != nil {
+				&o.request.PayloadSHA256, &o.request.Target.SessionID, &o.controllerID, &o.provider, &o.request.Target.NativeID); err != nil {
 				return err
 			}
 			pending = append(pending, o)

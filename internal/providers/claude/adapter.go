@@ -1,0 +1,325 @@
+package claude
+
+import (
+	"bufio"
+	"context"
+	"crypto/sha1"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/superlucky84/wmux/internal/providers"
+)
+
+// Adapter delivers to an idle Claude Code session as a peer message on its messaging socket and confirms the
+// receipt from the session's own transcript (verified with 2.1.326, see docs/evidence/phase2/claude-live-peer-current.json).
+type Adapter struct {
+	Root string // Claude config directory
+	// ReceiptWait bounds how long Submit looks for the transcript record after writing.
+	ReceiptWait time.Duration
+	Binary      string // claude executable for the login check (default "claude")
+
+	loginM sync.Mutex
+	login  *providers.LoginCache
+}
+
+// New returns an adapter for the default Claude config directory.
+func New() *Adapter { return &Adapter{Root: Root(), ReceiptWait: 15 * time.Second} }
+
+// MessageID derives the peer msg_id of an attempt, so a restart can look for the same receipt.
+func MessageID(attemptID string) string {
+	sum := sha1.Sum([]byte("wmux-claude-attempt:" + attemptID))
+	sum[6] = (sum[6] & 0x0f) | 0x50
+	sum[8] = (sum[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", sum[0:4], sum[4:6], sum[6:8], sum[8:10], sum[10:16])
+}
+
+// Capabilities implements providers.Described.
+func (a *Adapter) Capabilities() map[providers.Capability]providers.Support {
+	evidence := "docs/evidence/phase2/claude-live-peer-current.json"
+	return map[providers.Capability]providers.Support{
+		providers.CapBind:    {Level: providers.Verified, Version: "2.1.326", VerifiedOn: "2026-11-28", Reason: "PID registry; `!` commands run below the CLI with TMUX_PANE"},
+		providers.CapObserve: {Level: providers.Limited, Version: "2.1.326", VerifiedOn: "2026-11-28", Reason: "registry status idle/busy and transcript records; other statuses not checked"},
+		providers.CapSubmit: {Level: providers.Limited, Version: "2.1.326", VerifiedOn: "2026-11-28",
+			Reason: "peer message at idle becomes its own turn with origin.msg_id, draft preserved (" + evidence + "); never sent during a question or permission prompt"},
+		providers.CapReceiptLookup: {Level: providers.Verified, Version: "2.1.326", VerifiedOn: "2026-11-28", Reason: "transcript origin.msg_id"},
+		providers.CapInterrupt: {Level: providers.Unsupported, Version: "2.1.326", VerifiedOn: "2026-11-28",
+			Reason: "the peer protocol has no interrupt and keys are not sent to a live TUI; interrupt it in the CLI (Esc)"},
+		providers.CapResume: {Level: providers.Limited, Version: "2.1.326", VerifiedOn: "2026-11-28",
+			Reason: "`claude --resume <session>` in a new pane; bound when the registry shows the same session ID"},
+		providers.CapRestart: {Level: providers.Limited, Version: "2.1.326", VerifiedOn: "2026-11-28",
+			Reason: "at idle, with confirmation: SIGTERM to the verified CLI, then resume"},
+	}
+}
+
+type entry struct {
+	PID                 int    `json:"pid"`
+	SessionID           string `json:"sessionId"`
+	Status              string `json:"status"`
+	StatusUpdatedAt     int64  `json:"statusUpdatedAt"`
+	PeerProtocol        int    `json:"peerProtocol"`
+	MessagingSocketPath string `json:"messagingSocketPath"`
+}
+
+// registryFor finds the registry entry of a session ID among running sessions.
+func (a *Adapter) registryFor(sessionID string) (entry, error) {
+	files, err := filepath.Glob(filepath.Join(a.Root, "sessions", "*.json"))
+	if err != nil {
+		return entry{}, err
+	}
+	for _, path := range files {
+		data, err := readPrivate(path, 64*1024)
+		if err != nil {
+			continue
+		}
+		var e entry
+		if json.Unmarshal(data, &e) == nil && e.SessionID == sessionID && filepath.Base(path) == strconv.Itoa(e.PID)+".json" {
+			return e, nil
+		}
+	}
+	return entry{}, fmt.Errorf("%w: no running registry entry for session %s", ErrIdentity, sessionID)
+}
+
+func readPrivate(path string, limit int64) ([]byte, error) {
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !info.Mode().IsRegular() || !ok || int(stat.Uid) != os.Getuid() || info.Size() > limit {
+		return nil, errors.New("not a small private file")
+	}
+	return io.ReadAll(io.LimitReader(file, limit+1))
+}
+
+// Ready implements providers.ReadyChecker: only an idle session takes a peer message. During a question or a
+// permission prompt Claude folds a peer message into the current turn (Phase 0), so those states always wait.
+func (a *Adapter) Ready(ctx context.Context, t providers.Target) (bool, string, error) {
+	if t.NativeID == "" {
+		return false, "session unknown", nil
+	}
+	if login, detail := a.Login(ctx); login != providers.LoggedIn {
+		return false, detail, nil
+	}
+	e, err := a.registryFor(t.NativeID)
+	if err != nil {
+		return false, err.Error(), nil
+	}
+	if e.Status != "idle" {
+		return false, "session is " + e.Status, nil
+	}
+	return true, "", nil
+}
+
+var tokenPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// Submit writes the peer frame and waits for the transcript record that carries the attempt's msg_id.
+func (a *Adapter) Submit(ctx context.Context, r providers.SubmitRequest) (providers.SubmitResult, error) {
+	if r.Target.NativeID == "" {
+		return providers.SubmitResult{Outcome: providers.NotSent, Reason: "session unknown"}, nil
+	}
+	e, err := a.registryFor(r.Target.NativeID)
+	if err != nil {
+		return providers.SubmitResult{Outcome: providers.NotSent, Reason: err.Error()}, nil
+	}
+	if e.Status != "idle" || e.PeerProtocol != 1 {
+		return providers.SubmitResult{Outcome: providers.NotSent, Reason: "session not idle before the write"}, nil
+	}
+	digest := sha256.Sum256([]byte(e.MessagingSocketPath))
+	keyData, err := readPrivate(filepath.Join(a.Root, "sessions", strconv.Itoa(e.PID)+"."+hex.EncodeToString(digest[:])+".key"), 4096)
+	if err != nil {
+		return providers.SubmitResult{Outcome: providers.NotSent, Reason: "messaging key not readable"}, nil
+	}
+	var key struct {
+		PeerToken string `json:"peerToken"`
+	}
+	if json.Unmarshal(keyData, &key) != nil || !tokenPattern.MatchString(key.PeerToken) {
+		return providers.SubmitResult{Outcome: providers.NotSent, Reason: "messaging key not valid"}, nil
+	}
+	id := MessageID(r.AttemptID)
+	frame := map[string]any{"type": "user", "message": map[string]string{"role": "user", "content": r.Payload}, "priority": "next",
+		"from": "wmux", "msgV": 1, "msg_id": id, "session_id": r.Target.NativeID}
+	auth, _ := json.Marshal(map[string]string{"type": "auth", "token": key.PeerToken})
+	body, _ := json.Marshal(frame)
+	var dialer net.Dialer
+	conn, err := dialer.DialContext(ctx, "unix", e.MessagingSocketPath)
+	if err != nil {
+		return providers.SubmitResult{Outcome: providers.NotSent, Reason: "messaging socket refused the connection"}, nil
+	}
+	conn.SetDeadline(time.Now().Add(5 * time.Second))
+	_, writeErr := conn.Write(append(append(auth, '\n'), append(body, '\n')...))
+	if unix, ok := conn.(*net.UnixConn); ok {
+		unix.CloseWrite()
+	}
+	io.Copy(io.Discard, conn)
+	conn.Close()
+	if writeErr != nil {
+		return providers.SubmitResult{}, writeErr // bytes may have left: unknown
+	}
+	deadline := time.Now().Add(a.ReceiptWait)
+	for time.Now().Before(deadline) {
+		if receipt, found, _ := a.findReceipt(r.Target.NativeID, id); found {
+			return providers.SubmitResult{Outcome: providers.Accepted, ReceiptID: "claude-transcript:" + receipt}, nil
+		}
+		select {
+		case <-ctx.Done():
+			return providers.SubmitResult{Outcome: providers.OutcomeUnknown, Reason: "written; receipt not seen before the deadline"}, nil
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	return providers.SubmitResult{Outcome: providers.OutcomeUnknown, Reason: "written; receipt not seen in the transcript"}, nil
+}
+
+// LookupReceipt implements providers.ReceiptLookup.
+func (a *Adapter) LookupReceipt(ctx context.Context, r providers.SubmitRequest) (string, bool, error) {
+	if r.Target.NativeID == "" {
+		return "", false, nil
+	}
+	receipt, found, err := a.findReceipt(r.Target.NativeID, MessageID(r.AttemptID))
+	if found {
+		receipt = "claude-transcript:" + receipt
+	}
+	return receipt, found, err
+}
+
+func (a *Adapter) findReceipt(sessionID, messageID string) (string, bool, error) {
+	records, _, err := a.Records(sessionID, 0)
+	if err != nil {
+		return "", false, err
+	}
+	for _, rec := range records {
+		if rec.Type == "user" && rec.PeerMessageID == messageID {
+			return rec.UUID, true, nil
+		}
+	}
+	return "", false, nil
+}
+
+// Record is the part of a transcript line wmux uses.
+type Record struct {
+	Offset        int64  `json:"offset"`
+	Type          string `json:"type"`
+	UUID          string `json:"uuid"`
+	ParentUUID    string `json:"parent_uuid,omitempty"`
+	PeerMessageID string `json:"peer_message_id,omitempty"` // origin.msg_id of a peer message
+	StopReason    string `json:"stop_reason,omitempty"`
+	Text          string `json:"text,omitempty"` // assistant text, for the reply snapshot
+	Prompt        bool   `json:"prompt,omitempty"`
+}
+
+// TranscriptPath finds the transcript of a session.
+func (a *Adapter) TranscriptPath(sessionID string) (string, error) {
+	matches, err := filepath.Glob(filepath.Join(a.Root, "projects", "*", sessionID+".jsonl"))
+	if err != nil {
+		return "", err
+	}
+	if len(matches) != 1 {
+		return "", fmt.Errorf("transcript of %s: %d files", sessionID, len(matches))
+	}
+	return matches[0], nil
+}
+
+// Records reads complete transcript lines from offset.
+func (a *Adapter) Records(sessionID string, offset int64) ([]Record, int64, error) {
+	path, err := a.TranscriptPath(sessionID)
+	if err != nil {
+		return nil, offset, err
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, offset, err
+	}
+	defer file.Close()
+	if _, err := file.Seek(offset, io.SeekStart); err != nil {
+		return nil, offset, err
+	}
+	reader := bufio.NewReaderSize(file, 256*1024)
+	var out []Record
+	position := offset
+	for {
+		line, err := reader.ReadBytes('\n')
+		if err != nil {
+			break // a partial last line waits for the next read
+		}
+		if rec, ok := parseRecord(position, line); ok {
+			out = append(out, rec)
+		}
+		position += int64(len(line))
+	}
+	return out, position, nil
+}
+
+func parseRecord(offset int64, line []byte) (Record, bool) {
+	var raw struct {
+		Type       string `json:"type"`
+		UUID       string `json:"uuid"`
+		ParentUUID string `json:"parentUuid"`
+		IsMeta     bool   `json:"isMeta"`
+		Origin     *struct {
+			MsgID string `json:"msg_id"`
+		} `json:"origin"`
+		Message *struct {
+			Role       string          `json:"role"`
+			Content    json.RawMessage `json:"content"`
+			StopReason string          `json:"stop_reason"`
+		} `json:"message"`
+	}
+	if json.Unmarshal(line, &raw) != nil || (raw.Type != "user" && raw.Type != "assistant") || raw.Message == nil {
+		return Record{}, false
+	}
+	rec := Record{Offset: offset, Type: raw.Type, UUID: raw.UUID, ParentUUID: raw.ParentUUID, StopReason: raw.Message.StopReason}
+	if raw.Origin != nil {
+		rec.PeerMessageID = raw.Origin.MsgID
+	}
+	var text string
+	if json.Unmarshal(raw.Message.Content, &text) == nil {
+		rec.Prompt = raw.Type == "user" && !raw.IsMeta
+	} else {
+		var parts []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		}
+		json.Unmarshal(raw.Message.Content, &parts)
+		for _, p := range parts {
+			if p.Type == "text" {
+				text += p.Text
+				if raw.Type == "user" && !raw.IsMeta {
+					rec.Prompt = true
+				}
+			}
+			if p.Type == "tool_result" {
+				rec.Prompt = false
+			}
+		}
+	}
+	if raw.Type == "assistant" {
+		rec.Text = strings.TrimSpace(text)
+	}
+	return rec, true
+}
+
+// Status reads the registry status of a running session ("idle", "busy", ...) and when it last changed.
+func (a *Adapter) Status(sessionID string) (string, int64, error) {
+	e, err := a.registryFor(sessionID)
+	if err != nil {
+		return "", 0, err
+	}
+	return e.Status, e.StatusUpdatedAt, nil
+}

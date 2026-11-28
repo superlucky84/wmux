@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -227,5 +228,53 @@ func TestEventSequenceIsNeverReused(t *testing.T) {
 	s.DB().Exec("DELETE FROM events WHERE seq = ?", second)
 	if third := insert(); third <= second || second <= first {
 		t.Fatalf("sequence %d, %d, %d", first, second, third)
+	}
+}
+
+func TestVersionOneDatabaseIsUpgradedInPlace(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "state")
+	if err := EnsurePrivateDir(home); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(home, DatabaseName)
+	if err := EnsurePrivateFile(path); err != nil {
+		t.Fatal(err)
+	}
+	v1, err := schemaFiles.ReadFile("schema/0001_init.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		"CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY CHECK (version > 0), name TEXT NOT NULL, applied_at TEXT NOT NULL)",
+		string(v1),
+		"INSERT INTO schema_migrations VALUES (1, '0001_init.sql', 'then')",
+		"INSERT INTO controllers (controller_id, name, created_at) VALUES ('c1', 'auth', 't')",
+		"INSERT INTO sessions (session_id, controller_id, alias, provider, created_at) VALUES ('s1', 'c1', 'A', 'fake', 't')",
+		"INSERT INTO memberships (session_id, epoch, state, pane_id, joined_at) VALUES ('s1', 1, 'active', '%1', 't')",
+	} {
+		if _, err := raw.Exec(statement); err != nil {
+			t.Fatalf("%.40s: %v", statement, err)
+		}
+	}
+	raw.Close()
+	s, err := Open(context.Background(), home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if v, _ := s.Version(context.Background()); v != SupportedVersion() || v < 2 {
+		t.Fatalf("version %d", v)
+	}
+	var pane string
+	var agent sql.NullInt64
+	if err := s.DB().QueryRow("SELECT pane_id, agent_pid FROM memberships WHERE session_id = 's1'").Scan(&pane, &agent); err != nil {
+		t.Fatal(err)
+	}
+	if pane != "%1" || agent.Valid {
+		t.Fatalf("upgraded row pane=%s agent=%v", pane, agent)
 	}
 }

@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "observed_on": "2026-11-28",
+  "status": "claude_live_peer_verified",
+  "environment": {
+    "claude_code": "2.1.326",
+    "tmux": "3.5a",
+    "flags": "--session-id --safe-mode --tools '' --effort low --strict-mcp-config",
+    "isolated_tmux": true,
+    "project": ".cache/phase2-claude/proj",
+    "trust_prompt_shown": false
+  },
+  "source_sha256": {
+    "spikes/claude/phase2_probe.py": "bda995db623e6f0201ff151c4adbdce806229b007a1d3a1bfc99386af4419229"
+  },
+  "model_prompts": 2,
+  "findings": {
+    "registry_fields": [
+      "asksForConvertedSkills",
+      "cwd",
+      "entrypoint",
+      "kind",
+      "messagingSocketPath",
+      "name",
+      "nameSince",
+      "nameSource",
+      "peerFeatures",
+      "peerProtocol",
+      "pid",
+      "pidDomain",
+      "procStart",
+      "sessionId",
+      "startedAt",
+      "status",
+      "statusUpdatedAt",
+      "tmux",
+      "updatedAt",
+      "version"
+    ],
+    "statuses_seen": [
+      "idle",
+      "busy",
+      "idle"
+    ],
+    "bang_command_runs_below_claude": true,
+    "bang_has_tmux_pane": true,
+    "peer_idle_receipt_origin_keys": [
+      "from",
+      "kind",
+      "msg_id",
+      "verifiedLocal",
+      "verifiedPeerPid"
+    ],
+    "peer_idle_reply_parent_is_receipt": true,
+    "peer_idle_reply_stop": "end_turn",
+    "peer_with_draft_receipt": true,
+    "peer_with_draft_reply_parent_is_receipt": true,
+    "draft_preserved": true,
+    "socket_answer_bytes": 0
+  },
+  "not_checked": [
+    "peer delivery during a question or permission prompt (Phase 0: absorbed into the current turn, so wmux only sends at idle)",
+    "status values other than idle/busy",
+    "resume of the session after a restart"
+  ],
+  "user_configuration_changed": false
+}

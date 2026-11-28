@@ -178,11 +178,12 @@ func (s *Server) Serve(ctx context.Context) error {
 			}
 			return err
 		}
-		if uid, err := peerUID(conn); err != nil || uid != s.uid {
+		peer, err := peerOf(conn)
+		if err != nil || peer.UID != s.uid {
 			conn.Close()
 			continue
 		}
-		c := &serverConn{server: s, conn: conn, writer: bufio.NewWriter(conn)}
+		c := &serverConn{server: s, conn: conn, writer: bufio.NewWriter(conn), peer: peer}
 		s.mu.Lock()
 		if s.closed {
 			s.mu.Unlock()
@@ -217,8 +218,23 @@ func (s *Server) Close() error {
 	return err
 }
 
+// Peer is the process on the other end of a connection, read from the kernel at accept time.
+type Peer struct {
+	UID int
+	PID int
+}
+
+type peerKey struct{}
+
+// PeerFrom returns the connecting process of a request, if the request came through the socket.
+func PeerFrom(ctx context.Context) (Peer, bool) {
+	peer, ok := ctx.Value(peerKey{}).(Peer)
+	return peer, ok
+}
+
 type serverConn struct {
 	server *Server
+	peer   Peer
 	conn   *net.UnixConn
 	writeM sync.Mutex
 	writer *bufio.Writer
@@ -246,7 +262,7 @@ func (c *serverConn) run(ctx context.Context) {
 		c.server.mu.Unlock()
 		c.server.wg.Done()
 	}()
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := context.WithCancel(context.WithValue(ctx, peerKey{}, c.peer))
 	defer cancel()
 	reader := bufio.NewReaderSize(c.conn, 64*1024)
 	subscribed := false

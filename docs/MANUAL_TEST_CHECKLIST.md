@@ -114,6 +114,19 @@
 - M-24 관련: 이벤트 commit 순서 도착, 빠진 이벤트 뒤 스냅샷 재동기화, 재연결 뒤 이어 받기.
 - M-34 관련: 관제탑 목록의 탑별 분리, 다른 탑의 지시가 초안을 바꾸지 않음.
 
+## Phase 2 자동·자체 실측 근거
+
+2026-11-28 자체 tmux 서버·테스트 폴더의 실제 CLI(Codex 0.172.0, Claude Code 2.1.326, Antigravity 1.5.19)와 가짜 CLI로 얻은 근거다. 사용자의 실제 pane·대화에서 확인한 합격이 아니므로 아래 항목을 체크하지 않는다. 사용자 확인은 Phase 8에서 한다. [Phase 2 실증 기록](evidence/phase2/RESULTS.md).
+
+- M-02 관련: Claude는 `!wmux join`(CLI 자식·`TMUX_PANE`·registry)으로, Codex는 초대 코드와 `!wmux join --code`(rollout의 셸 명령·cwd 확인)로 결합했다. Codex 0.172.0의 `!` 명령은 공유 daemon에서 돌아 pane 정보가 없다는 것을 실측했다. Antigravity 1.5.19의 `!` 명령은 CLI 자식이고 `TMUX_PANE`은 있지만 대화 ID가 없다.
+- M-03 관련: `wmux session launch`로 실행 의도를 먼저 기록하고 표식 단 pane에서 CLI를 결합했다. 같은 별칭·상대 경로는 pane을 만들기 전에 거절했다. 재시작 때 표식 있는 실행만 마저 결합하고 표식 없는 실행은 실패로 남겨 다시 띄우지 않았다(두 번 재시작해도 pane 수 그대로).
+- M-04 관련: Claude는 idle에서만, Codex는 queue로 전달했다. 전달 능력 `limited`에서는 조건부 규칙을 보내지 않았다.
+- M-16 관련: Claude는 같은 pane에서 재시작한 뒤 다음 지시가 이전 turn을 이어 답했고, Codex는 같은 pane에서 `codex resume` 뒤 같은 thread로 다시 짝을 맞췄다. 작업 중단은 세 서비스 모두 미지원으로 표시한다.
+- M-17 관련: 재개·재시작 때 이전 세대의 미전달 지시가 `waiting_target`으로 보류됐다.
+- M-19 관련: `wmux setup`은 상태 폴더·tmux 3.4 이상·CLI 버전과 로그인만 확인하고 설정을 바꾸지 않는다. 로그아웃·미설치 서비스는 초대·참여·새 세션·재개·재시작을 거절한다.
+- M-31 관련: `wmux providers`가 서비스별 능력 수준(결합·관측·전달·접수 조회·중단·재개·재시작)과 이유를 보여 준다.
+- Phase 8에서 사용자가 할 일: 자기 Codex·Claude·Antigravity pane에서 참여(Codex는 코드 입력 포함), 새 세션 실행, 재시작·재개의 사용감, 미지원 동작 표시를 확인한다.
+
 ## 첫 대체 버전
 
 ### M-01. 메인 에이전트 선택과 자연어 지시

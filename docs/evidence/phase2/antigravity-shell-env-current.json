@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "observed_on": "2026-11-28",
+  "antigravity": "1.5.19",
+  "tmux": "3.5a",
+  "model_prompts": 0,
+  "method": "own tmux server (-f /dev/null) running agy in a test folder; one `!` shell command per run writing variable names, the TMUX socket and the process ancestry to a scratch file",
+  "result": {
+    "ancestry": [
+      "/bin/zsh",
+      "agy",
+      "tmux"
+    ],
+    "shell_runs_below_the_cli": true,
+    "TMUX_PANE_present": true,
+    "TMUX_PANE_matches_pane": true,
+    "TMUX_names_the_private_server": true,
+    "ANTIGRAVITY_CONVERSATION_ID_present": false,
+    "any_conversation_variable_present": false
+  },
+  "earlier_same_day": "an earlier run around the 1.5.16 → 1.5.19 auto-update (binary replaced 18:10) saw neither TMUX_PANE nor a conversation ID; the join therefore also finds the pane by ancestry when TMUX_PANE is missing",
+  "consequence": "join binds the pane; the conversation stays unknown, so delivery, resume and restart stay unknown/unsupported for Antigravity"
+}

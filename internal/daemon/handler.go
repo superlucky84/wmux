@@ -188,6 +188,44 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		default:
 			return struct{}{}, svc.ResolveUnknown(ctx, p.ControllerID, p.InstructionID, p.Resolution)
 		}
+	case "session.candidates", "session.invite", "session.join":
+		var p sessionParams
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		switch method {
+		case "session.candidates":
+			return h.candidates(ctx, p)
+		case "session.invite":
+			return h.attachWithPairing(ctx, p, false)
+		default:
+			return h.attachWithPairing(ctx, p, true)
+		}
+	case "session.launch":
+		var p launchParams
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return h.launch(ctx, p)
+	case "session.resume", "session.restart":
+		var p continueParams
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return h.continueSession(ctx, p, method == "session.restart")
+	case "providers.status":
+		return h.providerStatus(ctx), nil
+	case "session.exclude":
+		var p struct {
+			towerParams
+			Session controller.SessionRef `json:"session"`
+			Reason  string                `json:"reason"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		held, err := svc.Exclude(ctx, p.ControllerID, p.Session, p.Reason)
+		return map[string]int{"held_instructions": held}, err
 	case "queue.list":
 		var p struct {
 			towerParams

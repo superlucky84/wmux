@@ -6,21 +6,22 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// peerUID is the user ID of the process on the other end of a Unix socket.
-func peerUID(conn *net.UnixConn) (int, error) {
+// peerOf reads the user ID and process ID of the process on the other end of a Unix socket.
+func peerOf(conn *net.UnixConn) (Peer, error) {
 	raw, err := conn.SyscallConn()
 	if err != nil {
-		return -1, err
+		return Peer{}, err
 	}
-	uid, credErr := -1, error(nil)
+	peer, credErr := Peer{UID: -1}, error(nil)
 	if err := raw.Control(func(fd uintptr) {
 		var cred *unix.Xucred
-		cred, credErr = unix.GetsockoptXucred(int(fd), unix.SOL_LOCAL, unix.LOCAL_PEERCRED)
-		if credErr == nil {
-			uid = int(cred.Uid)
+		if cred, credErr = unix.GetsockoptXucred(int(fd), unix.SOL_LOCAL, unix.LOCAL_PEERCRED); credErr != nil {
+			return
 		}
+		peer.UID = int(cred.Uid)
+		peer.PID, credErr = unix.GetsockoptInt(int(fd), unix.SOL_LOCAL, unix.LOCAL_PEERPID)
 	}); err != nil {
-		return -1, err
+		return Peer{}, err
 	}
-	return uid, credErr
+	return peer, credErr
 }
