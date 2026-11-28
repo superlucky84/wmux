@@ -1,7 +1,7 @@
 # Phase 7 실증 기록
 
 - 일자: 2026-11-29
-- 상태: Phase 7 종료, 미해결 결함 1건(DC-47). 기본 동작은 [DESIGN 12.8절](../../DESIGN.md#128-phase-7-기본-동작), 결정은 [REQUIREMENTS DC-47](../../REQUIREMENTS.md)에 있다.
+- 상태: Phase 7 종료. DC-47은 같은 날 사용자 결정(권장안 1)으로 막았다(아래 "DC-47 대응"). 기본 동작은 [DESIGN 12.8절](../../DESIGN.md#128-phase-7-기본-동작), 결정은 [REQUIREMENTS DC-47](../../REQUIREMENTS.md)에 있다.
 - 환경: macOS arm64, Go 1.27.3, tmux 3.5a, Codex CLI 0.172.0.
 - 범위: 실제 CLI는 자체 tmux 서버와 신뢰한 테스트 폴더에서만 실행했다. 모델 호출 1회(Codex `/new` 뒤 전송). 사용자 기록은 파일 크기만 셌다(내용·이름은 읽지 않음).
 
@@ -47,4 +47,20 @@ Claude: `/clear`는 같은 프로세스의 registry 세션 ID를 바꾸므로 �
 
 전체: `go test -race -count=1 ./...`, `make vet`, `make test` 통과. Phase 6의 간헐 실패는 캐시 없는 실행 16회(전체 11회, `cmd/wmux`만 5회)와 GOMAXPROCS=2 병렬 부하 3회에서 재현되지 않았다.
 
-정적 검사: `govulncheck`는 자동 모드가 실행을 막아 돌리지 못했다.
+정적 검사: `govulncheck`는 처음에 자동 모드가 막았고, 사용자 요청으로 다시 실행했다(아래).
+
+## DC-47 대응 (후속, 같은 날)
+
+사용자가 권장안 (1)을 채택했다. Codex 준비 검사의 마지막 단계에서 데몬이 pane의 프로세스를 다시 확인하고 보이는 영역만 읽어(저장 안 함), 어댑터가 rollout에서 기억한 흔적(마지막 답변·사용자 입력·`!` 명령의 끝 줄, 글자와 숫자만, 끝 24자)이 있는지 본다.
+
+| 실행(자체 tmux, Codex 0.172.0, 모델 2회) | 결과 |
+| --- | --- |
+| 참여 → `/new` → 전송 | 보류. `wmux queue`에 "Codex 화면에 이 대화가 보이지 않습니다…". 전송 시도 0, 옛 thread rollout 0바이트 증가·turn 0 |
+| 제외 → 다시 초대 → 새 대화에서 `!wmux join --code` → 전송 | 새 thread로 결합, `codex-queue` 접수, 화면에 답 |
+| 그 답 뒤 두 번째 전송 | 화면에 답(마지막 답변의 흔적으로 확인) |
+
+[근거](codex-new-conversation-held-current.json). 단위 검사: `TestMarksRecogniseTheConversationOnScreen`(마크다운·줄바꿈·한글·참여 명령·새 대화 화면·짧은 답), `TestReadyHoldsWhenThePaneDoesNotShowTheConversation`, `TestTheQueueShowsWhyAnInstructionIsHeldBack`(관제탑 대기열).
+
+## 취약점 검사 (후속)
+
+`go run golang.org/x/vuln/cmd/govulncheck@latest ./...`(v1.10.0). go1.27.3: 표준 라이브러리 `net/http`의 GO-2026-6859(HTTP/1 서버의 MaxBytesReader 헤더 경합으로 인한 충돌, go1.27.4에서 고침) 1건. 의존 모듈에는 없음. 검사가 보인 경로는 lipgloss 렌더링·probe의 WebSocket 핸드셰이크·Claude 소켓 복사처럼 같은 패키지의 다른 함수이고, wmux는 HTTP 서버를 띄우지 않는다. 배포 빌드는 go1.27.4(`GOTOOLCHAIN`)로 하며 `GOTOOLCHAIN=go1.27.4`로 다시 검사한 결과는 "No vulnerabilities found".

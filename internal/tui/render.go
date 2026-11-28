@@ -390,6 +390,13 @@ func (t *Tower) detailText(width, height int) string {
 				color = gold
 			}
 			lines = append(lines, lipgloss.NewStyle().Foreground(color).Render(ansi.Truncate(label, width, "…")))
+			reason := t.waiting[in.ID]
+			if reason == "" {
+				reason = in.WaitReason
+			}
+			if reason != "" {
+				lines = append(lines, dim(ansi.Truncate("    보내지 않은 이유: "+reason, width, "…")))
+			}
 		}
 		if t.queueCursor < len(list) && t.attemptsFor == list[t.queueCursor].ID {
 			lines = append(lines, "", dim("전달 내역"))

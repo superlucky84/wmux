@@ -139,7 +139,10 @@ func userMessage(turn, client string) string {
 func TestParseLineKeepsOnlyIDsAndTheFinalAnswer(t *testing.T) {
 	cases := map[string]Event{
 		started("t1", "queue"): {Kind: TurnStarted, TurnID: "t1", Trigger: "queue", Native: "task_started"},
-		completed("t1", "답변"):  {Kind: TurnCompleted, TurnID: "t1", Reply: "답변", HasReply: true, Native: "task_complete"},
+		completed("t1", "답변"):  {Kind: TurnCompleted, TurnID: "t1", Reply: "답변", HasReply: true, Native: "task_complete", Shown: "답변", ShownBy: "reply"},
+		`{"type":"event_msg","payload":{"type":"user_message","message":"테스트 해 줘"}}`:                                                                                                   {Kind: Other, Native: "user_message", Shown: "테스트 해 줘", ShownBy: "user"},
+		`{"type":"event_msg","payload":{"type":"agent_message","message":"했어요"}}`:                                                                                                      {Kind: Other, Native: "agent_message", Shown: "했어요", ShownBy: "reply"},
+		`{"type":"response_item","payload":{"type":"message","role":"user","content":[{"text":"<user_shell_command><command>wmux join --code AB12</command></user_shell_command>"}]}}`: {Kind: Other, Shown: "wmux join --code AB12", ShownBy: "user"},
 
 		userMessage("t1", "c-1"): {Kind: UserInput, TurnID: "t1", ClientID: "c-1", Native: "item_completed"},
 		`{"type":"event_msg","payload":{"type":"exec_approval_request","turn_id":"t2"}}`: {Kind: Waiting, TurnID: "t2", Native: "exec_approval_request"},
@@ -320,6 +323,62 @@ func TestAReplacedRolloutIsNotReplayed(t *testing.T) {
 	}
 	if state, err := w.adapter.State(thread); err != nil || !state.Working || state.TurnID != "c" {
 		t.Fatalf("state after the replacement %+v %v", state, err)
+	}
+}
+
+// DC-47: the marks of what the TUI showed survive rendering (markdown, wrapping) and tell the joined conversation
+// from a new one.
+func TestMarksRecogniseTheConversationOnScreen(t *testing.T) {
+	var s State
+	for _, line := range []string{
+		`{"type":"response_item","payload":{"type":"message","role":"user","content":[{"text":"<user_shell_command><command>WMUX_HOME=/tmp/h wmux join --code AB12-CD34</command></user_shell_command>"}]}}`,
+		`{"type":"event_msg","payload":{"type":"user_message","message":"로그인 테스트를 고쳐 줘"}}`,
+		`{"type":"event_msg","payload":{"type":"task_complete","turn_id":"t","last_agent_message":"수정했습니다.\n\n- **auth_test.go**: 만료 토큰 검사 추가\n- ok\n\n` + "`go test ./...`" + ` 통과"}}`,
+	} {
+		s.Apply(ParseLine(0, []byte(line)))
+	}
+	marks := s.Marks()
+	if len(marks) == 0 {
+		t.Fatal("no marks")
+	}
+	shown := "• 수정했습니다.\n\n  - auth_test.go: 만료 토큰\n    검사 추가\n  - ok\n\n  go test ./... 통과\n\n─ Worked for 4s ─\n\n› \n  gpt · ~/proj"
+	if !Shows(shown, marks) {
+		t.Fatalf("the joined conversation was not recognised: %v", marks)
+	}
+	fresh := ">_ OpenAI Codex (v0.172.0)\n   ~/proj\n\n  Tip: Use the desktop app.\n\n› Ask Codex to do anything\n\n  gpt · ~/proj · Standard"
+	if Shows(fresh, marks) {
+		t.Fatalf("a new conversation was taken for the joined one: %v", marks)
+	}
+	// Right after joining, only the join command is on screen.
+	var joined State
+	joined.Apply(ParseLine(0, []byte(`{"type":"response_item","payload":{"type":"message","role":"user","content":[{"text":"<user_shell_command><command>WMUX_HOME=/tmp/h /x/wmux join --code AB12-CD34</command></user_shell_command>"}]}}`)))
+	if !Shows("› !WMUX_HOME=/tmp/h /x/wmux join\n  --code AB12-CD34\n  관제탑에 참여했습니다", joined.Marks()) || Shows(fresh, joined.Marks()) {
+		t.Fatalf("join marks %v", joined.Marks())
+	}
+	// Too little to recognise is no mark at all (the check then holds the delivery).
+	var short State
+	short.Apply(ParseLine(0, []byte(completed("t", "OK"))))
+	if len(short.Marks()) != 0 || Shows("OK", short.Marks()) {
+		t.Fatalf("short marks %v", short.Marks())
+	}
+}
+
+func TestReadyHoldsWhenThePaneDoesNotShowTheConversation(t *testing.T) {
+	w := newWorld(t)
+	w.append(started("t1", "user"), completed("t1", "테스트를 모두 고쳤습니다"))
+	screen, screenErr := "• 테스트를 모두 고쳤습니다\n\n› ", error(nil)
+	w.adapter.Screen = func(context.Context, providers.Target) (string, error) { return screen, screenErr }
+	target := providers.Target{NativeID: thread}
+	if ready, reason, _ := w.adapter.Ready(context.Background(), target); !ready {
+		t.Fatalf("shown conversation not ready: %s", reason)
+	}
+	screen = ">_ OpenAI Codex (v0.172.0)\n\n› Ask Codex to do anything"
+	if ready, reason, _ := w.adapter.Ready(context.Background(), target); ready || reason != NotShownReason {
+		t.Fatalf("after /new: %v %s", ready, reason)
+	}
+	screenErr = errors.New("pane gone")
+	if ready, reason, _ := w.adapter.Ready(context.Background(), target); ready || !strings.Contains(reason, "pane gone") {
+		t.Fatalf("unreadable screen: %v %s", ready, reason)
 	}
 }
 

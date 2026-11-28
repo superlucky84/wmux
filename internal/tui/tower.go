@@ -54,6 +54,7 @@ type relayState struct {
 type Tower struct {
 	backend Backend
 	towerID string
+	waiting map[string]string // instruction ID -> why it is held back (from the daemon's last pass)
 	// Home is the state folder; when set, empty tmux views are cleaned up on the refresh cycle.
 	Home      string
 	lastClean time.Time
@@ -363,8 +364,11 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, request(t.backend, "draft.delete", map[string]any{"controller_id": t.towerID}, msg.notice, false))
 		}
 		return t, tea.Batch(cmds...)
+	case waitingMsg:
+		t.waiting = msg
+		return t, nil
 	case tickMsg:
-		cmds := []tea.Cmd{tick(), t.saveDraft()}
+		cmds := []tea.Cmd{tick(), t.saveDraft(), loadWaiting(t.backend, t.towerID)}
 		if t.Home != "" && time.Since(t.lastClean) > 30*time.Second {
 			t.lastClean = time.Now()
 			home := t.Home

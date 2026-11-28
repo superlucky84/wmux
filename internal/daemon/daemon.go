@@ -12,6 +12,7 @@ import (
 
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/providers/claude"
+	"github.com/superlucky84/wmux/internal/providers/codex"
 	"github.com/superlucky84/wmux/internal/store"
 	"github.com/superlucky84/wmux/internal/tmux"
 	"github.com/superlucky84/wmux/internal/transport"
@@ -51,6 +52,9 @@ type Daemon struct {
 	server   *transport.Server
 	svc      *controller.Service
 	recovery controller.RecoveryReport
+
+	waitMu  sync.Mutex
+	waiting map[string]string // instruction ID -> why the last pass did not send it (memory only)
 }
 
 func (d *Daemon) launchWait() time.Duration {
@@ -104,6 +108,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 	}
 	defer db.Close()
 	d.svc = controller.New(db.DB())
+	if a, ok := d.Adapters["codex"].(*codex.Adapter); ok && a.Screen == nil {
+		a.Screen = d.memberScreen // DC-47
+	}
 	// Recovery runs before the socket opens, so no client can trigger a dispatch first.
 	if d.recovery, err = d.svc.Recover(ctx, d.Adapters); err != nil {
 		return fmt.Errorf("recover: %w", err)
@@ -159,6 +166,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 				// A failed pass leaves attempts as they are; the next start's recovery settles them.
 				return stop(fmt.Errorf("dispatch: %w", err))
 			}
+			d.setWaiting(report.Waiting)
 			if observed || len(report.Attempts) > 0 {
 				server.Notify()
 			}
@@ -213,4 +221,17 @@ func decode(params json.RawMessage, out any) error {
 		return fmt.Errorf("%w: %v", errInvalidParams, err)
 	}
 	return nil
+}
+
+func (d *Daemon) setWaiting(reasons map[string]string) {
+	d.waitMu.Lock()
+	defer d.waitMu.Unlock()
+	d.waiting = reasons
+}
+
+// WaitReason is why the last dispatch pass did not send the instruction ("" when it was not held back).
+func (d *Daemon) WaitReason(instructionID string) string {
+	d.waitMu.Lock()
+	defer d.waitMu.Unlock()
+	return d.waiting[instructionID]
 }

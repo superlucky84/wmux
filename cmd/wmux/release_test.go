@@ -108,6 +108,9 @@ func TestReleaseBuildMakesRunnableArchivesAndAMatchingFormula(t *testing.T) {
 	if !strings.Contains(string(full), "commit ") || !strings.Contains(string(full), "tmux 3.4 이상") {
 		t.Fatalf("version text %s", full)
 	}
+	if os.Getenv("RELEASE_GO") == "" && !strings.Contains(string(full), "go1.27.4") {
+		t.Fatalf("not built with the patched toolchain (GO-2026-6859): %s", full)
+	}
 	checkInstalledDaemon(t, filepath.Join(dir, "wmux"), "0.9.1")
 }
 

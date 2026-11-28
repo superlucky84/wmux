@@ -67,6 +67,8 @@ func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) 
 				Condition: "after_task_completion", SourceAlias: "A", SourceTask: "task-1"}}}
 	case "main.confirm":
 		result = map[string]any{"instructions": []string{"ins-10"}}
+	case "queue.waiting":
+		result = map[string]string{"ins-1": "target not ready: Codex 화면에 이 대화가 보이지 않습니다"}
 	case "instruction.attempts":
 		result = []controller.AttemptRecord{{AttemptID: "att-1", State: "delivery_unknown", Reason: "no receipt", StartedAt: time.Now().Format(time.RFC3339Nano)}}
 	}
@@ -557,5 +559,20 @@ func TestPauseAndSharingKeysAndWhatIsHeld(t *testing.T) {
 	key(m, tea.KeyF2)
 	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "규칙 · 조건 대기") || !strings.Contains(screen, "자율 · 대기") || !strings.Contains(screen, "직접 · 결과 불명") {
 		t.Fatalf("queue origins:\n%s", screen)
+	}
+}
+
+func TestTheQueueShowsWhyAnInstructionIsHeldBack(t *testing.T) {
+	m, f := newTestTower(t, 130, 34)
+	key(m, tea.KeyTab)
+	key(m, tea.KeyDown) // B
+	key(m, tea.KeyTab)
+	key(m, tea.KeyF2) // queue
+	run(m, tickMsg(time.Now()))
+	if len(f.called("queue.waiting")) == 0 {
+		t.Fatal("the tick did not refresh the reasons")
+	}
+	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "보내지 않은 이유: target not") {
+		t.Fatalf("reason not shown:\n%s", screen)
 	}
 }

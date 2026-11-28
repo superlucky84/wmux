@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/providers"
 	"github.com/superlucky84/wmux/internal/tmux"
 )
 
@@ -86,4 +87,25 @@ func (h *handler) memberPanes(ctx context.Context) (map[string]string, error) {
 		panes[m.Ref.SessionID] = m.Binding.TmuxServer + "|" + m.Binding.PaneID
 	}
 	return panes, nil
+}
+
+// memberScreen reads the visible part of a member's pane (no scrollback) after checking that the pane still runs the
+// recorded process. It only confirms, before a Codex delivery, that the CLI shows the joined conversation (DC-47,
+// DESIGN 5.10); nothing is stored and no key is sent.
+func (d *Daemon) memberScreen(ctx context.Context, t providers.Target) (string, error) {
+	ref := controller.SessionRef{SessionID: t.SessionID, Epoch: t.Epoch}
+	recorded, err := d.svc.RecordedBinding(ctx, ref)
+	if err != nil {
+		return "", err
+	}
+	socket := strings.SplitN(recorded.TmuxServer, "|", 2)[0]
+	bound, err := bindPane(ctx, socket, recorded.PaneID)
+	if err != nil {
+		return "", err
+	}
+	bound.binding.NativeConversationID = recorded.NativeConversationID
+	if bound.binding != recorded {
+		return "", controller.ErrBindingChanged
+	}
+	return tmux.Client{Socket: socket}.Run(ctx, "capture-pane", "-p", "-J", "-t", recorded.PaneID)
 }

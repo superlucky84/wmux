@@ -136,6 +136,9 @@ func runQueue(args []string, out io.Writer) error {
 	}
 	for _, in := range list {
 		fmt.Fprintf(out, "%s  %-16s %-22s %s\n", in.ID, in.State, in.Condition, strings.Join(strings.Fields(in.Body), " "))
+		if in.WaitReason != "" {
+			fmt.Fprintf(out, "    보내지 않은 이유: %s\n", in.WaitReason)
+		}
 	}
 	return nil
 }

@@ -51,6 +51,9 @@ func (h *handler) snapshot(ctx context.Context) (SnapshotView, error) {
 	if err != nil {
 		return SnapshotView{}, err
 	}
+	for i := range snap.Instructions {
+		snap.Instructions[i].WaitReason = h.d.WaitReason(snap.Instructions[i].ID)
+	}
 	return SnapshotView{Snapshot: snap, Daemon: h.status()}, nil
 }
 
@@ -381,7 +384,28 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		if err := decode(params, &p); err != nil {
 			return nil, err
 		}
-		return svc.Queue(ctx, p.ControllerID, p.SessionID)
+		list, err := svc.Queue(ctx, p.ControllerID, p.SessionID)
+		for i := range list {
+			list[i].WaitReason = h.d.WaitReason(list[i].ID)
+		}
+		return list, err
+	case "queue.waiting":
+		// Why queued instructions of a tower are held back, for clients that refresh it (the tower screen).
+		var p towerParams
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		list, err := svc.Queue(ctx, p.ControllerID, "")
+		if err != nil {
+			return nil, err
+		}
+		reasons := map[string]string{}
+		for _, in := range list {
+			if r := h.d.WaitReason(in.ID); r != "" {
+				reasons[in.ID] = r
+			}
+		}
+		return reasons, nil
 	case "draft.save", "draft.load", "draft.delete":
 		var p struct {
 			towerParams

@@ -78,6 +78,8 @@ type Instruction struct {
 	Revision        int           `json:"revision"`
 	Position        int           `json:"position"`
 	State           string        `json:"state"`
+	// WaitReason is filled by the daemon from its last dispatch pass (why it was not sent); it is not stored.
+	WaitReason string `json:"wait_reason,omitempty"`
 }
 
 // Register stores an instruction and returns its registration ID. An immediate instruction is ready at once. A rule

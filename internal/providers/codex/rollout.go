@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/superlucky84/wmux/internal/providers/lines"
 )
@@ -58,6 +59,10 @@ type Event struct {
 	WaitInput bool      `json:"wait_input,omitempty"`
 	HasReply  bool      `json:"has_reply,omitempty"` // turn_completed with an agent message (not a shell command turn)
 	Failed    string    `json:"failed,omitempty"`    // turn_completed with an error (usage limit, provider error, ...)
+	// Shown is text the TUI showed for this line: a user message or shell command (ShownBy "user") or an agent
+	// message (ShownBy "reply"). It is kept only in memory, to recognise the conversation on screen (DC-47).
+	Shown   string `json:"-"`
+	ShownBy string `json:"-"`
 }
 
 type rolloutLine struct {
@@ -79,20 +84,43 @@ type rolloutPayload struct {
 		Type     string `json:"type"`
 		ClientID string `json:"client_id"`
 	} `json:"item"`
+	Message string `json:"message"` // user_message, agent_message
+	// response_item messages
+	Role    string `json:"role"`
+	Content []struct {
+		Text string `json:"text"`
+	} `json:"content"`
 }
 
 // ParseLine normalizes one rollout line. Unknown lines are Other and never change the session state.
 func ParseLine(offset int64, line []byte) Event {
 	e := Event{Offset: offset, Kind: Other}
 	var l rolloutLine
-	if json.Unmarshal(line, &l) != nil || l.Type != "event_msg" {
+	if json.Unmarshal(line, &l) != nil || (l.Type != "event_msg" && l.Type != "response_item") {
 		return e
 	}
 	var p rolloutPayload
 	if json.Unmarshal(l.Payload, &p) != nil {
 		return e
 	}
+	if l.Type == "response_item" {
+		// A `!` command is recorded as a user message wrapping the command; the TUI shows the command.
+		if p.Type == "message" && p.Role == "user" {
+			for _, c := range p.Content {
+				if strings.HasPrefix(strings.TrimSpace(c.Text), "<user_shell_command>") {
+					e.Shown, e.ShownBy = commandOf(c.Text), "user"
+				}
+			}
+		}
+		return e
+	}
 	e.Native, e.TurnID = p.Type, p.TurnID
+	switch p.Type {
+	case "user_message":
+		e.Shown, e.ShownBy = p.Message, "user"
+	case "agent_message":
+		e.Shown, e.ShownBy = p.Message, "reply"
+	}
 	switch {
 	case p.Type == "task_started":
 		e.Kind = TurnStarted
@@ -108,6 +136,7 @@ func ParseLine(offset int64, line []byte) Event {
 			}
 		} else if p.LastAgentMessage != nil {
 			e.Reply, e.HasReply = *p.LastAgentMessage, true
+			e.Shown, e.ShownBy = e.Reply, "reply"
 		}
 	case p.Type == "item_completed" && p.Item != nil && p.Item.Type == "UserMessage":
 		e.Kind, e.ClientID = UserInput, p.Item.ClientID
@@ -159,10 +188,19 @@ type State struct {
 	Waiting bool
 	Input   bool
 	Seen    bool
+	// The latest text the TUI showed for the thread (memory only): user input or shell command, and agent message.
+	LastUser, LastReply string
 }
 
 // Apply advances the state with one event.
 func (s *State) Apply(e Event) {
+	switch {
+	case e.Shown == "":
+	case e.ShownBy == "reply":
+		s.LastReply = e.Shown
+	default:
+		s.LastUser = e.Shown
+	}
 	switch e.Kind {
 	case TurnStarted:
 		s.Seen, s.Working, s.Waiting, s.TurnID = true, true, false, e.TurnID
@@ -175,4 +213,47 @@ func (s *State) Apply(e Event) {
 			s.Waiting = false
 		}
 	}
+}
+
+// Marks are short fingerprints of what the TUI last showed for the thread: for the latest agent message and the latest
+// user input (or shell command), the end of each of their last four lines, letters and digits only. Rendering removes
+// markdown symbols and wraps lines, which this ignores. Lines with fewer than 6 letters or digits are not used.
+func (s State) Marks() []string {
+	var marks []string
+	for _, text := range []string{s.LastReply, s.LastUser} {
+		lines := strings.Split(text, "\n")
+		used := 0
+		for i := len(lines) - 1; i >= 0 && used < 4; i-- {
+			mark := []rune(alnum(lines[i]))
+			if len(mark) < 6 {
+				continue
+			}
+			if len(mark) > 24 {
+				mark = mark[len(mark)-24:]
+			}
+			marks = append(marks, string(mark))
+			used++
+		}
+	}
+	return marks
+}
+
+// Shows reports whether a screen shows any of the marks (compared as letters and digits only).
+func Shows(screen string, marks []string) bool {
+	text := alnum(screen)
+	for _, m := range marks {
+		if strings.Contains(text, m) {
+			return true
+		}
+	}
+	return false
+}
+
+func alnum(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return r
+		}
+		return -1
+	}, s)
 }

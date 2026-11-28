@@ -1,0 +1,15 @@
+{
+  "activity_after_new": "idle",
+  "after_rejoin_answer_on_screen": true,
+  "after_rejoin_receipt_kind": "codex-queue",
+  "after_rejoin_state": "started",
+  "attempts_while_held": 0,
+  "codex_cli": "0.172.0",
+  "held_with_reason": true,
+  "location_prompt": true,
+  "model_prompts": 2,
+  "old_rollout_grew_bytes": 0,
+  "old_thread_turns_started": 0,
+  "rejoined_new_thread": true,
+  "second_answer_on_screen": true
+}

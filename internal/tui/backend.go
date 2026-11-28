@@ -72,7 +72,19 @@ type (
 		instructionID string
 		list          []controller.AttemptRecord
 	}
+	waitingMsg map[string]string
 )
+
+// loadWaiting asks why queued instructions of the tower are held back (refreshed on the tick; not stored).
+func loadWaiting(b Backend, tower string) tea.Cmd {
+	return func() tea.Msg {
+		reasons := map[string]string{}
+		if call(b, 5*time.Second, "queue.waiting", map[string]any{"controller_id": tower}, &reasons) != nil {
+			return nil
+		}
+		return waitingMsg(reasons)
+	}
+}
 
 func loadProposal(b Backend, tower, id string) tea.Cmd {
 	return func() tea.Msg {

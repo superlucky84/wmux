@@ -1,13 +1,13 @@
 package codex
 
 import (
-	"bufio"
 	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/superlucky84/wmux/internal/providers/lines"
 )
 
 // ErrNotYet reports that the rollout does not show the pairing command yet (it is written after the command ends).
@@ -21,21 +21,18 @@ func VerifyPairing(home, thread, code, paneCWD string, issued time.Time) error {
 	if err != nil {
 		return err
 	}
-	file, err := os.Open(path)
+	read, _, err := lines.Read(path, 0)
 	if err != nil {
 		return err
 	}
-	defer file.Close()
-	scanner := bufio.NewScanner(file)
-	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
 	cwdChecked := false
-	for scanner.Scan() {
+	for _, l := range read {
 		var line struct {
 			Timestamp string          `json:"timestamp"`
 			Type      string          `json:"type"`
 			Payload   json.RawMessage `json:"payload"`
 		}
-		if json.Unmarshal(scanner.Bytes(), &line) != nil {
+		if l.Skipped || json.Unmarshal(l.Data, &line) != nil {
 			continue
 		}
 		switch line.Type {
@@ -73,9 +70,6 @@ func VerifyPairing(home, thread, code, paneCWD string, issued time.Time) error {
 				}
 			}
 		}
-	}
-	if err := scanner.Err(); err != nil {
-		return err
 	}
 	return ErrNotYet
 }

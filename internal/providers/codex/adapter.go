@@ -19,6 +19,9 @@ type Adapter struct {
 	Binary string // codex executable
 	Home   string // CODEX_HOME
 	Dir    string // working directory of the owned app-server
+	// Screen reads the visible part of the target's pane (no scrollback), after checking the pane still runs the
+	// joined process. The daemon sets it; when nil the on-screen check (DC-47) is skipped.
+	Screen func(ctx context.Context, t providers.Target) (string, error)
 
 	mu     sync.Mutex
 	app    *AppServer
@@ -229,8 +232,22 @@ func (a *Adapter) Ready(ctx context.Context, t providers.Target) (bool, string, 
 	if len(pending) > 0 {
 		return false, fmt.Sprintf("%d item(s) already in the native queue", len(pending)), nil
 	}
+	if a.Screen != nil {
+		// DC-47: the TUI may have moved to another conversation (/new, /resume), which nothing but the screen shows;
+		// the shared daemon would run this thread's queue unseen. Send only while the pane shows this conversation.
+		screen, err := a.Screen(ctx, t)
+		if err != nil {
+			return false, "pane screen not readable: " + err.Error(), nil
+		}
+		if !Shows(screen, state.Marks()) {
+			return false, NotShownReason, nil
+		}
+	}
 	return true, "", nil
 }
+
+// NotShownReason is why a delivery waits when the pane does not show the joined conversation (DC-47).
+const NotShownReason = "Codex 화면에 이 대화가 보이지 않습니다. /new·/resume로 대화를 바꿨다면 wmux session exclude 뒤 다시 초대하세요"
 
 // LookupReceipt implements providers.ReceiptLookup: the attempt's client message ID in the pending queue, or as the
 // client_id of a user message in the rollout.

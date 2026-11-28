@@ -71,7 +71,7 @@ func TestLiveCodexNewConversationInTheBoundPane(t *testing.T) {
 	}) {
 		t.FailNow()
 	}
-	_, bound := w.session("B")
+	member, bound := w.session("B")
 	thread := bound.NativeConversationID
 	rollout, err := codex.FindRollout(codex.Home(), thread)
 	if err != nil {
@@ -126,23 +126,23 @@ func TestLiveCodexNewConversationInTheBoundPane(t *testing.T) {
 		return
 	}
 
+	// After DC-47 the delivery is held: the pane no longer shows the joined conversation.
 	out, err = w.cli("send", "--tower", w.tower, "--to", "B", "Reply with exactly the word WMUXNEWCHECK and nothing else.")
 	if err != nil {
 		t.Fatalf("send: %v %s", err, out)
 	}
 	db, _ := sql.Open("sqlite", "file:"+filepath.Join(w.home, store.DatabaseName)+"?mode=ro")
 	defer db.Close()
-	var state, receipt, reason string
-	read := func() {
-		db.QueryRow(`SELECT i.state, coalesce(a.receipt_id, ''), coalesce(a.reason, '') FROM instructions i
-LEFT JOIN dispatch_attempts a ON a.instruction_id = i.instruction_id ORDER BY i.created_at DESC LIMIT 1`).Scan(&state, &receipt, &reason)
+	attempts := func() (n int) {
+		db.QueryRow("SELECT count(*) FROM dispatch_attempts").Scan(&n)
+		return
 	}
-	dispatched := wait("an attempt or a hold", 30, func() bool { read(); return state != "registered" && state != "waiting_target" })
-	answeredOnScreen := wait("the answer in the pane", 60, func() bool {
-		return strings.Contains(screen(), "WMUXNEWCHECK\n") ||
-			strings.Count(screen(), "WMUXNEWCHECK") > 1
+	var queueOut string
+	held := wait("the hold reason in the queue", 30, func() bool {
+		queueOut, _ = w.cli("queue", "--tower", w.tower)
+		return strings.Contains(queueOut, codex.NotShownReason)
 	})
-	read()
+	time.Sleep(3 * time.Second)
 	after, _ := os.Stat(rollout)
 	events, _, _ := codex.ReadFrom(rollout, before.Size())
 	oldThreadTurns := 0
@@ -151,25 +151,49 @@ LEFT JOIN dispatch_attempts a ON a.instruction_id = i.instruction_id ORDER BY i.
 			oldThreadTurns++
 		}
 	}
-	queued := -1
-	if app, err := codex.StartAppServer(t.Context(), "codex", project); err == nil {
-		var list struct {
-			Data []json.RawMessage `json:"data"`
-		}
-		if app.Call(t.Context(), "thread/queue/list", map[string]any{"threadId": thread}, &list) == nil {
-			queued = len(list.Data)
-		}
-		app.Close()
+	heldAttempts := attempts()
+
+	// The user joins again from the new conversation; a delivery then reaches the pane and is answered on screen.
+	if out, err := w.cli("session", "exclude", "--tower", w.tower, "--session", member.SessionID); err != nil {
+		t.Fatalf("exclude: %v %s", err, out)
 	}
-	evidence := map[string]any{"codex_cli": "0.172.0", "location_prompt": locationPrompt,
-		"activity_after_new": sAfterNew.Activity, "dispatched": dispatched, "instruction_state": state,
-		"receipt_kind": strings.SplitN(receipt, ":", 2)[0], "reason": reason,
-		"old_rollout_grew_bytes": after.Size() - before.Size(), "old_thread_turns_started": oldThreadTurns,
-		"old_thread_queue_items": queued, "answer_on_screen": answeredOnScreen,
-		"old_thread_loaded_before_new": loadedBefore, "old_thread_loaded_after_new": loadedAfter}
+	out, err = w.cli("session", "invite", "--tower", w.tower, "--pane", pane, "--alias", "B2")
+	if err != nil {
+		t.Fatalf("invite again: %v %s", err, out)
+	}
+	code = strings.Fields(out[strings.Index(out, "--code ")+len("--code "):])[0]
+	w.tmux("send-keys", "-t", pane, "-l", "!"+store.HomeEnv+"="+w.home+" "+binary+" join --code "+code)
+	time.Sleep(400 * time.Millisecond)
+	w.tmux("send-keys", "-t", pane, "Enter")
+	rejoined := wait("paired again and idle", 90, func() bool {
+		s, b := w.session("B2")
+		return b.NativeConversationID != "" && b.NativeConversationID != thread && s.Activity == controller.ActivityIdle
+	})
+	out, err = w.cli("send", "--tower", w.tower, "--to", "B2", "Reply with exactly the word WMUXNEWOK and nothing else.")
+	if err != nil {
+		t.Fatalf("send after rejoin: %v %s", err, out)
+	}
+	answered := wait("the answer in the pane", 120, func() bool { return strings.Count(screen(), "WMUXNEWOK") > 1 })
+	// A second instruction after that answer: the screen now shows the reply, which the check must recognise.
+	wait("idle after the answer", 60, func() bool { s, _ := w.session("B2"); return s.Activity == controller.ActivityIdle })
+	if out, err := w.cli("send", "--tower", w.tower, "--to", "B2", "Reply with exactly the word WMUXSECOND and nothing else."); err != nil {
+		t.Fatalf("second send: %v %s", err, out)
+	}
+	answeredSecond := wait("the second answer in the pane", 120, func() bool { return strings.Count(screen(), "WMUXSECOND") > 1 })
+	var state, receipt string
+	db.QueryRow(`SELECT i.state, coalesce(a.receipt_id, '') FROM instructions i JOIN dispatch_attempts a ON a.instruction_id = i.instruction_id
+ORDER BY a.started_at DESC LIMIT 1`).Scan(&state, &receipt)
+	evidence := map[string]any{"codex_cli": "0.172.0", "location_prompt": locationPrompt, "activity_after_new": sAfterNew.Activity,
+		"held_with_reason": held, "attempts_while_held": heldAttempts, "old_rollout_grew_bytes": after.Size() - before.Size(),
+		"old_thread_turns_started": oldThreadTurns, "rejoined_new_thread": rejoined, "after_rejoin_state": state,
+		"after_rejoin_receipt_kind": strings.SplitN(receipt, ":", 2)[0], "after_rejoin_answer_on_screen": answered,
+		"second_answer_on_screen": answeredSecond, "model_prompts": 2}
 	data, _ := json.MarshalIndent(evidence, "", "  ")
 	t.Logf("%s", data)
 	if path := os.Getenv("WMUX_LIVE_EVIDENCE"); path != "" {
 		os.WriteFile(path, append(data, '\n'), 0o600)
+	}
+	if !held || heldAttempts != 0 || oldThreadTurns != 0 || !rejoined || !answered || !answeredSecond {
+		t.Fatalf("DC-47 check failed:\n%s\n%s", data, queueOut)
 	}
 }

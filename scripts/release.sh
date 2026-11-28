@@ -13,6 +13,10 @@ case "$VERSION" in
 esac
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
+# The release is built with a Go toolchain that has no known standard-library vulnerability (govulncheck,
+# 2026-11-29: GO-2026-6859 is fixed in go1.27.4). Go fetches it into the module cache if it is not installed.
+export GOTOOLCHAIN="${RELEASE_GO:-go1.27.4}"
+echo "building with $(go version)"
 if [ "${RELEASE_ALLOW_DIRTY:-}" != 1 ] && [ -n "$(git status --porcelain)" ]; then
   echo "the work tree is not clean; commit first (or RELEASE_ALLOW_DIRTY=1 for a check build)" >&2
   exit 1
