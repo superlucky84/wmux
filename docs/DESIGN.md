@@ -874,7 +874,7 @@ Phase 1의 제품 저장소(`internal/store/`)는 Phase 0 spike의 fixture 스�
 
 ### 12.2. 로컬 통신 v1
 
-- 데몬: `wmux daemon run`(Phase 1은 전경 실행). UI·명령 클라이언트가 끊겨도, 메인 실행부가 사용 불가여도 데몬과 등록된 작업은 계속된다. 자동 시작과 launchd 연동은 Phase 6에서 정한다.
+- 데몬: `wmux daemon run`(Phase 1은 전경 실행). UI·명령 클라이언트가 끊겨도, 메인 실행부가 사용 불가여도 데몬과 등록된 작업은 계속된다. 자동 시작은 Phase 6에서 Homebrew `service`(launchd)로 정했다(14.1절).
 - socket: 상태 폴더의 `wmuxd.sock`, 0600. 연결마다 상대 프로세스의 사용자 ID를 확인해 같은 OS 사용자만 받는다. macOS의 socket 경로 길이 한도(104바이트)를 넘는 `WMUX_HOME`은 시작 전에 거절한다. 외부 네트워크 리스너는 두지 않는다.
 - 프레임: 줄 단위 JSON, 모든 프레임에 프로토콜 버전. 요청·응답은 요청 ID로 짝짓고, 이벤트는 12.1절의 순번을 싣는다. 지원하지 않는 버전은 오류 응답 뒤 연결을 닫는다.
 - 명령 출처: 요청의 출처는 데몬이 연결 경로로 정한다. 본문에 적힌 출처 값으로 사용자 지시를 승격하지 않는다(9절). 구현은 메서드로 출처를 정하고(`instruction.direct`→사용자 직접, `instruction.rule`→사용자 규칙, `instruction.relay`→수동 중계), 본문에 `origin`이 있으면 요청을 거절한다.
@@ -979,7 +979,22 @@ Phase 5에서 정하고 구현한 기본 동작이다. 권장안으로 넣었으
 
 업데이트는 brew 경로로 수행한다. 실행 중 daemon과 새 클라이언트의 프로토콜·DB 버전을 비교하고, 호환되지 않으면 신규 자동 전송을 멈춘 뒤 상태를 저장한다. 진행 중 전송의 접수 여부를 확인하고 DB 백업·마이그레이션·연결 재확인 후 일시정지 상태로 연다. 구버전 클라이언트가 신버전 DB를 임의로 수정하지 못하게 한다.
 
-실행 중인 worker CLI를 업데이트 때문에 재시작하지 않는다. 업데이트 후 설정·별칭·예약·기록이 유지되는지는 배포 통합 검증의 필수 항목이다. 현재 Homebrew 패키지 생성·외부 공개·기존 서비스 설정 변경은 수행하지 않았다.
+실행 중인 worker CLI를 업데이트 때문에 재시작하지 않는다. 업데이트 후 설정·별칭·예약·기록이 유지되는지는 배포 통합 검증의 필수 항목이다. Phase 6은 배포물을 만드는 스크립트와 formula를 준비했다. 태그·GitHub Release 생성과 사용자 Homebrew 설치는 하지 않았다(14.1절).
+
+### 14.1. Phase 6 배포·업데이트 계약
+
+2026-11-29 Phase 6 진입 때 권장안으로 정한 계약이다(IC-13, DC-28). 사용자가 바꿀 수 있다(바꾸면 이 절과 검사를 고친다).
+
+- 버전: 의미 있는 버전 `MAJOR.MINOR.PATCH`이고 첫 공개는 `0.1.0`이다(1.0은 Phase 8의 첫 대체 판정 뒤). 실행 파일에 버전·커밋·빌드 날짜를 넣고 `wmux version`이 지원 환경(macOS, tmux 3.4 이상, 선택적 Codex·Claude Code·Antigravity CLI)과 함께 보인다. 버전을 넣지 않고 빌드하면 `dev`와 Go가 기록한 커밋을 보인다.
+- 배포물: `scripts/release.sh VERSION`이 CGo 없이 darwin arm64·amd64 실행 파일을 빌드하고 `wmux_VERSION_darwin_ARCH.tar.gz`(실행 파일·LICENSE·README)와 `checksums.txt`(SHA-256)를 `dist/`에 만든다. 같은 스크립트가 `Formula/wmux.rb`를 그 SHA-256으로 다시 쓴다. 태그와 GitHub Release 생성(`gh release create`)은 사용자가 정한 때만 한다.
+- Formula: `Formula/wmux.rb`. 칩에 맞는 Release 파일을 SHA-256으로 확인해 설치하고 `tmux`에 의존한다. `brew services`용 `service` 항목으로 `wmux daemon run`을 launchd에서 돌린다(설치만으로는 시작하지 않는다). 설치 뒤 안내(caveats)에는 `wmux setup`, `wmux keys install`, `brew services start wmux`를 적는다. 검사(`test do`)는 `wmux version --short`이다. formula는 Release 파일의 SHA-256을 담으므로 Release를 낼 때 `scripts/release.sh`가 만들고 커밋한다. 그 전에는 저장소에 formula가 없어 tap이 설치할 것이 없다(없는 파일을 가리키는 formula를 올리지 않는다).
+- launchd의 짧은 PATH: `brew services`는 PATH를 Homebrew bin과 시스템 경로로 둔다. 데몬은 시작할 때 `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`(Antigravity `agy`), `~/bin` 중 있는 폴더와 `WMUX_EXTRA_PATH`를 PATH 뒤에 붙여 tmux와 에이전트 CLI를 찾는다. 앞의 순서는 바꾸지 않는다.
+- 설치 경로: `brew tap superlucky84/wmux https://github.com/superlucky84/wmux` 뒤 `brew install wmux`. 업데이트는 `brew upgrade wmux` 뒤 `brew services restart wmux`.
+- 업데이트 중 데몬과 클라이언트: 연결 첫 단계(hello)에서 데몬이 자기 버전을 알린다. 프로토콜이 같고 버전만 다르면 클라이언트는 경고하고 데몬 재시작을 안내한다. 프로토콜이 다르면 지금처럼 거절한다. 실행 중인 작업 CLI는 업데이트 때문에 재시작하지 않는다.
+- DB: 새 migration을 적용하기 전에 기존 DB를 `backups/wmux-v이전스키마-시각.sqlite`(0600)로 일관되게 복사한다(`VACUUM INTO`). 바이너리보다 새 DB는 지금처럼 열지 않는다. 데몬이 다시 시작하면 모든 관제탑이 일시정지로 열리고(IC-14) 진행 중이던 전송은 결과 불명으로 남는다.
+- 제거: `wmux keys remove`, `brew services stop wmux`, `brew uninstall wmux` 순서다. 상태 폴더(관제탑·세션·기록·초안)는 지우지 않고 경로를 안내한다. 원래 AI 세션과 대화는 건드리지 않는다.
+- 인증값: formula·배포물·로그·DB·상태 파일에 인증값이 없다. 검사로 상태 폴더 전체에 가짜 인증값이 남지 않는 것을 확인한다.
+- 데몬 상태의 메인 항목: 메인 에이전트는 관제탑마다 고르므로(Phase 4) `daemon status`는 `메인: 관제탑별`을 보인다(Phase 1의 `unavailable` 문구를 바꿈).
 
 ## 15. 다음 검증과 미결 사항
 

@@ -565,7 +565,7 @@ A  internal/daemon/          1 (agents.go)
 A  internal/store/schema/    1 (0008_sharing.sql)
 ```
 
-## Phase 6 — Homebrew 배포·설정·업데이트 준비: 미착수
+## Phase 6 — Homebrew 배포·설정·업데이트 준비: 완료
 
 Refs: RQ-24, RQ-25, RQ-31, RQ-32, RQ-34, IC-03, IC-13, IC-14, M-19, M-20, M-21, RQ-44, IC-16, DC-45, DC-46, M-34
 
@@ -573,12 +573,38 @@ Refs: RQ-24, RQ-25, RQ-31, RQ-32, RQ-34, IC-03, IC-13, IC-14, M-19, M-20, M-21, 
 
 후보 범위: 빌드·버전 정보, 배포 정의, setup·진단·DB 마이그레이션·프로토콜 호환 검사.
 
-- [ ] 버전과 지원 환경을 표시하는 배포물을 준비한다.
-- [ ] 선택한 Homebrew 경로의 formula와 설치·업데이트 검증 절차를 준비한다.
-- [ ] 기존 hooks·tmux 설정을 보존하는 설정·제거 동작을 검증한다.
-- [ ] 목록 레이어 호출 키의 충돌을 확인하고 사용자가 선택한 바인딩만 설치·제거한다. 기존 ccmux 호출 키를 임의로 덮어쓰지 않는다(RQ-44, DC-46, M-34).
-- [ ] 실행 중 전송·DB 백업·마이그레이션·새 클라이언트 연결 정책을 구현한다.
-- [ ] 인증값이 패키지 정의·로그·DB에 포함되지 않는지 확인한다.
+2026-11-29 진입 기록. 사용자가 저장소를 공개로 바꾸고, 커밋 작성자를 사용자 계정(`superlucky84`)으로 다시 쓰고(문서의 해시도 새것으로 바꿈, 강제 푸시 `bfa6a80...008ad16`), MIT 라이선스·공개 Homebrew 경로를 권장안대로 정한 뒤(`008ad16..ca57f4a`) Phase 6 진행을 요청했다. 시작 HEAD는 `ca57f4a`, `main...origin/main`, 작업 트리 clean. 진입 조건의 배포 인증 방식은 공개 저장소라 인증 없음으로 정했다(IC-13). 계약은 [DESIGN 14.1절](DESIGN.md#141-phase-6-배포업데이트-계약)을 따른다. 사용자 Homebrew에 설치하지 않고, 태그·Release는 사용자가 정할 때 만든다.
+
+작업 단계.
+
+1. 버전과 빌드 정보: 실행 파일의 버전·커밋·날짜, `wmux version`의 지원 환경.
+2. 배포물과 formula: `scripts/release.sh`, `Formula/wmux.rb`(service·caveats·test), `brew style` 검사, 풀어 낸 배포물의 실행 확인.
+3. 업데이트 정책: hello의 데몬 버전과 클라이언트 경고, migration 전 DB 백업, 구버전 DB에서 올리기.
+4. 설정·제거와 호출 키: 사용자 설정 파일에 적힌 키(ccmux 키 포함)를 덮어쓰지 않음, 제거 안내.
+5. 인증값 점검: 상태 폴더·배포물·formula에 인증값이 없음.
+
+진행 기록.
+
+- [x] 버전과 지원 환경을 표시하는 배포물을 준비한다. 실행 파일에 버전·커밋·빌드 날짜를 넣고(`-ldflags -X`), `wmux version`이 Go·OS/칩·지원 환경을, `--short`가 버전만 보인다. 넣지 않은 빌드는 `dev`와 Go가 기록한 커밋이다.
+- [x] 선택한 Homebrew 경로의 formula와 설치·업데이트 검증 절차를 준비한다. `scripts/release.sh VERSION`이 CGo 없는 darwin arm64·amd64 묶음과 `checksums.txt`, 그 SHA-256을 담은 formula(service·caveats·test)를 만든다. 생성한 formula는 `ruby -c`와 `brew style`(위반 0)을 통과했다. 풀어 낸 실행 파일이 launchd의 짧은 PATH와 새 상태 폴더에서 데몬을 띄우고 tmux를 찾는 것을 검사한다. 절차는 [RELEASING](RELEASING.md). formula 커밋·태그·Release는 공개 결정과 함께 한다.
+- [x] 기존 hooks·tmux 설정을 보존하는 설정·제거 동작을 검증한다. `setup`은 바꾸지 않는 진단이고(Phase 2), 키는 실행 중 tmux에만 등록·제거하며 사용자 설정 파일을 읽기만 한다. 제거 안내는 README·caveats에 있고 상태 폴더와 원래 대화는 지우지 않는다. hooks 설치기는 제품에 없다(Phase 0의 자체 fixture 실증만).
+- [x] 목록 레이어 호출 키의 충돌을 확인하고 사용자가 선택한 바인딩만 설치·제거한다. 기존 ccmux 호출 키를 임의로 덮어쓰지 않는다(RQ-44, DC-46, M-34). 사용자 설정 파일에 `prefix + C-p`가 있으면 `--yes`로도 설치·제거를 거절하고 tmux 키와 파일을 그대로 둔다. 설정 줄 판독은 `-T`·`-N`·`-n`·`-r` 플래그를 읽고 prefix 표만 센다.
+- [x] 실행 중 전송·DB 백업·마이그레이션·새 클라이언트 연결 정책을 구현한다. 기존 DB에 새 migration을 적용하기 전 `backups/wmux-v이전-시각.sqlite`(0600, `VACUUM INTO`)를 만든다. hello가 데몬 버전을 알리고 다른 버전의 클라이언트는 `brew services restart wmux`를 안내한다. 재시작 뒤 일시정지·결과 불명 보존은 Phase 1·5 그대로다.
+- [x] 인증값이 패키지 정의·로그·DB에 포함되지 않는지 확인한다. 가짜 Claude 세션의 peer key 토큰과 로그인 출력의 이메일로 실제 전송 경로를 지난 뒤 상태 폴더의 모든 파일에 둘 다 없음을 검사한다. formula·스크립트에는 인증값을 넣는 곳이 없다.
+
+Phase 6 완료 기록(2026-11-29). 기준 검증 중 깨끗한 환경의 설치·업데이트는 Release가 있어야 하므로 Phase 8의 M-20·M-21로 넘긴다. 이 Phase에서 확인한 것은 같은 내용을 임시 폴더에서 재현한 검사다: 배포 묶음 생성과 checksum·formula 일치, 풀어 낸 실행 파일의 version·데몬 시작·상태 폴더 권한, 구버전(v1) DB에서 올리며 자료 보존과 백업, 사용자 설정의 키 보존, 인증값 부재. [근거](evidence/phase6/RESULTS.md).
+
+Files (Phase 6):
+
+```text
+A  docs/PROBES.md(이전 README), docs/RELEASING.md, docs/evidence/phase6/RESULTS.md
+M  README.md(제품 안내로 새로 씀)
+A  scripts/release.sh, cmd/wmux/version.go, cmd/wmux/release_test.go, cmd/wmux/secrets_test.go
+M  cmd/wmux/main.go(version), cmd/wmux/control.go(hello 버전 안내, PATH 보강), cmd/wmux/keys.go(설정 줄 판독)
+M  internal/store/store.go(migration 전 백업), internal/transport/transport.go(HelloResult.Version), internal/daemon/handler.go, internal/daemon/daemon.go
+M  tests: internal/store/store_test.go, internal/daemon/daemon_test.go, cmd/wmux/popup_test.go, cmd/wmux/main_test.go
+M  docs/REQUIREMENTS.md, docs/DESIGN.md, docs/IMPLEMENT.md, docs/MANUAL_TEST_CHECKLIST.md
+```
 
 기준 검증: 깨끗한 테스트 환경에서 설치·의존성 진단·재설정과 구버전에서의 업데이트를 검증한다. 기존 AI 세션, 별칭, 예약·처리 기록, 사용자 설정 보존을 확인한다.
 
@@ -597,6 +623,7 @@ Refs: RQ-12, RQ-13, RQ-14, RQ-15, RQ-22, RQ-34, RQ-35, RQ-36, RQ-37, RQ-38, IC-0
 - [ ] 전송 직전·직후와 DB 커밋 경계에서 실패를 주입한다.
 - [ ] 잘린·큰·낯선 출력, 대화 ID 변경, 오래된 상태 근거를 테스트한다.
 - [ ] 실제 실패에서 발견한 회귀 사례를 남기고 구현을 그대로 재작성하는 테스트는 피한다.
+- [ ] 간헐 실패를 반복 실행으로 찾는다. 2026-11-29 Phase 6 중 `make test` 한 번에서 `cmd/wmux`가 실패했고 이름을 남기지 못했다. 캐시 없는 재실행에서는 재현되지 않았다([Phase 6 기록](evidence/phase6/RESULTS.md)).
 
 기준 검증: 채택 스택의 단위·통합 테스트와 정적 검사를 수행한다. 자동 검사만으로 실제 한글 입력이나 세 서비스 동시 사용을 통과 처리하지 않는다.
 
@@ -657,6 +684,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- Phase 6 종료(2026-11-29). 실행 파일의 버전·빌드 정보와 `wmux version`, 배포 묶음과 formula를 만드는 `scripts/release.sh`(service·caveats·test, `brew style` 통과), launchd의 짧은 PATH 보강, migration 전 DB 백업, hello의 데몬 버전과 버전 차이 안내, 사용자 설정 키 보존 검사, 인증값 부재 검사, 제품 README와 [RELEASING](RELEASING.md)을 넣었다. 결과는 [Phase 6 실증 기록](evidence/phase6/RESULTS.md), 계약은 [DESIGN 14.1절](DESIGN.md#141-phase-6-배포업데이트-계약)에 있다. 태그·Release·formula 커밋은 공개 결정에 따르고, 실제 설치·업데이트 확인은 Phase 8의 M-20·M-21이다. 다음은 Phase 7(Test Hardening)이며 진입은 사용자 결정에 따른다.
 - Phase 5 종료(2026-11-29). 관문 재판정(Codex `verified`, Claude `limited`), 일시정지의 정밀한 규칙과 대기열 선택 결함 수정, 시각 저장 형식 결함 수정, 관제탑 단위 공유와 에이전트 명령(`peers`·`tell`·`inbox`)·왕복 한도, F4·F6을 넣었다. 실제 Codex로 승인 대기 중 queue 동작과 에이전트 메시지 전달을 확인했다. 결과는 [Phase 5 실증 기록](evidence/phase5/RESULTS.md), 계약은 [DESIGN 9.1절](DESIGN.md#91-phase-5-공유자율-대화일시정지-계약), 기본 동작은 [DESIGN 12.7절](DESIGN.md#127-phase-5-기본-동작)에 있다. 다음은 Phase 6(Homebrew 배포·설정·업데이트)이며 진입은 사용자 결정에 따른다.
 - Phase 4 종료(2026-11-28). 메인 에이전트(서비스·모델 선택과 확인, 도구 없는 headless 계획, 데몬 검증·제안·사용자 확인 뒤 한 번에 등록), 완료 확인과 대기열 수정·전달 내역을 넣었다. 세 서비스의 계획과 적대적 입력, Claude 메인의 제품 경로를 실측했다(최종 모델 호출 7회). 결과는 [Phase 4 실증 기록](evidence/phase4/RESULTS.md), 계약은 [DESIGN 10.2절](DESIGN.md#102-phase-4-메인-에이전트-계약), 기본 동작은 [DESIGN 12.6절](DESIGN.md#126-phase-4-기본-동작)에 있다. 다음은 Phase 5(공유 정책·자동 대화·일시정지와 복구 통합, Codex·Claude 관문 재판정)이며 진입은 사용자 결정에 따른다.
 - 사용자 결정 A+C(2026-11-28, `ea3bb94` 푸시 뒤). `active-pane`이 없는 client의 이동을 3.8 공유 선택 규칙으로 바꿨다(위 Phase 3 진행 기록).

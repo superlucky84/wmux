@@ -66,14 +66,14 @@ func (h *handler) Hello(ctx context.Context, hello transport.Hello) (transport.H
 			return transport.HelloResult{}, err
 		}
 		if len(next) == 0 || next[0].Seq == hello.LastSeq+1 {
-			return transport.HelloResult{Mode: "resume", Seq: hello.LastSeq}, nil
+			return transport.HelloResult{Mode: "resume", Seq: hello.LastSeq, Version: h.d.Version}, nil
 		}
 	}
 	data, err := json.Marshal(view)
 	if err != nil {
 		return transport.HelloResult{}, err
 	}
-	return transport.HelloResult{Mode: "snapshot", Seq: view.Seq, Snapshot: data}, nil
+	return transport.HelloResult{Mode: "snapshot", Seq: view.Seq, Snapshot: data, Version: h.d.Version}, nil
 }
 
 func (h *handler) EventsAfter(ctx context.Context, after int64, limit int) ([]transport.EventData, error) {

@@ -1,0 +1,92 @@
+#!/bin/sh
+# Build the release archives and the Homebrew formula (DESIGN 14.1). It never tags or publishes: creating the
+# GitHub Release is a separate, deliberate step (see the end of this script's output).
+#
+#   scripts/release.sh 0.1.0
+#
+# RELEASE_DIST (default dist/VERSION), RELEASE_FORMULA (default Formula/wmux.rb) and RELEASE_ALLOW_DIRTY=1 exist for
+# checks that must not touch the tree.
+set -eu
+VERSION=${1:?usage: scripts/release.sh VERSION (for example 0.1.0)}
+case "$VERSION" in
+  *[!0-9.]* | .* | *. | *..*) echo "version must look like 0.1.0" >&2; exit 2 ;;
+esac
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+if [ "${RELEASE_ALLOW_DIRTY:-}" != 1 ] && [ -n "$(git status --porcelain)" ]; then
+  echo "the work tree is not clean; commit first (or RELEASE_ALLOW_DIRTY=1 for a check build)" >&2
+  exit 1
+fi
+commit=$(git rev-parse --short=12 HEAD)
+date=$(git log -1 --format=%cI HEAD)
+dist=${RELEASE_DIST:-dist/$VERSION}
+formula=${RELEASE_FORMULA:-Formula/wmux.rb}
+rm -rf "$dist"
+mkdir -p "$dist"
+for arch in arm64 amd64; do
+  name="wmux_${VERSION}_darwin_${arch}"
+  mkdir -p "$dist/$name"
+  CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -trimpath \
+    -ldflags "-s -w -X main.version=$VERSION -X main.commit=$commit -X main.date=$date" \
+    -o "$dist/$name/wmux" ./cmd/wmux
+  cp LICENSE README.md "$dist/$name/"
+  tar -C "$dist" -czf "$dist/$name.tar.gz" "$name"
+  rm -rf "${dist:?}/$name"
+done
+(cd "$dist" && shasum -a 256 wmux_*.tar.gz > checksums.txt)
+sha() { awk -v f="wmux_${VERSION}_darwin_$1.tar.gz" '$2 == f { print $1 }' "$dist/checksums.txt"; }
+arm=$(sha arm64)
+intel=$(sha amd64)
+base="https://github.com/superlucky84/wmux/releases/download/v$VERSION"
+mkdir -p "$(dirname "$formula")"
+cat > "$formula" <<RUBY
+class Wmux < Formula
+  desc "Control tower for AI agent CLI sessions in tmux"
+  homepage "https://github.com/superlucky84/wmux"
+  version "$VERSION"
+  license "MIT"
+
+  depends_on :macos
+  depends_on "tmux"
+
+  on_macos do
+    on_arm do
+      url "$base/wmux_${VERSION}_darwin_arm64.tar.gz"
+      sha256 "$arm"
+    end
+    on_intel do
+      url "$base/wmux_${VERSION}_darwin_amd64.tar.gz"
+      sha256 "$intel"
+    end
+  end
+
+  def install
+    bin.install "wmux"
+  end
+
+  def caveats
+    <<~EOS
+      Start the control daemon (launchd):  brew services start wmux
+      Check tmux, the agent CLIs and their logins:  wmux setup
+      Add the tmux popup key (prefix + F12 by default):  wmux keys install
+      wmux never edits your tmux or agent CLI configuration files.
+    EOS
+  end
+
+  service do
+    run [opt_bin/"wmux", "daemon", "run"]
+    environment_variables PATH: std_service_path_env
+    keep_alive true
+    log_path var/"log/wmux.log"
+    error_log_path var/"log/wmux.log"
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/wmux version --short")
+  end
+end
+RUBY
+echo "built $dist:"
+cat "$dist/checksums.txt"
+echo "wrote $formula"
+echo "to publish (not done here): git tag v$VERSION && git push origin v$VERSION && gh release create v$VERSION $dist/*.tar.gz $dist/checksums.txt"

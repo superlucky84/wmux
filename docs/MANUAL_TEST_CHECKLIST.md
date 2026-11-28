@@ -161,6 +161,15 @@
 - M-32 관련: Codex 승인 화면 중 queue 항목은 섞이지 않고 승인 뒤 실행된다. Claude 권한 확인 중에는 보내지 않는다.
 - Phase 8에서 사용자가 할 일: 실제 관제탑에서 공유를 켜고 두 에이전트가 `wmux tell`로 주고받는 것과 한도·일시정지를 확인한다.
 
+## Phase 6 자동 검사 근거
+
+2026-11-29 자동 검사(M-19·M-20·M-21·M-34 관련, 사용자 Homebrew 설치·Release 없음). 상세는 [Phase 6 근거](evidence/phase6/RESULTS.md).
+
+- M-20 관련: `scripts/release.sh`의 묶음 두 개와 checksum이 formula와 맞고, formula가 `ruby -c`·`brew style`을 통과한다. 풀어 낸 실행 파일이 `/usr/bin:/bin:/usr/sbin:/sbin` PATH와 새 상태 폴더에서 데몬을 띄우고 tmux를 찾으며, 상태 폴더·DB가 0700·0600이다. 실제 tap 설치·`brew audit`·`brew services`는 M-20에 남긴다.
+- M-21 관련: v1 스키마 DB를 현재 스키마로 올리면 자료가 그대로이고 v1 사본이 `backups/`에 0600으로 생긴다. 다시 열면 사본을 더 만들지 않는다. 다른 버전의 데몬에 붙은 클라이언트는 재시작을 안내한다. 실제 구버전 설치본에서의 업데이트는 M-21에 남긴다.
+- M-34 관련: 사용자 설정 파일에 ccmux의 `prefix + C-p`가 있으면 `keys install --key C-p`가 `--yes`로도 거절되고 tmux 키·파일이 그대로다.
+- 인증값: 가짜 Claude peer 토큰과 로그인 출력의 이메일이 전송 뒤 상태 폴더 어느 파일에도 없다.
+
 ## 첫 대체 버전
 
 ### M-01. 메인 에이전트 선택과 자연어 지시
@@ -336,12 +345,12 @@ Refs: RQ-03, RQ-24, RQ-32, UC-16
 - [x] 자체 Codex 0.167.2 app-server의 요청별 신뢰 경로에서 미신뢰 보류·정확한 hash 실행·변경 후 재검토·제거/재적용과 기존 설정 보존을 확인한다. 소유 loopback provider와 native prompt 차단을 대조하며 CLI의 영속 신뢰 UX와 구분한다.
 - 합격 기준: 원인·조치가 구분되고 wmux 소유 항목만 변경한다. 기존 설정과 대화를 지우지 않는다.
 
-### M-20. Homebrew private 설치
+### M-20. Homebrew 설치
 
 Refs: RQ-24, RQ-32, UC-12
 
-- [ ] 정해진 지원 환경과 인증 경로에서 준비한 Homebrew 패키지를 설치하고 버전·의존성·실행을 확인한다.
-- 합격 기준: 승인된 private 배포 경로로 설치되며 인증값이 formula·출력·설정 DB에 남지 않는다. 필요한 외부 CLI와 미설치 상태가 진단된다.
+- [ ] Release를 낸 뒤 `brew tap superlucky84/wmux https://github.com/superlucky84/wmux`, `brew install wmux`, `wmux version`, `brew test wmux`, `brew audit --strict wmux`, `brew services start wmux`, `wmux setup`을 실행한다(2026-11-29 공개 경로로 바꿈, IC-13).
+- 합격 기준: 공개 tap으로 설치되며 인증값이 formula·출력·설정 DB에 남지 않는다. launchd로 뜬 데몬이 tmux와 에이전트 CLI를 찾는다. 필요한 외부 CLI와 미설치 상태가 진단된다.
 
 ### M-21. 업데이트와 저장 자료·실행 세션 보존
 

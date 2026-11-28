@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/superlucky84/wmux/internal/store"
@@ -66,10 +65,9 @@ func (k keyTool) others() (string, error) {
 	return strings.Join(keep, "\n"), nil
 }
 
-// configLine finds the key in the user's tmux config files (read only).
+// configLine finds a prefix-table binding of the key in the user's tmux config files (read only).
 func configLine(key string) (string, string) {
 	home, _ := os.UserHomeDir()
-	pattern := regexp.MustCompile(`^\s*bind(-key)?\s+(-\S+\s+)*` + regexp.QuoteMeta(key) + `\b`)
 	files := []string{filepath.Join(home, ".tmux.conf"), filepath.Join(home, ".tmux.conf.local"), filepath.Join(home, ".config/tmux/tmux.conf")}
 	if list, ok := os.LookupEnv("WMUX_TMUX_CONFIG_FILES"); ok {
 		files = filepath.SplitList(list) // a server started with its own config (tests use -f /dev/null)
@@ -80,12 +78,42 @@ func configLine(key string) (string, string) {
 			continue
 		}
 		for _, line := range strings.Split(string(data), "\n") {
-			if pattern.MatchString(line) && !strings.Contains(line, "-n ") && !strings.Contains(line, "-T root") {
+			if bindsPrefixKey(line, key) {
 				return path, strings.TrimSpace(line)
 			}
 		}
 	}
 	return "", ""
+}
+
+// bindsPrefixKey reads a `bind`/`bind-key` line: flags first (-T TABLE and -N NOTE take a value, -n means the root
+// table), then the key. Only the prefix table counts.
+func bindsPrefixKey(line, key string) bool {
+	f := strings.Fields(line)
+	if len(f) < 2 || (f[0] != "bind" && f[0] != "bind-key") {
+		return false
+	}
+	table := "prefix"
+	i := 1
+	for i < len(f) && strings.HasPrefix(f[i], "-") && f[i] != "-" {
+		flag := f[i]
+		i++
+		switch {
+		case strings.ContainsRune(flag, 'T') && i < len(f):
+			table = f[i]
+			i++
+		case strings.ContainsRune(flag, 'N') && i < len(f):
+			if quote := f[i][0]; quote == '"' || quote == '\'' {
+				for i < len(f) && !(len(f[i]) > 1 && f[i][len(f[i])-1] == quote) && !(f[i] == string(quote)) {
+					i++
+				}
+			}
+			i++
+		case strings.ContainsRune(flag, 'n'):
+			table = "root"
+		}
+	}
+	return i < len(f) && f[i] == key && table == "prefix"
 }
 
 func (k keyTool) conf() (string, error) {

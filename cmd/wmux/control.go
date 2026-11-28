@@ -8,6 +8,9 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -42,6 +45,7 @@ func runDaemon(args []string, out io.Writer) error {
 		if len(args) != 1 {
 			return fmt.Errorf("daemon run은 인자를 받지 않습니다")
 		}
+		extendPath()
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		codexAdapter := codex.New()
@@ -151,12 +155,15 @@ func runTower(args []string, out io.Writer) error {
 func connect(home string) (*transport.Client, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	client, _, err := transport.Dial(ctx, home, 0, "wmux-cli")
+	client, hello, err := transport.Dial(ctx, home, 0, "wmux-cli")
 	if err != nil {
 		if errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED) {
-			return nil, fmt.Errorf("관제 데몬이 실행 중이 아닙니다. 먼저 wmux daemon run을 실행해 주세요")
+			return nil, fmt.Errorf("관제 데몬이 실행 중이 아닙니다. brew services start wmux 또는 wmux daemon run으로 시작해 주세요")
 		}
 		return nil, err
+	}
+	if note := versionNote(hello.Version); note != "" {
+		fmt.Fprintln(os.Stderr, note)
 	}
 	return client, nil
 }
@@ -421,4 +428,32 @@ func runSession(args []string, out io.Writer) error {
 		return nil
 	}
 	return fmt.Errorf("알 수 없는 session 명령: %s", args[0])
+}
+
+// versionNote warns when the daemon runs another wmux version (after an update, before its restart).
+func versionNote(daemonVersion string) string {
+	if daemonVersion == "" || daemonVersion == version {
+		return ""
+	}
+	return "wmux: 데몬은 " + daemonVersion + ", 이 명령은 " + version + "입니다. 업데이트 뒤라면 brew services restart wmux로 데몬을 다시 시작해 주세요"
+}
+
+// extendPath adds the folders agent CLIs usually live in, when they exist and are missing, so a daemon started by
+// launchd (a short PATH) still finds tmux and the CLIs. WMUX_EXTRA_PATH adds more (colon separated).
+func extendPath() {
+	home, _ := os.UserHomeDir()
+	candidates := []string{"/opt/homebrew/bin", "/usr/local/bin", filepath.Join(home, ".local", "bin"), filepath.Join(home, "bin")}
+	if extra := os.Getenv("WMUX_EXTRA_PATH"); extra != "" {
+		candidates = append(candidates, filepath.SplitList(extra)...)
+	}
+	path := filepath.SplitList(os.Getenv("PATH"))
+	for _, dir := range candidates {
+		if dir == "" || slices.Contains(path, dir) {
+			continue
+		}
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			path = append(path, dir)
+		}
+	}
+	os.Setenv("PATH", strings.Join(path, string(os.PathListSeparator)))
 }

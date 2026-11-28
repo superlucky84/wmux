@@ -91,7 +91,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		d.Interval = 500 * time.Millisecond
 	}
 	if d.Main == nil {
-		d.Main = func() string { return "unavailable: main agent executor is not part of Phase 1" }
+		d.Main = func() string { return "관제탑별 (tower create --main-provider로 고름)" }
 	}
 	if !d.SkipTmuxCheck {
 		if _, err := tmux.CheckInstalled(ctx); err != nil {

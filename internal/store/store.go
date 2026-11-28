@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/url"
+	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -143,6 +144,12 @@ func (s *Store) migrate(ctx context.Context, list []migration) error {
 	if current > len(list) {
 		return fmt.Errorf("%w: database version %d, supported %d", ErrSchemaTooNew, current, len(list))
 	}
+	if current > 0 && current < len(list) {
+		// An update: keep a consistent copy of the old database before changing it (DESIGN 14.1).
+		if _, err := s.Backup(ctx, fmt.Sprintf("v%d", current)); err != nil {
+			return fmt.Errorf("back up before migration: %w", err)
+		}
+	}
 	for _, item := range list[current:] {
 		if err := s.apply(ctx, item); err != nil {
 			return fmt.Errorf("migration %s: %w", item.name, err)
@@ -192,3 +199,23 @@ func (s *Store) DB() *sql.DB { return s.db }
 
 // Close releases the database.
 func (s *Store) Close() error { return s.db.Close() }
+
+// Backup writes a consistent copy of the database to backups/wmux-LABEL-TIME.sqlite (0600) and returns its path.
+func (s *Store) Backup(ctx context.Context, label string) (string, error) {
+	dir := filepath.Join(filepath.Dir(s.path), "backups")
+	if err := EnsurePrivateDir(dir); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, "wmux-"+label+"-"+time.Now().UTC().Format("20060102T150405.000000000Z")+".sqlite")
+	if err := EnsurePrivateFile(path); err != nil {
+		return "", err
+	}
+	os.Remove(path) // VACUUM INTO needs a missing target; the private check above refused an unsafe one
+	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
+		return "", err
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		return "", err
+	}
+	return path, nil
+}

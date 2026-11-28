@@ -12,8 +12,6 @@ import (
 	"github.com/superlucky84/wmux/internal/probe"
 )
 
-const version = "0.0.0-phase5"
-
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "__input_fixture" {
 		probe.InputFixture(os.Stdin, os.Stdout)
@@ -27,7 +25,7 @@ func main() {
 
 func run(args []string, out io.Writer) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
-		_, err := fmt.Fprintln(out, "wmux · Phase 5\n\n"+controlHelp+"\n"+sessionHelp+"\n"+uiHelp+"\n"+sendHelp+"\n"+mainHelp+"\n"+sharingHelp+"\n\n  doctor [--json]       실행 파일과 연동 후보 확인\n  probe codex          초기화·모델 목록 프로토콜 확인 (모델 실행 없음)\n  probe tmux           격리된 합성 입력으로 tmux 입력 충돌 실증\n  probe codex-live --project DIR --allow-model-calls\n                       격리 app-server·tmux에서 실제 Codex TUI와 네이티브 대기열 실증 (모델 호출 있음)\n  probe codex-shared --project DIR --allow-model-calls\n                       실행 중인 공유 daemon과 격리 테스트 pane 두 개의 대응·대기열 확인 (모델 약 3회)\n  version              버전 확인")
+		_, err := fmt.Fprintln(out, "wmux "+version+"\n\n"+controlHelp+"\n"+sessionHelp+"\n"+uiHelp+"\n"+sendHelp+"\n"+mainHelp+"\n"+sharingHelp+"\n\n  doctor [--json]       실행 파일과 연동 후보 확인\n  probe codex          초기화·모델 목록 프로토콜 확인 (모델 실행 없음)\n  probe tmux           격리된 합성 입력으로 tmux 입력 충돌 실증\n  probe codex-live --project DIR --allow-model-calls\n                       격리 app-server·tmux에서 실제 Codex TUI와 네이티브 대기열 실증 (모델 호출 있음)\n  probe codex-shared --project DIR --allow-model-calls\n                       실행 중인 공유 daemon과 격리 테스트 pane 두 개의 대응·대기열 확인 (모델 약 3회)\n  version [--short]    버전·빌드 정보·지원 환경")
 		return err
 	}
 	switch args[0] {
@@ -76,7 +74,7 @@ func run(args []string, out io.Writer) error {
 	case "automation":
 		return runAutomation(args[1:], out)
 	case "version", "--version":
-		_, err := fmt.Fprintln(out, version)
+		_, err := fmt.Fprintln(out, versionText(len(args) > 1 && args[1] == "--short"))
 		return err
 	case "doctor":
 		flags := flag.NewFlagSet("doctor", flag.ContinueOnError)

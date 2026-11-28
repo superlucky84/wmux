@@ -48,7 +48,7 @@ func TestTowerCommandsGoThroughTheDaemon(t *testing.T) {
 		t.Fatalf("list: %v %q", err, out.String())
 	}
 	out.Reset()
-	if err := run([]string{"daemon", "status"}, &out); err != nil || !strings.Contains(out.String(), "메인: unavailable") {
+	if err := run([]string{"daemon", "status"}, &out); err != nil || !strings.Contains(out.String(), "메인: 관제탑별") {
 		t.Fatalf("status: %v %q", err, out.String())
 	}
 }

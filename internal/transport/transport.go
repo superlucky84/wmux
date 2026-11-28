@@ -76,6 +76,8 @@ type HelloResult struct {
 	Mode     string          `json:"mode"` // "resume" or "snapshot"
 	Seq      int64           `json:"seq"`
 	Snapshot json.RawMessage `json:"snapshot,omitempty"`
+	// Version is the daemon's wmux version; a client of another version warns (same protocol) after an update.
+	Version string `json:"version,omitempty"`
 }
 
 // Handler serves requests. Events are read from the handler by each connection from its own position, so a client

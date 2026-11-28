@@ -111,3 +111,25 @@ func TestPopupKeyMovesTheCallingClientToTheChosenSession(t *testing.T) {
 		t.Fatalf("keys remove: %v %s", err, out)
 	}
 }
+
+func TestKeysNeverReplaceABindingFromTheUsersConfig(t *testing.T) {
+	w := newJoinWorld(t)
+	conf := filepath.Join(w.dir, "tmux.conf.local")
+	// The developer setup (DESIGN 11.1): ccmux holds prefix + C-p in the user's config file.
+	os.WriteFile(conf, []byte("bind-key -T prefix C-p run-shell 'ccmux popup'\n"), 0o600)
+	t.Setenv("WMUX_TMUX_CONFIG_FILES", conf)
+	w.tmux("bind-key", "-T", "prefix", "C-p", "run-shell", "ccmux popup")
+	before := w.tmux("list-keys", "-T", "prefix")
+	for _, args := range [][]string{{"keys", "install", "--socket", w.socket, "--key", "C-p"},
+		{"keys", "install", "--socket", w.socket, "--key", "C-p", "--yes"}, {"keys", "remove", "--socket", w.socket, "--key", "C-p"}} {
+		if out, err := w.cli(args...); err == nil {
+			t.Fatalf("%v accepted: %s", args, out)
+		}
+	}
+	if w.tmux("list-keys", "-T", "prefix") != before {
+		t.Fatal("the user's binding changed")
+	}
+	if data, _ := os.ReadFile(conf); string(data) != "bind-key -T prefix C-p run-shell 'ccmux popup'\n" {
+		t.Fatal("the user's config file changed")
+	}
+}

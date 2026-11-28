@@ -144,7 +144,7 @@ func TestDaemonKeepsDispatchingWithoutClientsOrTheMainExecutor(t *testing.T) {
 	if err := call(t, again, "snapshot", struct{}{}, &view); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(view.Daemon.Main, "unavailable") {
+	if !strings.HasPrefix(view.Daemon.Main, "관제탑별") { // the main agent is chosen per tower (Phase 4)
 		t.Fatalf("main status %q", view.Daemon.Main)
 	}
 	if len(view.Instructions) != 1 || view.Instructions[0].State != "accepted" || view.Instructions[0].ID != registered["instruction_id"] {
@@ -294,5 +294,14 @@ func TestDraftsBelongToOneTowerOnly(t *testing.T) {
 	call(t, c, "draft.save", map[string]any{"controller_id": other.ID, "draft": store.Draft{}}, nil)
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("cleared draft left a file")
+	}
+}
+
+func TestHelloCarriesTheDaemonVersion(t *testing.T) {
+	home := shortHome(t)
+	start(t, home, fake.New())
+	_, hello := dial(t, home)
+	if hello.Version != "test" {
+		t.Fatalf("hello version %q", hello.Version)
 	}
 }

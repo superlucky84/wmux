@@ -277,4 +277,35 @@ func TestVersionOneDatabaseIsUpgradedInPlace(t *testing.T) {
 	if pane != "%1" || agent.Valid {
 		t.Fatalf("upgraded row pane=%s agent=%v", pane, agent)
 	}
+	// The update kept a private, consistent copy of the version-1 database (DESIGN 14.1).
+	backups, _ := filepath.Glob(filepath.Join(home, "backups", "wmux-v1-*.sqlite"))
+	if len(backups) != 1 {
+		t.Fatalf("backups %v", backups)
+	}
+	if info, err := os.Stat(backups[0]); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("backup mode %v %v", info, err)
+	}
+	old, err := sql.Open("sqlite", "file:"+backups[0]+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	var version int
+	var alias string
+	if err := old.QueryRow("SELECT max(version) FROM schema_migrations").Scan(&version); err != nil || version != 1 {
+		t.Fatalf("backup version %d %v", version, err)
+	}
+	if err := old.QueryRow("SELECT alias FROM sessions WHERE session_id = 's1'").Scan(&alias); err != nil || alias != "A" {
+		t.Fatalf("backup data %q %v", alias, err)
+	}
+	// Opening again changes nothing and makes no new copy.
+	s.Close()
+	again, err := Open(context.Background(), home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again.Close()
+	if backups, _ := filepath.Glob(filepath.Join(home, "backups", "*.sqlite")); len(backups) != 1 {
+		t.Fatalf("a current database was backed up again: %v", backups)
+	}
 }
