@@ -4,7 +4,7 @@
 - 상태: Phase 0 종료(2026-11-28, 판정은 [설계 5.9절](../../DESIGN.md#59-phase-0-종료-판정)). 자동 전달·기존 네이티브 대화 연결·업무 완료 판정의 제품 합격은 아직 없다.
 - 범위: Go 진단 CLI·Bubble Tea TUI, 세 provider의 격리 fixture·상태/전달 관측, 별도 tmux popup·SQLite driver 실증. 제품 자동화 구현은 포함하지 않는다.
 - 이전 완료 입력: 격리 Codex 5개 + 공유 daemon 3개 + Claude peer 2개 + Claude 확장 5개 = 15개. 이번 재개 후 hooks 2개 + 권한/Read 실패/질문 각 1개 + Claude/Antigravity 계획 각 1개 + Codex 계획 2개 = 9개 fixture 입력을 추가했다. 총 24개 중 이번 권한 취소·질문 대기는 최종 답변 종료 없이 정리했고, 나머지 22개는 답변 종료를 관측했다. 이는 CLI 입력/turn 기준이며 내부 HTTP 모델 요청 수는 아니다. 초기 다른 PC와 paste 보강 전의 미제출 시도, 모델 0회 검사는 별도다. 사용 중인 대화에는 지시·중단하지 않았고 공유 daemon을 재시작·종료하지 않았다.
-- 사용자 설정 변경: 다른 PC에 이어, 집 PC에서도 사용자 확인·승인 아래 `~/.codex/config.toml`에 테스트 폴더 `/Users/superlucky84/project/wmux/.cache/phase0-codex/proj`의 신뢰 항목 1개만 추가했다. 이 PC에 없던 Go 1.27.3을 Homebrew로 설치하고 고정된 TUI 모듈 의존성을 받았다.
+- 사용자 설정 변경: 다른 PC에 이어, 집 PC에서도 사용자 확인·승인 아래 `~/.codex/config.toml`에 테스트 폴더 `~/project/wmux/.cache/phase0-codex/proj`의 신뢰 항목 1개만 추가했다. 이 PC에 없던 Go 1.27.3을 Homebrew로 설치하고 고정된 TUI 모듈 의존성을 받았다.
 
 ## 환경과 실행 경계
 
@@ -174,7 +174,7 @@ CLI 자체의 `claude auth status --json`은 종료 코드 0·`loggedIn=true`였
 [공식 시작 문서](https://antigravity.google/docs/getting-started?tab=cli)의 설치 스크립트에서 사용하는 [릴리스 manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json)로 1.5.0 macOS ARM64 archive를 받았다. SHA512 `833a0a18a418f70b9fb8b2b1a4c4dc571f1b168b5104aa30379463695946ccc0201cd48f9cfd30231eb668ae6d07efe1b49a619ccaa14f7ee2861f9e049ee2be`와 추출 실행 파일의 일치를 확인했다. 바이너리는 `.cache/antigravity/agy`이며 native install·shell profile 설정은 실행하지 않았다. CLI 자체 초기화로 `.gemini/antigravity-cli`와 native 프로젝트·fixture profile 기록이 생겼다.
 
 - [메타데이터](antigravity-metadata-home.json): 버전·도움말·모델 6개. 도움말이 stderr로 출력되는 것을 반영했다. [headless 문서](https://antigravity.google/docs/cli/headless/)의 빈 stream-json 초기화·`--print=/usage`도 모델 0회로 확인했다. 모델 목록만으로 로그인/사용 한도 준비를 확정하지 않으며, 위 실제 headless 계획 1개가 실행 가능성의 근거다.
-- [첫 TUI](antigravity-terminal-home.json): 자체 pane PID·리스너 2개와 신뢰 화면을 모델 0회로 확인했다. 사용자 승인 후 일반 TUI에서 정확히 `/Users/superlucky84/project/wmux/.cache/phase0-codex/proj`만 신뢰했다.
+- [첫 TUI](antigravity-terminal-home.json): 자체 pane PID·리스너 2개와 신뢰 화면을 모델 0회로 확인했다. 사용자 승인 후 일반 TUI에서 정확히 `~/project/wmux/.cache/phase0-codex/proj`만 신뢰했다.
 - [별도 서버](antigravity-native-home.json): 자체 CSRF·새 app_data_dir·소유 PID 포트의 빈 registry를 조회했다. [입력 시도](antigravity-peer-home.json)에서는 TUI 입력이 나타나지 않아 제출 전 중단했다. 모델 0회·전달 0회다. 이 내부 entrypoint를 실제 TUI라고 가정하지 않는다.
 - [일반 TUI](antigravity-peer-terminal-home.json): 공개 CLI flags만 사용했을 때 신뢰 처리는 완료됐지만 자체 리스너의 인증값 없는 RPC가 401이었다. 모델 입력/peer 전달 전에 멈췄다. 다른 프로세스의 CSRF나 로그인 토큰을 읽지 않았다.
 - [CLI profile 실험](antigravity-cli-profile-home.json): 내부 CLI profile flags 조합은 시작 실패였다. [등호 형식](antigravity-cli-profile-equals-home.json)도 같았다. 정확한 fixture PID의 종료를 확인했고 기존 사용자 서버는 종료하지 않았다. [초기 hub 실험](antigravity-rpc-home.json)도 실제 TUI 결합 성공의 근거가 아니다.
@@ -614,7 +614,7 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 
 ## 3af9396 이후 bootstrap 재개 — 2026-11-09
 
-집 PC `/Users/superlucky84/project/wmux`, Python 3.9.6·Go 1.27.3 darwin/arm64에서 clean HEAD `3af9396406beaaa92687d8dc1c2f9311f0cca1e3`를 기준으로 재개했다. 실제 native CLI/모델·추가 로그인·전역 설정은 사용하지 않았다.
+집 PC `~/project/wmux`, Python 3.9.6·Go 1.27.3 darwin/arm64에서 clean HEAD `3af9396406beaaa92687d8dc1c2f9311f0cca1e3`를 기준으로 재개했다. 실제 native CLI/모델·추가 로그인·전역 설정은 사용하지 않았다.
 
 - `python3 -B -m unittest discover -s spikes/antigravity -p 'test_*.py'`: 19개 통과. 새 준비 응답 검사는 child 시작 실패와 CID/worker 식별 불일치를 구분한다.
 - `python3 -B spikes/antigravity/bridge_bootstrap_probe.py --output docs/evidence/phase0/antigravity-bridge-bootstrap-home.json`: 호스트에서 13개 통과. ready PID/CID/socket 결합·snapshot/quit·기존 파일/소켓/링크 보존·private directory/loopback/owner 검사·bind 실패/timeout/CID 불일치의 이유·교체 경로 보존을 확인했다. 준비 worker 4개와 실패 child 3개 회수, 자체 HTTP 서버·임시 디렉터리 정리 true다. send helper 실행은 0회다.
