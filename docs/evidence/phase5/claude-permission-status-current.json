@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "observed_on": "2026-11-28",
+  "claude_code": "2.1.326",
+  "model_prompts": 1,
+  "method": "own tmux server, `claude --tools Bash --permission-mode manual` in the test folder; a request that needs Bash; registry status read while the permission prompt is open; the fixture pane denies with Esc",
+  "result": {
+    "claude_code": "2.1.326",
+    "idle_after_deny": true,
+    "prompt_seen": true,
+    "ready_during_prompt": false,
+    "ready_reason": "session is waiting",
+    "screen_during_prompt": [
+      "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+      " touch wmux-gate-claude.txt",
+      "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+      " Do you want to proceed?",
+      " ❯ 1. Yes",
+      "   2. Yes, and always allow access to ~/project/wmux/.cache/phase2-claude/proj from this project",
+      "   3. Yes, and switch to auto mode · auto mode handles these prompts for you",
+      "   4. No",
+      "",
+      " Esc to cancel · Tab to amend"
+    ],
+    "status_during_prompt": "waiting",
+    "statuses_seen": [
+      "idle",
+      "busy",
+      "waiting"
+    ]
+  },
+  "source_sha256": {
+    "cmd/wmux/live_gates_test.go": "1da2b6d739e3b8820589c9629b97d4bba8cfbac2e4b551c1d092312074f00f95"
+  }
+}

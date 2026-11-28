@@ -527,3 +527,35 @@ func TestQueueEditsAPendingInstructionAndShowsItsDeliveries(t *testing.T) {
 		t.Fatalf("edit %+v", c)
 	}
 }
+
+func TestPauseAndSharingKeysAndWhatIsHeld(t *testing.T) {
+	m, f := newTestTower(t, 140, 40)
+	key(m, tea.KeyF4)
+	if c := f.called("automation.pause"); len(c) != 1 {
+		t.Fatalf("pause %+v", c)
+	}
+	f.snap.Towers[0].AutomationPaused, f.snap.Towers[0].PausedReason = true, "user"
+	f.snap.Instructions = append(f.snap.Instructions, controller.Instruction{ID: "ins-r", ControllerID: "c1", Origin: controller.OriginUserRule,
+		Target: controller.SessionRef{SessionID: "sb", Epoch: 1}, Condition: "after_response", Body: "규칙", State: "waiting_condition"},
+		controller.Instruction{ID: "ins-x", ControllerID: "c1", Origin: controller.OriginAutonomous, Target: controller.SessionRef{SessionID: "sb", Epoch: 1},
+			Condition: controller.Immediate, Body: "자율", State: "registered"})
+	run(m, loadSnapshot(f)())
+	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "자동화 일시정지(user) · 기다림 2 · 전송 중 0 · 결과 불명 1") {
+		t.Fatalf("paused header:\n%s", screen)
+	}
+	key(m, tea.KeyF4)
+	if len(f.called("automation.resume")) != 1 {
+		t.Fatal("resume")
+	}
+	key(m, tea.KeyF6)
+	if c := f.called("sharing.set"); len(c) != 1 || c[0].params["enabled"] != true {
+		t.Fatalf("sharing %+v", c)
+	}
+	key(m, tea.KeyTab)
+	key(m, tea.KeyDown) // B
+	key(m, tea.KeyTab)
+	key(m, tea.KeyF2)
+	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "규칙 · 조건 대기") || !strings.Contains(screen, "자율 · 대기") || !strings.Contains(screen, "직접 · 결과 불명") {
+		t.Fatalf("queue origins:\n%s", screen)
+	}
+}

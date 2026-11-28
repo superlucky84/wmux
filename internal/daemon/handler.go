@@ -209,6 +209,40 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 			return nil, err
 		}
 		return struct{}{}, svc.SetAutomationPaused(ctx, p.ControllerID, method == "automation.pause", p.Reason)
+	case "agent.peers", "agent.tell", "agent.inbox":
+		var p struct {
+			To        string            `json:"to"`
+			Body      string            `json:"body"`
+			NativeEnv map[string]string `json:"native_env"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		tower, from, err := h.agentCaller(ctx, p.NativeEnv)
+		if err != nil {
+			return nil, err
+		}
+		switch method {
+		case "agent.peers":
+			return svc.Peers(ctx, tower, from)
+		case "agent.tell":
+			return svc.Tell(ctx, tower, from, p.To, p.Body)
+		default:
+			return svc.Inbox(ctx, tower, from)
+		}
+	case "sharing.limit", "sharing.reset":
+		var p struct {
+			towerParams
+			Limit int `json:"limit"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		if method == "sharing.limit" {
+			return struct{}{}, svc.SetAutonomyLimit(ctx, p.ControllerID, p.Limit)
+		}
+		n, err := svc.ResetConversations(ctx, p.ControllerID)
+		return map[string]int{"conversations": n}, err
 	case "sharing.set":
 		var p struct {
 			towerParams

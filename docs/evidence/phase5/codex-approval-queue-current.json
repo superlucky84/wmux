@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "observed_on": "2026-11-28",
+  "codex_cli": "0.172.0",
+  "model_prompts": 2,
+  "method": "own tmux server, `codex -a on-request -s read-only` in the trusted test folder; a request that needs approval; while the approval prompt is open, one thread/queue/add from the owned app-server; then the fixture pane approves with `y`",
+  "result": {
+    "approval_prompt_on_screen": true,
+    "codex": "0.172.0",
+    "prompt_still_open_after_add": true,
+    "queued_turn_completed": true,
+    "ready_reason": "turn in progress",
+    "ready_while_waiting": false,
+    "receipt_after": "codex-rollout",
+    "receipt_while_waiting": "codex-queue",
+    "rollout_reports_waiting": false,
+    "rollout_reports_working": true,
+    "screen_after_add": [
+      "  Environment: local",
+      "",
+      "  Reason: May I create wmux-gate.txt in the current folder with touch wmux-gate.txt?",
+      "",
+      "  $ touch wmux-gate.txt",
+      "",
+      "",
+      "› 1. Yes, proceed (y)",
+      "  2. Yes, and don't ask again for commands that start with `touch wmux-gate.txt` (p)",
+      "  3. No, and tell Codex what to do differently (esc)",
+      "",
+      "  Press enter to confirm or esc to cancel"
+    ],
+    "screen_tail": [
+      "",
+      "• WMUXGATETWO",
+      "",
+      "  Worked for 1s • 11:47 PM",
+      "",
+      "",
+      "› Ask Codex to do anything",
+      "",
+      "  GPT-6.1-Sol xhigh · ~/project/wmux/.cache/phase0-codex/proj · Create wmux-gate.txt · Standard · Context 1% used",
+      "  ← for agents · ? for shortcuts"
+    ],
+    "screen_while_waiting": [
+      "  Environment: local",
+      "",
+      "  Reason: May I create wmux-gate.txt in the current folder with touch wmux-gate.txt?",
+      "",
+      "  $ touch wmux-gate.txt",
+      "",
+      "",
+      "› 1. Yes, proceed (y)",
+      "  2. Yes, and don't ask again for commands that start with `touch wmux-gate.txt` (p)",
+      "  3. No, and tell Codex what to do differently (esc)",
+      "",
+      "  Press enter to confirm or esc to cancel"
+    ],
+    "submit_error": false,
+    "submit_outcome": "accepted"
+  },
+  "source_sha256": {
+    "cmd/wmux/live_gates_test.go": "1da2b6d739e3b8820589c9629b97d4bba8cfbac2e4b551c1d092312074f00f95"
+  }
+}

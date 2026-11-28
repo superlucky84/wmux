@@ -64,12 +64,20 @@ func TestAutonomousMessagesNeedSharingAndAreCancelledWhenItTurnsOff(t *testing.T
 	f := newFixture(t)
 	auth := f.tower("auth")
 	ref := f.invite(auth, "A")
-	auto := InstructionRequest{Origin: OriginAutonomous, Target: ref, Condition: Immediate, Body: "자율 메시지"}
-	if _, err := f.svc.Register(f.ctx, auth, auto); !errors.Is(err, ErrPolicy) {
+	b := f.invite(auth, "B")
+	// Since Phase 5 an agent's message exists only through Tell (sender and conversation); a bare one is refused.
+	if _, err := f.svc.Register(f.ctx, auth, InstructionRequest{Origin: OriginAutonomous, Target: ref, Condition: Immediate, Body: "x"}); !errors.Is(err, ErrPolicy) {
+		t.Fatalf("bare autonomous message: %v", err)
+	}
+	if _, err := f.svc.Tell(f.ctx, auth, b, "A", "자율 메시지"); !errors.Is(err, ErrPolicy) {
 		t.Fatalf("autonomous with sharing off: %v", err)
 	}
 	f.svc.SetSharing(f.ctx, auth, true)
-	autonomous := f.register(auth, auto)
+	told, err := f.svc.Tell(f.ctx, auth, b, "A", "자율 메시지")
+	if err != nil {
+		t.Fatal(err)
+	}
+	autonomous := told.InstructionID
 	rule := f.register(auth, InstructionRequest{Origin: OriginUserDirect, Target: ref, Condition: Immediate, Body: "사용자 지시"})
 	if n, err := f.svc.SetSharing(f.ctx, auth, false); err != nil || n != 1 {
 		t.Fatalf("cancelled %d: %v", n, err)

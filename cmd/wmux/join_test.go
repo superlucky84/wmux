@@ -42,6 +42,29 @@ func TestMain(m *testing.M) {
 		}
 		out, _ := child.CombinedOutput()
 		os.WriteFile(os.Getenv("WMUX_RESULT"), out, 0o600)
+	case "serve":
+		// An agent that runs wmux commands as its own children, as an agent's shell tool does: the test writes
+		// cmd-N (one argument per line) into WMUX_AGENT_DIR and reads out-N.
+		dir := os.Getenv("WMUX_AGENT_DIR")
+		for i := 1; ; i++ {
+			path := filepath.Join(dir, fmt.Sprintf("cmd-%d", i))
+			var data []byte
+			for deadline := time.Now().Add(2 * time.Minute); ; {
+				var err error
+				if data, err = os.ReadFile(path); err == nil {
+					break
+				}
+				if time.Now().After(deadline) {
+					os.Exit(0)
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			child := exec.Command(os.Args[0], strings.Split(strings.TrimSpace(string(data)), "\n")...)
+			child.Env = append(os.Environ(), "WMUX_AS_CLI=1", "WMUX_FAKE_AGENT=")
+			out, _ := child.CombinedOutput()
+			os.WriteFile(filepath.Join(dir, fmt.Sprintf("out-%d", i))+".tmp", out, 0o600)
+			os.Rename(filepath.Join(dir, fmt.Sprintf("out-%d", i))+".tmp", filepath.Join(dir, fmt.Sprintf("out-%d", i)))
+		}
 	case "claude":
 		listener, err := net.Listen("unix", os.Getenv("WMUX_CLAUDE_SOCK"))
 		if err != nil {

@@ -48,6 +48,10 @@ type DispatchReport struct {
 type candidate struct {
 	instructionID, controllerID, sessionID, provider, body, material, nativeID, origin, condition, delegation string
 	epoch, revision                                                                                           int
+	// userNowOnly is set when only what the user sends now may go to this target (paused tower or limited path);
+	// since, while paused, is the start of the pause: only what the user sent after it goes.
+	userNowOnly bool
+	since       string
 }
 
 // directOnly reports whether a limited delivery path may carry this instruction: only what the user sends right now
@@ -58,33 +62,33 @@ func (c candidate) directOnly() bool {
 	return userNow && c.condition == "immediate"
 }
 
+// userNowSQL selects what the user sends now, in SQL (the same set as directOnly).
+const userNowSQL = ` AND i.condition_kind = 'immediate' AND (i.origin IN ('user_direct', 'user_relay') OR (i.origin = 'main_plan' AND i.delegation_id IS NOT NULL))`
+
+// submitLevel is the delivery capability of a provider's adapter ("" when the adapter does not describe itself:
+// treated as verified, as the Phase 1 contract does).
+func (d *Dispatcher) submitLevel(provider string) (providers.Level, bool) {
+	adapter, ok := d.adapters[provider]
+	if !ok {
+		return "", false
+	}
+	if described, ok := adapter.(providers.Described); ok {
+		return providers.LevelOf(described, providers.CapSubmit), true
+	}
+	return providers.Verified, true
+}
+
 var errNotReady = errors.New("not ready")
 
 // RunOnce makes one pass over all targets. It never resubmits an attempt whose outcome is unknown.
 func (d *Dispatcher) RunOnce(ctx context.Context) (DispatchReport, error) {
 	report := DispatchReport{Waiting: map[string]string{}}
-	list, err := d.candidates(ctx)
+	list, err := d.candidates(ctx, report.Waiting)
 	if err != nil {
 		return report, err
 	}
 	for _, c := range list {
-		adapter, ok := d.adapters[c.provider]
-		if !ok {
-			report.Waiting[c.instructionID] = "no adapter for provider " + c.provider
-			continue
-		}
-		if described, ok := adapter.(providers.Described); ok {
-			switch level := providers.LevelOf(described, providers.CapSubmit); {
-			case level == providers.Verified:
-			case level == providers.Limited && c.directOnly():
-			case level == providers.Limited:
-				report.Waiting[c.instructionID] = "delivery to " + c.provider + " is limited: only instructions the user sends now are delivered"
-				continue
-			default:
-				report.Waiting[c.instructionID] = "delivery is " + string(level) + " for " + c.provider
-				continue
-			}
-		}
+		adapter := d.adapters[c.provider]
 		target := providers.Target{SessionID: c.sessionID, Epoch: c.epoch, NativeID: c.nativeID}
 		if ready, reason, err := adapter.Ready(ctx, target); err != nil || !ready {
 			if err != nil {
@@ -112,24 +116,26 @@ func (d *Dispatcher) RunOnce(ctx context.Context) (DispatchReport, error) {
 	return report, nil
 }
 
-// candidates picks, per active membership of an unpaused tower, the first ready instruction in queue order.
-func (d *Dispatcher) candidates(ctx context.Context) ([]candidate, error) {
+// candidates picks, per active membership, the first instruction that may go now, in queue order. While the tower
+// is paused, or the provider's delivery is limited, only what the user sends now may go (9.1, IC-17); the items
+// ahead of it wait with the reason, and nothing goes where delivery is unknown or unsupported.
+func (d *Dispatcher) candidates(ctx context.Context, waiting map[string]string) ([]candidate, error) {
 	var list []candidate
 	err := d.svc.tx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT m.session_id, m.epoch, s.provider, s.controller_id, coalesce(m.native_conversation_id, '') FROM memberships m
-JOIN sessions s ON s.session_id = m.session_id JOIN controllers c ON c.controller_id = s.controller_id
-WHERE m.state = 'active' AND c.automation_paused = 0 AND c.deleted_at IS NULL ORDER BY s.created_at, m.session_id`)
+		rows, err := tx.Query(`SELECT m.session_id, m.epoch, s.provider, s.controller_id, coalesce(m.native_conversation_id, ''), c.automation_paused,
+coalesce(c.paused_at, '') FROM memberships m JOIN sessions s ON s.session_id = m.session_id JOIN controllers c ON c.controller_id = s.controller_id
+WHERE m.state = 'active' AND c.deleted_at IS NULL ORDER BY s.created_at, m.session_id`)
 		if err != nil {
 			return err
 		}
 		type target struct {
-			sessionID, provider, controllerID, nativeID string
-			epoch                                       int
+			sessionID, provider, controllerID, nativeID, pausedAt string
+			epoch, paused                                         int
 		}
 		var targets []target
 		for rows.Next() {
 			var t target
-			if err := rows.Scan(&t.sessionID, &t.epoch, &t.provider, &t.controllerID, &t.nativeID); err != nil {
+			if err := rows.Scan(&t.sessionID, &t.epoch, &t.provider, &t.controllerID, &t.nativeID, &t.paused, &t.pausedAt); err != nil {
 				rows.Close()
 				return err
 			}
@@ -138,20 +144,51 @@ WHERE m.state = 'active' AND c.automation_paused = 0 AND c.deleted_at IS NULL OR
 		rows.Close()
 		for _, t := range targets {
 			ref := SessionRef{SessionID: t.sessionID, Epoch: t.epoch}
+			first, found, err := nextInstruction(tx, ref, false, "")
+			if err != nil {
+				return err
+			}
+			if !found {
+				continue
+			}
+			level, ok := d.submitLevel(t.provider)
+			switch {
+			case !ok:
+				waiting[first.instructionID] = "no adapter for provider " + t.provider
+				continue
+			case level != providers.Verified && level != providers.Limited:
+				waiting[first.instructionID] = "delivery is " + string(level) + " for " + t.provider
+				continue
+			}
+			userNowOnly := t.paused != 0 || level == providers.Limited
+			since := ""
+			if t.paused != 0 {
+				since = t.pausedAt
+			}
+			c := first
+			if userNowOnly {
+				if c, found, err = nextInstruction(tx, ref, true, since); err != nil {
+					return err
+				}
+				if !found || c.instructionID != first.instructionID {
+					if t.paused != 0 {
+						waiting[first.instructionID] = "automation paused: only what the user sends after the pause is delivered"
+					} else {
+						waiting[first.instructionID] = "delivery to " + t.provider + " is limited: only instructions the user sends now are delivered"
+					}
+				}
+				if !found {
+					continue
+				}
+			}
 			if ok, err := targetReady(tx, ref); err != nil || !ok {
 				if err != nil {
 					return err
 				}
 				continue
 			}
-			c, found, err := nextInstruction(tx, ref)
-			if err != nil {
-				return err
-			}
-			if found {
-				c.provider, c.controllerID, c.nativeID = t.provider, t.controllerID, t.nativeID
-				list = append(list, c)
-			}
+			c.provider, c.controllerID, c.nativeID, c.userNowOnly, c.since = t.provider, t.controllerID, t.nativeID, userNowOnly, since
+			list = append(list, c)
 		}
 		return nil
 	})
@@ -181,13 +218,24 @@ WHERE i.target_session_id = ? AND a.state = 'accepted'`, ref.SessionID).Scan(&la
 	return obs.seq > lastAccepted, nil
 }
 
-func nextInstruction(tx *sql.Tx, ref SessionRef) (candidate, bool, error) {
+// nextInstruction is the first registered instruction of the membership in queue order; with userNowOnly, the first
+// one the user sends now, and with since, the first such one registered at or after it.
+func nextInstruction(tx *sql.Tx, ref SessionRef, userNowOnly bool, since string) (candidate, bool, error) {
 	c := candidate{sessionID: ref.SessionID, epoch: ref.Epoch}
 	var material sql.NullString
+	filter := ""
+	args := []any{ref.SessionID, ref.Epoch}
+	if userNowOnly {
+		filter = userNowSQL
+	}
+	if since != "" {
+		filter += " AND i.created_at >= ?"
+		args = append(args, since)
+	}
 	err := tx.QueryRow(`SELECT i.instruction_id, i.revision, i.body, r.content, i.origin, i.condition_kind, coalesce(i.delegation_id, '') FROM instructions i
 LEFT JOIN reply_snapshots r ON r.reply_id = i.material_reply_id
-WHERE i.target_session_id = ? AND i.target_epoch = ? AND i.state = 'registered' ORDER BY i.queue_position, i.created_at, i.instruction_id LIMIT 1`,
-		ref.SessionID, ref.Epoch).Scan(&c.instructionID, &c.revision, &c.body, &material, &c.origin, &c.condition, &c.delegation)
+WHERE i.target_session_id = ? AND i.target_epoch = ? AND i.state = 'registered'`+filter+` ORDER BY i.queue_position, i.created_at, i.instruction_id LIMIT 1`,
+		args...).Scan(&c.instructionID, &c.revision, &c.body, &material, &c.origin, &c.condition, &c.delegation)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, false, nil
 	}
@@ -211,12 +259,18 @@ func (d *Dispatcher) claim(ctx context.Context, c candidate) (providers.SubmitRe
 	request.PayloadSHA256 = digest([]byte(request.Payload))
 	err := d.svc.tx(ctx, func(tx *sql.Tx) error {
 		var paused int
-		if err := tx.QueryRow("SELECT automation_paused FROM controllers WHERE controller_id = ?", c.controllerID).Scan(&paused); err != nil {
+		var pausedAt string
+		if err := tx.QueryRow("SELECT automation_paused, coalesce(paused_at, '') FROM controllers WHERE controller_id = ?", c.controllerID).
+			Scan(&paused, &pausedAt); err != nil {
 			return err
 		}
 		ref := SessionRef{SessionID: c.sessionID, Epoch: c.epoch}
+		since := ""
 		if paused != 0 {
-			return errNotReady
+			since = pausedAt
+			if !c.directOnly() || (c.since != "" && c.since != pausedAt) {
+				return errNotReady // paused, or paused again, since the pass began
+			}
 		}
 		if err := requireActive(tx, c.controllerID, ref); err != nil {
 			return errNotReady
@@ -227,7 +281,7 @@ func (d *Dispatcher) claim(ctx context.Context, c candidate) (providers.SubmitRe
 			}
 			return errNotReady
 		}
-		next, found, err := nextInstruction(tx, ref)
+		next, found, err := nextInstruction(tx, ref, c.userNowOnly || paused != 0, since)
 		if err != nil {
 			return err
 		}
@@ -310,7 +364,7 @@ func (s *Service) Recover(ctx context.Context, adapters map[string]Adapter) (Rec
 	}
 	var pending []open
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		result, err := tx.Exec("UPDATE controllers SET automation_paused = 1, paused_reason = 'restart' WHERE deleted_at IS NULL")
+		result, err := tx.Exec("UPDATE controllers SET automation_paused = 1, paused_reason = 'restart', paused_at = ? WHERE deleted_at IS NULL", s.stamp())
 		if err != nil {
 			return err
 		}

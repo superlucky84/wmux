@@ -47,13 +47,13 @@ func ClientMessageID(attemptID string) string {
 
 // Capabilities implements providers.Described.
 func (a *Adapter) Capabilities() map[providers.Capability]providers.Support {
-	evidence := "docs/evidence/phase2/codex-live-queue-current.json"
+	evidence := "docs/evidence/phase5/codex-approval-queue-current.json"
 	return map[providers.Capability]providers.Support{
 		providers.CapBind: {Level: providers.Verified, Version: "0.172.0", VerifiedOn: "2026-11-28",
 			Reason: "pairing code: `!wmux join --code` claims CODEX_THREAD_ID and the rollout shows that command in the pane's folder"},
-		providers.CapObserve: {Level: providers.Limited, Version: "0.172.0", VerifiedOn: "2026-11-28", Reason: "rollout task_started/task_complete; approval and input prompts not checked"},
-		providers.CapSubmit: {Level: providers.Limited, Version: "0.172.0", VerifiedOn: "2026-11-28",
-			Reason: "thread/queue/add consumed by the owning TUI, client id seen in the rollout, busy turn not interrupted (" + evidence + "); no native de-duplication, so an unknown outcome is never resent"},
+		providers.CapObserve: {Level: providers.Limited, Version: "0.172.0", VerifiedOn: "2026-11-28", Reason: "rollout task_started/task_complete; an approval prompt is not in the rollout, so it shows as working"},
+		providers.CapSubmit: {Level: providers.Verified, Version: "0.172.0", VerifiedOn: "2026-11-28",
+			Reason: "thread/queue/add consumed by the owning TUI, client id seen in the rollout; a busy turn and an open approval prompt keep the item queued until the turn ends (" + evidence + "); an unknown outcome is never resent"},
 		providers.CapReceiptLookup: {Level: providers.Verified, Version: "0.172.0", VerifiedOn: "2026-11-28", Reason: "thread/queue/list while pending, rollout client_id after the turn"},
 		providers.CapMainPlan: {Level: providers.Verified, Version: "0.172.0", VerifiedOn: "2026-11-28",
 			Reason: "codex exec, read-only sandbox, tools and features off, --output-schema; plan returned, 0 tool uses (also for a hostile request)"},

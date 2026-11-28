@@ -60,6 +60,9 @@ type InstructionRequest struct {
 	Body            string
 	// DelegationID is the confirmed proposal a main_plan instruction comes from (required for main_plan).
 	DelegationID string
+	// SenderSessionID and ConversationID name the member and conversation an autonomous message comes from.
+	SenderSessionID string
+	ConversationID  string
 }
 
 // Instruction is the stored state of one registered instruction.
@@ -105,6 +108,9 @@ func (s *Service) registerTx(tx *sql.Tx, controllerID string, r InstructionReque
 		}
 		if (r.Origin == OriginMainPlan) != (r.DelegationID != "") {
 			return fmt.Errorf("%w: a main plan instruction needs the user's confirmed proposal, and only it carries one", ErrPolicy)
+		}
+		if (r.Origin == OriginAutonomous) != (r.ConversationID != "" && r.SenderSessionID != "") {
+			return fmt.Errorf("%w: only an agent's message carries a sender and a conversation, and it needs both", ErrPolicy)
 		}
 		state, material := "registered", ""
 		if r.MaterialReplyID != "" && (r.Origin != OriginUserRelay || r.Condition != Immediate) {
@@ -156,9 +162,10 @@ func (s *Service) registerTx(tx *sql.Tx, controllerID string, r InstructionReque
 		}
 		now := s.stamp()
 		if _, err := tx.Exec(`INSERT INTO instructions (instruction_id, controller_id, origin, target_session_id, target_epoch, condition_kind,
-source_task_run_id, material_reply_id, body, queue_position, state, created_at, updated_at, delegation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+source_task_run_id, material_reply_id, body, queue_position, state, created_at, updated_at, delegation_id, sender_session_id, conversation_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			id, controllerID, r.Origin, r.Target.SessionID, r.Target.Epoch, r.Condition, nullable(r.SourceTaskRunID), nullable(material),
-			r.Body, position, state, now, now, nullable(r.DelegationID)); err != nil {
+			r.Body, position, state, now, now, nullable(r.DelegationID), nullable(r.SenderSessionID), nullable(r.ConversationID)); err != nil {
 			return err
 		}
 		return s.event(tx, controllerID, "instruction.registered", id, map[string]any{"instruction_id": id, "origin": r.Origin,

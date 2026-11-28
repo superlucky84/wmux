@@ -60,6 +60,22 @@ func instructionStateLabel(state string) string {
 	return state
 }
 
+func originLabel(o controller.Origin) string {
+	switch o {
+	case controller.OriginUserDirect:
+		return "직접"
+	case controller.OriginUserRelay:
+		return "중계"
+	case controller.OriginUserRule:
+		return "규칙"
+	case controller.OriginMainPlan:
+		return "메인"
+	case controller.OriginAutonomous:
+		return "자율"
+	}
+	return string(o)
+}
+
 func conditionLabel(c controller.ConditionKind) string {
 	switch c {
 	case controller.Immediate:
@@ -171,7 +187,35 @@ func (n eventNames) describe(e controller.Event) string {
 			line = "자동화 재개"
 		}
 	case "controller.sharing":
-		line = "공유 설정을 바꿨습니다"
+		var sh struct {
+			Enabled   bool `json:"sharing_enabled"`
+			Cancelled int  `json:"cancelled_autonomous"`
+		}
+		json.Unmarshal(e.Body, &sh)
+		if sh.Enabled {
+			line = "공유 켬 · 에이전트가 wmux peers·tell·inbox를 씁니다"
+		} else {
+			line = fmt.Sprintf("공유 끔 · 넘기지 않은 자율 메시지 %d개 취소", sh.Cancelled)
+		}
+	case "controller.autonomy_limit":
+		var l struct {
+			Limit int `json:"limit"`
+		}
+		json.Unmarshal(e.Body, &l)
+		line = fmt.Sprintf("자율 대화 왕복 한도 %d", l.Limit)
+	case "conversation.stopped":
+		var c struct {
+			Sessions []string `json:"sessions"`
+			Limit    int      `json:"limit"`
+		}
+		json.Unmarshal(e.Body, &c)
+		names := make([]string, len(c.Sessions))
+		for i, id := range c.Sessions {
+			names[i] = n.alias(id)
+		}
+		line = fmt.Sprintf("자율 대화 %s 왕복 한도 %d에 이르러 멈춤 (wmux sharing reset으로 다시 열기)", strings.Join(names, "↔"), c.Limit)
+	case "conversation.reset":
+		line = "멈춘 자율 대화를 다시 열었습니다"
 	case "session.invited":
 		line = b.Alias + " 참여 (" + providerLabel(b.Provider) + ")"
 	case "session.excluded":

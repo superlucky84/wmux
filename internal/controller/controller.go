@@ -50,7 +50,11 @@ func randomID(prefix string) string {
 	return prefix + "_" + hex.EncodeToString(b[:])
 }
 
-func (s *Service) stamp() string { return s.now().UTC().Format(time.RFC3339Nano) }
+// StampFormat is how times are stored: fixed width, so text order is time order (RFC3339Nano drops trailing zeros,
+// which put "…00.1Z" after "…00.123Z"). It still parses as RFC3339Nano.
+const StampFormat = "2006-01-02T15:04:05.000000000Z"
+
+func (s *Service) stamp() string { return s.now().UTC().Format(StampFormat) }
 
 // tx runs fn in one transaction. fn must not talk to providers: external acceptance is never part of a commit.
 func (s *Service) tx(ctx context.Context, fn func(*sql.Tx) error) error {
@@ -265,6 +269,12 @@ func (s *Service) Exclude(ctx context.Context, controllerID string, ref SessionR
 			now, ref.SessionID, ref.Epoch); err != nil {
 			return err
 		}
+		// An agent's messages to or from the excluded session are not held for a rejoin: they are cancelled (9.1).
+		if _, err := tx.Exec(`UPDATE instructions SET state = 'cancelled', updated_at = ? WHERE origin = 'autonomous'
+AND state IN ('registered', 'waiting_condition', 'waiting_target', 'not_sent') AND (target_session_id = ? OR sender_session_id = ?)`,
+			now, ref.SessionID, ref.SessionID); err != nil {
+			return err
+		}
 		result, err := tx.Exec(`UPDATE instructions SET state = 'waiting_target', updated_at = ?
 WHERE target_session_id = ? AND target_epoch = ? AND state = 'registered'`, now, ref.SessionID, ref.Epoch)
 		if err != nil {
@@ -371,8 +381,10 @@ func (s *Service) SetAutomationPaused(ctx context.Context, controllerID string, 
 		if paused {
 			flag = 1
 		}
-		if _, err := tx.Exec("UPDATE controllers SET automation_paused = ?, paused_reason = ? WHERE controller_id = ?",
-			flag, nullable(reason), controllerID); err != nil {
+		// paused_at keeps the start of a pause (a second pause does not move it): what the user sends after it still goes.
+		if _, err := tx.Exec(`UPDATE controllers SET automation_paused = ?, paused_reason = ?,
+paused_at = CASE WHEN ? = 0 THEN NULL WHEN automation_paused = 1 AND paused_at IS NOT NULL THEN paused_at ELSE ? END WHERE controller_id = ?`,
+			flag, nullable(reason), flag, s.stamp(), controllerID); err != nil {
 			return err
 		}
 		return s.event(tx, controllerID, "controller.automation", controllerID, map[string]any{"paused": paused, "reason": reason})

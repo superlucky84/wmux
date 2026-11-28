@@ -509,7 +509,7 @@ A  internal/planner/         3 (planner.go, planner_test.go, live_test.go)
 A  internal/store/schema/    1 (0007_main_agent.sql)
 ```
 
-## Phase 5 — 공유 정책·자동 대화·일시정지와 복구 통합: 미착수
+## Phase 5 — 공유 정책·자동 대화·일시정지와 복구 통합: 완료(2026-11-29)
 
 Refs: RQ-08, RQ-09, RQ-10, RQ-11, RQ-14, RQ-18, RQ-22, RQ-34, RQ-35, RQ-37, RQ-38, IC-07, IC-08, IC-09, IC-14, M-06, M-08, M-09, M-10, M-17, M-23, M-32
 
@@ -517,15 +517,53 @@ Refs: RQ-08, RQ-09, RQ-10, RQ-11, RQ-14, RQ-18, RQ-22, RQ-34, RQ-35, RQ-37, RQ-3
 
 후보 범위: 공유 정책·수신함·자율 대화·대기열·자동화 제어·복구 경로.
 
-- [ ] 기본 OFF와 명시적 공유 허용 범위, 세션별 수신함을 구현한다.
-- [ ] 수동 중계·사용자 규칙·자동 공유·자율 대화의 권한 경로를 분리한다.
-- [ ] 공유 OFF 전환·가입 해제·왕복 한도 초과 시 미전달 자동 메시지를 차단한다.
-- [ ] 자동화 일시정지와 기존 전송 중 항목 표시, 순차 재개를 구현한다.
-- [ ] 재시작 시 보존된 예약과 결과 불명 전송을 일시정지 상태로 복구한다.
+2026-11-28 진입 기록. 사용자가 Phase 4 커밋 푸시(`0011c95..bfa6a80`)와 남은 결정을 모두 권장안으로 하고 계속 진행하라고 했다(12.6절 수용, Phase 5 진입). 시작 HEAD는 `bfa6a80`, `main...origin/main`, 작업 트리 clean. 공유 단위는 관제탑으로 정했다(진입 조건). 계약은 [DESIGN 9.1절](DESIGN.md#91-phase-5-공유자율-대화일시정지-계약)을 따른다.
+
+작업 단계.
+
+1. 관문 재판정(실제 CLI): Codex 승인 대기 중 queue, Claude 권한 대기 중 상태. 결과를 5.10절에 반영하고 능력 수준을 고친다.
+2. 일시정지 의미 바로잡기: 사용자가 지금 보내는 것은 일시정지 중에도 보내고, 자동 전달만 멈춘다.
+3. 자율 대화: 대화·한도 저장(migration 0008), `tell`·`peers`·`inbox`와 보낸 세션 확인, 수신함 받아 가기, 공유 OFF·제외·한도의 차단.
+4. 화면·CLI: F4·F6, 일시정지 중 넘긴 것과 기다리는 것, 대기열의 출처, `wmux sharing`·`wmux automation`.
+5. 조합 검사: 공유 ON/OFF × 출처 × 대상 상태 × 일시정지, 전환 순간의 경합.
+
+진행 기록.
+
+- 1단계 관문 재판정(2026-11-28). Codex 0.172.0: 승인 화면이 떠 있는 동안 넣은 queue 항목이 승인 답으로 섞이지 않고 승인 뒤 별도 turn으로 실행돼 답했다(모델 2회). Claude 2.1.326: 권한 확인 중 registry 상태 `waiting`, 준비 검사는 보내지 않음(모델 1회). Codex 전달을 `verified`로 올렸고 Claude는 `limited`, Antigravity는 `unknown` 그대로다. Codex 승인 대기는 rollout에 남지 않는다는 관측의 한계도 기록했다. [Codex](evidence/phase5/codex-approval-queue-current.json), [Claude](evidence/phase5/claude-permission-status-current.json).
+
+- 2단계 일시정지(2026-11-28). 일시정지 중에는 일시정지 뒤에 사용자가 보낸 것(직접·중계·확인한 메인 "지금")만 보내고 나머지는 재개까지 기다리게 했다(migration 0008의 `paused_at`, 재시작 복구도 같음). 일시정지·`limited` 대상에서 보낼 수 없는 규칙이 맨 앞에 있으면 직접 지시까지 막던 결함을 고쳤다. 이를 고치며 DB 시각의 글자 순서가 시간 순서와 어긋날 수 있는 결함(RFC3339Nano의 0 생략)도 찾아 고정 길이로 바꿨다.
+- 3단계 자율 대화(2026-11-28). `internal/controller/autonomy.go`(`Tell`·`Peers`·`Inbox`, 두 세션 사이 대화와 왕복 한도, 다시 열기), 제외 때 자율 메시지 취소, 보낸 세션 없는 `autonomous` 거절. 데몬은 요청 프로세스의 계보(Claude·Antigravity)나 물려받은 대화 ID(Codex)로 보낸 세션을 정한다.
+- 4단계 화면·CLI(2026-11-28). F4 일시정지·재개, F6 공유, 일시정지 중 기다림·전송 중·결과 불명 수, 대기열의 출처, 자율 대화 기록. CLI `peers`·`tell`·`inbox`·`sharing`·`automation`.
+- 5단계 조합 검사와 실측(2026-11-29). 출처 5종 × 공유 ON/OFF × 일시정지 × 대상 상태 40경우, 고른 뒤 공유를 끄는 경합, 재시작 뒤 규칙. 가짜 에이전트가 `wmux`를 자식으로 실행하는 끝단 검사. 실제 Codex로 에이전트 메시지가 verified 경로로 전달되고 답하는 것을 확인했다(모델 2회). [실측](evidence/phase5/agent-message-codex-live-current.json).
+- 결과와 실행 방법은 [Phase 5 실증 기록](evidence/phase5/RESULTS.md)에 있다.
+
+- [x] 기본 OFF와 명시적 공유 허용 범위, 세션별 수신함을 구현한다. 3단계(관제탑 단위, `inbox`).
+- [x] 수동 중계·사용자 규칙·자동 공유·자율 대화의 권한 경로를 분리한다. 3·5단계. 사용자 규칙이 있어도 공유 OFF에서 `tell`·`peers`는 열리지 않는다.
+- [x] 공유 OFF 전환·가입 해제·왕복 한도 초과 시 미전달 자동 메시지를 차단한다. 3·5단계.
+- [x] 자동화 일시정지와 기존 전송 중 항목 표시, 순차 재개를 구현한다. 2·4단계.
+- [x] 재시작 시 보존된 예약과 결과 불명 전송을 일시정지 상태로 복구한다. Phase 1의 복구에 일시정지 시각을 더했다(2단계).
 
 기준 검증: 공유 ON/OFF × 명령 출처 × 대상 상태 × 일시정지의 주요 조합과 전환 순간의 경합을 검증한다. 사용자 규칙 예외가 일반 peer 권한으로 확대되지 않아야 한다.
 
 종료 조건: 모델 응답이나 프롬프트 준수에 의존하지 않고 데몬에서 정책이 적용된다. 이미 접수된 작업과 아직 보내지 않은 항목을 구분해 표시한다.
+
+Phase 5 종료 판정(2026-11-29). 기준 검증: 공유 ON/OFF × 명령 출처 × 대상 상태 × 일시정지 40경우와 전환 순간의 경합(고른 뒤 공유 OFF, 일시정지 중 조건 충족, 다시 일시정지)을 자동 검사로 확인했다. 사용자 규칙 예외는 에이전트끼리의 권한으로 넓어지지 않는다(검사). 종료 조건: 정책은 데몬이 등록·선택·확보 단계에서 적용하며 모델의 응답에 기대지 않는다(Codex가 안내를 따라 `tell`을 시도해도 한도·공유·일시정지가 막는다). 화면과 `wmux queue`는 접수·시작과 아직 보내지 않은 항목을 상태와 출처로 구분하고, 일시정지 중 머리줄에 기다림·전송 중·결과 불명 수를 보인다. 관문 재판정으로 Codex 전달이 `verified`가 되어 조건부 지시·메인 규칙·자율 메시지가 Codex 대상에서 전달된다. 정한 기본 동작은 [DESIGN 12.7절](DESIGN.md#127-phase-5-기본-동작)에 모았다.
+
+Files: Git 기준 `bfa6a80`(Phase 4 종료 커밋)부터 2026-11-29 작업 트리까지 29개(추가 12, 수정 17). 전체 목록은 `git diff --name-status bfa6a80 <Phase 5 종료 커밋>`으로 확인한다.
+
+```text
+M  cmd/wmux/main.go, join_test.go
+M  docs/DESIGN.md, docs/IMPLEMENT.md, docs/MANUAL_TEST_CHECKLIST.md, docs/REQUIREMENTS.md
+M  internal/controller/controller.go, dispatch.go, instructions.go, dispatch_test.go, instructions_test.go
+M  internal/daemon/handler.go
+M  internal/providers/codex/adapter.go
+M  internal/tui/format.go, render.go, tower.go, tower_test.go
+A  cmd/wmux/                 4 (sharing.go, sharing_test.go, live_gates_test.go, live_sharing_test.go)
+A  docs/evidence/phase5/     4 (RESULTS.md, 근거 JSON 3)
+A  internal/controller/      2 (autonomy.go, autonomy_test.go)
+A  internal/daemon/          1 (agents.go)
+A  internal/store/schema/    1 (0008_sharing.sql)
+```
 
 ## Phase 6 — Homebrew 배포·설정·업데이트 준비: 미착수
 
@@ -619,6 +657,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- Phase 5 종료(2026-11-29). 관문 재판정(Codex `verified`, Claude `limited`), 일시정지의 정밀한 규칙과 대기열 선택 결함 수정, 시각 저장 형식 결함 수정, 관제탑 단위 공유와 에이전트 명령(`peers`·`tell`·`inbox`)·왕복 한도, F4·F6을 넣었다. 실제 Codex로 승인 대기 중 queue 동작과 에이전트 메시지 전달을 확인했다. 결과는 [Phase 5 실증 기록](evidence/phase5/RESULTS.md), 계약은 [DESIGN 9.1절](DESIGN.md#91-phase-5-공유자율-대화일시정지-계약), 기본 동작은 [DESIGN 12.7절](DESIGN.md#127-phase-5-기본-동작)에 있다. 다음은 Phase 6(Homebrew 배포·설정·업데이트)이며 진입은 사용자 결정에 따른다.
 - Phase 4 종료(2026-11-28). 메인 에이전트(서비스·모델 선택과 확인, 도구 없는 headless 계획, 데몬 검증·제안·사용자 확인 뒤 한 번에 등록), 완료 확인과 대기열 수정·전달 내역을 넣었다. 세 서비스의 계획과 적대적 입력, Claude 메인의 제품 경로를 실측했다(최종 모델 호출 7회). 결과는 [Phase 4 실증 기록](evidence/phase4/RESULTS.md), 계약은 [DESIGN 10.2절](DESIGN.md#102-phase-4-메인-에이전트-계약), 기본 동작은 [DESIGN 12.6절](DESIGN.md#126-phase-4-기본-동작)에 있다. 다음은 Phase 5(공유 정책·자동 대화·일시정지와 복구 통합, Codex·Claude 관문 재판정)이며 진입은 사용자 결정에 따른다.
 - 사용자 결정 A+C(2026-11-28, `63d18f3` 푸시 뒤). `active-pane`이 없는 client의 이동을 3.8 공유 선택 규칙으로 바꿨다(위 Phase 3 진행 기록).
 - Phase 3 종료(2026-11-28). 관제탑 화면(`wmux ui`), 목록 레이어와 팝업(`wmux pick`·`popup`), 원래 pane 이동(Phase 0 후보의 Go 판, 3.5a·3.8 자체 서버 확인), 호출 키(`wmux keys`), 알림과 진단, 구조화 CLI(`send`·`queue`·`replies`·`sidebar`), Codex 사용 한도 판정을 넣었다. 같은 날 Codex 답변 단계를 다시 실행해 Phase 2 판정표의 미확인 칸을 채웠다. 결과는 [Phase 3 실증 기록](evidence/phase3/RESULTS.md), 화면 계약은 [DESIGN 11.2절](DESIGN.md#112-phase-3-화면-계약), 기본 동작은 [DESIGN 12.5절](DESIGN.md#125-phase-3-기본-동작)에 있다. 실제 터미널·사용자 tmux 확인은 Phase 8이다. 다음은 Phase 4(메인 에이전트와 자연어 예약)이며 진입은 사용자 결정에 따른다.

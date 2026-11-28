@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "observed_on": "2026-11-29",
+  "codex_cli": "0.172.0",
+  "model_prompts": 2,
+  "path": "fake member A (served agent; identified by ancestry) runs `wmux tell B ...` -> autonomous instruction -> dispatcher on the verified Codex path -> thread/queue/add -> the paired Codex TUI answers",
+  "result": {
+    "answer_on_screen": true,
+    "codex_cli": "0.172.0",
+    "codex_tried_to_reply_with_wmux_tell": true,
+    "instruction_state": "accepted",
+    "model_prompts": 1,
+    "receipt_kind": "codex-queue",
+    "sender": "fake member A (served agent, ancestry)"
+  },
+  "first_run": "the same delivery succeeded; the test waited for a reply snapshot, but Codex then tried `wmux tell A` itself (following the reply hint) and its turn waited for command approval, so the check changed to the delivery record and the answer on screen",
+  "source_sha256": {
+    "cmd/wmux/live_sharing_test.go": "b7e5ef20f0281fdc765f6945b45323276428307b8199684025acd71b444432fd",
+    "internal/controller/autonomy.go": "f0102e3d61985f23626187fc9fcd885f77961325e51476df2beb739d6b0870dc",
+    "internal/daemon/agents.go": "02be50eb7bc6e881f4aef39fd34abd6ae8c82b37a627c9b6e96f402222d7b28d"
+  },
+  "command": "WMUX_LIVE_SHARING=1 WMUX_LIVE_CODEX_PROJECT=<trusted test folder> go test -run TestLiveAgentMessageReachesCodex ./cmd/wmux"
+}

@@ -109,6 +109,22 @@ func (t *Tower) heading() string {
 		if t.tower.PausedReason != "" {
 			auto += "(" + t.tower.PausedReason + ")"
 		}
+		// What is already handed stays; what waits is held until resume (9.1).
+		waiting, inFlight, unknown := 0, 0, 0
+		for _, in := range t.snap.Instructions {
+			if in.ControllerID != t.towerID {
+				continue
+			}
+			switch in.State {
+			case "registered", "waiting_condition", "waiting_target":
+				waiting++
+			case "dispatching":
+				inFlight++
+			case "delivery_unknown":
+				unknown++
+			}
+		}
+		auto += fmt.Sprintf(" · 기다림 %d · 전송 중 %d · 결과 불명 %d", waiting, inFlight, unknown)
 	}
 	// Narrow screens drop detail, never the sharing and automation state (DESIGN 11).
 	shortMain := "메인 없음"
@@ -269,7 +285,7 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 		title = "메시지 (저장된 초안을 복원했습니다. 자동으로 보내지 않습니다)"
 	}
 	input := panel(w, l.inputHeight, title, t.input.View(), t.focus == focusInput)
-	foot := dim(ansi.Truncate("Tab 포커스  F1 도움말  F2 상세(답변/대기열/미리보기)  F3 목록  F7 시점  F8 진단  PgUp/PgDn 기록  Ctrl+C 종료", w, "…"))
+	foot := dim(ansi.Truncate("Tab 포커스  F1 도움말  F2 상세  F3 목록  F4 일시정지  F6 공유  F7 시점  F8 진단  F9 제안  PgUp/PgDn 기록  Ctrl+C 종료", w, "…"))
 	page := lipgloss.JoinVertical(lipgloss.Left, before, input, foot)
 	var cursor *tea.Cursor
 	if t.focus == focusInput {
@@ -368,7 +384,7 @@ func (t *Tower) detailText(width, height int) string {
 			if i == t.queueCursor && t.focus == focusDetail {
 				marker = "› "
 			}
-			label := fmt.Sprintf("%s%s · %s · %s", marker, instructionStateLabel(in.State), conditionLabel(in.Condition), clip(in.Body, 40))
+			label := fmt.Sprintf("%s%s · %s · %s · %s", marker, originLabel(in.Origin), instructionStateLabel(in.State), conditionLabel(in.Condition), clip(in.Body, 40))
 			color := text
 			if in.State == "delivery_unknown" || in.State == "not_sent" || in.State == "waiting_target" {
 				color = gold
@@ -518,6 +534,8 @@ const helpText = `보내기       F5 또는 Ctrl+S (Enter는 줄바꿈, 상태 �
   대기열     e 고치기, x 취소, t 다시 보내기(안 보냄), a 받음 / n 안 받음(결과 불명 정리), K/J 순서 · 고른 항목의 전달 내역
   미리보기   r 새로 고침 (읽기 전용, 키를 보내지 않음)
 기록         PgUp / PgDn (끝에 닿으면 최신을 따라감)
+일시정지     F4: 자동 전달(규칙·메인 조건부·자율 메시지) 멈춤·재개. 지금 보내는 직접 지시는 나감
+공유         F6: 에이전트끼리의 peers·tell·inbox 켜기·끄기 (끄면 넘기지 않은 자율 메시지 취소)
 진단         F8: 로그인과 서비스별 기능 수준
 목록         F3: 관제탑을 바꾸거나 대상 세션 고르기 (초안은 탑마다 따로 보존)
 원래 pane    tmux의 wmux 키(기본 prefix+F12)로 목록을 열고 Enter

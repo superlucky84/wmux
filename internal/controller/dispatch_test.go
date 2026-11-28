@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -211,7 +212,7 @@ func TestEditAfterClaimIsRefused(t *testing.T) {
 	f := newDispatchFixture(t)
 	id := f.direct("v1")
 	f.idle()
-	list, err := f.sender.candidates(f.ctx)
+	list, err := f.sender.candidates(f.ctx, map[string]string{})
 	if err != nil || len(list) != 1 {
 		t.Fatalf("candidates %v %v", list, err)
 	}
@@ -227,7 +228,7 @@ func TestCandidateEditedBeforeClaimIsNotSent(t *testing.T) {
 	f := newDispatchFixture(t)
 	id := f.direct("w1")
 	f.idle()
-	list, err := f.sender.candidates(f.ctx)
+	list, err := f.sender.candidates(f.ctx, map[string]string{})
 	if err != nil || len(list) != 1 {
 		t.Fatalf("candidates %v %v", list, err)
 	}
@@ -274,7 +275,7 @@ func TestConcurrentPassesSubmitEachInstructionOnce(t *testing.T) {
 // crash leaves an attempt dispatching as if the daemon stopped between claim and outcome.
 func (f *dispatchFixture) crash(afterSubmit bool) string {
 	f.t.Helper()
-	list, err := f.sender.candidates(f.ctx)
+	list, err := f.sender.candidates(f.ctx, map[string]string{})
 	if err != nil || len(list) != 1 {
 		f.t.Fatalf("candidates %v %v", list, err)
 	}
@@ -417,5 +418,75 @@ func TestLimitedDeliveryCarriesOnlyDirectInstructionsAndUnknownCarriesNothing(t 
 	f.idle()
 	if report := f.run(); f.state(another) != "registered" || report.Waiting[another] == "" || len(f.provider.Calls()) != 1 {
 		t.Fatalf("sent with unknown delivery: %s %+v", f.state(another), report)
+	}
+}
+
+func TestAPauseHoldsAutomationButNotWhatTheUserSendsAfterIt(t *testing.T) {
+	f := newDispatchFixture(t)
+	b := f.invite(f.auth, "B")
+	task := f.start(f.auth, f.ref)
+	before := f.direct("멈추기 전 지시")
+	rule := f.register(f.auth, InstructionRequest{Origin: OriginUserRule, Target: f.ref, Condition: AfterResponse, SourceTaskRunID: task, Body: "규칙"})
+	f.svc.SetAutomationPaused(f.ctx, f.auth, true, "user")
+	f.capture(f.auth, task, "r1", "응답") // the rule's condition is met during the pause
+	after := f.direct("멈춘 뒤 지시")
+	f.observe(f.auth, b, "b-idle", ActivityIdle, "", false)
+	f.idle()
+	report := f.run()
+	if f.state(after) != "accepted" || f.state(before) != "registered" || f.state(rule) != "registered" {
+		t.Fatalf("paused: after %s before %s rule %s", f.state(after), f.state(before), f.state(rule))
+	}
+	if !strings.Contains(report.Waiting[before], "paused") {
+		t.Fatalf("no reason for the held item: %+v", report.Waiting)
+	}
+	// Pausing again does not move the start of the pause.
+	f.svc.SetAutomationPaused(f.ctx, f.auth, true, "again")
+	f.svc.SetAutomationPaused(f.ctx, f.auth, false, "")
+	f.idle()
+	f.run()
+	if f.state(before) != "accepted" {
+		t.Fatalf("after resuming: %s", f.state(before))
+	}
+	f.idle()
+	f.run()
+	if f.state(rule) != "accepted" {
+		t.Fatalf("rule after resuming: %s", f.state(rule))
+	}
+}
+
+func TestALimitedPathDoesNotLetARuleHoldBackADirectInstruction(t *testing.T) {
+	f := newDispatchFixture(t)
+	f.provider.SubmitLevel = providers.Limited
+	task := f.start(f.auth, f.ref)
+	rule := f.register(f.auth, InstructionRequest{Origin: OriginUserRule, Target: f.ref, Condition: AfterResponse, SourceTaskRunID: task, Body: "규칙"})
+	f.capture(f.auth, task, "r1", "응답")
+	direct := f.direct("직접")
+	f.idle()
+	report := f.run()
+	if f.state(direct) != "accepted" || f.state(rule) != "registered" || !strings.Contains(report.Waiting[rule], "limited") {
+		t.Fatalf("direct %s rule %s %+v", f.state(direct), f.state(rule), report.Waiting)
+	}
+}
+
+func TestAfterARestartOnlyWhatTheUserSendsAgainGoesUntilResume(t *testing.T) {
+	f := newDispatchFixture(t)
+	old := f.direct("재시작 전 지시")
+	if _, err := f.svc.Recover(f.ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if f.count("SELECT count(*) FROM controllers WHERE automation_paused = 1 AND paused_reason = 'restart' AND paused_at IS NOT NULL") != 1 {
+		t.Fatal("recovery did not pause with its start")
+	}
+	fresh := f.direct("재시작 뒤 지시")
+	f.idle()
+	f.run()
+	if f.state(old) != "registered" || f.state(fresh) != "accepted" {
+		t.Fatalf("after restart: old %s fresh %s", f.state(old), f.state(fresh))
+	}
+	f.svc.SetAutomationPaused(f.ctx, f.auth, false, "")
+	f.idle()
+	f.run()
+	if f.state(old) != "accepted" {
+		t.Fatalf("after resume: %s", f.state(old))
 	}
 }

@@ -482,6 +482,24 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	case "f8":
 		t.overlay, t.diag, t.diagErr = overlayDiagnostics, nil, ""
 		return loadDiagnostics(t.backend), true
+	case "f4":
+		if t.tower.AutomationPaused {
+			return request(t.backend, "automation.resume", map[string]any{"controller_id": t.towerID, "reason": "user"},
+				"자동 전달을 재개했습니다. 기다리던 항목은 대기열 순서대로 이어 갑니다", false), true
+		}
+		return request(t.backend, "automation.pause", map[string]any{"controller_id": t.towerID, "reason": "user"},
+			"자동 전달을 일시정지했습니다. 이미 넘긴 작업은 그대로이고, 지금 보내는 직접 지시는 나갑니다", false), true
+	case "f6":
+		enable := !t.tower.SharingEnabled
+		return func() tea.Msg {
+			var out map[string]int
+			err := call(t.backend, 10*time.Second, "sharing.set", map[string]any{"controller_id": t.towerID, "enabled": enable}, &out)
+			notice := "공유를 켰습니다. 에이전트가 wmux peers·tell·inbox를 쓸 수 있습니다"
+			if !enable {
+				notice = "공유를 껐습니다. 넘기지 않은 자율 메시지 " + itoa(out["cancelled_autonomous"]) + "개를 취소했습니다"
+			}
+			return doneMsg{notice: notice, err: err}
+		}, true
 	case "f9":
 		if t.proposal != nil {
 			t.overlay = overlayProposal
