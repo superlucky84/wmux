@@ -15,7 +15,7 @@ import (
 // allowedMethods are the only app-server requests wmux sends. Everything else (turn/start, steer, interrupt,
 // config writes) is refused on this side so a bug cannot run a turn or change settings.
 var allowedMethods = map[string]bool{"initialize": true, "thread/queue/add": true, "thread/queue/list": true,
-	"account/rateLimits/read": true}
+	"account/rateLimits/read": true, "model/list": true}
 
 // RPCError is an explicit error answer from the app-server.
 type RPCError struct {

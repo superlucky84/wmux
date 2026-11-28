@@ -18,8 +18,8 @@ const sendHelp = `  send --tower ID --to A [--when now|response|completion] [--a
                        지시 보내기 (응답 후·완료 후는 B의 현재 작업 기준, 기본은 A)
   queue --tower ID [--to A] [--json]
                        대기열과 전달 상태
-  replies --tower ID --to A [--json] [--copy N]
-                       최근 답변 (N번째를 tmux 버퍼와 macOS 클립보드에 복사)`
+  replies --tower ID --to A [--json] [--copy N] [--confirm N]
+                       최근 답변 (N번째를 복사하거나 그 답변으로 작업 완료 확인)`
 
 func memberByAlias(client *transport.Client, tower, alias string) (controller.SessionRef, error) {
 	var towers []controller.TowerSummary
@@ -147,6 +147,7 @@ func runReplies(args []string, out io.Writer) error {
 	to := flags.String("to", "", "세션 별칭")
 	asJSON := flags.Bool("json", false, "JSON 결과")
 	copyN := flags.Int("copy", 0, "N번째 답변을 복사")
+	confirmN := flags.Int("confirm", 0, "N번째 답변으로 그 작업의 완료를 확인")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -169,6 +170,17 @@ func runReplies(args []string, out io.Writer) error {
 	var list []controller.ReplyRecord
 	if err := callDaemon(client, "replies.list", map[string]any{"controller_id": *tower, "session_id": ref.SessionID, "limit": 20}, &list); err != nil {
 		return err
+	}
+	if *confirmN > 0 {
+		if *confirmN > len(list) {
+			return fmt.Errorf("답변이 %d개뿐입니다", len(list))
+		}
+		r := list[*confirmN-1]
+		if err := callDaemon(client, "task.confirm", map[string]any{"controller_id": *tower, "task_run_id": r.TaskRunID, "reply_id": r.ReplyID}, nil); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "작업 %s의 완료를 확인했습니다(답변 %s).\n", r.TaskRunID, r.ReplyID)
+		return nil
 	}
 	if *copyN > 0 {
 		if *copyN > len(list) {

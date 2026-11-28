@@ -453,7 +453,7 @@ A  internal/tmux/            2 (move.go, move_test.go)
 A  internal/tui/            10 (history, format, backend, tower, render, input, picker, 검사 3)
 ```
 
-## Phase 4 — 선택 가능한 메인 에이전트와 자연어 예약: 미착수
+## Phase 4 — 선택 가능한 메인 에이전트와 자연어 예약: 완료(2026-11-28)
 
 Refs: RQ-05, RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-36, RQ-43, IC-02, IC-06, IC-10, M-01, M-07, M-10, M-11, M-30, M-33
 
@@ -461,16 +461,53 @@ Refs: RQ-05, RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-36, RQ-43, IC-02, IC-06, IC-1
 
 후보 범위: `internal/planner/`, 관제 도구·명령 검증, 대화 UI와 예약 편집.
 
-- [ ] 관제탑 생성 시 서비스·모델 선택과 사용 가능한 모델 검증을 구현한다. 로그인되지 않은 서비스는 이유와 함께 비활성으로 표시한다.
-- [ ] 자연어를 대상·작업 실행·자료·조건이 있는 명령으로 변환한다.
-- [ ] 실제 등록 ID·오류를 받은 뒤 등록·실행 상태를 표시한다.
-- [ ] 현재 작업 완료와 마지막 답변 결합, 규칙 수정·취소와 전달 내역을 연결한다.
-- [ ] 메인 AI 사용 불가 시 직접 조작과 기존 규칙 감시·전달을 유지한다.
-- [ ] Phase 0에서 옮김(2026-11-28): 실제 등록 ID·사용자 위임·모호한 지시·모델 선택 UI와 적대적 도구 제한, 로그인/미로그인 전 조합, 조건부 규칙에 쓸 일반 업무 완료 근거, Claude cron 발화/복구.
+2026-11-28 진입 기록. 사용자가 A+C 변경의 커밋·푸시(`63d18f3..0011c95`) 뒤 Phase 4 진행을 요청했다. 시작 HEAD는 `0011c95`, `main...origin/main`, 작업 트리 clean. 계약은 [DESIGN 10.2절](DESIGN.md#102-phase-4-메인-에이전트-계약)을 따른다. 모델 호출은 이번 세션의 허락대로 테스트 문구로만 한다.
+
+작업 단계.
+
+1. 저장: 메인 대화·제안 표, 지시의 사용자 위임 ID(migration 0007).
+2. 제안과 확인: 계획 검증, 제안 저장, 확인 때 한 트랜잭션 등록, 다시 검증, 거절·취소. 전달 규칙에 확인한 메인 지시 반영.
+3. 메인 실행부(`internal/planner/`): 서비스별 headless 실행, 구조화 출력 판독, 도구 사용 감지, 오류 분류.
+4. 데몬과 화면: `main.ask`·`main.confirm`·`main.reject`·`main.history`, 모델 목록, 완료 확인(`task.confirm`), 지시 수정과 전달 내역. 관제탑 화면의 메인 대화와 제안 확인, 대기열 수정, 답변의 완료 확인.
+5. 실제 CLI 실측: 세 서비스의 자연어 계획, 적대적 입력에서 도구 사용 0, 메인 실패 중 직접 관제·규칙 유지.
+
+진행 기록.
+
+- 1·2단계 저장과 제안(2026-11-28). migration 0007. `internal/controller/proposals.go`: 계획을 지금 상태와 대조해 모르는 별칭·제외된 세션·작업 없는 조건·끝난 작업의 "응답 후"·모르는 지시·빈 본문·형식 밖 동작·5개 초과·8KB 초과를 계획 전체 거절로, 같은 동작은 하나로, `ask`는 되묻기로 다룬다. 확인은 한 트랜잭션에서 다시 검증하며 모두 등록하거나 아무것도 등록하지 않는다(`registerTx`·`cancelTx`로 나눔). `main_plan`은 확인한 제안 ID(사용자 위임)가 있어야만 만들 수 있다. 전송 담당자는 확인한 메인 지시 중 "지금"만 `limited`로 보낸다.
+- 3단계 메인 실행부(2026-11-28). `internal/planner/`: 서비스별 headless 명령, JSON 줄 판독, 도구 사용 감지(하나라도 있으면 계획 버림), 2분 제한, 오류 분류. 실측 중 Antigravity가 빈 enum 값을 거절해 계획 형식에서 뺐다.
+- 4단계 데몬과 화면(2026-11-28). `main.*`·`models.list`·`task.confirm`·`instruction.attempts`, 관제탑 생성 때 메인 확인. 화면의 메인 대화·제안 확인·대기열 수정과 전달 내역·답변의 완료 확인, CLI `models`·`ask`·`proposal`·`replies --confirm`. 서비스별 메인 지원 수준(`mainPlan`)을 `wmux providers`와 진단 화면에 보인다. `wmux queue`를 `--to` 없이 쓰면 실패하던 Phase 3 결함(대기열 조회가 세션을 꼭 요구)도 고쳤다.
+- 5단계 실제 CLI 실측(2026-11-28). 세 서비스의 계획(정확)과 적대적 입력(동작 0·도구 0), Claude 메인의 제품 경로(제안 → 확인 → 완료 조건 규칙 등록). 최종 모델 호출 7회(그 전 schema 수정 전후 시도 7회). [계획](evidence/phase4/main-planner-live-current.json), [제품 경로](evidence/phase4/main-product-live-current.json).
+- 결과와 실행 방법은 [Phase 4 실증 기록](evidence/phase4/RESULTS.md)에 있다.
+
+- [x] 관제탑 생성 시 서비스·모델 선택과 사용 가능한 모델 검증을 구현한다. 로그인되지 않은 서비스는 이유와 함께 비활성으로 표시한다. `wmux models`(로그인 상태 포함)와 `tower create`의 확인. 고르는 화면은 CLI이고, 관제탑 만들기 화면은 Phase 6 설정과 함께 정한다.
+- [x] 자연어를 대상·작업 실행·자료·조건이 있는 명령으로 변환한다. 3단계. 자료는 완료 후 규칙에서 데몬이 붙인다.
+- [x] 실제 등록 ID·오류를 받은 뒤 등록·실행 상태를 표시한다. 2·4단계. 메인의 말은 상태를 바꾸지 않는다.
+- [x] 현재 작업 완료와 마지막 답변 결합, 규칙 수정·취소와 전달 내역을 연결한다. 4단계(사용자 완료 확인 → 조건 충족과 자료 고정).
+- [x] 메인 AI 사용 불가 시 직접 조작과 기존 규칙 감시·전달을 유지한다. 메인 오류·로그아웃·사용 한도·실행 중 데몬 종료에서 직접 지시와 규칙이 그대로인 것을 검사했다.
+- [x] Phase 0에서 옮김(2026-11-28): 실제 등록 ID·사용자 위임·모호한 지시·모델 선택 UI와 적대적 도구 제한, 로그인/미로그인 전 조합, 조건부 규칙에 쓸 일반 업무 완료 근거, Claude cron 발화/복구. 앞의 여섯은 처리했고, 완료 근거는 사용자 확인으로 둔다. Claude cron 발화/복구는 실측하지 않아 DESIGN 15절의 남은 검증으로 옮겼다.
 
 기준 검증: 모호한 대상·없는 작업·상충한 조건·형식이 잘못된 계획·위조한 사용자 출처·중복 도구 요청을 다룬다. 모델이 보낸 성공 문장만으로 등록·전달 상태가 바뀌지 않아야 한다.
 
 종료 조건: 세 main provider 후보의 지원 수준을 표시하고, 사용자가 선택한 메인으로 조건부 지시를 등록할 수 있다. 메인 프로세스가 중단돼도 직접 관제와 등록된 규칙이 유지된다.
+
+Phase 4 종료 판정(2026-11-28). 기준 검증: 모호한 대상(되묻기·거절), 없는 작업, 상충한 조건(끝난 작업의 "응답 후"), 형식이 잘못된 계획(모르는 동작·빈 본문·시점·개수·크기), 위조한 사용자 출처(위임 없는 `main_plan`, 위임 달린 사용자 지시 거절), 중복 도구 요청(같은 동작 합치기, 도구 쓴 응답 버리기)을 자동 검사와 실측으로 다뤘다. 모델의 "등록했습니다"는 상태를 바꾸지 않는다(검사). 종료 조건: 세 main provider의 지원 수준을 `wmux providers`·진단 화면에 보이고, Claude 메인으로 조건부 지시를 제안·확인·등록했으며, 메인 오류·로그아웃·한도·종료 중에도 직접 관제와 규칙이 유지된다. 정한 기본 동작은 [DESIGN 12.6절](DESIGN.md#126-phase-4-기본-동작)에 모았다.
+
+Files: Git 기준 `0011c95`(A+C 변경 커밋)부터 2026-11-28 작업 트리까지 40개(추가 13, 수정 27). 전체 목록은 `git diff --name-status 0011c95 <Phase 4 종료 커밋>`으로 확인한다.
+
+```text
+M  cmd/wmux/control.go, main.go, send.go, main_test.go, launch_test.go
+M  docs/DESIGN.md, docs/IMPLEMENT.md, docs/MANUAL_TEST_CHECKLIST.md, docs/REQUIREMENTS.md
+M  internal/controller/dispatch.go, instructions.go, replies.go
+M  internal/daemon/daemon.go, handler.go
+M  internal/providers/providers.go, antigravity/adapter.go, claude/adapter.go, codex/adapter.go, codex/appserver.go, codex/login.go, codex/codex_test.go
+M  internal/tui/backend.go, format.go, render.go, tower.go, tower_test.go, picker_test.go
+A  cmd/wmux/                 2 (mainagent.go, mainagent_test.go)
+A  docs/evidence/phase4/     3 (RESULTS.md, main-planner-live-current.json, main-product-live-current.json)
+A  internal/controller/      2 (proposals.go, proposals_test.go)
+A  internal/daemon/          2 (main.go, main_test.go)
+A  internal/planner/         3 (planner.go, planner_test.go, live_test.go)
+A  internal/store/schema/    1 (0007_main_agent.sql)
+```
 
 ## Phase 5 — 공유 정책·자동 대화·일시정지와 복구 통합: 미착수
 
@@ -582,6 +619,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- Phase 4 종료(2026-11-28). 메인 에이전트(서비스·모델 선택과 확인, 도구 없는 headless 계획, 데몬 검증·제안·사용자 확인 뒤 한 번에 등록), 완료 확인과 대기열 수정·전달 내역을 넣었다. 세 서비스의 계획과 적대적 입력, Claude 메인의 제품 경로를 실측했다(최종 모델 호출 7회). 결과는 [Phase 4 실증 기록](evidence/phase4/RESULTS.md), 계약은 [DESIGN 10.2절](DESIGN.md#102-phase-4-메인-에이전트-계약), 기본 동작은 [DESIGN 12.6절](DESIGN.md#126-phase-4-기본-동작)에 있다. 다음은 Phase 5(공유 정책·자동 대화·일시정지와 복구 통합, Codex·Claude 관문 재판정)이며 진입은 사용자 결정에 따른다.
 - 사용자 결정 A+C(2026-11-28, `63d18f3` 푸시 뒤). `active-pane`이 없는 client의 이동을 3.8 공유 선택 규칙으로 바꿨다(위 Phase 3 진행 기록).
 - Phase 3 종료(2026-11-28). 관제탑 화면(`wmux ui`), 목록 레이어와 팝업(`wmux pick`·`popup`), 원래 pane 이동(Phase 0 후보의 Go 판, 3.5a·3.8 자체 서버 확인), 호출 키(`wmux keys`), 알림과 진단, 구조화 CLI(`send`·`queue`·`replies`·`sidebar`), Codex 사용 한도 판정을 넣었다. 같은 날 Codex 답변 단계를 다시 실행해 Phase 2 판정표의 미확인 칸을 채웠다. 결과는 [Phase 3 실증 기록](evidence/phase3/RESULTS.md), 화면 계약은 [DESIGN 11.2절](DESIGN.md#112-phase-3-화면-계약), 기본 동작은 [DESIGN 12.5절](DESIGN.md#125-phase-3-기본-동작)에 있다. 실제 터미널·사용자 tmux 확인은 Phase 8이다. 다음은 Phase 4(메인 에이전트와 자연어 예약)이며 진입은 사용자 결정에 따른다.
 - 사용자 결정(2026-11-28, Phase 2 뒤). 푸시(`02ad768..d679875`) 뒤 권장안대로 진행: 12.3·12.4절 기본 동작과 IC-17 수용, 전용 연결 방식은 만들지 않음(Phase 5 시작 때 Codex·Claude 재판정), Codex 답변 단계는 사용 한도가 풀린 뒤 재실행, Phase 3 진입.

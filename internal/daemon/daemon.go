@@ -33,6 +33,12 @@ type Daemon struct {
 	ClaudeRoot string
 	// SkipTmuxCheck skips the start-up tmux version check (tests that never touch tmux).
 	SkipTmuxCheck bool
+	// Planner asks the main agent (tests); nil runs the tower's main CLI.
+	Planner    PlanFunc
+	main       mainState
+	mainWG     sync.WaitGroup
+	mainCtx    context.Context
+	mainCancel context.CancelFunc
 	// Notices delivers notices (tests); nil uses the tower's tmux clients and settings.json.
 	Notices  Notifier
 	notified int64
@@ -102,6 +108,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 	if d.recovery, err = d.svc.Recover(ctx, d.Adapters); err != nil {
 		return fmt.Errorf("recover: %w", err)
 	}
+	d.mainCtx, d.mainCancel = context.WithCancel(context.Background())
+	defer d.mainCancel()
 	h := &handler{d: d}
 	if err := h.recoverLaunches(ctx); err != nil {
 		return fmt.Errorf("recover launches: %w", err)
@@ -120,8 +128,11 @@ func (d *Daemon) Run(ctx context.Context) error {
 	}
 	ticker := time.NewTicker(d.Interval)
 	defer ticker.Stop()
-	// stop closes the socket before the database closes, so no request is served by a stopped daemon.
+	// stop ends main agent runs and closes the socket before the database closes, so no request is served and no
+	// answer is written by a stopped daemon.
 	stop := func(err error) error {
+		d.mainCancel()
+		d.mainWG.Wait()
 		server.Close()
 		<-serveErr
 		return err
@@ -131,6 +142,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return stop(nil)
 		case err := <-serveErr:
+			d.mainCancel()
+			d.mainWG.Wait()
 			server.Close()
 			return err
 		case <-ticker.C:
@@ -176,7 +189,7 @@ func coded(err error) error {
 		{controller.ErrRevisionConflict, "revision_conflict"}, {controller.ErrAlreadyHanded, "already_handed"},
 		{controller.ErrInvalid, "invalid"}, {controller.ErrAliasInUse, "alias_in_use"},
 		{controller.ErrTransition, "transition"}, {controller.ErrCompletionEvidence, "completion_evidence"},
-		{tmux.ErrPaneGone, "pane_gone"}, {tmux.ErrServerChanged, "server_changed"},
+		{tmux.ErrPaneGone, "pane_gone"}, {tmux.ErrServerChanged, "server_changed"}, {controller.ErrProposalChanged, "proposal_changed"},
 	} {
 		if errors.Is(err, pair.target) {
 			return codedError{code: pair.code, err: err}

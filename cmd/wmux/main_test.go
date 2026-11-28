@@ -32,8 +32,13 @@ func TestTowerCommandsGoThroughTheDaemon(t *testing.T) {
 	go func() { done <- d.Run(ctx) }()
 	defer func() { cancel(); <-done }()
 	<-d.Ready()
-	if err := run([]string{"tower", "create", "로그인 기능", "--main-provider", "codex"}, &out); err != nil {
+	// The main's model is checked since Phase 4: Claude Code has documented aliases and needs no adapter here; a
+	// Codex main needs the Codex adapter that `wmux daemon run` connects.
+	if err := run([]string{"tower", "create", "로그인 기능", "--main-provider", "claude"}, &out); err != nil {
 		t.Fatal(err)
+	}
+	if err := run([]string{"tower", "create", "다른 탑", "--main-provider", "codex"}, &out); err == nil {
+		t.Fatal("a Codex main without the Codex adapter was accepted")
 	}
 	if !strings.Contains(out.String(), "로그인 기능") {
 		t.Fatalf("create output %q", out.String())

@@ -61,6 +61,8 @@ func fakeServer(queueFile string) {
 			reply["result"] = map[string]any{"queuedSubmission": item}
 		case "thread/queue/list":
 			reply["result"] = map[string]any{"data": items, "nextCursor": nil}
+		case "model/list":
+			reply["result"] = map[string]any{"data": []any{map[string]any{"id": "gpt-6.1-sol"}, map[string]any{"id": "gpt-6.1-sol-mini"}}}
 		case "account/rateLimits/read":
 			limited := os.Getenv("WMUX_FAKE_LIMITED") == "1"
 			used := 40
@@ -294,5 +296,13 @@ func TestUsageLimitIsReadFromTheAccountAnswer(t *testing.T) {
 	u, err := ReadUsage(ctx, app)
 	if err != nil || u.Allowed || u.ResetsAt.Unix() != 1795864896 || !strings.Contains(UsageDetail(u), "에 풀림") {
 		t.Fatalf("limited: %+v %v", u, err)
+	}
+}
+
+func TestModelsComeFromTheAccountList(t *testing.T) {
+	w := newWorld(t)
+	ids, err := w.adapter.Models(context.Background())
+	if err != nil || len(ids) != 2 || ids[0] != "gpt-6.1-sol" {
+		t.Fatalf("models %v %v", ids, err)
 	}
 }

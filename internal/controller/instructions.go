@@ -58,6 +58,8 @@ type InstructionRequest struct {
 	// MaterialReplyID is a reply the user picked to relay with an immediate instruction (user_relay only).
 	MaterialReplyID string
 	Body            string
+	// DelegationID is the confirmed proposal a main_plan instruction comes from (required for main_plan).
+	DelegationID string
 }
 
 // Instruction is the stored state of one registered instruction.
@@ -79,13 +81,30 @@ type Instruction struct {
 // on another task waits for the condition; if the task already completed, its completion reply is fixed as the
 // material now.
 func (s *Service) Register(ctx context.Context, controllerID string, r InstructionRequest) (string, error) {
-	id := s.newID("ins")
+	var id string
 	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		id, err = s.registerTx(tx, controllerID, r)
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+// registerTx stores one instruction inside the caller's transaction.
+func (s *Service) registerTx(tx *sql.Tx, controllerID string, r InstructionRequest) (string, error) {
+	id := s.newID("ins")
+	err := func() error {
 		if err := requireActive(tx, controllerID, r.Target); err != nil {
 			return err
 		}
 		if err := checkOrigin(tx, controllerID, r.Origin); err != nil {
 			return err
+		}
+		if (r.Origin == OriginMainPlan) != (r.DelegationID != "") {
+			return fmt.Errorf("%w: a main plan instruction needs the user's confirmed proposal, and only it carries one", ErrPolicy)
 		}
 		state, material := "registered", ""
 		if r.MaterialReplyID != "" && (r.Origin != OriginUserRelay || r.Condition != Immediate) {
@@ -137,14 +156,15 @@ func (s *Service) Register(ctx context.Context, controllerID string, r Instructi
 		}
 		now := s.stamp()
 		if _, err := tx.Exec(`INSERT INTO instructions (instruction_id, controller_id, origin, target_session_id, target_epoch, condition_kind,
-source_task_run_id, material_reply_id, body, queue_position, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+source_task_run_id, material_reply_id, body, queue_position, state, created_at, updated_at, delegation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			id, controllerID, r.Origin, r.Target.SessionID, r.Target.Epoch, r.Condition, nullable(r.SourceTaskRunID), nullable(material),
-			r.Body, position, state, now, now); err != nil {
+			r.Body, position, state, now, now, nullable(r.DelegationID)); err != nil {
 			return err
 		}
 		return s.event(tx, controllerID, "instruction.registered", id, map[string]any{"instruction_id": id, "origin": r.Origin,
-			"target": r.Target, "condition": r.Condition, "source_task_run_id": r.SourceTaskRunID, "state": state, "position": position})
-	})
+			"target": r.Target, "condition": r.Condition, "source_task_run_id": r.SourceTaskRunID, "state": state, "position": position,
+			"delegation_id": r.DelegationID})
+	}()
 	if err != nil {
 		return "", err
 	}
@@ -283,19 +303,21 @@ func (s *Service) Edit(ctx context.Context, controllerID, id string, revision in
 
 // Cancel withdraws an instruction that has not been handed to the provider.
 func (s *Service) Cancel(ctx context.Context, controllerID, id string, revision int) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		in, err := loadInstruction(tx, controllerID, id)
-		if err != nil {
-			return err
-		}
-		if err := requireEditable(in, revision); err != nil {
-			return err
-		}
-		if _, err := tx.Exec("UPDATE instructions SET state = 'cancelled', updated_at = ? WHERE instruction_id = ?", s.stamp(), id); err != nil {
-			return err
-		}
-		return s.event(tx, controllerID, "instruction.cancelled", id, map[string]any{"instruction_id": id, "revision": in.Revision})
-	})
+	return s.tx(ctx, func(tx *sql.Tx) error { return s.cancelTx(tx, controllerID, id, revision) })
+}
+
+func (s *Service) cancelTx(tx *sql.Tx, controllerID, id string, revision int) error {
+	in, err := loadInstruction(tx, controllerID, id)
+	if err != nil {
+		return err
+	}
+	if err := requireEditable(in, revision); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("UPDATE instructions SET state = 'cancelled', updated_at = ? WHERE instruction_id = ?", s.stamp(), id); err != nil {
+		return err
+	}
+	return s.event(tx, controllerID, "instruction.cancelled", id, map[string]any{"instruction_id": id, "revision": in.Revision})
 }
 
 // Move places a pending instruction at index among the pending instructions of the same target (0 is first).
@@ -356,10 +378,17 @@ AND state IN ('registered', 'waiting_condition', 'waiting_target', 'not_sent') O
 func (s *Service) Queue(ctx context.Context, controllerID, sessionID string) ([]Instruction, error) {
 	var list []Instruction
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		if err := sessionScope(tx, controllerID, sessionID); err != nil {
+		query, arg := `SELECT instruction_id FROM instructions WHERE target_session_id = ? ORDER BY queue_position, created_at, instruction_id`, sessionID
+		if sessionID == "" {
+			// The whole tower: every session's queue, session by session.
+			if err := requireController(tx, controllerID); err != nil {
+				return err
+			}
+			query, arg = `SELECT instruction_id FROM instructions WHERE controller_id = ? ORDER BY target_session_id, queue_position, created_at, instruction_id`, controllerID
+		} else if err := sessionScope(tx, controllerID, sessionID); err != nil {
 			return err
 		}
-		rows, err := tx.Query(`SELECT instruction_id FROM instructions WHERE target_session_id = ? ORDER BY queue_position, created_at, instruction_id`, sessionID)
+		rows, err := tx.Query(query, arg)
 		if err != nil {
 			return err
 		}

@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "observed_on": "2026-11-28",
+  "main": "claude (Claude Code 2.1.326, --model sonnet)",
+  "model_prompts": 1,
+  "path": "daemon + real planner: wmux ask -> main.ask -> headless Claude -> plan -> daemon check -> proposal (nothing registered) -> wmux proposal confirm -> one transaction registers a main_plan rule with the proposal as delegation -> queue shows it waiting for A's completion",
+  "cli_output": [
+    "메인: A의 작업이 완료되면 B에게 \"A의 결과를 보고 테스트를 작성해 줘\"를 전달하도록 계획했습니다. 확인해 주세요.",
+    "제안 prp_7eb54a4bf4719f90611048b2 (proposed):",
+    "  1. B에 보내기 (after_task_completion · 기준 A): A의 결과를 보고 테스트를 작성해 줘",
+    "등록: wmux proposal confirm --tower ctl_<id> prp_7eb54a4bf4719f90611048b2 · 취소: wmux proposal reject --tower ctl_<id> prp_7eb54a4bf4719f90611048b2"
+  ],
+  "source_sha256": {
+    "cmd/wmux/mainagent_test.go": "eb449804bf2c96eacdfbed56b28adc72e460af02942026d83c1f959485ca1d02",
+    "internal/daemon/main.go": "923f8abf8a7e0e9ed8056b22af1c14fe50b51ead591f9bb9a7c4524259d9a642",
+    "internal/controller/proposals.go": "963677e2f37b2cc02e751835e820fe017227609a2a2a7909ba8aa90272eedb8a"
+  },
+  "command": "WMUX_LIVE_MAIN=1 go test -run TestLiveMainThroughTheProduct ./cmd/wmux"
+}

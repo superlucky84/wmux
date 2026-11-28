@@ -225,6 +225,20 @@ func (n eventNames) describe(e controller.Event) string {
 		}
 	case "dispatch.resolved":
 		line = instruction() + " 사용자 정리: " + b.Resolution
+	case "main.message":
+		var m struct {
+			Role string `json:"role"`
+			Text string `json:"text"`
+		}
+		json.Unmarshal(e.Body, &m)
+		who := map[string]string{"user": "나", "main": "메인", "system": "알림"}[m.Role]
+		line = who + " · " + strings.TrimSpace(m.Text)
+	case "main.proposed":
+		line = "메인 제안 " + e.Subject + " · 확인을 기다립니다 (F9)"
+	case "main.confirmed":
+		line = "제안 " + e.Subject + " 등록"
+	case "main.rejected":
+		line = "제안 " + e.Subject + " 취소"
 	case "launch.requested":
 		line = "새 세션 실행 요청 " + b.Alias
 	case "launch.spawned", "launch.bound", "launch.failed":

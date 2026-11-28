@@ -258,6 +258,9 @@ func TestStructuredCommandsWorkWithoutTheMainAgent(t *testing.T) {
 	if err != nil || !strings.Contains(out, "registered") || !strings.Contains(out, "테스트를 작성해줘") {
 		t.Fatalf("queue: %v %s", err, out)
 	}
+	if all, err := w.cli("queue", "--tower", w.tower); err != nil || all != out {
+		t.Fatalf("whole tower queue: %v %s", err, all)
+	}
 	out, err = w.cli("replies", "--tower", w.tower, "--to", "A")
 	if err != nil || !strings.Contains(out, "저장된 답변이 없습니다") {
 		t.Fatalf("replies: %v %s", err, out)

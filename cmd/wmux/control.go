@@ -194,7 +194,7 @@ func runProviders(args []string, out io.Writer) error {
 	for _, p := range list {
 		fmt.Fprintf(out, "%s  로그인: %s\n", p.Provider, p.Login)
 		for _, capability := range []providers.Capability{providers.CapBind, providers.CapObserve, providers.CapSubmit, providers.CapReceiptLookup,
-			providers.CapInterrupt, providers.CapResume, providers.CapRestart} {
+			providers.CapInterrupt, providers.CapResume, providers.CapRestart, providers.CapMainPlan} {
 			support, ok := p.Capabilities[capability]
 			if !ok {
 				support = providers.Support{Level: providers.Unknown}

@@ -133,7 +133,71 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		if err := decode(params, &p); err != nil {
 			return nil, err
 		}
+		if err := h.d.checkMain(ctx, p.MainProvider, p.MainModel); err != nil {
+			return nil, err
+		}
 		return svc.CreateController(ctx, p)
+	case "models.list":
+		var p struct {
+			Provider string `json:"provider"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return h.d.models(ctx, p.Provider)
+	case "main.ask", "main.confirm", "main.reject", "main.history", "main.proposal":
+		var p struct {
+			towerParams
+			Text       string `json:"text"`
+			ProposalID string `json:"proposal_id"`
+			Limit      int    `json:"limit"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		switch method {
+		case "main.ask":
+			return h.ask(ctx, p.ControllerID, p.Text)
+		case "main.confirm":
+			ids, err := h.confirm(ctx, p.ControllerID, p.ProposalID)
+			return map[string]any{"instructions": ids}, err
+		case "main.reject":
+			if err := svc.RejectProposal(ctx, p.ControllerID, p.ProposalID, "user declined"); err != nil {
+				return nil, err
+			}
+			_, err := svc.AddMainMessage(ctx, p.ControllerID, "system", "제안을 취소했습니다.", p.ProposalID)
+			return struct{}{}, err
+		case "main.proposal":
+			return svc.ProposalOf(ctx, p.ControllerID, p.ProposalID)
+		default:
+			messages, err := svc.MainHistory(ctx, p.ControllerID, p.Limit)
+			if err != nil {
+				return nil, err
+			}
+			h.d.main.mu.Lock()
+			busy := h.d.main.busy[p.ControllerID]
+			h.d.main.mu.Unlock()
+			return map[string]any{"messages": messages, "busy": busy}, nil
+		}
+	case "task.confirm":
+		var p struct {
+			towerParams
+			TaskRunID string `json:"task_run_id"`
+			ReplyID   string `json:"reply_id"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return struct{}{}, svc.Complete(ctx, p.ControllerID, p.TaskRunID, controller.Completion{Basis: controller.BasisUserConfirmation, ReplyID: p.ReplyID})
+	case "instruction.attempts":
+		var p struct {
+			towerParams
+			InstructionID string `json:"instruction_id"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return svc.Attempts(ctx, p.ControllerID, p.InstructionID)
 	case "tower.list":
 		return svc.Towers(ctx)
 	case "automation.pause", "automation.resume":

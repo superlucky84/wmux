@@ -46,15 +46,16 @@ type DispatchReport struct {
 }
 
 type candidate struct {
-	instructionID, controllerID, sessionID, provider, body, material, nativeID, origin, condition string
-	epoch, revision                                                                               int
+	instructionID, controllerID, sessionID, provider, body, material, nativeID, origin, condition, delegation string
+	epoch, revision                                                                                           int
 }
 
 // directOnly reports whether a limited delivery path may carry this instruction: only what the user sends right now
-// (a direct instruction, or a reply the user picked to relay). Conditional, rule, plan and autonomous deliveries need
-// a verified path (DESIGN 5.10).
+// (a direct instruction, a reply the user picked to relay, or an immediate step of a main plan the user confirmed).
+// Conditional, rule and autonomous deliveries need a verified path (DESIGN 5.10, 10.2).
 func (c candidate) directOnly() bool {
-	return (c.origin == "user_direct" || c.origin == "user_relay") && c.condition == "immediate"
+	userNow := c.origin == "user_direct" || c.origin == "user_relay" || (c.origin == "main_plan" && c.delegation != "")
+	return userNow && c.condition == "immediate"
 }
 
 var errNotReady = errors.New("not ready")
@@ -183,10 +184,10 @@ WHERE i.target_session_id = ? AND a.state = 'accepted'`, ref.SessionID).Scan(&la
 func nextInstruction(tx *sql.Tx, ref SessionRef) (candidate, bool, error) {
 	c := candidate{sessionID: ref.SessionID, epoch: ref.Epoch}
 	var material sql.NullString
-	err := tx.QueryRow(`SELECT i.instruction_id, i.revision, i.body, r.content, i.origin, i.condition_kind FROM instructions i
+	err := tx.QueryRow(`SELECT i.instruction_id, i.revision, i.body, r.content, i.origin, i.condition_kind, coalesce(i.delegation_id, '') FROM instructions i
 LEFT JOIN reply_snapshots r ON r.reply_id = i.material_reply_id
 WHERE i.target_session_id = ? AND i.target_epoch = ? AND i.state = 'registered' ORDER BY i.queue_position, i.created_at, i.instruction_id LIMIT 1`,
-		ref.SessionID, ref.Epoch).Scan(&c.instructionID, &c.revision, &c.body, &material, &c.origin, &c.condition)
+		ref.SessionID, ref.Epoch).Scan(&c.instructionID, &c.revision, &c.body, &material, &c.origin, &c.condition, &c.delegation)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, false, nil
 	}

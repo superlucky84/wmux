@@ -63,8 +63,32 @@ type (
 		list []providerStatus
 		err  error
 	}
-	tickMsg time.Time
+	tickMsg     time.Time
+	proposalMsg struct {
+		proposal controller.Proposal
+		err      error
+	}
+	attemptsMsg struct {
+		instructionID string
+		list          []controller.AttemptRecord
+	}
 )
+
+func loadProposal(b Backend, tower, id string) tea.Cmd {
+	return func() tea.Msg {
+		var p controller.Proposal
+		err := call(b, 10*time.Second, "main.proposal", map[string]any{"controller_id": tower, "proposal_id": id}, &p)
+		return proposalMsg{p, err}
+	}
+}
+
+func loadAttempts(b Backend, tower, id string) tea.Cmd {
+	return func() tea.Msg {
+		var list []controller.AttemptRecord
+		call(b, 10*time.Second, "instruction.attempts", map[string]any{"controller_id": tower, "instruction_id": id}, &list)
+		return attemptsMsg{id, list}
+	}
+}
 
 // providerStatus mirrors daemon.ProviderStatus without importing the daemon.
 type providerStatus struct {

@@ -61,6 +61,14 @@ func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) 
 		result = map[string]string{"sa": "srv|%5", "sb": "srv|%7"}
 	case "instruction.direct", "instruction.rule", "instruction.relay":
 		result = map[string]any{"instruction_id": "ins-9"}
+	case "main.proposal":
+		result = controller.Proposal{ID: fmt.Sprint(p["proposal_id"]), ControllerID: "c1", State: "proposed", Actions: []controller.ResolvedAction{
+			{Type: "send", TargetAlias: "B", Target: controller.SessionRef{SessionID: "sb", Epoch: 1}, Body: "A 결과로 테스트를 작성해 줘",
+				Condition: "after_task_completion", SourceAlias: "A", SourceTask: "task-1"}}}
+	case "main.confirm":
+		result = map[string]any{"instructions": []string{"ins-10"}}
+	case "instruction.attempts":
+		result = []controller.AttemptRecord{{AttemptID: "att-1", State: "delivery_unknown", Reason: "no receipt", StartedAt: time.Now().Format(time.RFC3339Nano)}}
 	}
 	encoded, _ := json.Marshal(result)
 	if out != nil {
@@ -84,7 +92,7 @@ func (f *fakeBackend) called(method string) []fakeCall {
 }
 
 func towerSnapshot(epochA int) controller.Snapshot {
-	return controller.Snapshot{Seq: 5, Towers: []controller.TowerSummary{{Controller: controller.Controller{ID: "c1", Name: "로그인 기능", MainProvider: "codex"},
+	return controller.Snapshot{Seq: 5, Towers: []controller.TowerSummary{{Controller: controller.Controller{ID: "c1", Name: "로그인 기능"},
 		Sessions: []controller.SessionSummary{
 			{SessionID: "sa", Alias: "A", Provider: "claude", Epoch: epochA, Activity: controller.ActivityIdle},
 			{SessionID: "sb", Alias: "B", Provider: "codex", Epoch: 1, Activity: "waiting_permission", Attention: 1},
@@ -158,7 +166,7 @@ func letter(m *Tower, r rune) { run(m, tea.KeyPressMsg{Code: r, Text: string(r)}
 func TestTowerShowsSessionsStateAndTarget(t *testing.T) {
 	m, _ := newTestTower(t, 130, 34)
 	screen := ansi.Strip(m.Render())
-	for _, want := range []string{"로그인 기능", "메인 Codex", "공유 OFF", "자동화 실행", "A  Claude", "B  Codex", "권한 대기", "주의 1",
+	for _, want := range []string{"로그인 기능", "메인 없음", "공유 OFF", "자동화 실행", "A  Claude", "B  Codex", "권한 대기", "주의 1",
 		"대상 A (Claude)", "시점 지금", "관제탑을 만들었습니다"} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("screen lacks %q:\n%s", want, screen)
@@ -415,5 +423,107 @@ func TestDraftKeepsItsCursor(t *testing.T) {
 	run(again, draftMsg{text: "첫 줄\n둘째 줄 끝", cursor: 6, found: true}) // after "첫 줄\n둘"
 	if again.input.Line() != 1 || again.input.Column() != 2 || !again.restored {
 		t.Fatalf("restored at line %d column %d", again.input.Line(), again.input.Column())
+	}
+}
+
+func withMain(f *fakeBackend) {
+	f.snap.Towers[0].MainProvider, f.snap.Towers[0].MainModel = "claude", "sonnet"
+}
+
+func TestPlainTextGoesToTheMainAndAProposalNeedsConfirmation(t *testing.T) {
+	m, f := newTestTower(t, 130, 40)
+	withMain(f)
+	run(m, loadSnapshot(f)())
+	typeText(m, "A가 끝나면 B에게 테스트 써 달라고 해")
+	key(m, tea.KeyF5)
+	asks := f.called("main.ask")
+	if len(asks) != 1 || asks[0].params["text"] != "A가 끝나면 B에게 테스트 써 달라고 해" || len(f.called("instruction.direct")) != 0 {
+		t.Fatalf("main.ask %+v", asks)
+	}
+	if !strings.Contains(ansi.Strip(m.Render()), "메인이 답하는 중") {
+		t.Fatal("waiting for the main not shown")
+	}
+	now := time.Now().Format(time.RFC3339Nano)
+	run(m, eventMsg{controller.Event{Seq: 20, ControllerID: "c1", Kind: "main.message", CreatedAt: now,
+		Body: json.RawMessage(`{"role":"main","text":"B에게 보낼게요","proposal_id":"prp-1"}`)}})
+	screen := ansi.Strip(m.Render())
+	for _, want := range []string{"메인 제안", "B에 보내기", "A의 현재 작업 완료 후", "A 결과로 테스트를 작성해 줘", "아무것도 등록하지 않습니다"} {
+		if !strings.Contains(screen, want) {
+			t.Fatalf("proposal lacks %q:\n%s", want, screen)
+		}
+	}
+	if len(f.called("main.confirm")) != 0 {
+		t.Fatal("registered before confirmation")
+	}
+	letter(m, 'n') // later
+	key(m, tea.KeyF9)
+	key(m, tea.KeyEnter)
+	if c := f.called("main.confirm"); len(c) != 1 || c[0].params["proposal_id"] != "prp-1" {
+		t.Fatalf("confirm %+v", c)
+	}
+	if !strings.Contains(strings.Join(m.entries, "\n"), "메인 · B에게 보낼게요") {
+		t.Fatal("the main's words are not in the history")
+	}
+	typeText(m, "!A 직접은 그대로")
+	key(m, tea.KeyF5)
+	if len(f.called("instruction.direct")) != 1 {
+		t.Fatal("!alias does not go directly with a main")
+	}
+}
+
+func TestRejectingAProposalAndConfirmingCompletion(t *testing.T) {
+	m, f := newTestTower(t, 130, 40)
+	withMain(f)
+	run(m, loadSnapshot(f)())
+	run(m, loadProposal(f, "c1", "prp-2")())
+	key(m, tea.KeyEscape)
+	if r := f.called("main.reject"); len(r) != 1 || r[0].params["proposal_id"] != "prp-2" {
+		t.Fatalf("reject %+v", r)
+	}
+	f.replies["sa"] = []controller.ReplyRecord{{ReplyID: "r1", TaskRunID: "task-1", TaskState: controller.TaskCompletionPending, Content: "끝",
+		CapturedAt: time.Now().Format(time.RFC3339Nano)}, {ReplyID: "r0", TaskRunID: "task-0", TaskState: controller.TaskCompleted, Content: "예전"}}
+	run(m, loadReplies(f, "c1", "sa")())
+	key(m, tea.KeyTab)
+	key(m, tea.KeyTab)
+	letter(m, 'y')
+	if c := f.called("task.confirm"); len(c) != 1 || c[0].params["task_run_id"] != "task-1" || c[0].params["reply_id"] != "r1" {
+		t.Fatalf("task.confirm %+v", c)
+	}
+	key(m, tea.KeyDown)
+	letter(m, 'y')
+	if len(f.called("task.confirm")) != 1 || !m.noticeErr {
+		t.Fatal("a completed task was confirmed again")
+	}
+}
+
+func TestQueueEditsAPendingInstructionAndShowsItsDeliveries(t *testing.T) {
+	m, f := newTestTower(t, 130, 40)
+	f.snap.Instructions = append(f.snap.Instructions, controller.Instruction{ID: "ins-2", ControllerID: "c1", Origin: controller.OriginUserDirect,
+		Target: controller.SessionRef{SessionID: "sb", Epoch: 1}, Condition: controller.Immediate, Body: "고칠 지시", Revision: 3, State: "registered"})
+	run(m, loadSnapshot(f)())
+	key(m, tea.KeyTab)
+	key(m, tea.KeyDown) // B
+	key(m, tea.KeyTab)
+	key(m, tea.KeyF2) // queue
+	key(m, tea.KeyDown)
+	key(m, tea.KeyUp)
+	if !strings.Contains(ansi.Strip(m.Render()), "전달 내역") || !strings.Contains(ansi.Strip(m.Render()), "결과 불명 · ") {
+		t.Fatalf("attempts not shown:\n%s", ansi.Strip(m.Render()))
+	}
+	letter(m, 'e') // the unknown one cannot be edited
+	if m.editing != nil || !m.noticeErr {
+		t.Fatal("an unknown delivery became editable")
+	}
+	key(m, tea.KeyDown)
+	letter(m, 'e')
+	if m.editing == nil || m.input.Value() != "고칠 지시" {
+		t.Fatalf("edit not started: %q", m.input.Value())
+	}
+	run(m, tea.KeyPressMsg{Code: tea.KeyEnd})
+	typeText(m, " (보강)")
+	key(m, tea.KeyF5)
+	c := f.called("instruction.edit")
+	if len(c) != 1 || c[0].params["body"] != "고칠 지시 (보강)" || c[0].params["revision"] != float64(3) || len(f.called("main.ask")) != 0 {
+		t.Fatalf("edit %+v", c)
 	}
 }

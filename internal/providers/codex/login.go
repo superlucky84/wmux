@@ -105,3 +105,26 @@ func (a *Adapter) Login(ctx context.Context) (providers.LoginState, string) {
 }
 
 func errorsIs(err, target error) bool { return errors.Is(err, target) }
+
+// Models lists the models the account can use, from the owned app-server (no model call).
+func (a *Adapter) Models(ctx context.Context) ([]string, error) {
+	app, err := a.server(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var answer struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := app.Call(ctx, "model/list", map[string]any{"limit": 100, "includeHidden": false}, &answer); err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, m := range answer.Data {
+		if m.ID != "" && len(m.ID) <= 200 && !strings.ContainsAny(m.ID, "\r\n\t") {
+			ids = append(ids, m.ID)
+		}
+	}
+	return ids, nil
+}

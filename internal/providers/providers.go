@@ -28,6 +28,8 @@ const (
 	CapRestart       Capability = "restart"
 	CapListModels    Capability = "listModels"
 	CapReceiptLookup Capability = "receiptLookup"
+	// CapMainPlan is running as a tower's main agent: one headless call, tools off, a structured plan back.
+	CapMainPlan Capability = "mainPlan"
 )
 
 // Support is the evidence behind a capability level.

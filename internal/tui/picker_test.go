@@ -82,7 +82,7 @@ func ptext(p *Picker, text string) {
 func TestPickerListsTowersThenSessionsAndSearchesWithSlash(t *testing.T) {
 	p, _, _, _ := newTestPicker(t)
 	screen := ansi.Strip(p.Render())
-	for _, want := range []string{"▾ 로그인 기능", "메인 Codex / 모델 불명", "2 세션 · 주의 1", "A  Claude  대기", "B  Codex  권한 대기", "▾ 기술 조사"} {
+	for _, want := range []string{"▾ 로그인 기능", "메인 없음", "2 세션 · 주의 1", "A  Claude  대기", "B  Codex  권한 대기", "▾ 기술 조사"} {
 		if !strings.Contains(screen, want) {
 			t.Fatalf("list lacks %q:\n%s", want, screen)
 		}

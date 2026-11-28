@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 	"strings"
 	"time"
@@ -35,8 +36,9 @@ const (
 	overlayNone overlayKind = iota
 	overlayHelp
 	overlayDiagnostics
-	overlayRelay // confirm a relay: source, full content, note
-	overlayList  // towers and their sessions, to switch the tower or the chosen session
+	overlayRelay    // confirm a relay: source, full content, note
+	overlayList     // towers and their sessions, to switch the tower or the chosen session
+	overlayProposal // a main plan waiting for the user's confirmation
 )
 
 // relayState is a reply the user picked to relay, and where it goes.
@@ -91,7 +93,14 @@ type Tower struct {
 	tab         int // narrow screens: 0 기록, 1 세션, 2 상세
 	quitting    bool
 	listCursor  int
+	proposal    *controller.Proposal // the latest proposal still waiting
+	mainBusy    bool
+	editing     *controller.Instruction // the queue item whose body is in the input
+	attempts    []controller.AttemptRecord
+	attemptsFor string
 }
+
+func (t *Tower) hasMain() bool { return t.tower.MainProvider != "" }
 
 type listRow struct {
 	towerID, sessionID, label string
@@ -266,8 +275,27 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.event.ControllerID == t.towerID {
 			t.names.learn(msg.event)
 			t.appendEntry(t.names.describe(msg.event))
-			if msg.event.Kind == "task.response_ready" && t.detail == detailReplies {
-				cmds = append(cmds, loadReplies(t.backend, t.towerID, t.selected))
+			switch msg.event.Kind {
+			case "task.response_ready", "task.completed":
+				if t.detail == detailReplies {
+					cmds = append(cmds, loadReplies(t.backend, t.towerID, t.selected))
+				}
+			case "main.message":
+				var m controller.MainMessage
+				json.Unmarshal(msg.event.Body, &m)
+				if m.Role != "user" {
+					t.mainBusy = false
+				}
+				if m.Role == "main" && m.ProposalID != "" {
+					cmds = append(cmds, loadProposal(t.backend, t.towerID, m.ProposalID))
+				}
+			case "main.confirmed", "main.rejected":
+				if t.proposal != nil && t.proposal.ID == msg.event.Subject {
+					t.proposal = nil
+					if t.overlay == overlayProposal {
+						t.overlay = overlayNone
+					}
+				}
 			}
 		}
 		return t, tea.Batch(cmds...)
@@ -302,6 +330,18 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			t.restored = true
 			t.draftSaved = msg.text
 		}
+		return t, nil
+	case proposalMsg:
+		if msg.err == nil && msg.proposal.State == "proposed" {
+			p := msg.proposal
+			t.proposal = &p
+			if t.overlay == overlayNone {
+				t.overlay = overlayProposal
+			}
+		}
+		return t, nil
+	case attemptsMsg:
+		t.attempts, t.attemptsFor = msg.list, msg.instructionID
 		return t, nil
 	case diagMsg:
 		t.diag, t.diagErr = msg.list, ""
@@ -407,6 +447,24 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 			}
 		}
 		return nil, true
+	case overlayProposal:
+		p := t.proposal
+		switch s {
+		case "enter":
+			t.overlay = overlayNone
+			if p != nil {
+				return request(t.backend, "main.confirm", map[string]any{"controller_id": t.towerID, "proposal_id": p.ID}, "제안을 등록했습니다", false), true
+			}
+		case "esc", "x":
+			t.overlay = overlayNone
+			if p != nil {
+				return request(t.backend, "main.reject", map[string]any{"controller_id": t.towerID, "proposal_id": p.ID}, "제안을 취소했습니다", false), true
+			}
+		case "n", "f9":
+			t.overlay = overlayNone
+			t.setNotice("제안은 그대로 둡니다. F9로 다시 열 수 있습니다.", false)
+		}
+		return nil, true
 	case overlayRelay:
 		switch s {
 		case "enter":
@@ -424,6 +482,13 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	case "f8":
 		t.overlay, t.diag, t.diagErr = overlayDiagnostics, nil, ""
 		return loadDiagnostics(t.backend), true
+	case "f9":
+		if t.proposal != nil {
+			t.overlay = overlayProposal
+		} else {
+			t.setNotice("확인을 기다리는 메인 제안이 없습니다.", false)
+		}
+		return nil, true
 	case "f3":
 		t.overlay, t.listCursor = overlayList, 0
 		for i, r := range t.listRows() {
@@ -466,6 +531,12 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		if t.relay != nil {
 			t.relay = nil
 			t.setNotice("중계를 취소했습니다.", false)
+			return nil, true
+		}
+		if t.editing != nil {
+			t.editing = nil
+			t.input.Reset()
+			t.setNotice("수정을 취소했습니다.", false)
 			return nil, true
 		}
 	}
@@ -538,6 +609,15 @@ func (t *Tower) detailKey(s string) tea.Cmd {
 			}
 		case "r":
 			return loadReplies(t.backend, t.towerID, t.selected)
+		case "y":
+			if r, ok := t.currentReply(); ok {
+				if r.TaskState != controller.TaskCompletionPending {
+					t.setNotice("완료 확인은 응답이 끝나 확인을 기다리는 작업에만 합니다(지금: "+taskStateLabel(r.TaskState)+").", true)
+					return nil
+				}
+				return request(t.backend, "task.confirm", map[string]any{"controller_id": t.towerID, "task_run_id": r.TaskRunID, "reply_id": r.ReplyID},
+					"이 답변으로 작업 완료를 확인했습니다", false)
+			}
 		}
 	case detailQueue:
 		list := t.instructions()
@@ -552,7 +632,22 @@ func (t *Tower) detailKey(s string) tea.Cmd {
 		}
 		in := list[t.queueCursor]
 		ref := map[string]any{"controller_id": t.towerID, "instruction_id": in.ID, "revision": in.Revision}
+		var load tea.Cmd
+		if t.attemptsFor != in.ID {
+			load = loadAttempts(t.backend, t.towerID, in.ID)
+		}
 		switch s {
+		case "e":
+			if in.State != "registered" && in.State != "waiting_condition" && in.State != "waiting_target" {
+				t.setNotice("이미 전송했거나 끝난 지시는 고칠 수 없습니다("+instructionStateLabel(in.State)+").", true)
+				return load
+			}
+			edit := in
+			t.editing = &edit
+			t.input.SetValue(in.Body)
+			t.focus = focusInput
+			t.setNotice("지시 "+in.ID+"를 고칩니다. F5로 저장, Esc로 취소", false)
+			return tea.Batch(load, t.input.Focus())
 		case "x":
 			return request(t.backend, "instruction.cancel", ref, "지시를 취소했습니다", false)
 		case "t":
@@ -572,6 +667,10 @@ func (t *Tower) detailKey(s string) tea.Cmd {
 			return request(t.backend, "instruction.move", map[string]any{"controller_id": t.towerID, "instruction_id": in.ID, "index": index},
 				"순서를 바꿨습니다", false)
 		}
+		if len(list) > 0 && t.queueCursor < len(list) && t.attemptsFor != list[t.queueCursor].ID {
+			return loadAttempts(t.backend, t.towerID, list[t.queueCursor].ID)
+		}
+		return load
 	case detailPreview:
 		if s == "r" || s == "enter" {
 			return t.refreshDetail(true)
@@ -623,7 +722,7 @@ func (t *Tower) target(text string) (controller.SessionSummary, string, string) 
 	s, ok := t.session(t.selected)
 	switch {
 	case !ok:
-		return s, "", "대상을 목록에서 고르거나 !별칭으로 지정하세요. 메인 에이전트 대화는 아직 없습니다(Phase 4)."
+		return s, "", "대상을 목록에서 고르거나 !별칭으로 지정하세요. 이 관제탑에는 메인 에이전트가 없습니다."
 	case s.Epoch == 0:
 		return s, "", s.Alias + "는 지금 관제 대상이 아닙니다(제외됨)."
 	case s.Epoch != t.selEpoch:
@@ -644,6 +743,18 @@ func (t *Tower) submit() tea.Cmd {
 	}
 	if text == "" {
 		return nil
+	}
+	if t.editing != nil {
+		in := *t.editing
+		t.editing = nil
+		return request(t.backend, "instruction.edit", map[string]any{"controller_id": t.towerID, "instruction_id": in.ID,
+			"revision": in.Revision, "body": text}, "지시 "+in.ID+"를 고쳤습니다", true)
+	}
+	if !strings.HasPrefix(text, "!") && t.hasMain() {
+		// Plain text is for the main agent; it answers with a proposal the user confirms (DESIGN 10.2).
+		t.mainBusy = true
+		t.setNotice("메인에게 보냈습니다. 답을 기다리는 중…", false)
+		return request(t.backend, "main.ask", map[string]any{"controller_id": t.towerID, "text": text}, "메인에게 보냈습니다. 답을 기다리는 중…", true)
 	}
 	s, body, problem := t.target(text)
 	if problem != "" {

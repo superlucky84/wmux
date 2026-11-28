@@ -55,6 +55,8 @@ func (a *Adapter) Capabilities() map[providers.Capability]providers.Support {
 		providers.CapSubmit: {Level: providers.Limited, Version: "2.1.326", VerifiedOn: "2026-11-28",
 			Reason: "peer message at idle becomes its own turn with origin.msg_id, draft preserved (" + evidence + "); never sent during a question or permission prompt"},
 		providers.CapReceiptLookup: {Level: providers.Verified, Version: "2.1.326", VerifiedOn: "2026-11-28", Reason: "transcript origin.msg_id"},
+		providers.CapMainPlan: {Level: providers.Verified, Version: "2.1.326", VerifiedOn: "2026-11-28",
+			Reason: "--print --restricted --tools \"\" --json-schema; plan returned, 0 tool uses (also for a hostile request)"},
 		providers.CapInterrupt: {Level: providers.Unsupported, Version: "2.1.326", VerifiedOn: "2026-11-28",
 			Reason: "the peer protocol has no interrupt and keys are not sent to a live TUI; interrupt it in the CLI (Esc)"},
 		providers.CapResume: {Level: providers.Limited, Version: "2.1.326", VerifiedOn: "2026-11-28",

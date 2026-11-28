@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"strings"
 )
 
 // ReplyRecord is one captured reply of a session, for picking it to copy or relay.
@@ -91,4 +93,46 @@ func (s *Service) InstructionSession(ctx context.Context, instructionID string) 
 	var id string
 	err := s.db.QueryRowContext(ctx, "SELECT target_session_id FROM instructions WHERE instruction_id = ?", instructionID).Scan(&id)
 	return id, err
+}
+
+// AttemptRecord is one delivery attempt of an instruction, for the delivery history.
+type AttemptRecord struct {
+	AttemptID  string `json:"attempt_id"`
+	State      string `json:"state"`
+	Receipt    string `json:"receipt,omitempty"` // the receipt kind only (e.g. claude-transcript)
+	Reason     string `json:"reason,omitempty"`
+	StartedAt  string `json:"started_at"`
+	FinishedAt string `json:"finished_at,omitempty"`
+}
+
+// Attempts lists an instruction's delivery attempts, oldest first.
+func (s *Service) Attempts(ctx context.Context, controllerID, instructionID string) ([]AttemptRecord, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT a.attempt_id, a.state, coalesce(a.receipt_id, ''), coalesce(a.reason, ''), a.started_at,
+coalesce(a.finished_at, '') FROM dispatch_attempts a JOIN instructions i ON i.instruction_id = a.instruction_id
+WHERE a.instruction_id = ? AND i.controller_id = ? ORDER BY a.started_at, a.attempt_id`, instructionID, controllerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []AttemptRecord
+	for rows.Next() {
+		var a AttemptRecord
+		if err := rows.Scan(&a.AttemptID, &a.State, &a.Receipt, &a.Reason, &a.StartedAt, &a.FinishedAt); err != nil {
+			return nil, err
+		}
+		a.Receipt, _, _ = strings.Cut(a.Receipt, ":")
+		list = append(list, a)
+	}
+	return list, rows.Err()
+}
+
+// CurrentTaskState is the state of a membership's latest task ("" when it has none).
+func (s *Service) CurrentTaskState(ctx context.Context, ref SessionRef) (string, string, error) {
+	var id, state string
+	err := s.db.QueryRowContext(ctx, `SELECT task_run_id, state FROM task_runs WHERE session_id = ? AND membership_epoch = ?
+ORDER BY created_at DESC, rowid DESC LIMIT 1`, ref.SessionID, ref.Epoch).Scan(&id, &state)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil
+	}
+	return id, state, err
 }

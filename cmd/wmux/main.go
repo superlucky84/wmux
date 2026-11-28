@@ -12,7 +12,7 @@ import (
 	"github.com/superlucky84/wmux/internal/probe"
 )
 
-const version = "0.0.0-phase3"
+const version = "0.0.0-phase4"
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "__input_fixture" {
@@ -27,7 +27,7 @@ func main() {
 
 func run(args []string, out io.Writer) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
-		_, err := fmt.Fprintln(out, "wmux · Phase 3\n\n"+controlHelp+"\n"+sessionHelp+"\n"+uiHelp+"\n"+sendHelp+"\n\n  doctor [--json]       실행 파일과 연동 후보 확인\n  probe codex          초기화·모델 목록 프로토콜 확인 (모델 실행 없음)\n  probe tmux           격리된 합성 입력으로 tmux 입력 충돌 실증\n  probe codex-live --project DIR --allow-model-calls\n                       격리 app-server·tmux에서 실제 Codex TUI와 네이티브 대기열 실증 (모델 호출 있음)\n  probe codex-shared --project DIR --allow-model-calls\n                       실행 중인 공유 daemon과 격리 테스트 pane 두 개의 대응·대기열 확인 (모델 약 3회)\n  version              버전 확인")
+		_, err := fmt.Fprintln(out, "wmux · Phase 4\n\n"+controlHelp+"\n"+sessionHelp+"\n"+uiHelp+"\n"+sendHelp+"\n"+mainHelp+"\n\n  doctor [--json]       실행 파일과 연동 후보 확인\n  probe codex          초기화·모델 목록 프로토콜 확인 (모델 실행 없음)\n  probe tmux           격리된 합성 입력으로 tmux 입력 충돌 실증\n  probe codex-live --project DIR --allow-model-calls\n                       격리 app-server·tmux에서 실제 Codex TUI와 네이티브 대기열 실증 (모델 호출 있음)\n  probe codex-shared --project DIR --allow-model-calls\n                       실행 중인 공유 daemon과 격리 테스트 pane 두 개의 대응·대기열 확인 (모델 약 3회)\n  version              버전 확인")
 		return err
 	}
 	switch args[0] {
@@ -59,6 +59,12 @@ func run(args []string, out io.Writer) error {
 		return runQueue(args[1:], out)
 	case "replies":
 		return runReplies(args[1:], out)
+	case "models":
+		return runModels(args[1:], out)
+	case "ask":
+		return runAsk(args[1:], out)
+	case "proposal":
+		return runProposal(args[1:], out)
 	case "version", "--version":
 		_, err := fmt.Fprintln(out, version)
 		return err

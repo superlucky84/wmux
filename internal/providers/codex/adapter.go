@@ -55,6 +55,8 @@ func (a *Adapter) Capabilities() map[providers.Capability]providers.Support {
 		providers.CapSubmit: {Level: providers.Limited, Version: "0.172.0", VerifiedOn: "2026-11-28",
 			Reason: "thread/queue/add consumed by the owning TUI, client id seen in the rollout, busy turn not interrupted (" + evidence + "); no native de-duplication, so an unknown outcome is never resent"},
 		providers.CapReceiptLookup: {Level: providers.Verified, Version: "0.172.0", VerifiedOn: "2026-11-28", Reason: "thread/queue/list while pending, rollout client_id after the turn"},
+		providers.CapMainPlan: {Level: providers.Verified, Version: "0.172.0", VerifiedOn: "2026-11-28",
+			Reason: "codex exec, read-only sandbox, tools and features off, --output-schema; plan returned, 0 tool uses (also for a hostile request)"},
 		providers.CapInterrupt: {Level: providers.Unsupported, Version: "0.172.0", VerifiedOn: "2026-11-28",
 			Reason: "the TUI's turn runs in the shared Codex daemon, which wmux does not drive; interrupt it in the CLI (Esc)"},
 		providers.CapResume: {Level: providers.Limited, Version: "0.172.0", VerifiedOn: "2026-11-28",

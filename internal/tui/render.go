@@ -98,7 +98,7 @@ func (t *Tower) heading() string {
 		if model == "" {
 			model = "모델 불명"
 		}
-		main = "메인 " + providerLabel(t.tower.MainProvider) + " / " + model + " (Phase 4)"
+		main = "메인 " + providerLabel(t.tower.MainProvider) + " / " + model
 	}
 	share, auto := "공유 OFF", "자동화 실행"
 	if t.tower.SharingEnabled {
@@ -134,11 +134,24 @@ func (t *Tower) heading() string {
 	if s, ok := t.session(t.selected); ok {
 		target = "대상 " + s.Alias + " (" + providerLabel(s.Provider) + ")"
 	}
-	if text := strings.TrimSpace(t.input.Value()); strings.HasPrefix(text, "!") {
-		alias, _, _ := strings.Cut(strings.TrimPrefix(text, "!"), " ")
+	typed := strings.TrimSpace(t.input.Value())
+	if strings.HasPrefix(typed, "!") {
+		alias, _, _ := strings.Cut(strings.TrimPrefix(typed, "!"), " ")
 		target = "대상 !" + alias
 	}
 	line2 := target + "  ·  시점 " + conditionLabel(t.timing)
+	if t.hasMain() && !strings.HasPrefix(typed, "!") {
+		line2 = "메인에게 (자연어 · !별칭은 직접 지시)  ·  고른 세션 " + strings.TrimPrefix(target, "대상 ")
+		if t.mainBusy {
+			line2 += "  ·  메인이 답하는 중…"
+		}
+		if t.proposal != nil {
+			line2 += "  ·  제안 대기 F9"
+		}
+	}
+	if t.editing != nil {
+		line2 = "지시 " + t.editing.ID + " 고치는 중 · F5 저장 · Esc 취소"
+	}
 	if t.relay != nil {
 		line2 = "중계 중: " + t.relay.from + "의 답변"
 		if s, ok := t.session(t.relay.target); ok {
@@ -202,6 +215,8 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 		return t.overlayBox("진단  ·  로그인과 서비스별 기능 수준", t.diagnosticsText()), nil
 	case overlayRelay:
 		return t.overlayBox("중계 확인", t.relayText()), nil
+	case overlayProposal:
+		return t.overlayBox("메인 제안  ·  Enter 등록 · Esc 취소 · n 나중에", t.proposalText()), nil
 	case overlayList:
 		var lines []string
 		for i, row := range t.listRows() {
@@ -333,11 +348,11 @@ func (t *Tower) detailTitle() string {
 	alias := t.names.alias(t.selected)
 	switch t.detail {
 	case detailQueue:
-		return alias + " 대기열  ·  x 취소 t 다시 a 받음 n 안 받음 K/J 순서"
+		return alias + " 대기열  ·  e 고치기 x 취소 t 다시 a 받음 n 안 받음 K/J 순서"
 	case detailPreview:
 		return alias + " 미리보기  ·  읽기 전용 · r 새로 고침"
 	}
-	return alias + " 답변  ·  c 복사  m 중계  r 새로 고침"
+	return alias + " 답변  ·  c 복사  m 중계  y 완료 확인  r 새로 고침"
 }
 
 func (t *Tower) detailText(width, height int) string {
@@ -359,6 +374,22 @@ func (t *Tower) detailText(width, height int) string {
 				color = gold
 			}
 			lines = append(lines, lipgloss.NewStyle().Foreground(color).Render(ansi.Truncate(label, width, "…")))
+		}
+		if t.queueCursor < len(list) && t.attemptsFor == list[t.queueCursor].ID {
+			lines = append(lines, "", dim("전달 내역"))
+			if len(t.attempts) == 0 {
+				lines = append(lines, dim("  아직 보낸 적이 없습니다."))
+			}
+			for _, a := range t.attempts {
+				line := "  " + clock(a.StartedAt) + "  " + instructionStateLabel(a.State)
+				if a.Receipt != "" {
+					line += " · " + a.Receipt
+				}
+				if a.Reason != "" {
+					line += " · " + clip(a.Reason, 40)
+				}
+				lines = append(lines, ansi.Truncate(line, width, "…"))
+			}
 		}
 		return strings.Join(lines, "\n")
 	case detailPreview:
@@ -406,6 +437,34 @@ func (t *Tower) detailText(width, height int) string {
 	return strings.Join(lines, "\n")
 }
 
+func (t *Tower) proposalText() string {
+	p := t.proposal
+	if p == nil {
+		return dim("확인을 기다리는 제안이 없습니다.")
+	}
+	width := max(10, t.width-12)
+	var lines []string
+	for i, a := range p.Actions {
+		switch a.Type {
+		case "send":
+			when := conditionLabel(a.Condition)
+			if a.Condition != controller.Immediate {
+				when = a.SourceAlias + "의 현재 작업 " + map[controller.ConditionKind]string{"after_response": "응답 후",
+					"after_task_completion": "완료 후(그 작업의 마지막 답변을 함께 보냄)"}[a.Condition]
+			}
+			lines = append(lines, fmt.Sprintf("%d. %s에 보내기 · %s", i+1, a.TargetAlias, when))
+			for _, l := range strings.Split(ansi.Hardwrap(a.Body, width, true), "\n") {
+				lines = append(lines, "     "+l)
+			}
+		case "cancel":
+			lines = append(lines, fmt.Sprintf("%d. 지시 %s 취소", i+1, a.InstructionID))
+		}
+	}
+	lines = append(lines, "", dim("등록하면 같은 내용 그대로 한 번에 등록합니다. 그사이 상태가 바뀌었으면 아무것도 등록하지 않습니다."),
+		dim("전달은 서비스의 전달 수준을 따릅니다(지금 보내기는 limited에서도, 조건부는 verified에서만)."))
+	return strings.Join(lines, "\n")
+}
+
 func (t *Tower) relayText() string {
 	r := t.relay
 	if r == nil {
@@ -435,7 +494,7 @@ func (t *Tower) diagnosticsText() string {
 	var b strings.Builder
 	for _, p := range t.diag {
 		fmt.Fprintf(&b, "%s  로그인 %s  %s\n", providerLabel(p.Provider), p.Login, dim(p.LoginDetail))
-		for _, c := range []string{"bind", "observe", "submit", "receiptLookup", "interrupt", "resume", "restart"} {
+		for _, c := range []string{"bind", "observe", "submit", "receiptLookup", "interrupt", "resume", "restart", "mainPlan"} {
 			s := p.Capabilities[c]
 			if s.Level == "" {
 				s.Level = "unknown"
@@ -449,13 +508,14 @@ func (t *Tower) diagnosticsText() string {
 }
 
 const helpText = `보내기       F5 또는 Ctrl+S (Enter는 줄바꿈, 상태 갱신으로 보내지지 않음)
-대상         !별칭 내용  또는 목록에서 고른 세션
+대상         !별칭 내용 (직접 지시) · 그 밖의 글은 메인 에이전트에게 (메인이 없으면 고른 세션)
+메인 제안    메인은 계획을 제안만 합니다. Enter 등록 · Esc 취소 · n 나중에 · F9 다시 열기
 시점         F7: 지금 → 응답 후 → 완료 후 (목록에서 고른 세션의 현재 작업 기준)
 포커스       Tab / Shift+Tab: 입력 → 세션 → 상세
 세션 목록    ↑↓ 고르기, Enter 입력창으로
 상세         F2: 답변 → 대기열 → 미리보기
-  답변       ↑↓ 고르기, c 복사(tmux 버퍼와 macOS 클립보드), m 다른 세션에 중계, r 새로 고침
-  대기열     x 취소, t 다시 보내기(안 보냄), a 받음 / n 안 받음(결과 불명 정리), K/J 순서
+  답변       ↑↓ 고르기, c 복사(tmux 버퍼와 macOS 클립보드), m 다른 세션에 중계, y 이 답변으로 완료 확인, r 새로 고침
+  대기열     e 고치기, x 취소, t 다시 보내기(안 보냄), a 받음 / n 안 받음(결과 불명 정리), K/J 순서 · 고른 항목의 전달 내역
   미리보기   r 새로 고침 (읽기 전용, 키를 보내지 않음)
 기록         PgUp / PgDn (끝에 닿으면 최신을 따라감)
 진단         F8: 로그인과 서비스별 기능 수준
