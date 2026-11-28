@@ -278,12 +278,11 @@ func (c Client) Plan(ctx context.Context, r MoveRequest) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
+	// Without its own pane selection (no active-pane flag, or tmux 3.8+ which removed it) the caller shares the
+	// window's selection: the move goes ahead only where no other client is affected (2026-11-28 decision A+C).
 	mode := "client"
+	flagAvailable := major < 3 || (major == 3 && minor < 8)
 	if !caller.HasFlag("active-pane") {
-		if major < 3 || (major == 3 && minor < 8) {
-			return Plan{}, &Hold{Code: "active_pane_missing", Client: caller.Name, Message: "이 화면(client)에 active-pane 설정이 없어 이동하지 않았습니다. " +
-				"tmux 3.8 미만에서는 이 설정이 있어야 다른 화면의 선택 pane을 바꾸지 않고 옮길 수 있습니다."}
-		}
 		mode = "shared"
 	}
 	out, err := c.run(ctx, "display-message", "-p", "-t", t.path(t.SessionID),
@@ -300,10 +299,16 @@ func (c Client) Plan(ctx context.Context, r MoveRequest) (Plan, error) {
 	}
 	if mode == "shared" && f[6] != "1" {
 		for _, other := range clients {
-			if other.PID != caller.PID && other.WindowID == t.WindowID {
-				return Plan{}, &Hold{Code: "shared_pane", Client: other.Name, Message: "이동하지 않았습니다. 이 pane이 있는 window를 다른 화면(" + other.Name +
-					")이 보고 있습니다. tmux 3.8부터는 window마다 선택된 pane이 하나라서, 지금 옮기면 그 화면의 입력 대상도 함께 바뀝니다. 그 화면이 다른 window로 가면 다시 시도하세요."}
+			if other.PID == caller.PID || other.WindowID != t.WindowID {
+				continue
 			}
+			if flagAvailable {
+				// Before 3.8 the caller can get its own selection: offer that instead of a plain hold.
+				return Plan{}, &Hold{Code: "active_pane_missing", Client: other.Name, Message: "이동하지 않았습니다. 이 pane이 있는 window를 다른 화면(" +
+					other.Name + ")이 보고 있어, 지금 옮기면 그 화면의 입력 대상도 함께 바뀝니다. 이 화면에 active-pane을 켜면 그 화면은 그대로 두고 옮길 수 있습니다(이 화면이 떨어질 때까지 유지)."}
+			}
+			return Plan{}, &Hold{Code: "shared_pane", Client: other.Name, Message: "이동하지 않았습니다. 이 pane이 있는 window를 다른 화면(" + other.Name +
+				")이 보고 있습니다. tmux 3.8부터는 window마다 선택된 pane이 하나라서, 지금 옮기면 그 화면의 입력 대상도 함께 바뀝니다. 그 화면이 다른 window로 가면 다시 시도하세요."}
 		}
 	}
 	// A window shared with a wmux view can report the view as the pane's session: use the view's original.

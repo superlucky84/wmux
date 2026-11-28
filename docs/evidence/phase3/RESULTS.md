@@ -18,15 +18,15 @@
 
 ## 자동 검사
 
-Phase 3에서 새로 넣은 최상위 검사는 30개다.
+Phase 3에서 새로 넣은 최상위 검사는 31개다(A+C 결정 뒤 1개 추가).
 
 | 패키지 | 새 검사 | 주요 관측 |
 | --- | --- | --- |
 | `internal/tui` | 19 | 탑·세션·상태·대상·시점 표시, `!별칭`·선택 대상에만 제출, 모르는 별칭은 초안 유지, 세대 변경 뒤 한 번 보류, 응답 후 규칙의 기준 세션, 상태 갱신·폭 변경 중 초안·커서·읽던 위치 유지, 중계 전 출처·전체 내용 확인, 미리보기는 요청 때만, 결과 불명 정리, 6개 크기×3입력 18조합의 실제 커서 좌표(도움말·포커스 왕복·크기 변경 포함), 붙여넣기·Enter·한글 입력은 제출 안 함(한글 Ctrl+ㄴ은 제출), 작은 화면의 초안 유지와 좁은 머리줄, 탑 전환 때 초안 분리, 초안 커서 위치 저장·복원, 목록 레이어의 검색·접기 저장(0600)·주의 목록·이동 경로 기록·보류 화면 선택지·취소, view 정리 |
-| `internal/tmux` | 7 | 3.5a 자체 서버: 같은 window·혼자인 session의 다른 window·다른 session(빈/같은 window/다른 window)·view 생성·재사용·복귀 뒤 정리에서 호출자만 움직이고 다른 client는 그대로, 바뀐 pane·`active-pane` 없음(켠 뒤 이동)·hook 보류와 한 번 허용·기존 group 보류와 정확한 group만 한 번 허용. 3.8 자체 서버: 다른 client가 보는 window의 pane은 보류, 보지 않는 window는 view로 이동, 이미 선택된 pane은 허용. 경로 명령의 tmux 조건 |
+| `internal/tmux` | 8 | 3.5a 자체 서버: 같은 window·혼자인 session의 다른 window·다른 session(빈/같은 window/다른 window)·view 생성·재사용·복귀 뒤 정리에서 호출자만 움직이고 다른 client는 그대로, 바뀐 pane·hook 보류와 한 번 허용·기존 group 보류와 정확한 group만 한 번 허용. 보통 붙은 client(`active-pane` 없음)는 다른 client가 없으면 바로 이동하고 다른 client가 그 window를 볼 때만 보류, 그 client에 켠 뒤에는 이동하고 다른 client는 그대로(사용자 결정 A+C). 3.8 자체 서버: 다른 client가 보는 window의 pane은 보류, 보지 않는 window는 view로 이동, 이미 선택된 pane은 허용. 경로 명령의 tmux 조건 |
 | `internal/daemon` | 1 | 알림은 별칭을 담아 한 번씩, 설정의 사건 종류만 |
 | `internal/providers/codex` | 1 | 사용 한도 응답에서 허용 여부와 풀리는 시각만 읽음 |
-| `cmd/wmux` | 2 | 실제 팝업 끝단: `keys install`(쓰이는 키는 `--yes` 없이 거절) → client에서 prefix+F11 → 팝업의 `wmux pick` → 아래·Enter → 그 client가 세션 pane으로 이동, Esc는 이동 없음, `keys remove`. 구조화 CLI(`send`·`queue`·`replies`)와 `ui --snapshot` |
+| `cmd/wmux` | 2 | 실제 팝업 끝단(보통 붙은 client, 3.5a·3.8): `keys install`(쓰이는 키는 `--yes` 없이 거절) → client에서 prefix+F11 → 팝업의 `wmux pick` → 아래·Enter → 그 client가 세션 pane으로 이동, Esc는 이동 없음, `keys remove`. 구조화 CLI(`send`·`queue`·`replies`)와 `ui --snapshot` |
 
 - `go test -race -count=1 ./...` 3회, `make test vet`, `CGO_ENABLED=0 go test ./internal/...` 통과.
 - tmux 3.8을 PATH 앞에 둔 `internal/tmux`, `internal/tui`, `cmd/wmux`의 팝업·실행·재개 검사 통과(3.8에서는 `active-pane` 검사가 건너뛰고 공유 선택 검사가 돈다).

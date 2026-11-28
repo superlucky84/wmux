@@ -413,12 +413,13 @@ Refs: RQ-01, RQ-04, RQ-06, RQ-07, RQ-18, RQ-19, RQ-20, RQ-26, RQ-27, RQ-28, RQ-3
 
 - 1단계 데몬 읽기 API(2026-11-28). `session.locate`(가입과 결합을 지금의 pane과 다시 대조, 바뀌었으면 거절), `session.preview`(같은 확인 뒤 화면 끝 일부, 저장 안 함), `replies.list`, `events.recent`, `sessions.panes`를 넣었다. `instruction.rule`은 `source_session`(그 세대의 현재 작업)을 받는다.
 - 2단계 관제탑 화면(2026-11-28). `internal/tui/`의 관제탑 화면: 세션 목록(생성 순서 고정, 상태·주의·대기 수), 기록(이벤트를 한 줄씩, 원문 위치 기준 스크롤), 상세(답변/대기열/미리보기), 입력창(`!별칭` 대상, F7 시점, F5/Ctrl+S, 초안 복원 표시), 좁은 화면 탭, 도움말·진단(F8)·중계 확인·F3 목록. 고른 세션의 가입 세대가 바뀌면 한 번 보내지 않고 알린다. Phase 0 데모의 실제 커서 연결과 기록 뷰를 옮겨 왔다.
-- 3·4단계 목록 레이어와 이동(2026-11-28). `wmux pick`(탑 → 세션, `/` 검색, 접기 저장, `a` 주의 목록, 보류 화면), `wmux popup`(호출 client의 팝업, 경로 파일), `internal/tmux/move.go`(Phase 0 이동 후보의 Go 판). 3.5a와 3.8 자체 서버에서 경로 5종·view 수명·보류를 실제 client로 확인했다. 3.8 검사를 위해 공식 소스를 Phase 0과 같은 설정으로 다시 빌드했다(scratch 폴더). 3.8 미만에서 `active-pane`이 없으면 이동하지 않고 보류 화면에서 사용자가 고를 때만 그 client에 켠다(DESIGN 12.5절 7번).
+- 3·4단계 목록 레이어와 이동(2026-11-28). `wmux pick`(탑 → 세션, `/` 검색, 접기 저장, `a` 주의 목록, 보류 화면), `wmux popup`(호출 client의 팝업, 경로 파일), `internal/tmux/move.go`(Phase 0 이동 후보의 Go 판). 3.5a와 3.8 자체 서버에서 경로 5종·view 수명·보류를 실제 client로 확인했다. 3.8 검사를 위해 공식 소스를 Phase 0과 같은 설정으로 다시 빌드했다(scratch 폴더). `active-pane`이 없는 client는 처음에 보류 화면에서 켤지 묻게 했다가, 사용자 결정 A+C(아래)로 바꿨다.
 - 5단계 호출 키(2026-11-28). `wmux keys status|install|remove`: 사용자 설정 파일에 적힌 키는 실행 중에 바꾸지 않고, 쓰이는 키는 `--yes`가 있어야 바꾸며, 등록·해제 뒤 다시 읽는다. 실제 팝업 끝단 검사(키 → 팝업 → 선택 → 그 client만 이동, Esc 취소)를 3.5a·3.8에서 통과했다. 사용자 tmux 서버에는 등록하지 않았다.
 - 6단계 알림과 진단(2026-11-28). 데몬이 질문·권한 대기, 오류, 응답 종료, 결과 불명을 한 번씩 알린다(관제탑 tmux client 메시지 기본 켬, macOS 알림 기본 끔, `settings.json`). 진단 화면은 서비스별 로그인과 능력 수준·이유를 보여 준다.
 - 7단계 구조화 CLI(2026-11-28). `wmux send`·`queue`·`replies`, `wmux sidebar`.
 - Codex 답변 단계 재실행(2026-11-28 20:22). 한도가 풀린 뒤 `TestLiveCodexDeliveryThroughTheProduct`가 queue 전달 → 시작됨 → 답변 스냅샷 → `completion_pending`까지 통과했다(모델 호출 1회). Phase 2 판정표(DESIGN 5.10절)의 Codex 답변 칸을 "확인"으로 고쳤다. 전달 능력은 다른 관문 때문에 그대로 `limited`다. [근거](evidence/phase2/codex-product-live-current.json).
 - 사용 한도(2026-11-28). Codex 계정이 실제로 한도에 걸린 동안 소유 app-server의 `account/rateLimits/read`가 모델 호출 없이 `ordinaryUsageAllowed: false`와 풀리는 시각을 돌려주는 것을 확인했다. Codex 로그인 상태에 `usage_limited`를 더해 전달은 기다리고 초대·참여는 받는다. `wmux setup`과 진단 화면에 풀리는 시각이 보인다. [근거](evidence/phase3/codex-usage-limit-current.json).
+- 사용자 결정 A+C(2026-11-28, Phase 3 커밋 `63d18f3` 뒤). 3.8 미만에서 `active-pane`이 없는 client도 3.8 공유 선택 규칙으로 판단해, 다른 client가 대상 window를 보지 않으면 바로 이동한다. 볼 때만 보류하고 그 client에 켤지 묻는다. 3.5a에서 보통 붙은 client로 같은 window·다른 window 이동, 다른 client가 볼 때의 보류와 켠 뒤 이동(다른 client는 그대로)을 검사했다. 팝업 끝단 검사도 보통 붙은 client로 바꿔 3.5a·3.8에서 통과했다. [DESIGN 11.1·12.5절](DESIGN.md#111-관제탑별-목록-레이어).
 - 결과와 실행 방법은 [Phase 3 실증 기록](evidence/phase3/RESULTS.md)에 있다.
 
 - [x] 목록·검색·그룹·상태 필터·주의 목록과 작업 요약을 구현한다. 2·3단계. 작업 요약은 상태·주의·대기 수다(자연어 요약은 Phase 4).
@@ -581,6 +582,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- 사용자 결정 A+C(2026-11-28, `63d18f3` 푸시 뒤). `active-pane`이 없는 client의 이동을 3.8 공유 선택 규칙으로 바꿨다(위 Phase 3 진행 기록).
 - Phase 3 종료(2026-11-28). 관제탑 화면(`wmux ui`), 목록 레이어와 팝업(`wmux pick`·`popup`), 원래 pane 이동(Phase 0 후보의 Go 판, 3.5a·3.8 자체 서버 확인), 호출 키(`wmux keys`), 알림과 진단, 구조화 CLI(`send`·`queue`·`replies`·`sidebar`), Codex 사용 한도 판정을 넣었다. 같은 날 Codex 답변 단계를 다시 실행해 Phase 2 판정표의 미확인 칸을 채웠다. 결과는 [Phase 3 실증 기록](evidence/phase3/RESULTS.md), 화면 계약은 [DESIGN 11.2절](DESIGN.md#112-phase-3-화면-계약), 기본 동작은 [DESIGN 12.5절](DESIGN.md#125-phase-3-기본-동작)에 있다. 실제 터미널·사용자 tmux 확인은 Phase 8이다. 다음은 Phase 4(메인 에이전트와 자연어 예약)이며 진입은 사용자 결정에 따른다.
 - 사용자 결정(2026-11-28, Phase 2 뒤). 푸시(`02ad768..d679875`) 뒤 권장안대로 진행: 12.3·12.4절 기본 동작과 IC-17 수용, 전용 연결 방식은 만들지 않음(Phase 5 시작 때 Codex·Claude 재판정), Codex 답변 단계는 사용 한도가 풀린 뒤 재실행, Phase 3 진입.
 - Phase 2 종료(2026-11-28). tmux 연결부, 초대·참여(Codex는 짝 맞추기 코드), 세 서비스 어댑터, 새 세션 실행, 재개·재시작, 로그인 확인과 `wmux setup`을 구현했다. 관문 판정은 [DESIGN 5.10절](DESIGN.md#510-phase-2-서비스별-관문-판정): 세 서비스 모두 `verified`가 아니어서 조건부 전달·자동 중계는 비활성이고, `limited`(Codex·Claude)에는 사용자가 지금 보낸 지시만 보낸다. 결과는 [Phase 2 실증 기록](evidence/phase2/RESULTS.md), 기본 동작은 [DESIGN 12.4절](DESIGN.md#124-phase-2-기본-동작)에 있다. Codex 답변 단계는 같은 날 재실행으로 확인했다. 다음은 Phase 3(기본 관제 UI)이며 진입과 위 판정의 수용은 사용자 결정에 따른다.

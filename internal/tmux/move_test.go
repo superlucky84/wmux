@@ -375,3 +375,41 @@ func TestSharedSelectionMovesOnlyWhereNoOtherClientIsAffected(t *testing.T) {
 	caller.at(t, first, plan.View.View)
 	watcher.at(t, first, first.SessionID)
 }
+
+func TestWithoutActivePaneTheCallerMovesWhereNobodyElseLooks(t *testing.T) {
+	w := newMoveWorld(t)
+	w.clientMode()
+	w.run("split-window", "-d", "-t", "A:0", "/bin/sleep", "600")
+	w.run("new-window", "-d", "-t", "A", "/bin/sleep", "600")
+	w.run("new-session", "-d", "-s", "B", "/bin/sleep", "600")
+	second, other := w.pane("A:0.1"), w.pane("A:1.0")
+	plain := w.attach("A") // an ordinary attach: no active-pane flag
+	plan, err := plain.move(MoveRequest{Target: second})
+	if err != nil || plan.Kind != "same_window" {
+		t.Fatalf("same window, nobody else: %+v %v", plan, err)
+	}
+	plain.at(t, second, second.SessionID)
+	if plan, err = plain.move(MoveRequest{Target: other}); err != nil || plan.Kind != "single_window" {
+		t.Fatalf("other window, nobody else: %+v %v", plan, err)
+	}
+	plain.at(t, other, other.SessionID)
+	// Another client on that window: held, with the offer to give this client its own selection.
+	watcher := w.attach("B")
+	w.run("switch-client", "-c", watcher.info.Name, "-t", "A")
+	first := w.pane("A:1.0")
+	w.run("split-window", "-d", "-t", "A:1", "/bin/sleep", "600")
+	split := w.pane("A:1.1")
+	_, err = plain.move(MoveRequest{Target: split})
+	var h *Hold
+	if !errors.As(err, &h) || h.Code != "active_pane_missing" || h.Client != watcher.info.Name {
+		t.Fatalf("watched window: %v", err)
+	}
+	if err := w.c.EnableActivePane(context.Background(), plain.info.Name); err != nil {
+		t.Fatal(err)
+	}
+	if plan, err := plain.move(MoveRequest{Target: split}); err != nil || plan.Kind != "same_window" {
+		t.Fatalf("after enabling: %+v %v", plan, err)
+	}
+	plain.at(t, split, split.SessionID)
+	watcher.at(t, first, first.SessionID)
+}

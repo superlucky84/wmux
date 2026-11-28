@@ -21,7 +21,8 @@ type popupClient struct {
 func (w *joinWorld) attachClient(session string) *popupClient {
 	w.t.Helper()
 	before := w.tmux("list-clients", "-F", "#{client_name}")
-	cmd := exec.Command("script", "-q", "/dev/null", "tmux", "-S", w.socket, "attach", "-t", session, "-f", "active-pane")
+	// An ordinary attach, as a user's terminal does: no active-pane flag.
+	cmd := exec.Command("script", "-q", "/dev/null", "tmux", "-S", w.socket, "attach", "-t", session)
 	stdin, _ := cmd.StdinPipe()
 	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
 	if err := cmd.Start(); err != nil {
