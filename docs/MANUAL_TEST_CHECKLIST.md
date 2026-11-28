@@ -67,10 +67,10 @@
 - M-02, M-18, M-31 command-child 결합 계획(2026-11-10): 고정 CID와 자식 환경 CID가 다르거나 없으면 RPC 전에 거절하고, HTTP 200도 trajectory의 동일 CID/steps 구조를 확인하기 전에는 bridge를 시작하지 않는다. 자체 소유 서버의 실제 collector 자식으로 불일치/누락/판독 불가 응답의 worker·socket·등록 0개와 정상 readiness·snapshot/quit·회수를 확인한다. native hook·제품 pane 가입/복구의 전체 합격은 별도다.
 - M-02, M-18, M-31 command-child 결합 결과: [수정 전](evidence/phase0/antigravity-hook-binding-initial-current.json) 환경 CID 불일치/누락·잘못된 응답 5종에서 worker 생성/등록을 재현했다. [수정 후 9개](evidence/phase0/antigravity-hook-binding-current.json)는 정상 결합·snapshot/quit/회수와 거절 8개의 worker/socket/등록 0개를 확인했다. 정상 worker 1개·자체 HTTP 서버·임시 디렉터리 정리 true, 강제 종료·helper send·모델/provider 입력은 0회다. 단위 21개도 통과했다. native hook 전체와 실제 제품 가입 UX는 미검증이다.
 
-- M-02, M-18, M-31 등록 실패 회수 계획(3df40cc 이후): 자체 collector의 준비된 bridge에 대해 출력 symlink/디렉터리·쓰기 오류/짧은 쓰기를 유발하고 실패 반환 전에 직접 시작한 worker가 회수되는지 확인한다. 교체된 socket과 기존 출력/링크 대상을 보존하며 부분 기록을 정상 등록으로 승격하지 않는다. 정상 등록·snapshot/quit의 회귀와 모델/provider 입력 0회도 확인한다. native hook·제품 가입/영속 복구의 합격은 별도다.
+- M-02, M-18, M-31 등록 실패 회수 계획(c4e1c77 이후): 자체 collector의 준비된 bridge에 대해 출력 symlink/디렉터리·쓰기 오류/짧은 쓰기를 유발하고 실패 반환 전에 직접 시작한 worker가 회수되는지 확인한다. 교체된 socket과 기존 출력/링크 대상을 보존하며 부분 기록을 정상 등록으로 승격하지 않는다. 정상 등록·snapshot/quit의 회귀와 모델/provider 입력 0회도 확인한다. native hook·제품 가입/영속 복구의 합격은 별도다.
 - M-02, M-18, M-31의 2026-11-11 부분 결과. 등록 실패 5종과 정상 경로를 합친 6개를 통과했다. 실패 worker 5개는 collector가 반환 전에 회수했고 실증 도구의 추가 회수는 0개다. 교체 socket·출력 링크/디렉터리·기존 기록을 보존하며 짧은 쓰기는 불완전 로그로 표시했다. 단위 25개와 대화 결합 9개도 통과했다. native hook 전체의 종료/설정 복원·제품 가입 UX는 후속 검증 항목이다. [등록 실패 6개](evidence/phase0/antigravity-hook-registration-current.json), [대화 결합 9개](evidence/phase0/antigravity-hook-binding-after-registration-current.json).
 
-- M-18, M-31의 ef8d54d 이후 검증 계획. hook 종료 처리의 프로세스 조회/종료·서버 종료·설정 복원 오류를 주입해 나머지 정리 단계가 실행되는지 확인한다. 조회 실패를 프로세스 종료 성공으로 표시하지 않고 변경된 설정과 확인 불가 프로세스를 보존한다. 정상 entry point·자체 tmux/worker·임시 hook 파일에서 결과와 전체 status를 대조한다.
+- M-18, M-31의 505b496 이후 검증 계획. hook 종료 처리의 프로세스 조회/종료·서버 종료·설정 복원 오류를 주입해 나머지 정리 단계가 실행되는지 확인한다. 조회 실패를 프로세스 종료 성공으로 표시하지 않고 변경된 설정과 확인 불가 프로세스를 보존한다. 정상 entry point·자체 tmux/worker·임시 hook 파일에서 결과와 전체 status를 대조한다.
 - M-18, M-31의 종료 처리 결과. 전체 31개 검사를 통과했다. `ps` 시간 초과·signal 오류 뒤 서버 정리/원본 hook 복원을, 설정 변경 시 현재 내용 보존을 정상 main entry point의 초기 실패 경로에서 확인했다. 실제 자체 tmux 서버/worker의 정상 종료와 조회 실패 뒤 서버 종료/hook 복원·unverified 판정도 확인했다. 실제 native hook 전체의 전송/종료 통합 검증은 후속 항목이다.
 
 - 세부 근거는 실증 기록에 둔다. [실증 기록](evidence/phase0/RESULTS.md).

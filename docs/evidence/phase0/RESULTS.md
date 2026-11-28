@@ -188,7 +188,7 @@ CLI 자체의 `claude auth status --json`은 종료 코드 0·`loggedIn=true`였
 
 ## 추가 재개 — 계정 인증과 로컬 연결 인증 구분
 
-사용자가 계속 진행하며 인증에 어떤 도움이 필요한지 물었다. 추가 로그인이나 토큰 제공을 요청하지 않고 호스트의 실제 상태·격리 상태·연결 메타데이터를 확인했다. 이 작업의 시작 HEAD는 동일한 90eaaa2이며 이전 35개 변경/미추적 파일을 유지했다.
+사용자가 계속 진행하며 인증에 어떤 도움이 필요한지 물었다. 추가 로그인이나 토큰 제공을 요청하지 않고 호스트의 실제 상태·격리 상태·연결 메타데이터를 확인했다. 이 작업의 시작 HEAD는 동일한 5a3de08이며 이전 35개 변경/미추적 파일을 유지했다.
 
 ### 로그인 상태와 실행 환경
 
@@ -222,9 +222,9 @@ CLI 자체의 `claude auth status --json`은 종료 코드 0·`loggedIn=true`였
 
 이 추가 재개에서 실제 provider fixture 입력은 Codex 1개·Claude background 1개로 2개다. 누적 실제 provider 입력은 26개이며 최종 답변 종료는 24개(이전 권한 취소·질문 대기 2개 제외)다. 로컬 HTTP 실패용 synthetic CLI 입력 2개는 별도이며 실제 모델 추론이 아니다. 실제 HTTP 모델 요청 수는 집계하지 않았다.
 
-## 67dce12 이후 재개 — 오류·배경 완료·질문 대기·로컬 연결
+## 4f41558 이후 재개 — 오류·배경 완료·질문 대기·로컬 연결
 
-2026-11-05 사용자의 계속 진행 요청으로 `67dce12654a71917f72cf6d388654270d2f7aece`의 clean 상태에서 재개했다. Phase 0을 유지하며 임의 사용 세션은 건드리지 않았다.
+2026-11-05 사용자의 계속 진행 요청으로 `4f415589d386ba8b3d63d3eeacc784dcdcd128d2`의 clean 상태에서 재개했다. Phase 0을 유지하며 임의 사용 세션은 건드리지 않았다.
 
 ### Claude TUI API 오류와 배경 완료
 
@@ -310,9 +310,9 @@ Go 1.27.3 macOS arm64에서 실행했고, CGo 없이 darwin/amd64·linux/amd64 �
 
 [재개 집계](resume-input-ledger-home.json)는 새로 확인한 provider fixture 입력 18개·종료 답변 15개를 기록한다. 누적 입력 44개·종료 답변 39개이며 답변 수에는 이번 자동 배경 알림 후속 turn 1개가 포함된다. helper의 종료 코드 2 전송 시도 1개는 접수를 확인하지 못해 확인 입력 수에서 제외했다. 합성 TUI 오류용 CLI 입력 3개와 이전 headless 합성 입력 2개, Antigravity 호출 전 차단 입력 1개는 실제 모델 추론과 분리한다. HTTP 모델 요청 수를 측정한 집계가 아니다.
 
-## dc8d772 이후 현재 PC 재개 — 한글 제출·window 경계·권한 peer
+## 741a28f 이후 현재 PC 재개 — 한글 제출·window 경계·권한 peer
 
-경로는 `/Users/n250109005/project/t-multi-agent`, 시작 HEAD는 `dc8d7724872e8ec7b32469ef23cae88da2d99572`이며 변경 파일 없이 시작했다. Go 1.27.3 darwin/arm64·tmux 3.5a·Python 3.13.1·Claude 2.1.311을 확인했다. 설치 Antigravity는 1.4.5이고 다른 PC의 1.5.x 캐시 바이너리는 이 PC에 없다. 기존 1.5.x 결과를 현재 1.4.5 설치본의 합격으로 옮기지 않았다.
+경로는 `/Users/n250109005/project/t-multi-agent`, 시작 HEAD는 `741a28ff677dd73e5507cca1c7a8d7410905200c`이며 변경 파일 없이 시작했다. Go 1.27.3 darwin/arm64·tmux 3.5a·Python 3.13.1·Claude 2.1.311을 확인했다. 설치 Antigravity는 1.4.5이고 다른 PC의 1.5.x 캐시 바이너리는 이 PC에 없다. 기존 1.5.x 결과를 현재 1.4.5 설치본의 합격으로 옮기지 않았다.
 
 ### 한글 상태의 제출 키
 
@@ -340,9 +340,9 @@ callback을 준비한 뒤 대상 window 변경·window link·pane PID 교체를 
 
 당시 추가 확인 입력은 2개·종료 답변은 peer의 1개이며 누적 확인 입력 46개·종료 답변 40개였다. [현재 집계](resume-input-ledger-current.json)는 아래 후속 실증을 포함한다. 내부 HTTP 모델 요청 수는 측정하지 않았다. 자동 재전송은 없고 자체 TUI도 종료했다. 이미 통과한 idle/working 모델 실증은 반복하지 않았다.
 
-### 8032696 이후 — 권한 일회 승인 후 peer의 현재 turn 흡수
+### 43070ce 이후 — 권한 일회 승인 후 peer의 현재 turn 흡수
 
-사용자 요청으로 조건부 tmux 정책 9개 파일을 `8032696a6b3d79f6b0a33c4699452127dbbb9747`에 커밋하고 clean 상태에서 다음 Phase 0 항목을 진행했다. 원격 push는 하지 않았다. 기존 신뢰 프로젝트 `.cache/phase0-codex/proj`의 별도 tmux/새 Claude 2.1.311 TUI에서 `--interactions --permission-only --peer-during-permission --approve-permission-once`를 실행했다. 원본 입력 1개와 next peer 1개만 사용했다.
+사용자 요청으로 조건부 tmux 정책 9개 파일을 `43070ce8965bd887aacb7ab955da65419819a47d`에 커밋하고 clean 상태에서 다음 Phase 0 항목을 진행했다. 원격 push는 하지 않았다. 기존 신뢰 프로젝트 `.cache/phase0-codex/proj`의 별도 tmux/새 Claude 2.1.311 TUI에서 `--interactions --permission-only --peer-during-permission --approve-permission-once`를 실행했다. 원본 입력 1개와 next peer 1개만 사용했다.
 
 새 hook gate는 정확한 foreground `/usr/bin/true` 첫 요청에만 ask하고 다른 도구·명령·반복 요청을 deny한다. 자체 session/cwd·TUI PID/시작 시각·원본 입력과 도구 부모 관계·tool ID·native waiting·선택된 `1. Yes`를 확인한 뒤 Enter 한 번으로 일회 승인했다. 영구 권한을 고르지 않았고 사용자 tmux/전역 설정을 변경하지 않았다.
 
@@ -360,9 +360,9 @@ callback을 준비한 뒤 대상 window 변경·window link·pane PID 교체를 
 
 당시 새 입력 2개/종료 답변 1개를 포함한 누적 확인 provider 입력은 **48개**, 종료 답변은 **41개**였다. 현재 집계는 아래 cron 실증을 포함한다. 이는 실제 HTTP 추론 요청 수가 아니며 내부 요청 횟수는 측정하지 않았다. 도구 자체 성공을 제외한 일반 원래 업무 유지나 권한 waiting의 자동 전달은 합격하지 않았다. waiting 기본 로컬 보류·전송 후 결과 불명 보존·자동 재전송 금지를 유지한다. 일반 도구/cron/상태 경합 복구는 별도다.
 
-### 5e64cb6 이후 — 상태 재검사와 peer 쓰기 사이 경합
+### dea3db9 이후 — 상태 재검사와 peer 쓰기 사이 경합
 
-사용자 요청으로 앞선 Claude 승인/흡수 제한 15개 파일을 `5e64cb6ca7e0c56b4affefe7f649c1f2860eed29`에 커밋하고 clean 상태에서 계속했다. origin/main보다 4개 앞서며 push하지 않았다. 이번 작업은 실제 Claude·계정·모델을 실행하지 않고 자체 Unix socket과 합성 상태만 사용했다.
+사용자 요청으로 앞선 Claude 승인/흡수 제한 15개 파일을 `dea3db97a1498af9204cb3140be35dab0a2ca4f2`에 커밋하고 clean 상태에서 계속했다. origin/main보다 4개 앞서며 push하지 않았다. 이번 작업은 실제 Claude·계정·모델을 실행하지 않고 자체 Unix socket과 합성 상태만 사용했다.
 
 `peer_transport.py`가 기존 idle/working `probe.py`의 auth/user NDJSON 쓰기를 담당한다. 원본 probe의 callback은 처음/연결 뒤 registry의 고정 PID/session/cwd·endpoint/protocol·실제 pane PID/시작 시각과 해당 fixture에 요구한 idle/working 상태를 검사한다. 쓰기 호출 전에 write_started를 표시해 sendall의 일부 진행 후 오류도 결과 불명으로 남긴다. EOF 뒤 native transcript의 origin/msg_id/송신 PID 접수·답변을 확인하는 기존 단계는 유지했다. 새 helper의 EOF 자체는 접수가 아니다.
 
@@ -384,9 +384,9 @@ callback을 준비한 뒤 대상 window 변경·window link·pane PID 교체를 
 
 추가 provider/model 제출은 0회이고 누적 확인 입력 48개/종료 답변 41개를 유지한다. 자체 thread/socket/directory 정리 true를 확인했다.
 
-### 828cf12 이후 — 예약이 남은 Stop과 Ghostty 사용자 확인
+### 0bac739 이후 — 예약이 남은 Stop과 Ghostty 사용자 확인
 
-사용자 요청으로 전송 경합 변경 12개 파일을 `828cf1249a23fa14d779e05c3d301730581d7aae`에 커밋하고 clean 상태에서 계속했다. origin/main보다 5개 앞서며 push하지 않았다. 사용자는 위의 Ghostty 입력기 검증 결과도 추가했다.
+사용자 요청으로 전송 경합 변경 12개 파일을 `0bac739c9515358c6bca0d4270c0e8a9ab4bab76`에 커밋하고 clean 상태에서 계속했다. origin/main보다 5개 앞서며 push하지 않았다. 사용자는 위의 Ghostty 입력기 검증 결과도 추가했다.
 
 [공식 세션 예약 문서](https://code.claude.com/docs/en/scheduled-tasks)의 도구 계약을 출발점으로 자체 Claude 2.1.311 TUI에서 `cron_probe.py`를 실행했다. 기존 신뢰 테스트 프로젝트·별도 tmux·명시 settings·CronCreate/CronDelete 제한을 사용했다. gate는 정확한 이틀 뒤 cron/prompt·recurring=false·durable=false/default의 첫 생성과 그 native ID의 첫 삭제만 허용한다. 다른 도구/명령·다른 예약·반복 요청은 거절한다.
 
@@ -405,9 +405,9 @@ native job ID는 구조화된 자체 tool result에서 하나만 식별했다. �
 
 새 provider 입력/종료 답변은 **2개씩**이며 누적 확인 입력은 **50개**, 종료 답변은 **43개**다. HTTP 추론 요청 수는 측정하지 않았다. 기록 재생과 Ghostty 사용자 확인은 provider 입력을 추가하지 않는다. Phase 0 진행 중·Phase 1 미착수를 유지한다.
 
-### 44945bf 이후 — Antigravity 인증 도움말과 메타데이터 고정
+### 53adbef 이후 — Antigravity 인증 도움말과 메타데이터 고정
 
-사용자 요청으로 cron/Ghostty 15개 파일을 `44945bfca0db8920466e2ed4d7b4b6678f557be3`에 커밋하고 clean 상태에서 계속했다. origin/main보다 6개 앞서며 push하지 않았다. 이번 실증은 모델/provider 입력 0회다.
+사용자 요청으로 cron/Ghostty 15개 파일을 `53adbef8edf887d78dc66d158d08cf04efc91a49`에 커밋하고 clean 상태에서 계속했다. origin/main보다 6개 앞서며 push하지 않았다. 이번 실증은 모델/provider 입력 0회다.
 
 [공식 CLI 명령](https://antigravity.google/docs/cli/reference)과 [인증 안내](https://antigravity.google/docs/install/)를 확인했으며, 현재 로그인 상태 판정용 명령을 추측해 실행하지 않는다. CLI의 일반 인자가 프롬프트로 처리될 수 있으므로 `auth status`를 무작정 실행하는 방식은 쓰지 않는다. `auth_interface_probe.py`는 archive SHA512/실행 파일 SHA256을 대조하고 version/help 및 실제 광고된 인증 관련 root의 help만 허용한다. 실제 상태 조회·로그인/로그아웃·키 파일 읽기는 없다.
 
@@ -419,9 +419,9 @@ native job ID는 구조화된 자체 tool result에서 하나만 식별했다. �
 
 실행 파일 SHA256은 세 보고서 모두 `5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f`로 유지됐다. 현재 설치 CLI나 shell에 install/update를 요청하지 않았으며 추가 로그인·브라우저 실행·추론도 요청하지 않았다. 누적 확인 입력/답변 **50개/43개**를 유지한다. 인증 전용 인터페이스와 일반 참여 UX·제품 지원 전체는 아직 미검증이다.
 
-## b57b772 이후 — bridge 실패 경계와 바이너리 근거
+## 5016fc8 이후 — bridge 실패 경계와 바이너리 근거
 
-사용자 요청으로 이전 변경 23개 파일을 `b57b772e56b1f0534611136a14eb4f0d4177f486`에 커밋하고 작업 트리 clean에서 계속했다. 원격 푸시는 하지 않았다. 이번 추가 작업은 모델/provider 제출 0회이며 누적 확인 입력/종료 답변은 46개/40개를 유지한다.
+사용자 요청으로 이전 변경 23개 파일을 `5016fc85e151babdf3b2a8f969f232b8ca214fb0`에 커밋하고 작업 트리 clean에서 계속했다. 원격 푸시는 하지 않았다. 이번 추가 작업은 모델/provider 제출 0회이며 누적 확인 입력/종료 답변은 46개/40개를 유지한다.
 
 ### 실제 IPC를 사용하는 합성 bridge 장애
 
@@ -454,7 +454,7 @@ metadata.py는 이제 검증한 archive의 digest를 기준으로 각 명령 전
 
 ## grouped session의 다른 window 이동 후보 — 2026-11-06
 
-현재 HEAD `b57b772`와 기존 미커밋 Antigravity 변경 16개를 보존한 채 계속했다. `spikes/tmux/grouped_window_probe.py`는 사용자 tmux와 다른 임시 서버·합성 Python 입력 pane A/B/C·실제 PTY client를 사용한다. 실제 provider/model 제출은 0회다. 기존 popup_probe의 기본 linked-window 차단이나 제품 전역 키는 바꾸지 않았다.
+현재 HEAD `5016fc8`와 기존 미커밋 Antigravity 변경 16개를 보존한 채 계속했다. `spikes/tmux/grouped_window_probe.py`는 사용자 tmux와 다른 임시 서버·합성 Python 입력 pane A/B/C·실제 PTY client를 사용한다. 실제 provider/model 제출은 0회다. 기존 popup_probe의 기본 linked-window 차단이나 제품 전역 키는 바꾸지 않았다.
 
 `new-session -d -t <원본> -s <전용 view>`로 기존 window/pane을 공유하는 session을 첫 유효 선택에만 만들었다. callback은 view의 session ID로 switch-client한 뒤 그 view의 window/pane을 선택한다. 처음부터 그룹이 없는 원본·정확한 두 session에 한정한다. 전용 session 이름/수명이 생기며 window 집합은 공유한다. [tmux 3.5a 매뉴얼](https://raw.githubusercontent.com/tmux/tmux/3.5a/tmux.1)의 session별 선택 window 독립과 일치하지만 window 생성/삭제까지 client마다 독립인 구조가 아니다.
 
@@ -473,7 +473,7 @@ harness의 팝업 준비 판정은 잘릴 수 있는 footer 전체 대신 상단
 
 ## 조건부 grouped view 기본안 확정 — 2026-11-06
 
-사용자가 추천안을 채택하고 계속 진행하도록 요청했다. 시작 HEAD는 `857b5af2775a930c045bb41d36b6b58b865655f6`이며 origin/main보다 2개 앞선 clean 상태였다. 같은 window의 pane 이동과 원본에 caller만 있는 window 이동은 보조 session 없이 처리한다. 다른 client의 선택에 영향을 주는 window 이동에만 caller 전용 grouped view를 만들고 사용 중에는 재사용한다. caller가 떠난 뒤 원본 존재·빈 view·소유 확인을 조건으로 제거하고, 원본 소실/다른 client 잔류/소유 불명은 보존한다. 이 결정을 DC-46에 반영했으며 나머지 키·탑별 편집 상태 항목은 미완료로 유지했다.
+사용자가 추천안을 채택하고 계속 진행하도록 요청했다. 시작 HEAD는 `be5de7255959fb4328c5ca6f1c46a05cc7b25659`이며 origin/main보다 2개 앞선 clean 상태였다. 같은 window의 pane 이동과 원본에 caller만 있는 window 이동은 보조 session 없이 처리한다. 다른 client의 선택에 영향을 주는 window 이동에만 caller 전용 grouped view를 만들고 사용 중에는 재사용한다. caller가 떠난 뒤 원본 존재·빈 view·소유 확인을 조건으로 제거하고, 원본 소실/다른 client 잔류/소유 불명은 보존한다. 이 결정을 DC-46에 반영했으며 나머지 키·탑별 편집 상태 항목은 미완료로 유지했다.
 
 `spikes/tmux/grouped_window_probe.py`를 이 분기에 맞춰 변경했다. 제품 daemon/사용자 설정은 바꾸지 않고 별도 tmux 3.5a 서버와 합성 A/B/C/D pane의 실제 PTY client에서 [조건부 결과](tmux-conditional-navigation-current.json)를 확인했다. 이전 후보 JSON은 당시 관측 기록으로 보존한다.
 
@@ -526,13 +526,13 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - 같은 명령의 `-s spikes/planner`: 2개 통과.
 - 실증 Python 전체 구문, 증거 JSON, Markdown 로컬 링크·문서 ID, 모델 입력 승인 flag 누락 시 실행 전 차단, whitespace 검사 통과. 모델을 부르는 검사는 위 실행 근거와 구분하며 이미 통과한 실증을 이유 없이 반복하지 않았다.
 
-## 67dce12 저장 전 추가 재개 변경 검증
+## 4f41558 저장 전 추가 재개 변경 검증
 
 - Python 자동 검사: Claude 9개, planner 5개, auth 2개(총 16개) 통과. 실제 관측에서 드러난 제한 알림/오류 구분, is_error 우선, 배경 명령 범위와 메타데이터 원문 배제를 검사한다.
 - Python 구문 13개·증거 JSON 31개·로컬 Markdown 링크 99개·문서 ID·모델 승인 flag 차단 2개·whitespace 검사 통과.
 - Go 소스/모듈과 TUI 코드는 이번에 바꾸지 않았다. 기존 두 모듈 build/race/vet 통과 근거를 유지하고 반복 실행하지 않았다.
 
-## 67dce12 이후 변경 검증
+## 4f41558 이후 변경 검증
 
 - Python 자동 검사: Claude 14개·Antigravity 4개·planner 5개·auth 2개, 총 25개 통과.
 - CGo 비활성 SQLite 5개 검사·macOS amd64/Linux amd64 cross compile 통과. 다른 OS/CPU의 런타임 검증은 아니다.
@@ -545,13 +545,13 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - `GOCACHE=/tmp/wmux-go-build GOPROXY=off make build test vet`: 루트/TUI 빌드와 루트/TUI/store race test/vet 통과(exit 0). 홈 module stat cache 쓰기 경고가 있었지만 최종 빌드/검사는 통과했다. 기존 CGo 비활성/cross compile 근거는 유지하고 변경 없는 해당 검사를 반복하지 않았다.
 - 변경 Python 구문 13개·증거 JSON 30개·로컬 Markdown 링크 143개·문서 ID 170개·모델 호출 opt-in 차단 4개·Go format·whitespace 검사 통과. 새 tmux/Antigravity fixture의 정리 표시와 민감 필드 부재도 확인했다.
 
-## dc8d772 이후 변경 검증
+## 741a28f 이후 변경 검증
 
 - TUI `GOCACHE=/tmp/wmux-go-build GOPROXY=off go -C spikes/tui test -race ./...`, `vet ./...`, `build -o ../../bin/wmux-tui .` 통과. 한글/물리 제출 키·일반 Enter/입력/paste 비제출·목록 초안 보존 회귀와 사용자 재확인을 포함한다. 홈 module stat cache 쓰기 경고는 빌드를 실패시키지 않았다.
 - Python Claude 자동 검사 15개와 tmux 자동 검사 3개 통과. 실제 새 provider fixture는 입력 2개이며 위 자동 검사/재생은 모델을 호출하지 않는다.
 - 별도 tmux 서버의 같은 window·다른 session 최종 fixture 모두 `tmux_popup_navigation_verified`, server/clients 정리 true다. 최종 변경 Python 6개 구문·증거 JSON 8개·로컬 Markdown 링크 160개·모델 호출 허용 flag 누락/충돌 4개 차단·whitespace 검사 통과. 권한 재생에서 다른 입력의 도구 부모·실행된 명령·다른 송신 PID·중복 Stop의 변조 4개도 거절했다. 제출 키의 기존 영문 논리 S도 물리 키와 별도로 유지하는 회귀를 추가했고 TUI race/vet/빌드를 다시 통과했다.
 
-## b57b772 이후 변경 검증
+## 5016fc8 이후 변경 검증
 
 - Python Antigravity 자동 검사 9개 통과. 기존 native 응답/명령 gate 검사와 전송 응답 불명·명령 중 실행 파일 교체 회귀를 포함한다.
 - 실제 자체 IPC의 합성 장애 8개 통과·worker 9개/서버 종료·강제 종료 0. 외부 provider/model 제출 0이다.
@@ -564,13 +564,13 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - `python3 -B spikes/tmux/grouped_window_probe.py --binary bin/wmux-tui --output FILE`: grouped_window_candidate_verified, fixture server/clients 정리 true·모델/provider 제출 0.
 - Go/TUI·provider 코드는 이번에 바꾸지 않아 기존 검증을 유지한다. 최종 미커밋 Python 7개 AST·JSON 7개 파싱·로컬 링크 177개·문서 ID 170개·whitespace 검사 통과. 새 JSON의 credential-value 필드 부재와 grouped 관측 11개·서버/client 정리도 확인했다.
 
-## 857b5af 이후 조건부 정책 변경 검증
+## be5de72 이후 조건부 정책 변경 검증
 
 - `python3 -B -m unittest discover -s spikes/tmux -p 'test_*.py'`: 9개 통과. 원본의 다른 client 유무·무관한 session의 client·사용 중 view 재사용·직접 window 이동의 native 독점 조건을 포함한다.
 - 별도 서버의 `grouped_window_probe.py`: `grouped_window_candidate_verified`, 조건부 관측 16개, fixture server/clients 정리 true, 모델/provider 제출 0. 새 `tmux-conditional-navigation-current.json`에 기록했다.
 - 변경 Python 2개 AST·JSON 1개 파싱, 로컬 Markdown 링크 181개·정의된 문서 ID 170개·whitespace 검사 통과. 새 JSON의 credential-value 필드는 없다. Go/TUI·provider 소스를 바꾸지 않아 기존 통과 근거를 유지했다.
 
-## 8032696 이후 승인 fixture 변경 검증
+## 43070ce 이후 승인 fixture 변경 검증
 
 - `python3 -B -m unittest discover -s spikes/claude -p 'test_*.py'`: 20개 통과. 일회 true gate·원본/peer의 분리된 성공·흡수·오류 결과·다른 명령/도구 실행·부모/송신 PID/turn/Stop 순서·중복 Stop 거절을 포함한다. 독립된 승인 후 성공 분기는 합성 회귀이며 실제 승인 실증은 흡수 제한이다.
 - 잘못된 실행 flag 조합 4개가 CLI 시작 전에 종료 코드 2로 차단됐다. 명시적 모델 허용/권한 fixture/peer 전송 조건을 생략해 실제 입력을 보낼 수 없었다.
@@ -578,14 +578,14 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - 실제 기록의 모델 0회 재생이 저장한 근거와 일치했다. 명령 변경·성공 결과 부모 변경·송신 PID 변경·Stop 중복의 실제 기록 변조 4개를 거절했고, 기존 Esc 취소 기록의 원본 결합 false/peer 결합 true도 유지했다.
 - 변경 Python 6개 AST·JSON 3개 파싱, 로컬 Markdown 링크 189개·문서 ID 170개·whitespace 검사 통과. 새 JSON의 credential-value 필드는 없다. 집계의 새 입력/답변 2개/1개와 누적 48개/41개를 대조했다. Go/TUI·tmux·Antigravity 소스를 바꾸지 않아 기존 통과 근거를 유지한다.
 
-## 5e64cb6 이후 전송 경합 변경 검증
+## dea3db9 이후 전송 경합 변경 검증
 
 - `python3 -B -m unittest discover -s spikes/claude -p 'test_*.py'`: 23개 통과. 새 helper의 처음 보류·연결 실패·모의 부분 쓰기 실패를 포함한다.
 - `python3 -B spikes/claude/peer_race_probe.py --output FILE`: `peer_write_race_boundary_verified`, 실제 자체 socket 7개 관측·모델/provider 제출 0·thread/socket/directory 정리 true. 최종 재실행도 저장한 JSON과 일치했다.
 - 변경된 native idle/working probe는 모델 호출 없이 시작하는 경로가 없어 전체 provider 실증을 반복하지 않았다. 모델 허용 flag 부재와 timeout 0/181의 잘못된 호출 3개는 CLI 시작 전에 종료 코드 2로 차단했다. 전송 wire의 auth/user 두 줄·재검사/쓰기 경계는 공통 helper와 합성 수신측에서 검증했다. 이를 변경된 probe 전체의 native 통과로 표시하지 않는다.
 - 변경 Python 4개 AST·JSON 2개 파싱, 로컬 Markdown 링크 194개·문서 ID 170개·whitespace 검사 통과. 새 JSON의 credential-value 필드가 없고 누적 입력/답변 48개/41개도 유지했다. Go/TUI·tmux·Antigravity는 바꾸지 않아 기존 통과 근거를 유지한다. 제품 대기열/전송 이력/복구와 native 원자적 조건부 접수는 미구현·미검증이다.
 
-## 828cf12 이후 cron·Ghostty 변경 검증
+## 0bac739 이후 cron·Ghostty 변경 검증
 
 - `python3 -B -m unittest discover -s spikes/claude -p 'test_*.py'`: 29개 통과. 정확한 첫 예약 생성/삭제 gate·재요청/다른 ID/지속 예약 차단·tool 결과/부모/실패 이벤트·누락된 cron 목록·원본/답변/Stop 결합 회귀를 포함한다.
 - 모델 허용 flag가 없는 cron 호출은 실제 CLI 시작 전에 종료 코드 2로 차단했다. 실제 cron fixture의 입력/답변은 2개씩이며 첫 Stop 예약 1개/삭제 뒤 0개를 확인했다. 초기 종료 직후 PID 진단 false는 원문 보고서에 보존했고 후속 소멸은 별도 재생에서 true로 확인했다. 종료 대기를 보강한 코드는 추가 모델 호출 없이 구문/자동 검사로 검증했다.
@@ -593,18 +593,18 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - Ghostty의 한글 조합/F3 왕복·여러 줄 붙여넣기·창 크기 변경 후 초안/커서/포커스 이상 없음은 사용자 확인이다. 자동 IME 이벤트 계측·복사/스크롤·제품 통합·다른 환경 전체의 통과로 표시하지 않는다. Go/TUI 소스는 바꾸지 않아 기존 race/vet/빌드 근거를 유지했다.
 - 변경 Python 5개 AST·JSON 4개 파싱, 로컬 Markdown 링크 202개·문서 ID 170개·whitespace 검사 통과. 새 JSON의 credential-value 필드가 없고 누적 입력/답변 50개/43개를 대조했다. tmux·Antigravity·Go/TUI의 기존 검증은 유지한다.
 
-## 44945bf 이후 인증 감사·메타데이터 변경 검증
+## 53adbef 이후 인증 감사·메타데이터 변경 검증
 
 - `python3 -B -m unittest discover -s spikes/antigravity -p 'test_*.py'`: 15개 통과. 프로세스 환경만 바꾸는 update opt-out·archive/실행 파일 동시 검증·조회 중 교체 거절·카탈로그 성공과 인증 구분·공개 명령 파싱·광고된 root의 help까지만 실행·알 수 없는 도움말 형식 보류를 포함한다.
 - auth/status·login·print·update·install·잘못된 help topic의 6개 모의 호출이 allowlist에서 subprocess 시작 전에 차단됐다. 설명/예시의 auth/status를 명령으로 취급하지 않는 회귀도 통과했다.
 - 실제 캐시 1.5.1 공개 root 13개·인증 상태 조회 0·model/provider 입력 0. 호스트 목록 6개와 sandbox 실패를 구분했다. 세 보고서의 archive/전후 바이너리 해시와 child update opt-out을 대조했다. 최종 parser로 보존한 실제 공개 도움말을 재생한 목록/해시도 저장 근거와 일치했다.
 - 변경 Python 4개 AST·JSON 4개 파싱, 로컬 Markdown 링크 214개·문서 ID 170개·whitespace 검사 통과. 인증값 필드는 기록하지 않았으며 credential_files_read_directly=false 같은 정책 표식과 구분했다. 누적 입력/답변 50개/43개를 유지하고 Claude 29개·cron/Ghostty·기존 tmux/Go/TUI 검증도 유지한다. 전용 인증 경로/제품 준비 전체가 검증된 것은 아니다.
 
-## ae9e36b 이후 bootstrap WIP 중단 — 2026-11-06
+## e511a36 이후 bootstrap WIP 중단 — 2026-11-06
 
 사용자가 집에서 재개하도록 현재 변경 저장/푸시·ctxbin 인계를 요청했다. private pipe readiness·PID/CID/socket identity·충돌 경로 보존·identity에 한정한 정리와 native hook fixture 연결을 구현 중이다. Antigravity 단위 검사 18개는 통과했다. 새 실제 IPC harness 13개와 기존 장애 harness 8개는 아직 실행하지 않았으며 새 성공 근거 JSON을 만들지 않았다. 실패 case별 예상 거절 이유 확인도 다음 작업이다. 모델/provider 입력은 추가하지 않았고 누적 50개/43개다. 이 WIP를 native 연동/제품 가입 전체의 통과로 취급하지 않는다. 재개 순서는 IMPLEMENT의 현재 인계 상태를 따른다.
 
-## 6d07304 이후 한글 조합 표시 관찰 — 2026-11-06
+## 3b545a3 이후 한글 조합 표시 관찰 — 2026-11-06
 
 사용자가 현재 데모 TUI에서 한글 자소를 조합하는 중의 표시가 Codex CLI·Claude CLI처럼 자연스럽지 않다고 보고했다. 앞선 Ghostty 확인(조합을 마친 뒤의 초안/커서/포커스 보존)과는 별개 항목이다.
 
@@ -612,9 +612,9 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - 추정 원인: 실제 터미널 커서가 입력 위치에 없어서, 입력기와 터미널이 조합 중 글자를 입력창이 아닌 다른 위치에 그린다. 코드와 라이브러리 소스의 정적 분석이며 IME 이벤트·화면 계측은 하지 않았다.
 - 개선 방향과 판정 기준은 DESIGN의 한글 조합 표시 분석과 M-13의 미통과 항목에 기록했다. 코드·바이너리 변경, 모델/provider 입력, 새 증거 JSON은 없다. 누적 50개/43개 유지.
 
-## fcb62ba 이후 bootstrap 재개 — 2026-11-09
+## 3af9396 이후 bootstrap 재개 — 2026-11-09
 
-집 PC `/Users/superlucky84/project/wmux`, Python 3.9.6·Go 1.27.3 darwin/arm64에서 clean HEAD `fcb62baf191017b6fdb31a37ce0ba8cd16385853`를 기준으로 재개했다. 실제 native CLI/모델·추가 로그인·전역 설정은 사용하지 않았다.
+집 PC `/Users/superlucky84/project/wmux`, Python 3.9.6·Go 1.27.3 darwin/arm64에서 clean HEAD `3af9396406beaaa92687d8dc1c2f9311f0cca1e3`를 기준으로 재개했다. 실제 native CLI/모델·추가 로그인·전역 설정은 사용하지 않았다.
 
 - `python3 -B -m unittest discover -s spikes/antigravity -p 'test_*.py'`: 19개 통과. 새 준비 응답 검사는 child 시작 실패와 CID/worker 식별 불일치를 구분한다.
 - `python3 -B spikes/antigravity/bridge_bootstrap_probe.py --output docs/evidence/phase0/antigravity-bridge-bootstrap-home.json`: 호스트에서 13개 통과. ready PID/CID/socket 결합·snapshot/quit·기존 파일/소켓/링크 보존·private directory/loopback/owner 검사·bind 실패/timeout/CID 불일치의 이유·교체 경로 보존을 확인했다. 준비 worker 4개와 실패 child 3개 회수, 자체 HTTP 서버·임시 디렉터리 정리 true다. send helper 실행은 0회다.
@@ -623,7 +623,7 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - `python3 -B spikes/antigravity/bridge_fault_probe.py --output docs/evidence/phase0/antigravity-bridge-faults-home.json`: 호스트에서 기존 장애 8개 통과. helper 시작 전 not_sent/시작 뒤 unknown·응답 유실·같은 worker 재요청 차단·재시작 후 같은 합성 dispatch 2회 실행의 한계를 유지했다. worker 9개 quit/종료 true·강제 종료 0·자체 서버 정리 true다.
 - 모델/provider 입력 0회이며 누적 입력/답변 50개/43개를 유지한다. `hook_probe.py`의 이전 readiness 연결은 이번에 바꾸지 않았다. native hook 전체·임의 사용자 pane 참여·native dispatch ID/idempotency·제품 영속 복구는 이 자체 IPC 결과로 합격시키지 않는다.
 
-## fcb62ba 이후 실제 커서·레이아웃 보완 — 2026-11-09
+## 3af9396 이후 실제 커서·레이아웃 보완 — 2026-11-09
 
 `spikes/tui/main.go`의 가상 커서를 실제 커서로 전환했다. `renderFrame()`이 화면 문자열과 커서를 함께 계산하고 입력창 앞 실제 높이·공유 스타일의 padding/테두리를 좌표에 더한다. 목록·세션 포커스·최소 화면 미만에서는 숨긴다. 입력창/제목/테두리/하단 안내 높이를 먼저 확보해 짧은 넓은 화면에서도 입력이 잘리지 않게 했고, panel 제목은 한 줄로 제한했다. 좁은 화면에서도 대상·메인 이름·공유·실행/정지를 식별한다.
 
@@ -635,9 +635,9 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - 모델/provider 입력은 0회다. Phase 0 진행 중·Phase 1 미착수와 나머지 연동/UX 미결은 유지한다.
 - 최종 점검: 변경 Python 3개가 Python 3.9 문법으로 파싱됐고 증거 JSON 5개·로컬 Markdown 링크 215개·정의된 문서 ID 180개와 참조를 확인했다. 보고서 case 수/worker 회수·TUI 바이너리/소스 해시·credential-value 필드 부재·gofmt/whitespace 검사를 통과했다. 이 점검은 커밋·push 전에 수행했다.
 
-## af06d56 이후 command-child 대화 결합 — 2026-11-10
+## d6d319b 이후 command-child 대화 결합 — 2026-11-10
 
-회사 PC `/Users/n250109005/project/t-multi-agent`, Python 3.13.1·macOS arm64에서 clean HEAD `af06d56221de3d7e8a23c810fe533d6f8dd2e571`을 기준으로 재개했다. native CLI·모델·로그인·Go/TUI 빌드는 실행하지 않았다.
+회사 PC `/Users/n250109005/project/t-multi-agent`, Python 3.13.1·macOS arm64에서 clean HEAD `d6d319b7b93199f1f64e14b608fb634fc8735a27`을 기준으로 재개했다. native CLI·모델·로그인·Go/TUI 빌드는 실행하지 않았다.
 
 - `hook_probe.py`는 command-child의 환경 CID 일치를 기록하면서 불일치를 bridge 시작 조건으로 사용하지 않았고, 소유 RPC의 HTTP 200만 확인했다. 환경 ID가 다르거나 없고 trajectory의 CID·구조가 잘못돼도 readiness 등록까지 진행할 수 있었다. 이제 환경 ID는 RPC 전에, HTTP 200의 JSON·크기·동일 trajectory CID/steps 구조는 worker 생성 전에 확인한다. 공통 `checked_trajectory`를 사용하고 정상 등록에는 `rpc_trajectory_bound=true`를 남긴다.
 - `hook_binding_probe.py`는 합성 HTTP 서버를 소유한 프로세스에서 실제 collector 자식을 실행한다. helper는 도움말만 허용하며 send가 실행되면 실패 표식을 남긴다. collector가 fork한 worker는 해당 collector가 quit 뒤 waitpid로 직접 회수한다. 사용자 세션/계정·설정·인증 파일을 사용하지 않는다.
@@ -648,9 +648,9 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - 모델/provider 입력 0회, 누적 입력/종료 답변 50개/43개를 유지한다. 합성 owner/collector 경로의 검증이며 native hook 전체·실제 pane 참여 UX·native dispatch ID/idempotency·영속 복구는 별도다. Phase 0 진행 중·Phase 1 미착수와 Ghostty 한글 조합 사용자 확인 대기를 유지한다.
 - 최종 점검: 변경 Python 3개의 Python 3.9 문법 파싱·증거 JSON 2개·로컬 Markdown 링크 234개·문서 ID 180개와 모든 기준 문서의 참조·whitespace를 확인했다. 수정 전 hook 해시는 HEAD의 코드와, 최종 보고서의 소스 해시는 현재 파일과 일치했다. 보고서의 9개 case·수정 전 worker 8개/수정 후 1개 회수·helper send/강제 종료 0·정리 조건·credential-value 필드 부재와 누적 입력/답변 50개/43개를 대조했다.
 
-## 3df40cc 이후 등록 실패 회수 — 2026-11-11
+## c4e1c77 이후 등록 실패 회수 — 2026-11-11
 
-사용자가 커밋 후 계속 진행하도록 요청해 이전 11개 파일을 `3df40ccf14541ddb9ccabfac372bbe1dbcfef3f7`에 저장했다. clean 작업 트리에서 후속 검증을 시작했다. 회사 PC의 Python 3.13.1·macOS arm64에서 자체 HTTP 서버·collector 자식·합성 helper·Unix socket을 사용했다.
+사용자가 커밋 후 계속 진행하도록 요청해 이전 11개 파일을 `c4e1c77f35c005a7716379568d2d862b268e7a93`에 저장했다. clean 작업 트리에서 후속 검증을 시작했다. 회사 PC의 Python 3.13.1·macOS arm64에서 자체 HTTP 서버·collector 자식·합성 helper·Unix socket을 사용했다.
 
 - 수정 전 collector는 bridge를 준비한 뒤 등록 파일을 열거나 쓸 때 예외가 나면 worker를 회수하지 않았다. `os.write`의 반환 길이도 확인하지 않았다. 출력 symlink/디렉터리·쓰기 오류·짧은 쓰기·socket 교체 후 쓰기 오류에서 worker 5개가 반환 뒤 살아 있었고 실증 도구가 직접 회수했다. 짧은 쓰기는 성공 반환과 부분 기록·완전한 등록 0개를 함께 관측했다. 정상 경로를 포함한 6개를 보존했다. [수정 전 결과](antigravity-hook-registration-initial-current.json).
 - `append_event`는 전체 NDJSON 기록 길이를 확인한다. 등록 파일 열기/쓰기 또는 짧은 쓰기가 실패하면 collector가 직접 시작한 자식을 회수하고 `bridge_registration_failed`를 반환한다. 정리는 처음 받은 socket identity에 한정한다. 이미 써진 부분 기록은 기존 기록과 함께 보존한다.
@@ -660,11 +660,11 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - 공통 collector 변경 후 기존 대화 결합 9개도 같은 최종 소스로 실행했다. 정상 결합과 환경/RPC 불일치의 worker 생성 전 거절이 유지됐고 자체 HTTP 서버/임시 디렉터리를 정리했다. [대화 결합 회귀](antigravity-hook-binding-after-registration-current.json).
 - 서버 재시작이 최종 검증 호출을 중단했다. 재개 시 커밋/작업 트리·보고서 해시를 확인했고, 최종 소스와 다른 기존 보고서 2개의 등록 6개/대화 결합 9개 실행을 완료해 갱신했다.
 - 모델/provider 입력 0회이며 누적 입력/종료 답변은 50개/43개다. 실제 native hook 전체의 종료/설정 복원과 pane 가입 UX·native dispatch ID/idempotency·영속 복구·Ghostty 한글 조합 확인은 후속 검증 항목이다. Phase 0은 진행 중이다.
-- 최종 점검에서 변경 Python 3개의 Python 3.9 문법·증거 JSON 3개·로컬 Markdown 링크 243개·문서 ID 180개와 기준 문서의 모든 참조·whitespace를 확인했다. 초기 보고서의 hook 해시는 3df40cc와, 최종 보고서 2개의 소스 해시는 현재 파일과 일치한다. 초기 실증 도구의 추가 회수 5개와 최종 collector 직접 회수 5개/실증 도구 추가 회수 0개·부분 기록 무결성 false·교체 socket/출력 보존·인증값 필드 부재·입력/답변 50개/43개를 대조했다.
+- 최종 점검에서 변경 Python 3개의 Python 3.9 문법·증거 JSON 3개·로컬 Markdown 링크 243개·문서 ID 180개와 기준 문서의 모든 참조·whitespace를 확인했다. 초기 보고서의 hook 해시는 c4e1c77와, 최종 보고서 2개의 소스 해시는 현재 파일과 일치한다. 초기 실증 도구의 추가 회수 5개와 최종 collector 직접 회수 5개/실증 도구 추가 회수 0개·부분 기록 무결성 false·교체 socket/출력 보존·인증값 필드 부재·입력/답변 50개/43개를 대조했다.
 
-## ef8d54d 이후 hook fixture 종료 처리 — 2026-11-11
+## 505b496 이후 hook fixture 종료 처리 — 2026-11-11
 
-사용자가 커밋 후 계속 진행하도록 요청해 이전 12개 파일을 `ef8d54de77a9514f648b7a76f6878b9da68cd59e`에 저장했다. origin/main보다 2개 앞선 clean 상태에서 시작했다. Python 3.13.1·tmux 3.5a·macOS arm64에서 자체 fixture를 사용했다.
+사용자가 커밋 후 계속 진행하도록 요청해 이전 12개 파일을 `505b496139e8903f3ed081cc1dc3c3810377b8e7`에 저장했다. origin/main보다 2개 앞선 clean 상태에서 시작했다. Python 3.13.1·tmux 3.5a·macOS arm64에서 자체 fixture를 사용했다.
 
 - 기존 main entry point에 합성 초기 실패를 주입해 `ps` 시간 초과·SIGTERM 권한 오류가 finally의 서버 종료/hook 복원을 건너뛰는 것을 재현했다. 실행 중 hook 변경도 이전 값으로 덮어썼다. 초기 회귀의 나머지 정상/서버 오류 2개는 새 `cleanup_complete` 필드가 없어 오류였으며 해당 두 경우의 기존 hook 복원은 정상 동작했다.
 - 종료 처리를 `cleanup_fixture`로 연결하고 bridge·자체 tmux 서버·hook 복원·자신이 만든 빈 설정 디렉터리 정리를 각각 시도한다. `cleanup_errors`에는 단계와 예외 종류만 저장한다. 정리가 불완전하면 기존 성공 status도 unverified로 내린다.
@@ -673,11 +673,11 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 - `python3 -B -m unittest discover -s spikes/antigravity -p 'test_*.py'`에서 최종 31개를 통과했다. main entry point의 정상/조회 시간 초과/signal 오류/서버 오류/설정 변경 5개와 조회 실패·다른 명령·중복 등록의 종료 신호 금지, 정리 실패의 성공 판정 하향, 설정 복원 실패 뒤 디렉터리 정리 시도를 포함한다. main 검증은 실행 초기의 자체 오류를 주입한 경로이며 실제 provider 입력은 0회다.
 - 새 실제 자원 검사는 자체 tmux 서버 2개·Python 대기 worker 2개·Unix socket·임시 hook 파일을 사용했다. 정상 경로는 worker SIGTERM/종료·socket 제거·서버 종료/원본 복원을 확인했다. `ps` 시간 초과 경로는 worker/socket을 보존하고 서버 종료/원본 복원·전체 unverified를 확인한 뒤 테스트가 해당 worker를 직접 종료/회수했다. 두 자체 서버와 worker는 모두 정리됐다.
 - sandbox 실행은 자체 Unix socket bind의 PermissionError로 위 실제 자원 2개 분기에서 실패했다. 호스트 실행의 31개 통과와 구분한다. 새 자동 검사에는 실제 native hook 전체·모델/provider 입력이 없고 누적 입력/종료 답변은 50개/43개다. 실제 native hook 전체·pane 가입 UX·영속 복구·Ghostty 한글 조합 확인은 계속 추적한다.
-- 최종 점검에서 변경 Python 2개의 Python 3.9 문법·로컬 Markdown 링크 244개·문서 ID 180개와 기준 문서의 참조·whitespace를 확인했다. `collect`/`append_event`/`read_event_log`의 AST는 ef8d54d와 일치하며 이전 등록/대화 결합 보고서 2개의 소스 해시도 해당 커밋과 일치한다. 최종 `hook_probe.py` SHA256은 `0c812308e8fdfbcbe697d7800039e0781313b5b73f72cb7bb2865e42450a9486`, `test_hook_cleanup.py`는 `1eb69672e5bb591b76f514e13a674baffc65a000c866bd04cc9b0b1de5930a17`이다.
+- 최종 점검에서 변경 Python 2개의 Python 3.9 문법·로컬 Markdown 링크 244개·문서 ID 180개와 기준 문서의 참조·whitespace를 확인했다. `collect`/`append_event`/`read_event_log`의 AST는 505b496와 일치하며 이전 등록/대화 결합 보고서 2개의 소스 해시도 해당 커밋과 일치한다. 최종 `hook_probe.py` SHA256은 `0c812308e8fdfbcbe697d7800039e0781313b5b73f72cb7bb2865e42450a9486`, `test_hook_cleanup.py`는 `1eb69672e5bb591b76f514e13a674baffc65a000c866bd04cc9b0b1de5930a17`이다.
 
-## 8d563e2 이후 실제 Antigravity 통합 검증 — 2026-11-11
+## 108dc8f 이후 실제 Antigravity 통합 검증 — 2026-11-11
 
-사용자가 실제 통합 검증을 진행하도록 요청했다. clean HEAD `8d563e2`, Python 3.13.1·tmux 3.5a·macOS arm64에서 기존 테스트 폴더 `.cache/phase0-codex/proj`와 검증된 캐시 1.5.1을 사용했다. 정상 경로 입력 3개 범위로 진행했다.
+사용자가 실제 통합 검증을 진행하도록 요청했다. clean HEAD `108dc8f`, Python 3.13.1·tmux 3.5a·macOS arm64에서 기존 테스트 폴더 `.cache/phase0-codex/proj`와 검증된 캐시 1.5.1을 사용했다. 정상 경로 입력 3개 범위로 진행했다.
 
 - archive SHA512와 추출 바이너리 SHA256 `5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f`를 확인했다. `metadata.py`의 version/help/models에서 1.5.1·모델 6개와 `gemini-3.8-flash-low`를 확인했고 명령 전/후 해시가 같았다. 실제 TUI 자식에도 `AGY_CLI_DISABLE_AUTO_UPDATE=true`를 전달했으며 최종 archive/캐시 대조도 같았다. [메타데이터](antigravity-integration-metadata-current.json).
 - 첫 시도는 테스트 폴더의 신뢰 화면에서 입력 0개로 중단했다. 이전 사용자가 허용한 정확한 테스트 경로를 `--allow-fixture-trust`로 처리하도록 연결했다. 화면 경로/선택된 Yes·pane PID/시작 시각을 대조하며 다른 경로나 대상에는 Enter를 보내지 않는다. [신뢰 전 준비 결과](antigravity-native-integration-trust-initial-current.json).
@@ -693,7 +693,7 @@ Phase 0은 완료하지 않았고 Phase 1에 진입하지 않았다. 실증 코�
 
 ## 기존 pane 초대·가입 세대와 native 식별 후속 실증 — 2026-11-11
 
-사용자가 기존 pane 참여·세션 식별 검증을 계속하도록 요청했다. clean HEAD `913a419`, origin/main보다 4개 앞선 상태에서 시작했다. 회사 PC의 Python 3.13.1·tmux 3.5a·macOS arm64와 승인된 테스트 폴더 `.cache/phase0-codex/proj`를 사용했다. 사용자 tmux 대신 각 fixture의 private 서버를 만들었다. 가입 상태는 메모리 fixture이며 제품 registry/DB·전송 담당자는 구현하지 않았다. 요구사항·설계의 결합/가입 세대 계약을 먼저 기록한 뒤 `spikes/participation/`을 추가했다.
+사용자가 기존 pane 참여·세션 식별 검증을 계속하도록 요청했다. clean HEAD `eb1c7e0`, origin/main보다 4개 앞선 상태에서 시작했다. 회사 PC의 Python 3.13.1·tmux 3.5a·macOS arm64와 승인된 테스트 폴더 `.cache/phase0-codex/proj`를 사용했다. 사용자 tmux 대신 각 fixture의 private 서버를 만들었다. 가입 상태는 메모리 fixture이며 제품 registry/DB·전송 담당자는 구현하지 않았다. 요구사항·설계의 결합/가입 세대 계약을 먼저 기록한 뒤 `spikes/participation/`을 추가했다.
 
 `binding.py`는 관제탑/불변 session ID/가입 세대·활성 여부와 socket 경로/dev/inode·서버 PID/시작 시각·pane ID/PID/시작 시각·프로젝트·provider/native ID를 불변 결합으로 보관한다. 확인 순서는 가입→pane→native 근거→pane→가입이다. 같은 cwd만으로 대화를 고르지 않는다. 잘못된 가입/이미 교체된 pane은 native 조회 전에 막으며 이 전후 관측을 원자적 native 전송 보장으로 취급하지 않는다.
 
@@ -729,7 +729,7 @@ python3 -B -m unittest discover -s spikes/tmux -p 'test_popup.py'
 
 ## 세션 내부 참여 명령·설정 보존/재적용·실제 대화 전환 — 2026-11-11
 
-사용자의 다음 진행 요청으로 clean HEAD `1f5b28fff6763ff3efe9ce0f5dfbd62809ba830d`에서 시작했다. 회사 PC의 Python 3.13.1·tmux 3.5a·Claude 2.1.311과 이미 허용된 `.cache/phase0-codex/proj` 아래의 private 임시 프로젝트·자체 tmux 서버/TUI만 사용했다. 문서 네 종에 범위와 판정 기준을 먼저 추가했다. 제품 registry/DB·전송 담당자는 구현하지 않았다.
+사용자의 다음 진행 요청으로 clean HEAD `33860d123a96c679adf2af96a5073c31daa4f6e2`에서 시작했다. 회사 PC의 Python 3.13.1·tmux 3.5a·Claude 2.1.311과 이미 허용된 `.cache/phase0-codex/proj` 아래의 private 임시 프로젝트·자체 tmux 서버/TUI만 사용했다. 문서 네 종에 범위와 판정 기준을 먼저 추가했다. 제품 registry/DB·전송 담당자는 구현하지 않았다.
 
 - `session_command.py`는 Claude의 `!` shell mode에서 실행한 명시적인 fixture 참여/해제 명령이다. `TMUX`/`TMUX_PANE`와 실제 PID 부모 계보를 대조한 뒤 관제 초대와 같은 `recheck`로 서버/pane/native 대화·현재 가입 세대를 전후 확인한다. 명령은 의도 확인 결과만 반환하며 실제 가입 변경은 harness의 임시 상태다. 결과 파일은 기존 파일을 덮어쓰지 않고 0600으로 생성한다. CLI 계정 인증/메시징 key는 직접 읽지 않았다.
 - `hook_settings.py`는 JSON의 기존 hooks와 다른 설정을 보존해 소유 handler만 편집한다. fixture가 기억한 설치 내역으로 재적용/제거할 때 수정·누락·중복이면 충돌로 보존한다. 잘못된 기존 설정은 수정하지 않는다. 제품 installer의 설치 내역 영속화·동시 쓰기·중단 복구를 구현한 것은 아니다.
@@ -764,11 +764,11 @@ python3 -B spikes/participation/session_flow_probe.py --project .cache/phase0-co
 - 최종 소스/보고서와 초기/중간 이력·바이너리·입력 집계를 [후속 대조](session-flow-summary-current.json)에 기록했다. 세 실행의 자체 PID 6개 부재·명시한 자체 native UUID 11개의 assistant 기록 0개를 대조했다. 변경 Python 6개의 Python 3.9 문법·새 raw JSON 3개와 입력 집계/요약 JSON·로컬 문서 링크 269개·기준 문서 ID 165개/참조·whitespace도 확인했다.
 - 남은 범위는 Codex/Antigravity의 세션 쪽 참여·설정 적용/해제·실제 대화 전환과 Claude `/resume`·일반 사용자 UX다. 이번 `!` 명령과 임시 가입 상태를 제품 참여 기능으로 제공하지 않는다. 영속 가입/보류 UI·구조화 native dispatch ID/멱등성·상태/업무 완료/재시작 복구와 Ghostty 한글 조합 사용자 확인도 남았다. Phase 0 진행 중·Phase 1 미착수·Phase 0 종료 후 중단 방침을 유지한다.
 
-## 7b63e4f 이후 Codex 참여 후보 WIP 중간 저장 — 2026-11-12
+## dd3643c 이후 Codex 참여 후보 WIP 중간 저장 — 2026-11-12
 
-사용자의 커밋·푸시 후 다음 대상 진행 요청으로 Claude 검증 변경 16개를 `7b63e4f59ae02d37c988a6082ef416f3c9797b6f`에 저장하고 origin/main에 푸시했다. 이후 Codex 공유 daemon의 세션 쪽 참여·실제 대화 변경 검증 코드를 작성했다. 최신 사용자 요청에 따라 미완료 상태를 커밋·푸시하고 ctxbin에 저장한다. 이번 저장 과정에서 새 native fixture/모델 입력을 실행하지 않았다.
+사용자의 커밋·푸시 후 다음 대상 진행 요청으로 Claude 검증 변경 16개를 `dd3643cc9e164cfbc60fbfd5b9ed1ae9f262823f`에 저장하고 origin/main에 푸시했다. 이후 Codex 공유 daemon의 세션 쪽 참여·실제 대화 변경 검증 코드를 작성했다. 최신 사용자 요청에 따라 미완료 상태를 커밋·푸시하고 ctxbin에 저장한다. 이번 저장 과정에서 새 native fixture/모델 입력을 실행하지 않았다.
 
-- 공식 [CLI 명령](https://learn.chatgpt.com/docs/cli/reference), [hooks](https://learn.chatgpt.com/docs/hooks), [app-server](https://learn.chatgpt.com/docs/app-server)와 설치 CLI 도움말·생성 schema를 대조했다. schema는 `/tmp/wmux-flow-schema-20261111-7b63e4f`의 일회 로컬 진단 자료이며 Git/다른 PC에 있다고 가정하지 않는다. hooks는 정의별 신뢰와 project 설정 적용이 필요하므로 실제 미검증 상태를 유지한다. API 키를 추출하거나 새 로그인/전역 설정 변경을 하지 않았다.
+- 공식 [CLI 명령](https://learn.chatgpt.com/docs/cli/reference), [hooks](https://learn.chatgpt.com/docs/hooks), [app-server](https://learn.chatgpt.com/docs/app-server)와 설치 CLI 도움말·생성 schema를 대조했다. schema는 `/tmp/wmux-flow-schema-20261111-dd3643c`의 일회 로컬 진단 자료이며 Git/다른 PC에 있다고 가정하지 않는다. hooks는 정의별 신뢰와 project 설정 적용이 필요하므로 실제 미검증 상태를 유지한다. API 키를 추출하거나 새 로그인/전역 설정 변경을 하지 않았다.
 - 공유 daemon 0.167.1의 공개 socket 경로는 실제 socket에 대한 symlink였다. 지정 문자열을 대상으로 한 `lsof`에서 listener PID를 얻지 못했으며 이를 서버 부재로 판정하지 않았다. 호스트에서 alias/실제 socket을 확인하고 macOS SDK `sys/un.h`의 `SOL_LOCAL=0`, `LOCAL_PEERPID=2`로 지정 socket의 peer PID를 읽었다. `codex_session_command.py`는 alias·socket의 dev/inode, peer PID/시작 시각/UID와 자식 계보를 고정하는 후보다. 이 조회는 metadata만 읽고 RPC 요청을 보내지 않는다.
 - `codex_session_command.py`는 `/status`의 명시 ID·pane 결합과 실제 shell 자식의 현재 `CODEX_THREAD_ID`·daemon 계보·프로젝트를 대조하고 가입/pane/endpoint 전후 관측을 확인하도록 작성했다. 실제 자식이 이 필드/계보를 제공하는지는 아직 확인하지 않았다. 성공 native 참여/해제·제품 registry의 근거로 사용하지 않는다.
 - `python3 -B -m unittest discover -s spikes/participation -p 'test_*.py'`에서 저장 직전 32개 통과. 신규 5개는 정상 결합, 제외/이전 가입 세대의 native/실행 주체 조회 전 차단, ID 누락/변경, 환경값만 같고 daemon 계보가 다른 경우, 조회 중 pane/가입/실행 주체 변경의 거절을 합성으로 확인한다.
@@ -779,9 +779,9 @@ python3 -B spikes/participation/session_flow_probe.py --project .cache/phase0-co
 - Codex의 실제 shell 참여/현재 ID·실행 계보·`/new`, hooks 설치/신뢰/재적용은 미검증이다. Antigravity는 후속 계획과 기존 코드/캐시/과거 근거 확인까지이며 새 native 실행을 시작하지 않았다. 이번 local shell/provider 입력/답변 추가는 0개, 기존 누적 provider 입력/종료 답변은 54개/47개 유지다. 내부 HTTP 모델 요청 수는 측정하지 않았다. 접수 불명 전송을 재시도하지 않았다.
 - 재개 시 현재 daemon/PID/endpoint를 새로 고정한 새 자체 fixture에서 수정된 판독으로 첫 shell 제출을 확인한다. 실제 child 근거가 예상과 다르면 unverified로 보존하고 근거 없이 참여를 승인하지 않는다. 이전 세 provider의 pane 38개·Claude native 12개를 다시 실행할 필요는 없다. 제품 registry/전송 담당자·Phase 1은 미착수이며 Phase 0은 진행 중이다.
 
-## f3c7b19 이후 Codex 실제 세션 참여와 대화 전환 — 2026-11-13
+## 3c76eda 이후 Codex 실제 세션 참여와 대화 전환 — 2026-11-13
 
-사용자의 이후 작업 진행 요청으로 `f3c7b194da83ead03fd474e66b539b487e5ab04d`·`main...origin/main`·clean 상태에서 재개했다. 현재 CLI와 이미 실행 중인 공유 daemon은 모두 0.167.2였다. 새로 읽은 공개 socket alias/실제 socket·kernel peer PID/시작 시각/UID를 고정했고 이전 fixture 잔여물과 최종 보고서가 없음을 확인한 뒤 실행했다. 공유 daemon 시작/종료·사용자 thread 열거/구독/보관·전역 설정 변경은 하지 않았다.
+사용자의 이후 작업 진행 요청으로 `3c76edacf87e4f3788980b8ca423117523408bd5`·`main...origin/main`·clean 상태에서 재개했다. 현재 CLI와 이미 실행 중인 공유 daemon은 모두 0.167.2였다. 새로 읽은 공개 socket alias/실제 socket·kernel peer PID/시작 시각/UID를 고정했고 이전 fixture 잔여물과 최종 보고서가 없음을 확인한 뒤 실행했다. 공유 daemon 시작/종료·사용자 thread 열거/구독/보관·전역 설정 변경은 하지 않았다.
 
 - 빈 줄을 제외한 shell 판독으로 실제 명령 자식을 처음 확인했다. `/status`의 명시 ID와 자식의 `CODEX_THREAD_ID`가 같고, 실제 프로세스 부모 계보가 지정 socket의 소유 daemon에 닿았다. cwd·가입/pane/endpoint 전후 검사와 함께 확인했으며 환경 변수만으로 승인하지 않았다.
 - [첫 실행](codex-session-flow-new-status-initial-current.json)은 shell 5개·native 3개를 통과한 뒤 `/new` 후 `codex_status_command_not_visible`로 unverified다. [모델/shell 없는 진단](codex-native-switch-diagnostic-current.json)에서 `/new`가 실행 위치 선택창을 열고 숫자 선택 행에도 `›`가 있음을 확인했다. 진단 당시 선택창을 입력창으로 오인했으며 `/status` 표시를 확인하지 못해 Enter는 보내지 않았다. 진단용 일회 스크립트는 `/tmp/wmux-codex-switch-diagnostic.py`였고 소스 해시는 보고서에 기록했다. 이 경로는 다른 PC에서 사용할 수 있다고 가정하지 않는다.
@@ -809,9 +809,9 @@ python3 -B spikes/participation/codex_session_flow_probe.py --project .cache/pha
 - [공식 hooks 문서](https://learn.chatgpt.com/docs/hooks)의 정의별 신뢰와 [공식 app-server 문서](https://learn.chatgpt.com/docs/app-server)의 명시적 user shell 경로를 다시 확인했다. 0.167.2에서 생성한 schema의 `hooks/list`는 `currentHash`/`trustStatus`/`sourcePath` 등의 메타데이터를 제공한다. schema 생성은 실행·신뢰 완료 근거가 아니다. 진단 schema는 `/tmp/wmux-codex-schema-20261113`이며 다른 PC에는 필요 시 `codex app-server generate-json-schema --experimental --out <임시 경로>`로 다시 만든다. 기존 hooks의 포괄적 신뢰 우회로 실제 검증을 대체하지 않는다.
 - 다음 범위는 Codex의 소유 hook 정의별 검토/신뢰·설정 보존·실행 중 적용/제거/재적용과 Antigravity의 모델 없는 세션 명령·실제 대화 전환이다. Claude `/resume`·제품 영속 가입/보류·native dispatch ID/멱등성·상태/논리적 업무 완료/재시작 복구와 Ghostty 사용자 확인도 남아 있다. Phase 0은 계속 진행 중이며 Phase 1에는 진입하지 않았다.
 
-## 478807e 이후 Codex 요청별 hook 신뢰와 실제 적용 — 2026-11-15
+## 9ed572e 이후 Codex 요청별 hook 신뢰와 실제 적용 — 2026-11-15
 
-사용자 요청으로 앞선 Codex 참여 검증 변경 13개를 `478807e` (`test: verify Codex session participation and native switch`)에 커밋했다. 원격보다 1개 앞선 clean 상태에서 hooks 후속을 시작했고 push는 요청되지 않았다. 로컬 `doc-driven-designer-v1`·공식 [hooks](https://learn.chatgpt.com/docs/hooks), [custom provider 설정](https://learn.chatgpt.com/docs/config-file/config-advanced), [인증 없는 provider](https://learn.chatgpt.com/docs/auth)를 대조했다.
+사용자 요청으로 앞선 Codex 참여 검증 변경 13개를 `9ed572e` (`test: verify Codex session participation and native switch`)에 커밋했다. 원격보다 1개 앞선 clean 상태에서 hooks 후속을 시작했고 push는 요청되지 않았다. 로컬 `doc-driven-designer-v1`·공식 [hooks](https://learn.chatgpt.com/docs/hooks), [custom provider 설정](https://learn.chatgpt.com/docs/config-file/config-advanced), [인증 없는 provider](https://learn.chatgpt.com/docs/auth)를 대조했다.
 
 이번 범위는 별도 CLI 0.167.2 stdio app-server의 프로젝트 hook 설정과 요청별 정확한 key/hash 신뢰다. 기존 신뢰 테스트 폴더에 원래 `.codex`가 없을 때만 소유 설정을 생성하고, 설치한 파일의 현재 내용이 소유 값과 같을 때만 제거한다. 실제 사용자 전역 설정은 해시로 전후 보존을 확인했다. fixture의 기존 역할/설치 중 추가 역할 hook을 구분하고 상속된 사용자 hooks는 소유 요청에서만 비활성화했다. account 인증 파일·대화 내용은 직접 읽지 않았고 key/token을 저장하지 않았다. native `/hooks` 화면 조작이나 영속 신뢰 installer를 구현한 것은 아니다.
 
@@ -847,9 +847,9 @@ python3 -B spikes/participation/codex_hooks_probe.py --project .cache/phase0-cod
 - 마무리 검사에서 새 Python 4개의 Python 3.9 문법·변경 JSON 10개·기준 문서의 로컬 Markdown 링크 304개·정의 ID 165개와 모든 참조·whitespace를 확인했다. Phase 0 종료 전이므로 `Files:` 블록과 formal review를 시작하지 않았다.
 - CLI `/hooks`의 실제 조작과 영속 신뢰/설치 중단 복구·이미 로드된 같은 thread의 즉시 재설정·공유 daemon 0.169.0의 hooks·Antigravity 세션 쪽 모델 없는 명령/실제 대화 전환은 남았다. 제품 registry/영속 가입·native dispatch 멱등성·상태/논리적 업무 완료/재시작 복구, Claude `/resume`, Ghostty 사용자 확인도 별도다. Phase 0 진행 중·Phase 1 미착수·Phase 0 종료 후 중단 방침을 유지한다.
 
-## e7a7530 이후 Antigravity 로컬 명령·설정 목록·대화 ID 감사 — 2026-11-16
+## da37b16 이후 Antigravity 로컬 명령·설정 목록·대화 ID 감사 — 2026-11-16
 
-사용자 계속 요청으로 HEAD=origin/main=`e7a7530`·clean 상태에서 시작했다. 저장된 ctx의 미푸시 두 커밋 기록과 현재 Git의 차이를 확인했다. 로컬 `doc-driven-designer-v1`과 [공식 사용법](https://antigravity.google/docs/cli/using), [hooks](https://antigravity.google/docs/hooks), [statusLine](https://antigravity.google/docs/cli/statusline/)을 대조하고 기준 문서에 범위를 먼저 기록했다. Python 3.13.1·tmux 3.5a·macOS arm64와 기존 신뢰 폴더 `.cache/phase0-codex/proj`에서 자체 TUI/private tmux 서버만 사용했다. 모델 prompt·peer 전달·추가 로그인/로그아웃은 요청하지 않았다.
+사용자 계속 요청으로 HEAD=origin/main=`da37b16`·clean 상태에서 시작했다. 저장된 ctx의 미푸시 두 커밋 기록과 현재 Git의 차이를 확인했다. 로컬 `doc-driven-designer-v1`과 [공식 사용법](https://antigravity.google/docs/cli/using), [hooks](https://antigravity.google/docs/hooks), [statusLine](https://antigravity.google/docs/cli/statusline/)을 대조하고 기준 문서에 범위를 먼저 기록했다. Python 3.13.1·tmux 3.5a·macOS arm64와 기존 신뢰 폴더 `.cache/phase0-codex/proj`에서 자체 TUI/private tmux 서버만 사용했다. 모델 prompt·peer 전달·추가 로그인/로그아웃은 요청하지 않았다.
 
 캐시 1.5.1은 기존 공식 archive의 SHA512와 추출 바이너리 SHA256 `5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f`를 새로 대조했다. 자식 환경의 `AGY_CLI_DISABLE_AUTO_UPDATE=true`와 전후 해시를 유지했다. PATH 설치본이나 전역 계정 설정을 교체하지 않았다. `--settings`로 strict 권한·알림 비활성화·statusLine만 해당 자체 세션에 적용했다. statusLine의 원본 payload를 저장하지 않고 실제 부모 계보·cwd·시작 시각·허용한 상태/CID만 수집했다. 대화 내용·계정·CSRF 값은 근거에 저장하지 않았다.
 
@@ -885,9 +885,9 @@ python3 -B spikes/participation/antigravity_session_flow_probe.py --project .cac
 - 각 실행의 전후 CLI 해시/전역 settings/hooks 해시·원래 프로젝트 hook 보존을 확인했다. 최종 자체 pane/server 종료·임시 디렉터리/소유 hook 디렉터리 정리는 true다. 최초 raw의 즉시 PID 확인 false와 후속 실제 부재를 구분해 [후속 대조](antigravity-local-interface-summary-current.json)에 연결했다. 사용자 pane/대화를 열거하거나 다른 CLI daemon을 변경하지 않았다.
 - 후속 대조는 최종 소스/원본 보고서/현재 ledger 해시·85개 검사·Python 3.9 문법·문서 링크/whitespace와 실제 소유 프로세스 부재를 확인한다. 이전 Codex/Claude 요약의 ledger 해시는 당시 버전의 이력이다. Phase 0은 진행 중이며 Phase 1·formal review·다중 에이전트는 시작하지 않았다. 다음은 공식 설정 reload/재시작 적용·소유 대화 resume와 현재 CID/인증된 RPC 결합 대안이다. 이번 필드 부재/목록 미반영 실증을 이유 없이 반복하지 않는다.
 
-## ca9f2f7 이후 Antigravity 재시작 설정과 소유 대화 명시 재개 — 2026-11-16
+## bde7b24 이후 Antigravity 재시작 설정과 소유 대화 명시 재개 — 2026-11-16
 
-사용자가 커밋·푸시 후 계속 진행하도록 요청했다. 위 로컬 명령 감사 19개 파일을 `ca9f2f7` (`test: audit Antigravity local session and hook reload limits`)에 커밋하고 origin/main에 푸시한 뒤 clean 상태에서 시작했다. 캐시 1.5.1의 기존 archive/바이너리 해시와 공개 `--conversation`·`--settings` 도움말을 다시 대조했다. 원래 테스트 프로젝트에는 이전 자체 `.agents`와 임시 flow 디렉터리가 없었다. [공식 CLI 명시 재개](https://antigravity.google/docs/cli/reference)·[hooks enabled 필드](https://antigravity.google/docs/hooks)의 계약을 기준 문서에 먼저 기록했다.
+사용자가 커밋·푸시 후 계속 진행하도록 요청했다. 위 로컬 명령 감사 19개 파일을 `bde7b24` (`test: audit Antigravity local session and hook reload limits`)에 커밋하고 origin/main에 푸시한 뒤 clean 상태에서 시작했다. 캐시 1.5.1의 기존 archive/바이너리 해시와 공개 `--conversation`·`--settings` 도움말을 다시 대조했다. 원래 테스트 프로젝트에는 이전 자체 `.agents`와 임시 flow 디렉터리가 없었다. [공식 CLI 명시 재개](https://antigravity.google/docs/cli/reference)·[hooks enabled 필드](https://antigravity.google/docs/hooks)의 계약을 기준 문서에 먼저 기록했다.
 
 `spikes/participation/antigravity_restart_probe.py`는 같은 private tmux server/socket/pane ID를 유지한다. 자체 TUI가 `/exit`로 종료되고 실제 PID 부재가 확인된 뒤에만 project hooks를 편집한다. 일반 사용자 pane/대화 picker/`--continue`는 사용하지 않는다. 최초 실제 `!` 명령 뒤 statusLine으로 확인한 CID만 메모리 허용 집합에 넣고 `--conversation <CID>`으로 재개한다. 계정 인증을 직접 읽거나 복사하지 않으며 statusLine 원본 payload·계정 배너·대화 내용·CSRF 값은 저장하지 않는다.
 
@@ -908,14 +908,14 @@ python3 -B -m unittest discover -s spikes/participation -p 'test_*.py'
 python3 -B spikes/participation/antigravity_restart_probe.py --project .cache/phase0-codex/proj --binary .cache/antigravity/agy --manifest .cache/antigravity/observed-manifest.json --archive .cache/antigravity/cli_mac_arm64-1.5.1.tar.gz --output docs/evidence/phase0/antigravity-restart-current.json
 ```
 
-- 참여 검사 53개(기존 51+신규 2)가 통과했다. 재개 인자를 자체 관측 CID로 제한하고 빈 값/임의 CID/비정규 UUID를 거절하며 native 진단이 소유 workspace hook 행만 수집하는지 검사한다. 기존 Antigravity 34개는 ca9f2f7의 근거를 유지하며 이번 후속에서 이유 없이 다시 실행하지 않았다.
+- 참여 검사 53개(기존 51+신규 2)가 통과했다. 재개 인자를 자체 관측 CID로 제한하고 빈 값/임의 CID/비정규 UUID를 거절하며 native 진단이 소유 workspace hook 행만 수집하는지 검사한다. 기존 Antigravity 34개는 bde7b24의 근거를 유지하며 이번 후속에서 이유 없이 다시 실행하지 않았다.
 - 바이너리 SHA256은 `5ce7fbe126eb9abdc78634332a0a1bdd428327fba37ef7d1aeba7553eec55f3f`로 같고 archive SHA512·process-only update opt-out을 유지했다. 전역 settings/hooks의 전후 해시와 원래 project hook을 보존했다. 자체 TUI PID 4개/server PID 1개 종료·임시 디렉터리/소유 hook 디렉터리 정리는 true다. 후속 대조도 같은 소유 PID만 조회한다.
 - [입력 집계](resume-input-ledger-current.json)는 이번 로컬 shell 2개를 별도로 기록하고 누적 확인 provider 입력/종료 답변 54개/47개를 유지한다. 내부 HTTP 모델 요청 수는 미측정이며 결과 불명 provider 전달을 재시도하지 않았다. 앞선 `antigravity-local-interface-summary-current.json` 및 Codex/Claude 요약의 ledger 해시는 각 저장 시점의 이력이다.
 - [후속 대조](antigravity-restart-summary-current.json)는 소스/원본/현재 ledger·native 7개·재개 CID/서버/pane/프로세스 수명·비밀 비수집·자체 자원 부재·Python 3.9 문법·문서 링크/ID/whitespace를 확인한다. runtime 비활성/실제 hook 실행·실시간 적용·인증된 RPC·제품 참여/영속 installer와 복구는 합격 범위가 아니다. Phase 0 진행 중·Phase 1 미착수와 종료 후 중단을 유지한다. 재시작 적용/명시 재개 결과를 실시간 적용이나 일반 사용자 참여로 확대하지 않는다.
 
-## dfa723e 이후 Antigravity hook runtime과 관측 hook 비활성화 — 2026-11-18
+## 6b31c7d 이후 Antigravity hook runtime과 관측 hook 비활성화 — 2026-11-18
 
-사용자 계속 요청으로 HEAD=origin/main=`dfa723e`·clean 상태에서 시작했다. Python 3.13.1·tmux 3.5a·캐시 1.5.1의 archive SHA512/바이너리 SHA256과 기존 신뢰 fixture/임시 경로 잔여물 부재를 확인했다. [공식 hooks 계약](https://antigravity.google/docs/hooks)의 enabled 필드와 PreInvocation terminate/Stop을 기준 네 문서에 먼저 기록했다. 공유 daemon·일반 사용자 pane·대화 picker·전역 설정은 조작하지 않았다.
+사용자 계속 요청으로 HEAD=origin/main=`6b31c7d`·clean 상태에서 시작했다. Python 3.13.1·tmux 3.5a·캐시 1.5.1의 archive SHA512/바이너리 SHA256과 기존 신뢰 fixture/임시 경로 잔여물 부재를 확인했다. [공식 hooks 계약](https://antigravity.google/docs/hooks)의 enabled 필드와 PreInvocation terminate/Stop을 기준 네 문서에 먼저 기록했다. 공유 daemon·일반 사용자 pane·대화 picker·전역 설정은 조작하지 않았다.
 
 `spikes/participation/antigravity_hook_runtime_probe.py`는 항상 활성인 PreInvocation guard와 별도 SessionStart/Stop 관측 group을 분리한다. 정확한 guard 파일/명령·소유 pane/PID·바이너리·전역 설정 해시와 native workspace guard 목록을 확인하고, 명시 `--allow-guarded-invocations` 뒤에만 고정 진단 입력을 제출한다. guard는 수집/기록 실패에도 terminate JSON을 반환한다. 입력별 SHA256·현재 CID·실제 부모 계보/PID 시작 시각과 invocationNum=0을 기록하고, Stop의 fullyIdle=true/TERMINAL_CUSTOM_HOOK 및 그 이후 statusLine idle을 확인한 뒤 관측 역할을 다시 대조한다. 원본 prompt/payload/계정/CSRF는 저장하지 않는다.
 
@@ -930,7 +930,7 @@ python3 -B spikes/participation/antigravity_restart_probe.py --project .cache/ph
 
 - `enabled:false`의 이번 합격은 cold SessionStart/Stop 관측 group에 한정한다. 별도 guard는 항상 활성으로 유지했으며 비활성 guard의 모델 실행 차단이나 PreToolUse/PostToolUse 전체를 시험한 결과가 아니다. 이전 `[on/off]` 목록/실시간 파일 미반영 근거는 그대로 보존한다.
 - hook 자식에는 환경 CID가 있고 payload CID와 같았으나 LS_ADDRESS/CSRF_TOKEN/AGENTAPI_EXE는 없었다. hook의 현재 CID/계보 관측은 인증된 RPC trajectory·참여/bridge 준비 근거를 대체하지 않는다. 모델 없는 인증된 RPC 참여·live reload·제품 installer/동시 쓰기/복구는 미검증이다.
-- 참여 단위는 기존 53개+신규 8개=61개가 통과했다. 입력 hash/대상 PID·cwd·CID·종료 이유·중복/미완료 관측 거절, 비활성 판정의 종료 장벽, 최소 수집/비밀 비기록, 수집 실패의 guard 반환을 검사했다. 잘린 로그/서버 종료 timeout에도 hook 복원을 시도하는 실패 주입도 포함한다. 기존 Antigravity 34개는 `ca9f2f7`의 이력이며 이번에 재실행하지 않았다.
+- 참여 단위는 기존 53개+신규 8개=61개가 통과했다. 입력 hash/대상 PID·cwd·CID·종료 이유·중복/미완료 관측 거절, 비활성 판정의 종료 장벽, 최소 수집/비밀 비기록, 수집 실패의 guard 반환을 검사했다. 잘린 로그/서버 종료 timeout에도 hook 복원을 시도하는 실패 주입도 포함한다. 기존 Antigravity 34개는 `bde7b24`의 이력이며 이번에 재실행하지 않았다.
 - 차단 진단 입력은 최종 4개/두 실행 전체 8개다. 새 로컬 shell·peer·provider 입력/종료 답변은 0개, 누적 확인 provider 입력/답변은 54개/47개를 유지한다. 전체 HTTP 모델 요청 수는 미측정이며, native PreInvocation terminate와 PostInvocation 부재를 HTTP 감시 결과로 표현하지 않는다. 불명 provider 입력의 자동 재전송은 없다. [입력 집계](resume-input-ledger-current.json).
 - 두 실행 모두 원래 project hooks·전역 settings/hooks·바이너리를 보존했다. 각 자체 TUI PID 4개/server 1개, 총 원래 PID 10개의 부재·임시 디렉터리/소유 `.agents` 제거를 후속 대조했다. update opt-out은 자식 환경에만 적용했다.
 - [후속 대조](antigravity-hook-runtime-summary-current.json)는 최종 소스/두 원본/현재 ledger 해시, native 4개·이벤트 20개·입력/CID/프로세스 수명, 비밀 비수집·설정/자원 보존·Python 3.9 문법·문서 링크/ID·whitespace를 확인한다. 초기 실행과 이전 summary의 source/ledger 해시는 각각 실행/커밋 시점의 이력으로 유지한다. Phase 0 진행 중·Phase 1 미착수·기반 완성도 우선과 Phase 0 종료 후 중단을 유지한다.
@@ -944,7 +944,7 @@ probe는 기존 output을 덮어쓰지 않는다. 이후 재실행이 필요하�
 
 ## Antigravity 연결 대안 감사와 Claude 자체 CID 명시 재개 — 2026-11-18
 
-사용자의 계속 요청으로 HEAD=`dfa723e`·origin/main 일치와 직전 runtime 변경 13개를 보존한 상태에서 시작했다. Antigravity 캐시 1.5.1/archive 해시·공개 도움말·잔여 fixture 부재를 확인했다. Claude는 설치 2.1.311·바이너리 SHA256을 고정했다. sandbox auth 조회는 false/종료 1이었지만 호스트 조회는 true/종료 0이었다. 계정 키/Keychain 값을 직접 읽거나 새 로그인하지 않고 CLI 자체 인증만 사용했다.
+사용자의 계속 요청으로 HEAD=`6b31c7d`·origin/main 일치와 직전 runtime 변경 13개를 보존한 상태에서 시작했다. Antigravity 캐시 1.5.1/archive 해시·공개 도움말·잔여 fixture 부재를 확인했다. Claude는 설치 2.1.311·바이너리 SHA256을 고정했다. sandbox auth 조회는 false/종료 1이었지만 호스트 조회는 true/종료 0이었다. 계정 키/Keychain 값을 직접 읽거나 새 로그인하지 않고 CLI 자체 인증만 사용했다.
 
 [Antigravity 대안 감사](antigravity-connection-alternatives-current.json)는 현재 공개 root 13개/플래그, [CLI reference](https://antigravity.google/docs/cli/reference), [hooks](https://antigravity.google/docs/hooks), [Sidecars](https://antigravity.google/docs/sidecars/), [ACP](https://antigravity.google/docs/cli/acp/), [Remote Control](https://antigravity.google/docs/remote-control/) 및 기존 자체 원본을 대조했다. `!`·hooks·statusLine·discovery·명시 재개·Sidecars·ACP·Remote Control·모델-run command-child bridge의 9개 경로를 구분했다. 모델 없는 인증된 기존 TUI의 로컬 RPC 참여는 여전히 미검증이다. Sidecars 문서의 App/전역 opt-in, 새 ACP subprocess, 터널/웹 Remote Control을 기존 로컬 연결 성공으로 바꾸지 않았다. 이전 discovery 후보 부재·현재 CID 관측·모델 bootstrap bridge는 각각 당시 근거다. 도움말 부재를 모든 내부 버전의 불가능 판정으로 쓰지 않는다. 추가 native fixture/모델 입력·원격 연결/전역 설정 변경은 0회다.
 
@@ -980,7 +980,7 @@ probe는 기존 evidence output을 덮어쓰지 않는다. 후속 재실행에�
 
 ## Codex 0.169.0의 프로젝트 신뢰 경계와 파일 게시 중단 대조 — 2026-11-18
 
-사용자 계속 요청으로 HEAD=`dfa723e`·origin/main 일치와 이전 미커밋 19개를 보존하고 시작했다. 설치 CLI가 0.169.0으로 바뀌어 바이너리 SHA256 `739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002`를 고정하고 experimental JSON schema를 새로 생성했다. 현재 공유 daemon은 0.169.1이며 이 버전 차이는 private stdio probe의 동일 버전 조건이 아니다. 공유 daemon을 재시작/다운그레이드하지 않았다. [공식 hooks](https://learn.chatgpt.com/docs/hooks)·[config API](https://learn.chatgpt.com/docs/app-server)를 참고하되 실제 설치 schema/응답과 구분했다.
+사용자 계속 요청으로 HEAD=`6b31c7d`·origin/main 일치와 이전 미커밋 19개를 보존하고 시작했다. 설치 CLI가 0.169.0으로 바뀌어 바이너리 SHA256 `739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002`를 고정하고 experimental JSON schema를 새로 생성했다. 현재 공유 daemon은 0.169.1이며 이 버전 차이는 private stdio probe의 동일 버전 조건이 아니다. 공유 daemon을 재시작/다운그레이드하지 않았다. [공식 hooks](https://learn.chatgpt.com/docs/hooks)·[config API](https://learn.chatgpt.com/docs/app-server)를 참고하되 실제 설치 schema/응답과 구분했다.
 
 처음에는 명시 project `filePath`와 `expectedVersion`의 native 설정 쓰기를 조사했다. [첫 전제](codex-persisted-hooks-preflight-current.json)는 project layer/version 읽기에 성공했지만 batchWrite에서 -32600으로 거절됐다. [오류 진단](codex-persisted-hooks-preflight-diagnostic-current.json)은 `Only writes to the user config are allowed`를 확인했다. 두 실행 모두 일반 입력·thread/turn이 없고 전역 config/hooks·CLI 바이너리·공유 daemon의 alias/실제 socket·PID/시작 시각/버전을 보존했으며 자체 설정/프로세스를 정리했다. native API의 project CAS/저장을 성공으로 표시하거나 user config 쓰기로 대체하지 않았다.
 
@@ -1016,9 +1016,9 @@ python3 -B spikes/participation/codex_persisted_hooks_probe.py --project .cache/
 
 2026-11-18 저장 전 해석 확인: 이번 Codex 후속의 목적은 이전에 확인하지 않은 영속 신뢰/파일 게시·중단 복구 조사였다. 현재 버전이 바뀐 사실과 큰 변경 때문에 재검증했다는 판단을 구분한다. project 신뢰 제한이 신규 회귀인지 이전부터의 제약인지 버전 간 비교 검증하지 않았다. 사용자 요청으로 이번 세 provider 후속의 코드/원본/요약/문서를 커밋·푸시하고 ctxbin에 인계하며 새 실증은 시작하지 않는다.
 
-## e1488a7 이후 sender/receiver 접수 경계와 중단 복구 계약 — 2026-11-18
+## 3b6a06e 이후 sender/receiver 접수 경계와 중단 복구 계약 — 2026-11-18
 
-직전 저장 요청은 `e1488a7`의 origin/main 푸시와 ctxbin `wmux/main` 저장·읽기 대조로 완료했다. 이후 사용자 계속 요청으로 HEAD=origin/main=`e1488a7`·clean에서 공통 전달/복구 계약을 검증했다. 버전 변경에 따른 기존 native 검사 반복이 아니라, 아직 확인하지 않은 sender commit과 receiver 접수 사이의 경계를 대상으로 했다. 네 기준 문서에 범위를 먼저 기록하고 [새 Go fixture](../../../spikes/store/dispatch_recovery_test.go)를 기존 `spikes/store/`에 추가했다. 제품 DB/schema·dispatcher/daemon·native provider를 구현하거나 실행하지 않았다.
+직전 저장 요청은 `3b6a06e`의 origin/main 푸시와 ctxbin `wmux/main` 저장·읽기 대조로 완료했다. 이후 사용자 계속 요청으로 HEAD=origin/main=`3b6a06e`·clean에서 공통 전달/복구 계약을 검증했다. 버전 변경에 따른 기존 native 검사 반복이 아니라, 아직 확인하지 않은 sender commit과 receiver 접수 사이의 경계를 대상으로 했다. 네 기준 문서에 범위를 먼저 기록하고 [새 Go fixture](../../../spikes/store/dispatch_recovery_test.go)를 기존 `spikes/store/`에 추가했다. 제품 DB/schema·dispatcher/daemon·native provider를 구현하거나 실행하지 않았다.
 
 fixture는 실제 SQLite sender/receiver DB와 자체 loopback HTTP 서버, 별도 test-binary child를 사용한다. sender는 claim/attempt/event를 함께 commit한 뒤 최대 한 번 POST한다. receiver는 POST마다 별도 row를 저장하며 중복을 제거하지 않으므로 중복 전송은 실제 요청/접수 수에 나타난다. receiver 접수 후 응답 유실은 HTTP 연결을 닫아 재현한다. 지정된 commit 경계의 child는 `os.Exit(17)`로 종료하고 새 child로 복구한다. 이는 프로세스 중단 검사이며 전원 장애 내구성 증명이 아니다.
 
@@ -1038,7 +1038,7 @@ fixture는 실제 SQLite sender/receiver DB와 자체 loopback HTTP 서버, 별�
 - [일반 실행 원본](dispatch-recovery-current-go-test.jsonl)은 CGO 비활성으로 기존 driver top-level 5개와 신규 top-level 5개, subtest 18개를 통과했다. [race 실행 원본](dispatch-recovery-race-go-test.jsonl)은 신규 top-level 5개와 subtest 18개를 통과했고 DATA RACE가 없었다. helper는 부모에서 skip한다. 28/23개의 Go pass event에는 부모 검사와 subtest가 함께 있으므로 계약 사례 수로 합산하지 않는다. 두 실행은 **같은 19개 시나리오**이며 38개의 독립 시나리오가 아니다.
 - 각 실행의 최종 상태는 queued 1개·delivery_unknown 14개·accepted 4개이며 전부 pause다. 실제 fixture POST/receiver row는 16개, receipt GET은 23개다. helper child 68개를 모두 Wait 회수했고, 이 중 의도한 exit 17은 18개다. 복구 자동 재전송은 0개이며 모든 테스트 임시 root와 parent는 제거됐다. race는 사용자 중단 전에 시작한 원래 세션의 exit 0과 원본 pass를 재개 후 확인했으며 다시 실행하지 않았다.
 - [실행 대조](dispatch-recovery-current.json)는 실행 당시 source와 raw SHA256, scenario별 실제 요청/DB/event/receipt·child 결과를 기록한다. 긴 `t.Log`가 여러 Go JSON Output event로 나뉘므로 test별 조각을 순서대로 합친 뒤 evidence JSON을 판독했다. 초기 실패의 source hash와 앞선 provider 요약의 source/ledger hash는 각 시점의 이력으로 보존한다.
-- 추가 provider 입력/실제 모델 답변은 0개이고 [입력 집계](resume-input-ledger-current.json)의 누적 54개/47개를 유지한다. 이번 POST/GET은 자체 fixture 통신이며 provider/model 입력 수가 아니다. 전체 HTTP 모델 요청 수는 미측정이다. 기존 참여 단위 75개는 `e1488a7`의 근거를 유지하고 이번에 재실행하지 않았다.
+- 추가 provider 입력/실제 모델 답변은 0개이고 [입력 집계](resume-input-ledger-current.json)의 누적 54개/47개를 유지한다. 이번 POST/GET은 자체 fixture 통신이며 provider/model 입력 수가 아니다. 전체 HTTP 모델 요청 수는 미측정이다. 기존 참여 단위 75개는 `3b6a06e`의 근거를 유지하고 이번에 재실행하지 않았다.
 - [후속 대조](dispatch-recovery-summary-current.json)는 최종 source/raw/현재 ledger hash, 19개 시나리오·일반/race 결과·요청/접수/정리 집계, gofmt·고정 의존성 보존·문서 링크/ID·whitespace를 확인한다. 원래 child의 종료는 Wait 결과로 대조하며 재사용될 수 있는 과거 PID를 다른 프로세스의 동일성 근거로 사용하지 않는다.
 
 ```sh
@@ -1048,9 +1048,9 @@ env CGO_ENABLED=1 GOCACHE=/tmp/wmux-go-build GOPROXY=off GORACE=atexit_sleep_ms=
 
 실제 native provider의 receipt 조회/dispatch ID·멱등성/상태 경합·논리적 완료, 제품 registry/전송·복구 구현, 전원 장애는 미검증이다. 이 fixture의 한 번 접수를 서비스 전체의 exactly-once 보장으로 일반화하지 않는다. M-10 전체는 체크하지 않으며 Phase 0 진행 중·Phase 1 미착수·Phase 0 종료 후 중단을 유지한다. 다음 독립 항목은 응답 종료와 논리적 업무 완료, 지연/중복/역순 완료 관측과 서비스별 receipt 지원 근거다. 이번 변경은 미커밋이다.
 
-## 9af472e 이후 완료 근거·고정 답변 자료와 관측 순서 계약 — 2026-11-20
+## aee84b7 이후 완료 근거·고정 답변 자료와 관측 순서 계약 — 2026-11-20
 
-직전 전달 복구 변경 12개는 사용자 요청으로 `9af472e`에 커밋·origin/main 푸시했다. 이번 계속 요청은 HEAD=origin/main=`9af472e`·clean에서 시작했다. 기존 doc-driven-designer-v1 흐름에 따라 네 기준 문서에 범위를 먼저 적고 [자체 Go fixture](../../../spikes/store/completion_contract_test.go)를 추가했다. 이전 전달 복구 19개/race·참여 단위 75개는 저장된 근거를 유지하고 다시 실행하지 않았다. 제품 schema/registry/예약/전송·native provider는 구현하거나 실행하지 않았다.
+직전 전달 복구 변경 12개는 사용자 요청으로 `aee84b7`에 커밋·origin/main 푸시했다. 이번 계속 요청은 HEAD=origin/main=`aee84b7`·clean에서 시작했다. 기존 doc-driven-designer-v1 흐름에 따라 네 기준 문서에 범위를 먼저 적고 [자체 Go fixture](../../../spikes/store/completion_contract_test.go)를 추가했다. 이전 전달 복구 19개/race·참여 단위 75개는 저장된 근거를 유지하고 다시 실행하지 않았다. 제품 schema/registry/예약/전송·native provider는 구현하거나 실행하지 않았다.
 
 fixture는 run/native ID·가입/관측 세대·명시 완료 기준에 묶인 응답, 자체 검증된 보고 또는 자체 사용자 완료 근거, 해당 답변의 후속 idle·백그라운드/예약 0을 요구한다. 보고와 상태 관측의 답변 ID·native turn·원문 hash가 모두 같아야 한다. 단순 Stop·접수·idle·모델의 완료 문구는 보고가 아니다. fixture가 부여한 event ID와 연속 순서에서 공백은 보충 전까지 보류한다. 정확한 중복은 효과가 한 번이고 같은 ID/순서의 다른 내용은 충돌로 남긴다. 실제 native가 이 cursor나 완료 권한을 제공한다는 뜻이 아니다.
 
@@ -1085,9 +1085,9 @@ env CGO_ENABLED=1 GOCACHE=/tmp/wmux-go-build GOPROXY=off GORACE=atexit_sleep_ms=
 
 실제 native 완료 보고/사용자 권한·순서/cursor·일반 논리적 완료·동시 상태 경합·대상 재검사/접수, 제품 registry/예약/전송, process crash/전원 장애는 이번 합격 범위 밖이다. M-07/M-10/M-31 전체를 체크하지 않으며 Phase 0 진행 중·Phase 1 미착수·Phase 0 종료 후 중단을 유지한다. 다음 독립 작업은 서비스별 receipt/dispatch ID·멱등성/완료 근거·cursor 지원 표와 IC-03/IC-15 판정이다. 이번 변경은 미커밋이다.
 
-## b7faeac 이후 서비스별 접수·완료·복구 지원 근거 감사 — 2026-11-20
+## 588228e 이후 서비스별 접수·완료·복구 지원 근거 감사 — 2026-11-20
 
-사용자의 커밋·푸시 후 계속 요청으로 완료/고정 자료 11개 파일을 `b7faeac`에 커밋하고 origin/main에 푸시했다. HEAD=origin/main·clean에서 새 후속을 시작했다. 기존 doc-driven-designer-v1 흐름에 따라 요구사항·인계/검증 범위를 먼저 기록하고 [DESIGN 5.4절](../../DESIGN.md#54-서비스별-지원-근거와-남은-관문)에 보존된 버전별 지원 표를 작성했다. 이번 감사는 새 CLI/metadata/RPC·모델/전송이나 기존 자동 검사의 재실행을 포함하지 않는다.
+사용자의 커밋·푸시 후 계속 요청으로 완료/고정 자료 11개 파일을 `588228e`에 커밋하고 origin/main에 푸시했다. HEAD=origin/main·clean에서 새 후속을 시작했다. 기존 doc-driven-designer-v1 흐름에 따라 요구사항·인계/검증 범위를 먼저 기록하고 [DESIGN 5.4절](../../DESIGN.md#54-서비스별-지원-근거와-남은-관문)에 보존된 버전별 지원 표를 작성했다. 이번 감사는 새 CLI/metadata/RPC·모델/전송이나 기존 자동 검사의 재실행을 포함하지 않는다.
 
 [근거 대조](provider-support-current.json)는 기존 보고서 18개와 검사 소스 4개의 SHA256·선택한 원본 필드와 판정 범위를 저장한다. 보고서의 종류는 native 관측 10개, native metadata/파일 fixture 혼합 1개, 저장된 native 재생 2개, 합성 socket 1개, 같은 native 실행의 후속 대조 1개, 읽기 전용 연결 대안 감사 1개, 공통 SQLite 계약 2개다. 이 종류를 모두 새 native 성공 18개로 세지 않는다. 세 서비스의 열 가지 기능은 제한 14개·미검증 16개이며, 이 30개 셀은 테스트 개수나 진행률이 아니다.
 
@@ -1107,9 +1107,9 @@ env CGO_ENABLED=1 GOCACHE=/tmp/wmux-go-build GOPROXY=off GORACE=atexit_sleep_ms=
 
 IC-15의 지원 표는 부분 정리했지만 운영 기본값·native 미검증 관문과 IC-03 전체 기술/터미널 판정은 남았다. 다음 독립 항목은 기존 고정 schema의 광고된 경로를 기준으로 Codex 자체 queued ID 보존·재접속 receipt/일관된 snapshot 검증 가능성을 좁히는 것이다. 빈 metadata 조회를 실제 접수 복구로 표시하거나 결과 불명 입력을 다시 보내지 않는다. 이미 확인한 waiting 흡수·project 자기 신뢰 거절·hook 연결 필드 부재는 이유 없이 반복하지 않는다. M-31 전체 미체크·Phase 0 진행 중·Phase 1 미착수·Phase 0 종료 후 중단을 유지한다. 이번 감사 결과/문서/집계는 미커밋이다.
 
-## 868cace 이후 Codex queue ID·자동 소비와 보관 기록 대조 — 2026-11-20
+## 9f34d5b 이후 Codex queue ID·자동 소비와 보관 기록 대조 — 2026-11-20
 
-사용자의 커밋 후 계속 요청으로 지원 표/근거/문서 8개를 `868cace`에 커밋했다. 푸시는 추가하지 않았으며 origin/main보다 1개 앞선 clean에서 시작했다. 네 기준 문서에 queued ID/입력/metadata·pagination 대조와 미실행 queue의 재시작 조회 범위를 먼저 기록했다. 설치 바이너리 SHA256은 이전 0.169.0의 `739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002`와 같았다. 저장된 schema의 config anchor 3개도 이전 진단 hash와 같았고 새 schema 생성/버전별 전체 재검사를 하지 않았다. schema 자체와 native 동작은 구분한다.
+사용자의 커밋 후 계속 요청으로 지원 표/근거/문서 8개를 `9f34d5b`에 커밋했다. 푸시는 추가하지 않았으며 origin/main보다 1개 앞선 clean에서 시작했다. 네 기준 문서에 queued ID/입력/metadata·pagination 대조와 미실행 queue의 재시작 조회 범위를 먼저 기록했다. 설치 바이너리 SHA256은 이전 0.169.0의 `739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002`와 같았다. 저장된 schema의 config anchor 3개도 이전 진단 hash와 같았고 새 schema 생성/버전별 전체 재검사를 하지 않았다. schema 자체와 native 동작은 구분한다.
 
 `spikes/participation/codex_queue_receipt.py`는 add 응답의 nonempty native queued ID, client ID, 원문 입력과 exact attempt/native/가입 세대/payload hash metadata를 대조한다. 목록의 모든 페이지에서 ID·내용을 재검사하고 중복/상충·cursor 누락/반복·시간 초과·범위 밖 항목을 보류한다. 명시한 thread/시도 외 요청·native queue/start/turn/steer·원래 add 재전송은 금지한다. [단위 18개](codex-queue-receipt-unit-current.json)가 통과했다. 이 pagination은 누락을 복구하는 일관된 event cursor의 증거가 아니다.
 
@@ -1142,9 +1142,9 @@ python3 -B spikes/participation/codex_queue_receipt_diagnostic.py --observed-rep
 
 기존 output은 덮어쓰지 않으며 같은 pending 유지 가정으로 새 native 등록을 반복하지 않는다. 두 raw의 미검증은 유지하고, 확인한 것은 0.169.0 자체 add 응답 결합과 보관된 중단 입력의 새 서버 재관측에 한정한다. native queue 재시작 보존·queued ID 영속 복구·멱등성·일관된 관측·일반 논리적 완료·기존 TUI/초안은 남았다. M-10/M-31·IC-15 전체 미완료, Phase 0 진행 중·Phase 1 미착수·Phase 0 종료 후 중단을 유지한다. 이번 후속 변경은 미커밋이다.
 
-## 469e7b7 이후 Codex 보관 입력의 항목별 읽기와 전송 경계 — 2026-11-20
+## 214c7dc 이후 Codex 보관 입력의 항목별 읽기와 전송 경계 — 2026-11-20
 
-사용자의 커밋 후 계속 요청으로 직전 queue 코드/원본/문서 18개를 `469e7b7`에 커밋했다. origin/main보다 2개 앞선 clean에서 시작했고 푸시는 추가하지 않았다. 네 문서에 항목별 읽기 계약을 먼저 기록했다. 같은 0.169.0 바이너리/저장된 schema를 사용하며 이전 queue add·자동 소비·-32600 실험은 반복하지 않았다. 새 queue/입력을 만들거나 이전 두 unverified 원본을 덮어쓰지 않았다.
+사용자의 커밋 후 계속 요청으로 직전 queue 코드/원본/문서 18개를 `214c7dc`에 커밋했다. origin/main보다 2개 앞선 clean에서 시작했고 푸시는 추가하지 않았다. 네 문서에 항목별 읽기 계약을 먼저 기록했다. 같은 0.169.0 바이너리/저장된 schema를 사용하며 이전 queue add·자동 소비·-32600 실험은 반복하지 않았다. 새 queue/입력을 만들거나 이전 두 unverified 원본을 덮어쓰지 않았다.
 
 저장된 ClientRequest의 queue 경로는 add/list/update/delete/reorder/start 여섯 개다. 이 요청들의 params 필드에서 자동 시작 금지·일시정지/조건 필드를 찾지 못했다. 이는 내부 또는 자유 형식 config 기능이 전혀 없다는 판정이 아니다. `thread/readState/update`의 `expectedRevision`과 ThreadReadState 설명은 읽음/안 읽음 위치 수정의 충돌 방지다. native 전송/업무 완료 CAS로 사용하지 않는다. queue/add는 실제 전송 경계이고 완료/시간/일시정지 대기는 wmux가 먼저 처리해야 한다는 기존 설계를 확인하며, 제품 실행부를 구현한 것은 아니다.
 
@@ -1183,7 +1183,7 @@ python3 -B spikes/participation/codex_item_receipt_probe.py --observed-report do
 
 ## Claude 자체 CID 재개 후 peer 수신 대조 — 2026-11-23
 
-`01900db`(`HEAD=origin/main`)의 clean 상태에서 시작했다. 기존 [peer 전달 실증](claude-peer-extended-home.json)의 live `origin.msg_id`·송신 PID·native user UUID와 [명시 재개 실증](claude-explicit-resume-current.json)의 shell-only 재개를 대조하고, Claude 2.1.323의 새 자체 TUI에 두 관측을 연결했다. 격리된 설정·더미 키·빈 도구 목록과 strict MCP 설정을 쓰고, 소유 loopback 서버는 지정한 peer 입력에 정해진 텍스트를 스트리밍했다. [Claude 스트리밍 형식](https://platform.claude.com/docs/en/build-with-claude/streaming).
+`0e0c29f`(`HEAD=origin/main`)의 clean 상태에서 시작했다. 기존 [peer 전달 실증](claude-peer-extended-home.json)의 live `origin.msg_id`·송신 PID·native user UUID와 [명시 재개 실증](claude-explicit-resume-current.json)의 shell-only 재개를 대조하고, Claude 2.1.323의 새 자체 TUI에 두 관측을 연결했다. 격리된 설정·더미 키·빈 도구 목록과 strict MCP 설정을 쓰고, 소유 loopback 서버는 지정한 peer 입력에 정해진 텍스트를 스트리밍했다. [Claude 스트리밍 형식](https://platform.claude.com/docs/en/build-with-claude/streaming).
 
 | 실행 | 관측 |
 | --- | --- |
@@ -1206,7 +1206,7 @@ python3 -B spikes/participation/claude_peer_resume_probe.py --project .cache/pha
 
 ## Antigravity 공개 ACP의 자체 CID 재개 — 2026-11-23
 
-Claude 검증을 `03ce504`에 커밋한 뒤 clean 상태에서 시작했다. [이전 대안 감사](antigravity-connection-alternatives-current.json)의 ACP 항목을 구체화했다. archive SHA512와 바이너리 SHA256으로 확인한 캐시 1.5.1의 `agy acp`를 사용했다. PATH 설치 1.5.4는 버전만 조회했다. 문서상 ACP는 별도 stdio 프로세스를 실행하고, `session/resume`은 이전 대화를 재생 없이 다시 연다. [Google ACP](https://antigravity.google/docs/ide/extensions/acp#sessions), [ACP v1 세션 계약](https://agentclientprotocol.com/protocol/v1/session-setup).
+Claude 검증을 `abb5ace`에 커밋한 뒤 clean 상태에서 시작했다. [이전 대안 감사](antigravity-connection-alternatives-current.json)의 ACP 항목을 구체화했다. archive SHA512와 바이너리 SHA256으로 확인한 캐시 1.5.1의 `agy acp`를 사용했다. PATH 설치 1.5.4는 버전만 조회했다. 문서상 ACP는 별도 stdio 프로세스를 실행하고, `session/resume`은 이전 대화를 재생 없이 다시 연다. [Google ACP](https://antigravity.google/docs/ide/extensions/acp#sessions), [ACP v1 세션 계약](https://agentclientprotocol.com/protocol/v1/session-setup).
 
 최초 전제 검사는 도움말이 stderr에 표시되는 경로를 놓쳐 TUI 시작 전에 중단됐다. stdout과 stderr를 함께 확인하도록 수정했고 최초 원본을 보존했다. [미검증 원본](antigravity-acp-resume-preflight-current.json).
 
@@ -1223,7 +1223,7 @@ python3 -B spikes/participation/antigravity_acp_resume_probe.py --project .cache
 
 ## 연결 중단 뒤 관측 재동기화 — 2026-11-23
 
-Antigravity ACP 검증을 `092e259`에 커밋한 뒤 clean에서 시작했다. `spikes/store/observation_recovery_test.go`는 자체 SQLite WAL과 기존 완료 판정기를 사용한다. 스냅샷과 이후 범위 읽기마다 작업 결합·기준 순번·그 순번까지의 레코드를 같은 읽기 트랜잭션에 고정한다. 앞서 관측한 이벤트와 복구 중 얻은 이벤트가 저장된 같은 ID·순번·내용을 가지는지 대조한다.
+Antigravity ACP 검증을 `18af5bd`에 커밋한 뒤 clean에서 시작했다. `spikes/store/observation_recovery_test.go`는 자체 SQLite WAL과 기존 완료 판정기를 사용한다. 스냅샷과 이후 범위 읽기마다 작업 결합·기준 순번·그 순번까지의 레코드를 같은 읽기 트랜잭션에 고정한다. 앞서 관측한 이벤트와 복구 중 얻은 이벤트가 저장된 같은 ID·순번·내용을 가지는지 대조한다.
 
 | 시나리오 | 관측 |
 | --- | --- |
@@ -1246,7 +1246,7 @@ Codex는 보관 항목 재관측과 메모리 알림 위치, Claude는 자체 tr
 
 ## 연속 관측이 불명일 때 사용자 완료 확인 — 2026-11-23
 
-관측 재동기화를 `3413b92`에 커밋한 뒤 clean에서 시작했다. `spikes/store/manual_completion_test.go`의 자체 SQLite에서 관제탑이 부여한 사용자 권한과 현재 화면 버전을 확인하는 경로를 만들었다. 요청에는 작업·native 대화·가입/관측 세대·완료 기준·답변 ID/turn/해시가 들어가고, 주체는 테스트의 사용자 입력 경로에서 따로 전달한다. 권한과 답변 선택 검증 및 저장을 같은 쓰기 트랜잭션에서 직렬화했다.
+관측 재동기화를 `2919ccb`에 커밋한 뒤 clean에서 시작했다. `spikes/store/manual_completion_test.go`의 자체 SQLite에서 관제탑이 부여한 사용자 권한과 현재 화면 버전을 확인하는 경로를 만들었다. 요청에는 작업·native 대화·가입/관측 세대·완료 기준·답변 ID/turn/해시가 들어가고, 주체는 테스트의 사용자 입력 경로에서 따로 전달한다. 권한과 답변 선택 검증 및 저장을 같은 쓰기 트랜잭션에서 직렬화했다.
 
 | 검증 | 결과 |
 | --- | --- |
@@ -1267,7 +1267,7 @@ CGO_ENABLED=0 go test -count=1 -run '^Test(CompletionContract|ObservationRecover
 
 ## 서비스별 운영 기본값과 출시 보류 — 2026-11-23
 
-`3413b92` 위의 작업 트리에서 저장된 native 기록·자체 SQLite 실증·터미널 증거를 대조했다. 사용자 완료 확인 원본과 당시 해시를 보존했다. 세 서비스의 현재 기본값은 **기존 TUI 자동 전달 보류**다. UI 설계에는 확인한 범위의 관측과 원래 CLI에서 직접 확인하는 경로를 둔다. [운영 표](../../DESIGN.md#58-서비스별-운영-기본값).
+`2919ccb` 위의 작업 트리에서 저장된 native 기록·자체 SQLite 실증·터미널 증거를 대조했다. 사용자 완료 확인 원본과 당시 해시를 보존했다. 세 서비스의 현재 기본값은 **기존 TUI 자동 전달 보류**다. UI 설계에는 확인한 범위의 관측과 원래 CLI에서 직접 확인하는 경로를 둔다. [운영 표](../../DESIGN.md#58-서비스별-운영-기본값).
 
 - **Codex** 0.166.0의 기존 CLI 대기열·초안 결과와 0.169.0 자체 headless의 자동 소비·보관 입력 읽기를 구분했다. 예약이 아직 대기 중이면 wmux에서 보관하며 `queue/add` 시점부터 실제 제출로 판단한다. [기존 CLI](codex-shared-home.json), [자동 소비](codex-queue-receipt-current.json), [항목 읽기](codex-item-receipt-current.json).
 - **Claude Code** 2.1.311의 제한된 전달·초안 결과와 2.1.323의 같은 CID 재개 후 자체 레코드 확인을 구분했다. 질문·권한 대기의 흡수, 최종 상태 확인 후 경합과 EOF/시간 초과에 대한 보류를 운영 기본값에 연결했다. [기존 peer](claude-peer-extended-home.json), [경합](claude-peer-write-races-current.json), [재개](claude-peer-resume-current.json).
@@ -1279,7 +1279,7 @@ CGO_ENABLED=0 go test -count=1 -run '^Test(CompletionContract|ObservationRecover
 
 ## 관제 대화 스크롤과 tmux 복사 — 2026-11-23
 
-`3413b92` 위의 미커밋 변경을 보존하고 M-13을 이어갔다. 기존 화면은 마지막 몇 항목을 선택한 뒤 위에서부터 잘라, 긴 미리보기의 말미가 최신 화면에서 빠졌다. [수정 전 회귀](tui-history-initial-go-test.jsonl)가 이를 재현했다. 화면에 줄바꿈한 행을 기준으로 표시해 최신 기록의 끝이 보이게 했다. 과거를 읽는 중에는 화면 첫 행의 항목과 원문 바이트 위치를 저장하며 새 상태·폭 변경·F3 왕복 뒤에도 그 위치를 유지한다.
+`2919ccb` 위의 미커밋 변경을 보존하고 M-13을 이어갔다. 기존 화면은 마지막 몇 항목을 선택한 뒤 위에서부터 잘라, 긴 미리보기의 말미가 최신 화면에서 빠졌다. [수정 전 회귀](tui-history-initial-go-test.jsonl)가 이를 재현했다. 화면에 줄바꿈한 행을 기준으로 표시해 최신 기록의 끝이 보이게 했다. 과거를 읽는 중에는 화면 첫 행의 항목과 원문 바이트 위치를 저장하며 새 상태·폭 변경·F3 왕복 뒤에도 그 위치를 유지한다.
 
 Go TUI 상위 테스트 18개와 하위 사례 25개가 일반 및 race에서 각각 통과했다. 이전 읽는 위치의 갱신·재줄바꿈 및 목록 복귀 회귀도 함께 확인했다. vet/build 후 `bin/wmux-tui`를 갱신했다. [일반 실행](tui-history-go-test.jsonl), [race 실행](tui-history-race-go-test.jsonl).
 
@@ -1313,7 +1313,7 @@ tmux의 기존 단위 검사 9개를 통과했다. 자체 입력 자동화와 �
 
 ## tmux 마우스 드래그 복사와 휠 — 2026-11-24
 
-`acfaa79`에서 기존 데모를 별도 tmux 3.5a 서버로 실행했다. `mouse on`을 켠 자체 110×36 PTY에 SGR 누름·이동·뗌과 휠 입력을 보냈다. 시스템 복사 연동과 외부 복사 명령을 끈 상태에서 테스트했다.
+`cf17499`에서 기존 데모를 별도 tmux 3.5a 서버로 실행했다. `mouse on`을 켠 자체 110×36 PTY에 SGR 누름·이동·뗌과 휠 입력을 보냈다. 시스템 복사 연동과 외부 복사 명령을 끈 상태에서 테스트했다.
 
 - 드래그하면 tmux copy-mode에 진입했고, 버튼을 떼면 모드가 닫혔다. 드래그 전 확인한 테스트 버퍼가 선택한 한글 25바이트로 바뀌었다. 기존 키보드 복사와 해시가 같았으며 읽던 행·초안·커서 좌표가 유지됐다.
 - 휠 위는 tmux copy-mode를 열었고 스크롤 오프셋은 0이었다. 휠 아래로 복귀한 뒤 TUI 대화 페이지·초안·커서와 복사 버퍼가 유지됐다. TUI 페이지 이동의 관측은 `PgUp`/`PgDn`에 해당한다.
@@ -1365,7 +1365,7 @@ python3 -B spikes/tmux/ghostty_clipboard_policy_probe.py \
 
 ## 관제탑 왕복과 편집 상태 — 2026-11-25
 
-`fd42ed8`의 TUI 데모 바이너리를 별도 tmux 3.5a 서버의 `auth`, `research` session에 각각 실행했다. 서로 다른 60줄의 합성 기록과 한글 두 줄 초안을 준비한 뒤 기존 팝업으로 탑을 골랐다. 별도 검증 키로 두 PTY client의 현재 pane을 확인했고, 실제 PTY 입력이 현재 탑 초안의 커서 위치에 들어가는지 비교했다.
+`5b48bf0`의 TUI 데모 바이너리를 별도 tmux 3.5a 서버의 `auth`, `research` session에 각각 실행했다. 서로 다른 60줄의 합성 기록과 한글 두 줄 초안을 준비한 뒤 기존 팝업으로 탑을 골랐다. 별도 검증 키로 두 PTY client의 현재 pane을 확인했고, 실제 PTY 입력이 현재 탑 초안의 커서 위치에 들어가는지 비교했다.
 
 - 팝업을 취소한 뒤 `auth`의 초안·편집 위치와 읽던 행이 유지됐다.
 - `research`로 이동해 넣은 수정은 `research`의 초안에 반영됐다. `auth`로 돌아온 뒤 넣은 수정은 `auth`의 초안에 반영됐고 `research`의 읽던 위치와 목록 포커스가 유지됐다. 다른 client는 `auth`에 남았다.
@@ -1427,7 +1427,7 @@ python3 -B spikes/tmux/preexisting_group_probe.py --binary bin/wmux-tui \
 
 ## 기존 tmux 그룹에 보조 세션을 추가했을 때 — 2026-11-25
 
-`66e8d73`을 `origin/main`에 푸시한 뒤 tmux 3.5a의 별도 서버에 기존 session 두 개와 합성 window 두 개를 준비했다. 기존 후보 코드는 새 view 생성을 보류했고 구성원 목록도 유지됐다. 이어서 tmux의 `new-session -d -t`로 테스트용 세 번째 session을 만들어 native 동작을 관측했다. [그룹 추가 구현](https://github.com/tmux/tmux/blob/3.5a/cmd-new-session.c#L284-L300), [그룹 window 계약](https://github.com/tmux/tmux/blob/3.5a/tmux.1#L1303-L1323).
+`5dcff57`을 `origin/main`에 푸시한 뒤 tmux 3.5a의 별도 서버에 기존 session 두 개와 합성 window 두 개를 준비했다. 기존 후보 코드는 새 view 생성을 보류했고 구성원 목록도 유지됐다. 이어서 tmux의 `new-session -d -t`로 테스트용 세 번째 session을 만들어 native 동작을 관측했다. [그룹 추가 구현](https://github.com/tmux/tmux/blob/3.5a/cmd-new-session.c#L284-L300), [그룹 window 계약](https://github.com/tmux/tmux/blob/3.5a/tmux.1#L1303-L1323).
 
 - view가 붙지 않은 상태에서 추가해도 원래 두 client가 연결된 session과 선택한 window는 유지됐다. view에서 다른 window를 골라도 기존 두 session의 선택은 바뀌지 않았다. view 생성 때 자체 `session-created` hook이 실행됐다.
 - `window-size smallest`에서 80×24 client를 view에 붙이니 세 session이 공유하는 window가 110×36에서 80×24로 줄었다. 작은 client를 떼니 원래 크기가 복원됐다. 같은 크기의 client를 `ignore-size`로 붙인 경우 110×36이 유지됐다.
@@ -1442,7 +1442,7 @@ python3 -B spikes/tmux/preexisting_group_view_probe.py \
 
 ## 기존 tmux 그룹에 호출자 전용 view를 붙였을 때 — 2026-11-26
 
-`1ec0382`와 `origin/main`이 일치하는 상태에서 시작했다. 원본 session과 group 구성원 하나가 window 두 개를 공유하는 격리 tmux 3.5a 서버를 만들었다. 원본에는 호출 client(100×30, `active-pane`)와 다른 client(120×38)를, 구성원에는 client 하나(120×38)를 붙였다. `window-size smallest`에서 호출 client가 가장 작다. 실제 `prefix + p` 팝업으로 합성 pane 세 개 사이를 이동했다. `grouped_window_probe.py`의 기존 group 합류는 manifest의 `join_existing_tmux_group` 설정이나 일회 허용(`group_join_once`)이 있을 때만 동작한다. hook 허용은 manifest의 `approved_view_hooks`에 사용자가 허용한 항목을 적는 것으로 대신했다.
+`638d2a7`와 `origin/main`이 일치하는 상태에서 시작했다. 원본 session과 group 구성원 하나가 window 두 개를 공유하는 격리 tmux 3.5a 서버를 만들었다. 원본에는 호출 client(100×30, `active-pane`)와 다른 client(120×38)를, 구성원에는 client 하나(120×38)를 붙였다. `window-size smallest`에서 호출 client가 가장 작다. 실제 `prefix + p` 팝업으로 합성 pane 세 개 사이를 이동했다. `grouped_window_probe.py`의 기존 group 합류는 manifest의 `join_existing_tmux_group` 설정이나 일회 허용(`group_join_once`)이 있을 때만 동작한다. hook 허용은 manifest의 `approved_view_hooks`에 사용자가 허용한 항목을 적는 것으로 대신했다.
 
 - 생성 전에 전역과 원본 session에서 `session-created`, `session-closed`, `client-session-changed`, `after-new-session`, `after-set-option`, `after-switch-client`, `after-kill-session`을 읽는다. 전역 `client-session-changed` hook이 있으면 view를 만들지 않고 `view_hooks_present`로 보류했다. 보류 결과에는 범위·hook 이름·명령·명령 SHA256이 있었다. session 목록, 모든 client의 위치와 hook 표식은 그대로였다.
 - 그 항목을 허용하니 view가 세 번째 구성원으로 생성됐고 hook은 호출자가 view로 들어갈 때 실행됐다. 기록한 구성원에 view 하나만 더해졌고 window 목록이 같았다. 호출 client만 view의 대상 pane으로 옮겨졌고 입력도 그 pane에만 기록됐다. 원본의 다른 client와 구성원 client는 같은 session·pane에 남았으며 원본과 구성원의 선택 window도 바뀌지 않았다.
@@ -1473,7 +1473,7 @@ python3 -B spikes/tmux/existing_group_join_probe.py --binary bin/wmux-tui \
 
 ## helper view와 destroy-unattached — 2026-11-26
 
-`944c063` 커밋 뒤 실제 사용자 환경에서 view 동작에 영향을 주는 설정을 읽기 전용으로 확인했다. 현재 tmux 3.5a 서버의 session 14개는 모두 group이 없었다. view 관련 hook도 없었고, 그 밖의 전역 hook은 2개였다(명령은 기록하지 않음). `window-size latest`, `aggressive-resize off`, `destroy-unattached off`, `detach-on-destroy on`이었다. 따라서 현재 환경에서는 기존 group 보류와 hook 보류가 생기지 않는다.
+`01c8729` 커밋 뒤 실제 사용자 환경에서 view 동작에 영향을 주는 설정을 읽기 전용으로 확인했다. 현재 tmux 3.5a 서버의 session 14개는 모두 group이 없었다. view 관련 hook도 없었고, 그 밖의 전역 hook은 2개였다(명령은 기록하지 않음). `window-size latest`, `aggressive-resize off`, `destroy-unattached off`, `detach-on-destroy on`이었다. 따라서 현재 환경에서는 기존 group 보류와 hook 보류가 생기지 않는다.
 
 격리 서버마다 원본 session(window 두 개)에 호출 client와 다른 client를 붙이고, 전역 `destroy-unattached`를 바꿔 가며 확인했다. 호출자의 이동은 실제 `view_route` callback을 키 바인딩으로 호출 client에서 실행했다. 다른 client가 옮겨 갈 fixture session에는 그 session에만 이 옵션을 껐다.
 
@@ -1587,7 +1587,7 @@ GitHub release 파일로 tmux 3.8(Homebrew 현재 stable), 3.4, 3.3a를 세션 �
 
 `-K`로 연 modal pane은 prefix 키까지 그 pane으로 보내므로, 그 위에서는 wmux 목록을 열 수 없다. 이것은 사용자가 고른 tmux 동작이며 따로 확인하지 않았다. 첫 probe 실행 두 번은 fixture 오류로 멈췄다. 합성 입력 스크립트(`popup_probe.py --input`)가 A~E 태그만 받는데 다른 태그를 넘겨 그 pane이 바로 끝났다. probe만 고쳤고 후보와 공용 도우미는 바꾸지 않았다. 그 두 기록은 디버깅 중 덮어써서 보존하지 못했다.
 
-**fixture 안정화.** 바뀐 후보로 처음 돌린 매트릭스에서 3.5a와 3.4의 `grouped_window_probe`가 native·direct guard 대기에서 멈췄고, 3.4의 `popup_key_probe`도 팝업을 열지 못했다. 같은 실패가 HEAD 코드(`9c2a846`)에서도 재현돼 이번 변경 때문은 아니었다. tmux 메시지 기록에는 guard 키가 없었고, 호출자 pane에 `r`이 글자로 들어가 있었다. 다른 client가 막 붙은 직후에 보낸 prefix 키가 3.4·3.5a에서 사라진 것이다. 3.6b 이후에서는 나타나지 않았다. 원인은 확정하지 못했다(3.4의 기본 `escape-time`은 500ms, 3.5a 이후는 10ms다). 두 probe에서 client가 붙은 뒤 1초 기다리고, 붙은 client와 호출자가 prefix 왕복을 한 번씩 끝낸 다음 guard 키를 보내도록 고쳤다. 그 뒤 `grouped_window_probe`는 3.5a·3.4에서 각각 3번, `popup_key_probe`는 각각 2번 연속 통과했다. 후보의 이동 판단은 바꾸지 않았다. 제품은 사용자가 직접 누른 키로 동작하므로 이 fixture 문제와는 별개다.
+**fixture 안정화.** 바뀐 후보로 처음 돌린 매트릭스에서 3.5a와 3.4의 `grouped_window_probe`가 native·direct guard 대기에서 멈췄고, 3.4의 `popup_key_probe`도 팝업을 열지 못했다. 같은 실패가 HEAD 코드(`49af4f0`)에서도 재현돼 이번 변경 때문은 아니었다. tmux 메시지 기록에는 guard 키가 없었고, 호출자 pane에 `r`이 글자로 들어가 있었다. 다른 client가 막 붙은 직후에 보낸 prefix 키가 3.4·3.5a에서 사라진 것이다. 3.6b 이후에서는 나타나지 않았다. 원인은 확정하지 못했다(3.4의 기본 `escape-time`은 500ms, 3.5a 이후는 10ms다). 두 probe에서 client가 붙은 뒤 1초 기다리고, 붙은 client와 호출자가 prefix 왕복을 한 번씩 끝낸 다음 guard 키를 보내도록 고쳤다. 그 뒤 `grouped_window_probe`는 3.5a·3.4에서 각각 3번, `popup_key_probe`는 각각 2번 연속 통과했다. 후보의 이동 판단은 바꾸지 않았다. 제품은 사용자가 직접 누른 키로 동작하므로 이 fixture 문제와는 별개다.
 
 바뀐 후보로 다시 실행한 최종 결과(probe 11종):
 

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "status": "bound_user_confirmation_audited",
-  "baseline_commit": "3413b925c6ac11a3dc1be177e3da478d247526f0",
+  "baseline_commit": "2919ccba56403ef832a752e7034e8b12dfbbde14",
   "scope": "test-only SQLite user confirmation of an exact answer while provider activity may be unknown; no native completion or automatic delivery authorization",
   "executions": {
     "normal": {

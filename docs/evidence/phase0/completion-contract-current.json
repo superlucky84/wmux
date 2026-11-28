@@ -2,7 +2,7 @@
   "schema_version": 1,
   "status": "fixture_completion_snapshot_contract_verified",
   "fixture_only": true,
-  "baseline_commit": "9af472ecbb3b51cd140f4ccfca7cc62e34a42316",
+  "baseline_commit": "aee84b71f63a49aa00a190c4ed479184ef06c48c",
   "sources_sha256": {
     "spikes/store/completion_contract_test.go": "a1848f6874b9dea931f42a91c96d83d5bded3b19810d548fc22bc1e43d4ad9c7",
     "spikes/store/sqlite_test.go": "6a2e33bb241d377a9461d402bf13cbbecfe903d5cfa6477f498054aa2bf75864",
@@ -3617,12 +3617,12 @@
   "process_crash_or_power_loss_durability_verified": false,
   "prior_dispatch_recovery_cases": {
     "cases": 19,
-    "commit": "9af472e",
+    "commit": "aee84b7",
     "rerun": false
   },
   "prior_participation_tests": {
     "passed": 75,
-    "commit": "e1488a7",
+    "commit": "3b6a06e",
     "rerun": false
   }
 }

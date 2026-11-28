@@ -2,7 +2,7 @@
   "schema_version": 1,
   "status": "restart_postflight_verified_with_runtime_limits",
   "fixture_only": true,
-  "baseline_commit": "ca9f2f7d478e47e2282208b536da471a27c9e3dc",
+  "baseline_commit": "bde7b240d82e90335c5af18883709ba21475ac42",
   "source_report_sha256": "04284a93fe4cfe76cf39e1f563c39af0be1c70db090df0becc74c4ecce787e20",
   "ledger_sha256": "08f63fff40a211c88f4d92d25bafe7d9fa5da562599055c0a1f53fa5e614175d",
   "current_source_sha256": {
@@ -20,7 +20,7 @@
   "current_participation_tests_passed": 53,
   "prior_antigravity_tests_retained": {
     "count": 34,
-    "commit": "ca9f2f7",
+    "commit": "bde7b24",
     "rerun": false
   },
   "native_runtime_hook_events": 0,

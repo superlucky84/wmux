@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "status": "demo_history_and_native_tmux_copy_fixture_verified",
-  "baseline_commit": "3413b925c6ac11a3dc1be177e3da478d247526f0",
+  "baseline_commit": "2919ccba56403ef832a752e7034e8b12dfbbde14",
   "scope": "demo preview history, wrapped screen rows and copy mode on an owned tmux server",
   "tmux_version": "tmux 3.5a",
   "rebuilt_binary": "bin/wmux-tui",

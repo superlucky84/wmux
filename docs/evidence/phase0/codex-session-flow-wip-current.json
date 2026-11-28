@@ -2,7 +2,7 @@
   "schema_version": 1,
   "status": "wip_native_unverified",
   "checked_at": "2026-11-12T06:06:10.098421+00:00",
-  "baseline_commit": "7b63e4f59ae02d37c988a6082ef416f3c9797b6f",
+  "baseline_commit": "dd3643cc9e164cfbc60fbfd5b9ed1ae9f262823f",
   "unit_tests": {
     "command": "python3 -B -m unittest discover -s spikes/participation -p 'test_*.py'",
     "tests": 32,

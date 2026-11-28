@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "status": "final_source_reports_and_cleanup_verified",
-  "baseline_commit": "1f5b28fff6763ff3efe9ce0f5dfbd62809ba830d",
+  "baseline_commit": "33860d123a96c679adf2af96a5073c31daa4f6e2",
   "final_report": "claude-session-flow-current.json",
   "final_native_checks": 12,
   "final_local_shell_commands": 6,

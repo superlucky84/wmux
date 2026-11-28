@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "baseline_commit": "dc8d7724872e8ec7b32469ef23cae88da2d99572",
+  "baseline_commit": "741a28ff677dd73e5507cca1c7a8d7410905200c",
   "baseline_ledger": "resume-input-ledger-home.json",
   "baseline_confirmed_provider_fixture_inputs": 44,
   "baseline_ended_replies": 39,
@@ -328,7 +328,7 @@
     "retry_of_unknown_provider_delivery": 0
   },
   "completion_contract": {
-    "baseline_commit": "9af472e",
+    "baseline_commit": "aee84b7",
     "reports": [
       "completion-contract-current-go-test.jsonl",
       "completion-contract-race-go-test.jsonl",
@@ -363,7 +363,7 @@
     "scope": "disposable SQLite normalized events; fixture authority/order are not native capabilities; data generation is not dispatch"
   },
   "provider_support_audit": {
-    "baseline_commit": "b7faeac",
+    "baseline_commit": "588228e",
     "report": "provider-support-current.json",
     "retained_evidence_reports": 18,
     "probe_sources_read": 4,
@@ -383,7 +383,7 @@
     "http_model_request_count": "not_measured_globally_no_provider_called_here"
   },
   "codex_queue_receipt": {
-    "baseline_commit": "868cace",
+    "baseline_commit": "9f34d5b",
     "reports": [
       "codex-queue-receipt-current.json",
       "codex-queue-receipt-diagnostic-current.json",
@@ -421,7 +421,7 @@
     "scope": "headless owned thread; original pending recovery precondition failed; later archived input read is partial and does not overwrite raw unverified flags"
   },
   "codex_saved_item_receipt": {
-    "baseline_commit": "469e7b7",
+    "baseline_commit": "214c7dc",
     "reports": [
       "codex-item-receipt-current.json",
       "codex-item-receipt-unit-current.json"
@@ -456,7 +456,7 @@
     "scope": "one own archived interrupted input reobserved by native item ID; queued/attempt/epoch origins remain local/prior add, not native restoration"
   },
   "claude_peer_receipt_resume": {
-    "baseline_commit": "01900db",
+    "baseline_commit": "0e0c29f",
     "reports": [
       "claude-peer-resume-sandbox-current.json",
       "claude-peer-resume-initial-current.json",
@@ -478,7 +478,7 @@
     "scope": "one owned peer receipt and one scripted reply matched in the local transcript after graceful exit and explicit same-CID restart; no native idempotency, consistency cursor, or logical completion established"
   },
   "antigravity_public_acp_resume": {
-    "baseline_commit": "03ce504",
+    "baseline_commit": "abb5ace",
     "reports": [
       "antigravity-acp-resume-preflight-current.json",
       "antigravity-acp-resume-current.json"
@@ -498,7 +498,7 @@
     "scope": "public ACP resumed this run's own CID in a separate process while the original TUI remained idle; live state sharing and automatic delivery are unverified"
   },
   "observation_recovery_contract": {
-    "baseline_commit": "092e259",
+    "baseline_commit": "18af5bd",
     "report": "observation-recovery-current.json",
     "fixture_scenarios": 28,
     "same_scenarios_in_normal_and_race": true,
@@ -511,7 +511,7 @@
     "product_state_or_dispatch_executed": false
   },
   "manual_completion_confirmation": {
-    "baseline_commit": "3413b92",
+    "baseline_commit": "2919ccb",
     "report": "manual-completion-current.json",
     "fixture_scenarios": 33,
     "same_scenarios_in_normal_and_race": true,
@@ -526,7 +526,7 @@
     "dispatches": 0
   },
   "provider_operating_defaults": {
-    "baseline_commit": "3413b92",
+    "baseline_commit": "2919ccb",
     "report": "provider-operating-defaults-current.json",
     "scope": "held defaults based on version-scoped retained observations and local fixtures",
     "provider_defaults_reviewed": 3,
@@ -538,7 +538,7 @@
     "ic15_release_integration_verified": false
   },
   "tui_history_and_native_tmux_copy": {
-    "baseline_commit": "3413b92",
+    "baseline_commit": "2919ccb",
     "report": "tui-history-current.json",
     "native_tmux_version": "3.5a",
     "native_tmux_fixture_cases_passed": 6,

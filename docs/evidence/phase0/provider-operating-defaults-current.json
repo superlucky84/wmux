@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "status": "operating_defaults_recorded_from_retained_evidence",
-  "baseline_commit": "3413b925c6ac11a3dc1be177e3da478d247526f0",
+  "baseline_commit": "2919ccba56403ef832a752e7034e8b12dfbbde14",
   "prior_uncommitted_manual_confirmation_evidence_included": true,
   "canonical_design": "docs/DESIGN.md#58-서비스별-운영-기본값",
   "providers": {

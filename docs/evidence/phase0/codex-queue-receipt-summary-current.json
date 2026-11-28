@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "status": "queue_ack_and_archived_input_partially_verified_pending_recovery_unverified",
-  "baseline_commit": "868cacee7d7205160961076b5bf5dc1b24d2ba13",
+  "baseline_commit": "9f34d5b4d10f6e0b0ff535648e304d638ff70849",
   "committed_baseline_ahead_of_origin_by": 1,
   "source_sha256": {
     "spikes/participation/codex_queue_receipt.py": "4f0d487fa76cfe6c8b6eb1777f0199da6d5a52fdaf8504e27f82fb6129f33f8e",

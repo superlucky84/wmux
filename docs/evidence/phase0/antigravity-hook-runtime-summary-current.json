@@ -2,7 +2,7 @@
   "schema_version": 1,
   "status": "cold_hook_runtime_postflight_verified",
   "fixture_only": true,
-  "baseline_commit": "dfa723e903462c854a178cd64925b8501f6302f8",
+  "baseline_commit": "6b31c7decfea4de633b84e36e69fa64be27fb5dd",
   "source_reports_sha256": {
     "antigravity-hook-runtime-initial-current.json": "d4852798ffe41a923b211b00d22b39db12fdeee544434704cd1b0b6f82766c88",
     "antigravity-hook-runtime-current.json": "6e4b8a55f6b1a8fa5ad8af107c46dc9e7543bd3b28c5b340f6fcc97e8d966a84"
@@ -65,7 +65,7 @@
   "current_participation_tests_passed": 61,
   "prior_antigravity_tests_retained": {
     "count": 34,
-    "commit": "ca9f2f7",
+    "commit": "bde7b24",
     "rerun": false
   },
   "python39_syntax_files": 9,

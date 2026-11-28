@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "status": "sqlite_observation_recovery_verified",
-  "baseline_commit": "092e2590310ad1eba50b57820bd72a339c45dfb8",
+  "baseline_commit": "18af5bdafa425d342bda81ecfe2a9ae042800ecb",
   "scope": "test-only journal with atomic event and cursor writes, snapshot and replay windows through a committed cut",
   "environment": {
     "go": "1.27.3",

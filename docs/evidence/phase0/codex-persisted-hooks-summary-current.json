@@ -2,7 +2,7 @@
   "schema_version": 1,
   "status": "project_state_boundary_and_file_recovery_postflight_verified",
   "fixture_only": true,
-  "baseline_commit": "dfa723e903462c854a178cd64925b8501f6302f8",
+  "baseline_commit": "6b31c7decfea4de633b84e36e69fa64be27fb5dd",
   "preexisting_uncommitted_changes_preserved": 19,
   "source_reports_sha256": {
     "codex-persisted-hooks-preflight-current.json": "9c104236721a4693480728fb2216879ebd1054add73d19aa571d2d30ad4abc2e",

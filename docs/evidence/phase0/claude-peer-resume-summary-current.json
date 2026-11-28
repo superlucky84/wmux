@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "baseline_commit": "01900dbec7d9db4828145bca98a4bb70c135dd0c",
+  "baseline_commit": "0e0c29f1e46789191d37ed502e33c0510ffc4bfd",
   "provider_version": "2.1.323 (Claude Code)",
   "binary_sha256": "5432918d904a9b6afef7bb79d20df24d76052eabc1f41bceb84091d21f8889a7",
   "scope": "one owned peer receipt and one scripted reply matched in the local transcript after graceful exit and explicit same-CID restart; no native idempotency, consistency cursor, or logical completion established",

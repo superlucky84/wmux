@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "status": "provider_support_evidence_and_handoff_verified",
-  "baseline_commit": "b7faeac71c4b2d13cfd996a4f7e732eba92940d2",
+  "baseline_commit": "588228e235b9a59548997b8bcae2e87e242ce80e",
   "scope": "read-only retained evidence/source audit; no new native runtime validation",
   "sources_sha256": {
     "docs/evidence/phase0/codex-live-home.json": "2e104c35f12cac764eed5c21dec55528d195e6155f3f9dd338e110da7a3cf256",

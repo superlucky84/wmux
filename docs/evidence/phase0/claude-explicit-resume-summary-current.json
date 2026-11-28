@@ -2,7 +2,7 @@
   "schema_version": 1,
   "status": "owned_explicit_resume_postflight_verified",
   "fixture_only": true,
-  "baseline_commit": "dfa723e903462c854a178cd64925b8501f6302f8",
+  "baseline_commit": "6b31c7decfea4de633b84e36e69fa64be27fb5dd",
   "preserved_preexisting_uncommitted_runtime_changes": true,
   "source_reports_sha256": {
     "claude-explicit-resume-initial-current.json": "a592eb34ea2ace67ba4523d11d6923dcb485ad742cc48cfcac0b9f78fd8295c6",

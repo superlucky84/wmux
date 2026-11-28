@@ -2,7 +2,7 @@
   "schema_version": 1,
   "status": "dispatch_recovery_evidence_and_handoff_verified",
   "fixture_only": true,
-  "baseline_commit": "e1488a7cd86d18991147f80351d4f8f2e9a5f962",
+  "baseline_commit": "3b6a06e51c700ef48414d770c15d4a97d3a0e78a",
   "sources_sha256": {
     "spikes/store/dispatch_recovery_test.go": "21b319c85399f854dfec5eb91d0298d6e86d2eecb631964203adc251169b7ebc",
     "spikes/store/sqlite_test.go": "6a2e33bb241d377a9461d402bf13cbbecfe903d5cfa6477f498054aa2bf75864",

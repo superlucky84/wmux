@@ -3,7 +3,7 @@
   "status": "postflight_verified_with_runtime_limits",
   "provider": "antigravity",
   "fixture_only": true,
-  "baseline_commit": "e7a7530add10dca99a79302c01027ef81c22447f",
+  "baseline_commit": "da37b16c972065f1145a8d58b0f09faf4cb13eac",
   "reports_sha256": {
     "antigravity-local-shell-initial-current.json": "7e9e3489701e6c48a103d758234c11aea0e90982aa4a5d2db25eef3fc566bdd6",
     "antigravity-local-shell-diagnostic-current.json": "9fa477a4362ae22b4d9d90d966f5e7c3fb8eb00a0f62bf460b2a5ceccab7dd1d",
