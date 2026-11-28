@@ -711,6 +711,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- v0.1.0 사전 공개(2026-11-29). 태그 `v0.1.0`(`c684dc0`), [GitHub Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.0)(pre-release, arm64·amd64 묶음과 `checksums.txt`, go1.27.4 빌드), `Formula/wmux.rb` 커밋. formula의 주소에서 받은 두 묶음의 SHA-256이 formula와 같고, 생성한 formula는 `ruby -c`·`brew style` 통과. 사용자 Homebrew 설치·업데이트 확인은 Phase 8(M-20·M-21).
 - DC-47 대응과 취약점 검사(2026-11-29, Phase 7 후속). Codex에 넣기 직전 화면 확인, 보내지 않은 이유 표시, 배포 툴체인 go1.27.4. 다음은 v0.1.0 공개와 Phase 8.
 - Phase 7 종료(2026-11-29). 실제 결함 3개를 고쳤다(16MB가 넘는 Codex rollout의 참여 위치·상태, `ps` 무응답을 종료로 본 판정, 요청 프레임 무제한). 교체된 기록 감지, DB 실패 주입, 경합 순서, 퍼즈, 회귀 검사를 더했다. 실제 Codex로 `/new` 뒤 옛 thread로 보낸 지시가 화면에 보이지 않게 실행되는 결함을 재현했고 사용자 결정(DC-47)으로 남겼다. 결과는 [Phase 7 실증 기록](evidence/phase7/RESULTS.md), 기본 동작은 [DESIGN 12.8절](DESIGN.md#128-phase-7-기본-동작)에 있다. 다음은 DC-47 결정과 Phase 8(통합 검증·첫 대체 판정)이며 진입은 사용자 결정에 따른다.
 - Phase 6 종료(2026-11-29). 실행 파일의 버전·빌드 정보와 `wmux version`, 배포 묶음과 formula를 만드는 `scripts/release.sh`(service·caveats·test, `brew style` 통과), launchd의 짧은 PATH 보강, migration 전 DB 백업, hello의 데몬 버전과 버전 차이 안내, 사용자 설정 키 보존 검사, 인증값 부재 검사, 제품 README와 [RELEASING](RELEASING.md)을 넣었다. 결과는 [Phase 6 실증 기록](evidence/phase6/RESULTS.md), 계약은 [DESIGN 14.1절](DESIGN.md#141-phase-6-배포업데이트-계약)에 있다. 태그·Release·formula 커밋은 공개 결정에 따르고, 실제 설치·업데이트 확인은 Phase 8의 M-20·M-21이다. 다음은 Phase 7(Test Hardening)이며 진입은 사용자 결정에 따른다.

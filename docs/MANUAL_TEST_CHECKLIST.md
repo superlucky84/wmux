@@ -359,7 +359,7 @@ Refs: RQ-03, RQ-24, RQ-32, UC-16
 
 Refs: RQ-24, RQ-32, UC-12
 
-- [ ] Release를 낸 뒤 `brew tap superlucky84/wmux https://github.com/superlucky84/wmux`, `brew install wmux`, `wmux version`, `brew test wmux`, `brew audit --strict wmux`, `brew services start wmux`, `wmux setup`을 실행한다(2026-11-29 공개 경로로 바꿈, IC-13).
+- [ ] (2026-11-29 `v0.1.0` 사전 공개로 실행 가능) Release를 낸 뒤 `brew tap superlucky84/wmux https://github.com/superlucky84/wmux`, `brew install wmux`, `wmux version`, `brew test wmux`, `brew audit --strict wmux`, `brew services start wmux`, `wmux setup`을 실행한다(2026-11-29 공개 경로로 바꿈, IC-13).
 - 합격 기준: 공개 tap으로 설치되며 인증값이 formula·출력·설정 DB에 남지 않는다. launchd로 뜬 데몬이 tmux와 에이전트 CLI를 찾는다. 필요한 외부 CLI와 미설치 상태가 진단된다.
 
 ### M-21. 업데이트와 저장 자료·실행 세션 보존
