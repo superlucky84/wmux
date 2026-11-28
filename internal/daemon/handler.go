@@ -1,0 +1,236 @@
+package daemon
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"sort"
+
+	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/providers"
+	"github.com/superlucky84/wmux/internal/store"
+	"github.com/superlucky84/wmux/internal/transport"
+)
+
+type handler struct{ d *Daemon }
+
+// Status describes the daemon itself; it is part of every snapshot.
+type Status struct {
+	Version  string                                                `json:"version"`
+	Main     string                                                `json:"main"`
+	Adapters map[string]map[providers.Capability]providers.Support `json:"adapters"`
+	Recovery controller.RecoveryReport                             `json:"recovery"`
+}
+
+// SnapshotView is the snapshot sent to clients.
+type SnapshotView struct {
+	controller.Snapshot
+	Daemon Status `json:"daemon"`
+}
+
+func (h *handler) status() Status {
+	s := Status{Version: h.d.Version, Main: h.d.Main(), Adapters: map[string]map[providers.Capability]providers.Support{},
+		Recovery: h.d.recovery}
+	names := make([]string, 0, len(h.d.Adapters))
+	for name := range h.d.Adapters {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if described, ok := h.d.Adapters[name].(providers.Described); ok {
+			s.Adapters[name] = described.Capabilities()
+		} else {
+			s.Adapters[name] = map[providers.Capability]providers.Support{}
+		}
+	}
+	return s
+}
+
+func (h *handler) snapshot(ctx context.Context) (SnapshotView, error) {
+	snap, err := h.d.svc.Snapshot(ctx)
+	if err != nil {
+		return SnapshotView{}, err
+	}
+	return SnapshotView{Snapshot: snap, Daemon: h.status()}, nil
+}
+
+// Hello resumes after LastSeq when every later event is still stored; otherwise the client gets a snapshot.
+func (h *handler) Hello(ctx context.Context, hello transport.Hello) (transport.HelloResult, error) {
+	view, err := h.snapshot(ctx)
+	if err != nil {
+		return transport.HelloResult{}, err
+	}
+	if hello.LastSeq > 0 && hello.LastSeq <= view.Seq {
+		next, err := h.d.svc.EventsAfter(ctx, hello.LastSeq, 1)
+		if err != nil {
+			return transport.HelloResult{}, err
+		}
+		if len(next) == 0 || next[0].Seq == hello.LastSeq+1 {
+			return transport.HelloResult{Mode: "resume", Seq: hello.LastSeq}, nil
+		}
+	}
+	data, err := json.Marshal(view)
+	if err != nil {
+		return transport.HelloResult{}, err
+	}
+	return transport.HelloResult{Mode: "snapshot", Seq: view.Seq, Snapshot: data}, nil
+}
+
+func (h *handler) EventsAfter(ctx context.Context, after int64, limit int) ([]transport.EventData, error) {
+	events, err := h.d.svc.EventsAfter(ctx, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]transport.EventData, len(events))
+	for i, e := range events {
+		data, err := json.Marshal(e)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = transport.EventData{Seq: e.Seq, Body: data}
+	}
+	return out, nil
+}
+
+type towerParams struct {
+	ControllerID string `json:"controller_id"`
+}
+
+type instructionParams struct {
+	ControllerID    string                   `json:"controller_id"`
+	Target          controller.SessionRef    `json:"target"`
+	Condition       controller.ConditionKind `json:"condition"`
+	SourceTaskRunID string                   `json:"source_task_run_id"`
+	MaterialReplyID string                   `json:"material_reply_id"`
+	Body            string                   `json:"body"`
+}
+
+type changeParams struct {
+	ControllerID  string                `json:"controller_id"`
+	InstructionID string                `json:"instruction_id"`
+	Revision      int                   `json:"revision"`
+	Body          string                `json:"body"`
+	Index         int                   `json:"index"`
+	Resolution    controller.Resolution `json:"resolution"`
+}
+
+func (h *handler) Call(ctx context.Context, method string, params json.RawMessage) (any, error) {
+	result, err := h.call(ctx, method, params)
+	return result, coded(err)
+}
+
+func (h *handler) call(ctx context.Context, method string, params json.RawMessage) (any, error) {
+	svc := h.d.svc
+	switch method {
+	case "snapshot":
+		return h.snapshot(ctx)
+	case "daemon.status":
+		return h.status(), nil
+	case "tower.create":
+		var p controller.Controller
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return svc.CreateController(ctx, p)
+	case "tower.list":
+		return svc.Towers(ctx)
+	case "automation.pause", "automation.resume":
+		var p struct {
+			towerParams
+			Reason string `json:"reason"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return struct{}{}, svc.SetAutomationPaused(ctx, p.ControllerID, method == "automation.pause", p.Reason)
+	case "sharing.set":
+		var p struct {
+			towerParams
+			Enabled bool `json:"enabled"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		n, err := svc.SetSharing(ctx, p.ControllerID, p.Enabled)
+		return map[string]int{"cancelled_autonomous": n}, err
+	case "instruction.direct", "instruction.rule", "instruction.relay":
+		var p instructionParams
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		request := controller.InstructionRequest{Target: p.Target, Condition: p.Condition, SourceTaskRunID: p.SourceTaskRunID,
+			MaterialReplyID: p.MaterialReplyID, Body: p.Body}
+		switch method {
+		case "instruction.direct":
+			request.Origin, request.Condition = controller.OriginUserDirect, controller.Immediate
+		case "instruction.rule":
+			request.Origin = controller.OriginUserRule
+		case "instruction.relay":
+			request.Origin, request.Condition = controller.OriginUserRelay, controller.Immediate
+		}
+		id, err := svc.Register(ctx, p.ControllerID, request)
+		return map[string]string{"instruction_id": id}, err
+	case "instruction.edit", "instruction.cancel", "instruction.move", "instruction.retry", "instruction.resolve":
+		var p changeParams
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		switch method {
+		case "instruction.edit":
+			revision, err := svc.Edit(ctx, p.ControllerID, p.InstructionID, p.Revision, p.Body)
+			return map[string]int{"revision": revision}, err
+		case "instruction.cancel":
+			return struct{}{}, svc.Cancel(ctx, p.ControllerID, p.InstructionID, p.Revision)
+		case "instruction.move":
+			return struct{}{}, svc.Move(ctx, p.ControllerID, p.InstructionID, p.Index)
+		case "instruction.retry":
+			return struct{}{}, svc.Retry(ctx, p.ControllerID, p.InstructionID, p.Revision)
+		default:
+			return struct{}{}, svc.ResolveUnknown(ctx, p.ControllerID, p.InstructionID, p.Resolution)
+		}
+	case "queue.list":
+		var p struct {
+			towerParams
+			SessionID string `json:"session_id"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return svc.Queue(ctx, p.ControllerID, p.SessionID)
+	case "draft.save", "draft.load", "draft.delete":
+		var p struct {
+			towerParams
+			Draft store.Draft `json:"draft"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		if err := requireTower(ctx, svc, p.ControllerID); err != nil {
+			return nil, err
+		}
+		drafts := store.Drafts(h.d.Home)
+		switch method {
+		case "draft.save":
+			return struct{}{}, drafts.Save(p.ControllerID, p.Draft)
+		case "draft.load":
+			draft, found, err := drafts.Load(p.ControllerID)
+			return map[string]any{"draft": draft, "found": found}, err
+		default:
+			return struct{}{}, drafts.Delete(p.ControllerID)
+		}
+	}
+	return nil, codedError{code: "unknown_method", err: fmt.Errorf("unknown method %q", method)}
+}
+
+func requireTower(ctx context.Context, svc *controller.Service, id string) error {
+	towers, err := svc.Towers(ctx)
+	if err != nil {
+		return err
+	}
+	for _, t := range towers {
+		if t.ID == id {
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: controller %q", controller.ErrNotFound, id)
+}

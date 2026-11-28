@@ -1,0 +1,104 @@
+// Package providers defines the common adapter contract (DESIGN section 5.1). Each responsibility is its own small
+// interface so an adapter declares only what it can actually do, and reports a capability level for each.
+package providers
+
+import "context"
+
+// Level is how far a capability has been verified for an adapter version.
+type Level string
+
+const (
+	Verified    Level = "verified"
+	Limited     Level = "limited"
+	Unsupported Level = "unsupported"
+	Unknown     Level = "unknown"
+)
+
+// Capability names one responsibility of the contract.
+type Capability string
+
+const (
+	CapProbe         Capability = "probe"
+	CapBind          Capability = "bind"
+	CapObserve       Capability = "observe"
+	CapReadReplies   Capability = "readReplies"
+	CapSubmit        Capability = "submit"
+	CapInterrupt     Capability = "interrupt"
+	CapResume        Capability = "resume"
+	CapRestart       Capability = "restart"
+	CapListModels    Capability = "listModels"
+	CapReceiptLookup Capability = "receiptLookup"
+)
+
+// Support is the evidence behind a capability level.
+type Support struct {
+	Level      Level  `json:"level"`
+	Version    string `json:"version,omitempty"`
+	VerifiedOn string `json:"verified_on,omitempty"`
+	Reason     string `json:"reason,omitempty"`
+}
+
+// Described adapters report their capabilities. A capability that is absent is Unknown, never assumed.
+type Described interface {
+	Capabilities() map[Capability]Support
+}
+
+// LevelOf reads one capability, treating a missing entry as Unknown.
+func LevelOf(d Described, c Capability) Level {
+	if s, ok := d.Capabilities()[c]; ok {
+		return s.Level
+	}
+	return Unknown
+}
+
+// Target is the membership a request is bound to.
+type Target struct {
+	SessionID string `json:"session_id"`
+	Epoch     int    `json:"epoch"`
+}
+
+// SubmitRequest is one dispatch attempt. The attempt is committed before Submit is called.
+type SubmitRequest struct {
+	AttemptID     string `json:"attempt_id"`
+	InstructionID string `json:"instruction_id"`
+	Revision      int    `json:"revision"`
+	Target        Target `json:"target"`
+	Payload       string `json:"payload"`
+	PayloadSHA256 string `json:"payload_sha256"`
+}
+
+// Outcome is what an adapter knows about a submission.
+type Outcome string
+
+const (
+	// Accepted means the provider took the input and returned an observable receipt for it.
+	Accepted Outcome = "accepted"
+	// NotSent means the input was blocked before it could reach the provider, or the provider refused it explicitly.
+	NotSent Outcome = "not_sent"
+	// OutcomeUnknown means the input may or may not have reached the provider.
+	OutcomeUnknown Outcome = "unknown"
+)
+
+// SubmitResult is the adapter's answer. A process exit code alone is never Accepted.
+type SubmitResult struct {
+	Outcome   Outcome `json:"outcome"`
+	ReceiptID string  `json:"receipt_id,omitempty"`
+	Reason    string  `json:"reason,omitempty"`
+}
+
+// Submitter hands one input to the target. Any error means the outcome is unknown.
+type Submitter interface {
+	Submit(ctx context.Context, r SubmitRequest) (SubmitResult, error)
+}
+
+// ReadyChecker reports whether the target can take input now without colliding with the user: for example no draft
+// in the original CLI's input box and no prompt waiting for an answer.
+type ReadyChecker interface {
+	Ready(ctx context.Context, t Target) (ready bool, reason string, err error)
+}
+
+// ReceiptLookup finds the receipt of an earlier attempt in the provider's own records. found=false is not proof that
+// the input never arrived.
+type ReceiptLookup interface {
+	LookupReceipt(ctx context.Context, r SubmitRequest) (receiptID string, found bool, err error)
+}

@@ -1,0 +1,397 @@
+package controller
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/superlucky84/wmux/internal/providers/fake"
+	"github.com/superlucky84/wmux/internal/store"
+)
+
+type dispatchFixture struct {
+	*fixture
+	provider *fake.Provider
+	sender   *Dispatcher
+	auth     string
+	ref      SessionRef
+	events   int
+}
+
+func newDispatchFixture(t *testing.T) *dispatchFixture {
+	f := &dispatchFixture{fixture: newFixture(t), provider: fake.New()}
+	f.sender = f.svc.NewDispatcher(map[string]Adapter{"fake": f.provider})
+	f.sender.Timeout = 200 * time.Millisecond
+	f.auth = f.tower("auth")
+	f.ref = f.invite(f.auth, "A")
+	return f
+}
+
+func (f *dispatchFixture) idle() {
+	f.t.Helper()
+	f.events++
+	f.observe(f.auth, f.ref, "idle-"+string(rune('a'+f.events)), ActivityIdle, "", false)
+}
+
+func (f *dispatchFixture) direct(body string) string {
+	return f.register(f.auth, InstructionRequest{Origin: OriginUserDirect, Target: f.ref, Condition: Immediate, Body: body})
+}
+
+func (f *dispatchFixture) run() DispatchReport {
+	f.t.Helper()
+	report, err := f.sender.RunOnce(f.ctx)
+	if err != nil {
+		f.t.Fatalf("dispatch: %v", err)
+	}
+	return report
+}
+
+func (f *dispatchFixture) state(id string) string {
+	return f.instruction(f.auth, id).State
+}
+
+func TestReadyInstructionIsHandedOnceWithAReceipt(t *testing.T) {
+	f := newDispatchFixture(t)
+	id := f.direct("테스트 실행해")
+	f.idle()
+	report := f.run()
+	if len(report.Attempts) != 1 || report.Attempts[0].State != "accepted" || report.Attempts[0].ReceiptID == "" {
+		t.Fatalf("report %+v", report)
+	}
+	calls := f.provider.Calls()
+	if len(calls) != 1 || calls[0].Payload != "테스트 실행해" || calls[0].PayloadSHA256 != digest([]byte("테스트 실행해")) ||
+		calls[0].Target != (struct {
+			SessionID string `json:"session_id"`
+			Epoch     int    `json:"epoch"`
+		}{f.ref.SessionID, 1}) {
+		t.Fatalf("calls %+v", calls)
+	}
+	if f.state(id) != "accepted" {
+		t.Fatalf("state %s", f.state(id))
+	}
+	f.run()
+	if len(f.provider.Calls()) != 1 {
+		t.Fatal("accepted instruction submitted again")
+	}
+}
+
+func TestNothingIsSentWithoutAFreshIdleOrWhileTheUserIsTyping(t *testing.T) {
+	f := newDispatchFixture(t)
+	id := f.direct("지시")
+	f.run()
+	f.observe(f.auth, f.ref, "busy", ActivityWorking, "", false)
+	f.run()
+	f.observe(f.auth, f.ref, "question", ActivityWaitingInput, "", false)
+	f.run()
+	f.idle()
+	f.provider.SetReady(f.ref.SessionID, false, "draft in the CLI input box")
+	if report := f.run(); report.Waiting[id] == "" {
+		t.Fatalf("not reported as waiting: %+v", report)
+	}
+	if len(f.provider.Calls()) != 0 || f.state(id) != "registered" || f.count("SELECT count(*) FROM dispatch_attempts") != 0 {
+		t.Fatal("sent while the target was not ready")
+	}
+	f.provider.SetReady(f.ref.SessionID, true, "")
+	f.run()
+	if f.state(id) != "accepted" {
+		t.Fatalf("state %s", f.state(id))
+	}
+}
+
+func TestNextInstructionWaitsForANewIdleAfterTheLastDelivery(t *testing.T) {
+	f := newDispatchFixture(t)
+	first, second := f.direct("첫째"), f.direct("둘째")
+	f.idle()
+	f.run()
+	f.run()
+	if f.state(first) != "accepted" || f.state(second) != "registered" {
+		t.Fatal("second instruction sent on the idle seen before the first delivery")
+	}
+	f.observe(f.auth, f.ref, "working", ActivityWorking, "", false)
+	f.idle()
+	f.run()
+	calls := f.provider.Calls()
+	if f.state(second) != "accepted" || len(calls) != 2 || calls[0].Payload != "첫째" || calls[1].Payload != "둘째" {
+		t.Fatalf("order %+v", calls)
+	}
+}
+
+func TestPausedTowerAndEndedMembershipSendNothing(t *testing.T) {
+	f := newDispatchFixture(t)
+	id := f.direct("지시")
+	f.idle()
+	f.svc.SetAutomationPaused(f.ctx, f.auth, true, "user")
+	f.run()
+	if len(f.provider.Calls()) != 0 {
+		t.Fatal("sent while paused")
+	}
+	f.svc.Exclude(f.ctx, f.auth, f.ref, "user")
+	fresh, _ := f.svc.Rejoin(f.ctx, f.auth, f.ref.SessionID, Binding{})
+	f.svc.SetAutomationPaused(f.ctx, f.auth, false, "")
+	f.ref = fresh
+	f.idle()
+	f.run()
+	if len(f.provider.Calls()) != 0 || f.state(id) != "waiting_target" {
+		t.Fatalf("instruction of the old membership sent: %s", f.state(id))
+	}
+}
+
+func TestRefusedInstructionIsRetriedOnlyOnRequest(t *testing.T) {
+	f := newDispatchFixture(t)
+	f.provider.Script(fake.Refuse)
+	id := f.direct("지시")
+	f.idle()
+	f.run()
+	f.idle()
+	f.run()
+	if f.state(id) != "not_sent" || len(f.provider.Calls()) != 1 {
+		t.Fatalf("state %s calls %d", f.state(id), len(f.provider.Calls()))
+	}
+	if err := f.svc.Retry(f.ctx, f.auth, id, 1); err != nil {
+		t.Fatal(err)
+	}
+	f.run()
+	if f.state(id) != "accepted" || len(f.provider.Calls()) != 2 || f.count("SELECT count(*) FROM dispatch_attempts WHERE instruction_id = ?", id) != 2 {
+		t.Fatal("retry did not make one new attempt")
+	}
+}
+
+func TestUnknownOutcomesAreNeverResent(t *testing.T) {
+	for _, step := range []fake.Step{fake.Unknown, fake.Fail, fake.TakeThenFail, fake.Hang, fake.AcceptWithoutReceipt} {
+		t.Run(string(step), func(t *testing.T) {
+			f := newDispatchFixture(t)
+			other := f.invite(f.auth, "B")
+			f.provider.Script(step)
+			id, next := f.direct("첫째"), f.direct("둘째")
+			blocked := f.register(f.auth, InstructionRequest{Origin: OriginUserDirect, Target: other, Condition: Immediate, Body: "B에게"})
+			f.idle()
+			f.observe(f.auth, other, "b-idle", ActivityIdle, "", false)
+			f.run()
+			for i := 0; i < 3; i++ {
+				f.idle()
+				f.run()
+			}
+			if f.state(id) != "delivery_unknown" || f.state(next) != "registered" {
+				t.Fatalf("states %s %s", f.state(id), f.state(next))
+			}
+			if f.state(blocked) != "accepted" {
+				t.Fatal("an unknown delivery to A blocked another target")
+			}
+			if got := len(f.provider.Calls()); got != 2 {
+				t.Fatalf("submissions %d, want 2 (A once, B once)", got)
+			}
+		})
+	}
+}
+
+func TestUserResolutionOfAnUnknownDelivery(t *testing.T) {
+	f := newDispatchFixture(t)
+	f.provider.Script(fake.Fail)
+	id, next := f.direct("첫째"), f.direct("둘째")
+	f.idle()
+	f.run()
+	if err := f.svc.ResolveUnknown(f.ctx, f.auth, id, ResolvedNotReceived); err != nil {
+		t.Fatal(err)
+	}
+	if f.state(id) != "not_sent" {
+		t.Fatalf("state %s", f.state(id))
+	}
+	f.idle()
+	f.run()
+	if f.state(next) != "accepted" {
+		t.Fatal("queue stayed blocked after the user resolved the unknown delivery")
+	}
+	if err := f.svc.ResolveUnknown(f.ctx, f.auth, id, ResolvedReceived); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("resolving a settled instruction: %v", err)
+	}
+}
+
+func TestEditAfterClaimIsRefused(t *testing.T) {
+	f := newDispatchFixture(t)
+	id := f.direct("v1")
+	f.idle()
+	list, err := f.sender.candidates(f.ctx)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("candidates %v %v", list, err)
+	}
+	if _, err := f.sender.claim(f.ctx, list[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Edit(f.ctx, f.auth, id, 1, "v2"); !errors.Is(err, ErrAlreadyHanded) {
+		t.Fatalf("edit after claim: %v", err)
+	}
+}
+
+func TestCandidateEditedBeforeClaimIsNotSent(t *testing.T) {
+	f := newDispatchFixture(t)
+	id := f.direct("w1")
+	f.idle()
+	list, err := f.sender.candidates(f.ctx)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("candidates %v %v", list, err)
+	}
+	if _, err := f.svc.Edit(f.ctx, f.auth, id, 1, "w2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.sender.claim(f.ctx, list[0]); !errors.Is(err, errNotReady) {
+		t.Fatalf("claim of an edited instruction: %v", err)
+	}
+	f.run()
+	if calls := f.provider.Calls(); len(calls) != 1 || calls[0].Payload != "w2" || calls[0].Revision != 2 {
+		t.Fatalf("calls %+v", calls)
+	}
+}
+
+func TestConcurrentPassesSubmitEachInstructionOnce(t *testing.T) {
+	f := newDispatchFixture(t)
+	f.svc.newID = randomID
+	var refs []SessionRef
+	for _, alias := range []string{"B", "C", "D"} {
+		refs = append(refs, f.invite(f.auth, alias))
+	}
+	refs = append(refs, f.ref)
+	for i, ref := range refs {
+		f.register(f.auth, InstructionRequest{Origin: OriginUserDirect, Target: ref, Condition: Immediate, Body: "x"})
+		f.observe(f.auth, ref, "idle-"+string(rune('a'+i)), ActivityIdle, "", false)
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 6; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := f.sender.RunOnce(f.ctx); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if got := len(f.provider.Calls()); got != 4 {
+		t.Fatalf("submissions %d, want 4", got)
+	}
+}
+
+// crash leaves an attempt dispatching as if the daemon stopped between claim and outcome.
+func (f *dispatchFixture) crash(afterSubmit bool) string {
+	f.t.Helper()
+	list, err := f.sender.candidates(f.ctx)
+	if err != nil || len(list) != 1 {
+		f.t.Fatalf("candidates %v %v", list, err)
+	}
+	request, err := f.sender.claim(f.ctx, list[0])
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if afterSubmit {
+		f.provider.Submit(f.ctx, request)
+	}
+	return list[0].instructionID
+}
+
+func TestRecoveryPausesAndNeverResubmits(t *testing.T) {
+	cases := []struct {
+		name        string
+		afterSubmit bool
+		lookup      bool
+		want        string
+		received    int
+	}{
+		{"stopped before submit, no lookup", false, false, "delivery_unknown", 0},
+		{"stopped before submit, lookup finds nothing", false, true, "delivery_unknown", 0},
+		{"stopped after submit, no lookup", true, false, "delivery_unknown", 1},
+		{"stopped after submit, lookup matches", true, true, "accepted", 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newDispatchFixture(t)
+			f.provider.Lookup = c.lookup
+			f.direct("지시")
+			f.idle()
+			id := f.crash(c.afterSubmit)
+			home := filepath.Dir(f.db.Path())
+			f.db.Close()
+			reopened, err := store.Open(context.Background(), home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer reopened.Close()
+			f.db, f.svc = reopened, New(reopened.DB())
+			report, err := f.svc.Recover(f.ctx, map[string]Adapter{"fake": f.provider})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if report.PausedControllers != 1 || len(report.Attempts) != 1 || report.Attempts[0].State != c.want {
+				t.Fatalf("report %+v", report)
+			}
+			f.sender = f.svc.NewDispatcher(map[string]Adapter{"fake": f.provider})
+			f.idle()
+			f.run()
+			f.svc.SetAutomationPaused(f.ctx, f.auth, false, "user resumed")
+			f.idle()
+			f.run()
+			if f.state(id) != c.want || f.provider.Received() != c.received {
+				t.Fatalf("state %s received %d", f.state(id), f.provider.Received())
+			}
+			if calls := len(f.provider.Calls()); calls != c.received {
+				t.Fatalf("submissions %d after recovery", calls)
+			}
+		})
+	}
+}
+
+func TestRulesAndQueueAreRestoredFromTheDatabaseAlone(t *testing.T) {
+	f := newDispatchFixture(t)
+	target := f.invite(f.auth, "B")
+	task := f.start(f.auth, f.ref)
+	rule := f.register(f.auth, InstructionRequest{Origin: OriginUserRule, Target: target, Condition: AfterTaskCompletion, SourceTaskRunID: task, Body: "검토"})
+	direct := f.register(f.auth, InstructionRequest{Origin: OriginUserDirect, Target: target, Condition: Immediate, Body: "먼저"})
+	home := filepath.Dir(f.db.Path())
+	f.db.Close()
+	reopened, err := store.Open(context.Background(), home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	f.db, f.svc = reopened, New(reopened.DB())
+	if _, err := f.svc.Recover(f.ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if f.state(rule) != "waiting_condition" || f.state(direct) != "registered" {
+		t.Fatal("queue not restored")
+	}
+	f.svc.SetAutomationPaused(f.ctx, f.auth, false, "user resumed")
+	f.sender = f.svc.NewDispatcher(map[string]Adapter{"fake": f.provider})
+	// The waiting rule, registered first, does not hold back the later immediate instruction.
+	f.observe(f.auth, target, "b-idle", ActivityIdle, "", false)
+	f.run()
+	if f.state(direct) != "accepted" || f.state(rule) != "waiting_condition" {
+		t.Fatal("immediate instruction blocked by a waiting rule")
+	}
+	f.complete(f.auth, f.ref, task, f.capture(f.auth, task, "r1", "결과"))
+	if in := f.instruction(f.auth, rule); in.State != "registered" || in.MaterialReplyID != "r1" {
+		t.Fatalf("rule after restart: %+v", in)
+	}
+	f.observe(f.auth, target, "b-busy", ActivityWorking, "", false)
+	f.observe(f.auth, target, "b-idle2", ActivityIdle, "", false)
+	f.run()
+	calls := f.provider.Calls()
+	if len(calls) != 2 || calls[0].Payload != "먼저" || calls[1].Payload != "검토\n\n---\n결과" {
+		t.Fatalf("calls %+v", calls)
+	}
+}
+
+func TestReadyInstructionsGoInRegistrationOrder(t *testing.T) {
+	f := newDispatchFixture(t)
+	target := f.invite(f.auth, "B")
+	task := f.start(f.auth, f.ref)
+	f.register(f.auth, InstructionRequest{Origin: OriginUserRule, Target: target, Condition: AfterTaskCompletion, SourceTaskRunID: task, Body: "규칙"})
+	f.register(f.auth, InstructionRequest{Origin: OriginUserDirect, Target: target, Condition: Immediate, Body: "즉시"})
+	f.complete(f.auth, f.ref, task, f.capture(f.auth, task, "r1", "자료"))
+	f.observe(f.auth, target, "b-idle", ActivityIdle, "", false)
+	f.run()
+	if calls := f.provider.Calls(); len(calls) != 1 || calls[0].Payload != "규칙\n\n---\n자료" {
+		t.Fatalf("calls %+v", calls)
+	}
+}

@@ -1,0 +1,356 @@
+// Package controller holds the control-plane rules: towers, sessions, memberships, and (in later steps) tasks,
+// instructions and dispatch. Every state change is one database transaction that also appends an event.
+package controller
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+)
+
+var (
+	// ErrNotFound reports an unknown tower or session.
+	ErrNotFound = errors.New("not found")
+	// ErrOutOfScope reports a request that names a session of another tower.
+	ErrOutOfScope = errors.New("session belongs to another controller")
+	// ErrStaleMembership reports a request bound to a membership epoch that is no longer active.
+	ErrStaleMembership = errors.New("membership epoch is not active")
+	// ErrAlreadyActive reports a rejoin for a session that is still a member.
+	ErrAlreadyActive = errors.New("session already has an active membership")
+	// ErrAliasInUse reports an alias that already names a live session of the same tower.
+	ErrAliasInUse = errors.New("alias already names a live session of this controller")
+	// ErrBindingChanged reports that the observed pane or conversation differs from the recorded binding.
+	ErrBindingChanged = errors.New("pane or native conversation binding changed")
+	// ErrInvalid reports a malformed request.
+	ErrInvalid = errors.New("invalid request")
+)
+
+// Service applies control-plane changes to the product database.
+type Service struct {
+	db    *sql.DB
+	now   func() time.Time
+	newID func(prefix string) string
+}
+
+// New wraps an open product database (store.Store.DB()).
+func New(db *sql.DB) *Service {
+	return &Service{db: db, now: time.Now, newID: randomID}
+}
+
+func randomID(prefix string) string {
+	var b [12]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic(err)
+	}
+	return prefix + "_" + hex.EncodeToString(b[:])
+}
+
+func (s *Service) stamp() string { return s.now().UTC().Format(time.RFC3339Nano) }
+
+// tx runs fn in one transaction. fn must not talk to providers: external acceptance is never part of a commit.
+func (s *Service) tx(ctx context.Context, fn func(*sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Service) event(tx *sql.Tx, controllerID, kind, subject string, body any) error {
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec("INSERT INTO events (controller_id, kind, subject_id, body, created_at) VALUES (?, ?, ?, ?, ?)",
+		nullable(controllerID), kind, nullable(subject), string(encoded), s.stamp())
+	return err
+}
+
+func nullable(value string) any {
+	if value == "" {
+		return nil
+	}
+	return value
+}
+
+// Controller is a tower: the unit that owns sessions, instructions and the automation/sharing policy.
+type Controller struct {
+	ID           string `json:"controller_id"`
+	Name         string `json:"name"`
+	MainProvider string `json:"main_provider,omitempty"`
+	MainModel    string `json:"main_model,omitempty"`
+	TmuxServer   string `json:"tmux_server,omitempty"`
+}
+
+// CreateController registers a new tower. Sharing starts off and automation starts running.
+func (s *Service) CreateController(ctx context.Context, c Controller) (Controller, error) {
+	if c.Name == "" {
+		return Controller{}, fmt.Errorf("%w: controller name is empty", ErrInvalid)
+	}
+	c.ID = s.newID("ctl")
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO controllers (controller_id, name, main_provider, main_model, tmux_server, created_at)
+VALUES (?, ?, ?, ?, ?, ?)`, c.ID, c.Name, nullable(c.MainProvider), nullable(c.MainModel), nullable(c.TmuxServer), s.stamp()); err != nil {
+			return err
+		}
+		return s.event(tx, c.ID, "controller.created", c.ID, c)
+	})
+	if err != nil {
+		return Controller{}, err
+	}
+	return c, nil
+}
+
+// Binding is what tied a membership to a pane and a native conversation when it was made.
+type Binding struct {
+	TmuxServer           string `json:"tmux_server,omitempty"`
+	PaneID               string `json:"pane_id,omitempty"`
+	PanePID              int    `json:"pane_pid,omitempty"`
+	PaneStarted          string `json:"pane_started,omitempty"`
+	NativeConversationID string `json:"native_conversation_id,omitempty"`
+}
+
+// SessionRef names one membership of a session. Requests carry it so that a stale epoch can be refused.
+type SessionRef struct {
+	SessionID string `json:"session_id"`
+	Epoch     int    `json:"epoch"`
+}
+
+// Invite registers a session with an immutable ID under a tower and starts membership epoch 1.
+func (s *Service) Invite(ctx context.Context, controllerID, alias, provider string, binding Binding) (SessionRef, error) {
+	if alias == "" {
+		return SessionRef{}, fmt.Errorf("%w: alias is empty", ErrInvalid)
+	}
+	ref := SessionRef{SessionID: s.newID("ses"), Epoch: 1}
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if err := requireController(tx, controllerID); err != nil {
+			return err
+		}
+		var live int
+		if err := tx.QueryRow("SELECT count(*) FROM sessions WHERE controller_id = ? AND alias = ? AND retired_at IS NULL",
+			controllerID, alias).Scan(&live); err != nil {
+			return err
+		}
+		if live > 0 {
+			return fmt.Errorf("%w: %q", ErrAliasInUse, alias)
+		}
+		now := s.stamp()
+		if _, err := tx.Exec("INSERT INTO sessions (session_id, controller_id, alias, provider, created_at) VALUES (?, ?, ?, ?, ?)",
+			ref.SessionID, controllerID, alias, provider, now); err != nil {
+			return err
+		}
+		if err := insertMembership(tx, ref, binding, now); err != nil {
+			return err
+		}
+		return s.event(tx, controllerID, "session.invited", ref.SessionID,
+			map[string]any{"session": ref, "alias": alias, "provider": provider, "binding": binding})
+	})
+	if err != nil {
+		return SessionRef{}, err
+	}
+	return ref, nil
+}
+
+func insertMembership(tx *sql.Tx, ref SessionRef, b Binding, now string) error {
+	var pid any
+	if b.PanePID > 0 {
+		pid = b.PanePID
+	}
+	_, err := tx.Exec(`INSERT INTO memberships (session_id, epoch, state, tmux_server, pane_id, pane_pid, pane_started,
+native_conversation_id, joined_at) VALUES (?, ?, 'active', ?, ?, ?, ?, ?, ?)`, ref.SessionID, ref.Epoch, nullable(b.TmuxServer),
+		nullable(b.PaneID), pid, nullable(b.PaneStarted), nullable(b.NativeConversationID), now)
+	return err
+}
+
+func requireController(tx *sql.Tx, controllerID string) error {
+	var n int
+	if err := tx.QueryRow("SELECT count(*) FROM controllers WHERE controller_id = ? AND deleted_at IS NULL", controllerID).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("%w: controller %q", ErrNotFound, controllerID)
+	}
+	return nil
+}
+
+// sessionScope checks that the session exists and belongs to controllerID.
+func sessionScope(tx *sql.Tx, controllerID, sessionID string) error {
+	var owner string
+	err := tx.QueryRow("SELECT controller_id FROM sessions WHERE session_id = ?", sessionID).Scan(&owner)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%w: session %q", ErrNotFound, sessionID)
+	}
+	if err != nil {
+		return err
+	}
+	if owner != controllerID {
+		return ErrOutOfScope
+	}
+	return nil
+}
+
+// activeEpoch returns the session's active epoch, or 0 when it is not a member.
+func activeEpoch(tx *sql.Tx, sessionID string) (int, error) {
+	var epoch int
+	err := tx.QueryRow("SELECT epoch FROM memberships WHERE session_id = ? AND state = 'active'", sessionID).Scan(&epoch)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return epoch, err
+}
+
+// requireActive refuses a reference whose epoch is not the session's active membership.
+func requireActive(tx *sql.Tx, controllerID string, ref SessionRef) error {
+	if err := sessionScope(tx, controllerID, ref.SessionID); err != nil {
+		return err
+	}
+	epoch, err := activeEpoch(tx, ref.SessionID)
+	if err != nil {
+		return err
+	}
+	if epoch == 0 || epoch != ref.Epoch {
+		return fmt.Errorf("%w: session %s epoch %d (active %d)", ErrStaleMembership, ref.SessionID, ref.Epoch, epoch)
+	}
+	return nil
+}
+
+// Exclude ends the membership: wmux stops managing the session but the agent keeps running (IC-12). Ready instructions
+// for that membership are held as waiting_target; rules still waiting for their condition keep waiting and are held
+// when it is met. A later rejoin is a new epoch, so none of them is resumed by it.
+func (s *Service) Exclude(ctx context.Context, controllerID string, ref SessionRef, reason string) (held int, err error) {
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		if err := requireActive(tx, controllerID, ref); err != nil {
+			return err
+		}
+		now := s.stamp()
+		if _, err := tx.Exec("UPDATE memberships SET state = 'excluded', ended_at = ? WHERE session_id = ? AND epoch = ?",
+			now, ref.SessionID, ref.Epoch); err != nil {
+			return err
+		}
+		result, err := tx.Exec(`UPDATE instructions SET state = 'waiting_target', updated_at = ?
+WHERE target_session_id = ? AND target_epoch = ? AND state = 'registered'`, now, ref.SessionID, ref.Epoch)
+		if err != nil {
+			return err
+		}
+		n, _ := result.RowsAffected()
+		held = int(n)
+		return s.event(tx, controllerID, "session.excluded", ref.SessionID,
+			map[string]any{"session": ref, "reason": reason, "held_instructions": held})
+	})
+	return held, err
+}
+
+// Rejoin starts a new membership epoch for a session that is not currently a member.
+func (s *Service) Rejoin(ctx context.Context, controllerID, sessionID string, binding Binding) (SessionRef, error) {
+	var ref SessionRef
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if err := sessionScope(tx, controllerID, sessionID); err != nil {
+			return err
+		}
+		active, err := activeEpoch(tx, sessionID)
+		if err != nil {
+			return err
+		}
+		if active != 0 {
+			return ErrAlreadyActive
+		}
+		var last int
+		if err := tx.QueryRow("SELECT max(epoch) FROM memberships WHERE session_id = ?", sessionID).Scan(&last); err != nil {
+			return err
+		}
+		ref = SessionRef{SessionID: sessionID, Epoch: last + 1}
+		if err := insertMembership(tx, ref, binding, s.stamp()); err != nil {
+			return err
+		}
+		return s.event(tx, controllerID, "session.rejoined", sessionID, map[string]any{"session": ref, "binding": binding})
+	})
+	if err != nil {
+		return SessionRef{}, err
+	}
+	return ref, nil
+}
+
+// Verify checks a request against the active membership and, when observed is given, against the recorded binding.
+// A pane reused by another process or a switched native conversation is reported as ErrBindingChanged and never
+// silently re-bound.
+func (s *Service) Verify(ctx context.Context, controllerID string, ref SessionRef, observed *Binding) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if err := requireActive(tx, controllerID, ref); err != nil {
+			return err
+		}
+		if observed == nil {
+			return nil
+		}
+		var recorded Binding
+		var server, pane, started, native sql.NullString
+		var pid sql.NullInt64
+		if err := tx.QueryRow(`SELECT tmux_server, pane_id, pane_pid, pane_started, native_conversation_id FROM memberships
+WHERE session_id = ? AND epoch = ?`, ref.SessionID, ref.Epoch).Scan(&server, &pane, &pid, &started, &native); err != nil {
+			return err
+		}
+		recorded = Binding{TmuxServer: server.String, PaneID: pane.String, PanePID: int(pid.Int64),
+			PaneStarted: started.String, NativeConversationID: native.String}
+		if recorded != *observed {
+			return ErrBindingChanged
+		}
+		return nil
+	})
+}
+
+// SetSharing turns the sharing policy on or off and advances the policy generation. Turning it off cancels
+// autonomous messages that have not been handed to the provider; explicit user rules and relays are not affected.
+func (s *Service) SetSharing(ctx context.Context, controllerID string, enabled bool) (cancelled int, err error) {
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		if err := requireController(tx, controllerID); err != nil {
+			return err
+		}
+		flag := 0
+		if enabled {
+			flag = 1
+		}
+		if _, err := tx.Exec("UPDATE controllers SET sharing_enabled = ?, policy_generation = policy_generation + 1 WHERE controller_id = ?",
+			flag, controllerID); err != nil {
+			return err
+		}
+		if !enabled {
+			result, err := tx.Exec(`UPDATE instructions SET state = 'cancelled', updated_at = ? WHERE controller_id = ? AND origin = 'autonomous'
+AND state IN ('registered', 'waiting_condition', 'waiting_target', 'not_sent')`, s.stamp(), controllerID)
+			if err != nil {
+				return err
+			}
+			n, _ := result.RowsAffected()
+			cancelled = int(n)
+		}
+		return s.event(tx, controllerID, "controller.sharing", controllerID,
+			map[string]any{"sharing_enabled": enabled, "cancelled_autonomous": cancelled})
+	})
+	return cancelled, err
+}
+
+// SetAutomationPaused pauses or resumes new automatic deliveries of a tower. Pausing does not recall anything the
+// provider already took.
+func (s *Service) SetAutomationPaused(ctx context.Context, controllerID string, paused bool, reason string) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if err := requireController(tx, controllerID); err != nil {
+			return err
+		}
+		flag := 0
+		if paused {
+			flag = 1
+		}
+		if _, err := tx.Exec("UPDATE controllers SET automation_paused = ?, paused_reason = ? WHERE controller_id = ?",
+			flag, nullable(reason), controllerID); err != nil {
+			return err
+		}
+		return s.event(tx, controllerID, "controller.automation", controllerID, map[string]any{"paused": paused, "reason": reason})
+	})
+}

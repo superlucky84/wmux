@@ -1,6 +1,6 @@
 # wmux 구현 계획
 
-- 상태: Phase 0 완료(2026-11-28). Phase 1 이후 제품 구현 단계는 미착수이며, 진입은 사용자 결정에 따른다. 실제 검증 결과와 미실행 항목을 구분해 기록한다.
+- 상태: Phase 0·Phase 1 완료(2026-11-28). Phase 2 진입은 사용자 결정에 따른다. 실제 검증 결과와 미실행 항목을 구분해 기록한다.
 - 갱신일 2026-11-28
 - 기준 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [수동 검증](MANUAL_TEST_CHECKLIST.md)
 - 스택과 서비스별 연동 가능성은 Phase 0의 검증 항목이다. 이후 후보 코드 경로는 선정 결과에 따라 갱신한다.
@@ -262,7 +262,7 @@ A  spikes/tmux/                      19
 A  spikes/tui/                        7
 ```
 
-## Phase 1 — 관제 실행부·저장·통신 계약: 미착수
+## Phase 1 — 관제 실행부·저장·통신 계약: 완료(2026-11-28)
 
 Refs: RQ-01, RQ-04, RQ-05, RQ-06, RQ-07, RQ-14, RQ-34, RQ-35, RQ-36, IC-04, IC-05, IC-06, IC-07, IC-09, IC-14, M-07, M-10, M-11, M-12, M-18, M-23, M-24, RQ-44, IC-16, DC-45, DC-46, M-34
 
@@ -270,16 +270,52 @@ Refs: RQ-01, RQ-04, RQ-05, RQ-06, RQ-07, RQ-14, RQ-34, RQ-35, RQ-36, IC-04, IC-0
 
 후보 범위: `cmd/wmux/`, `internal/controller/`, `internal/store/`, `internal/transport/`, provider 공통 계약.
 
-- [ ] 불변 세션 ID·가입 세대·작업 실행·답변 스냅샷·전송 상태를 구현한다.
-- [ ] 로컬 클라이언트 통신과 스냅샷·이벤트 재연결을 구현한다.
-- [ ] 작업·규칙·대기열·전송 시도의 트랜잭션 저장과 복구를 구현한다.
-- [ ] 대상별 전송 담당자와 결정적 조건 평가를 가짜 provider로 검증한다.
-- [ ] 모델 프로세스 사용 불가와 UI 종료를 관제 실행부의 종료와 분리한다.
-- [ ] 관제탑별 이름·메인 설정·소속 세션의 목록 조회와 `controller_id` 범위를 구현한다(RQ-44, IC-16, M-34). UI 편집 상태가 다른 탑의 지시로 바뀌지 않는 계약을 정한다.
+2026-11-28 진입 기록. 사용자가 Phase 0 커밋·푸시 뒤 Phase 1 시작을 요청했다. 시작 HEAD는 `202fbaa`(Phase 0 종료 커밋, Phase 0 `Files:` 블록의 종료 커밋)이고 `main...origin/main`, 작업 트리는 clean이다. Go 1.27.3 darwin/arm64, 루트 모듈 go 1.26.0. 실제 provider·tmux 서버·사용자 설정은 쓰지 않고 가짜 provider와 임시 폴더로만 검증한다.
+
+작업 단계. 설계는 [DESIGN 12.1·12.2절](DESIGN.md#121-제품-저장소-v1)을 따른다. 각 단계는 단위·race 검사를 통과한 뒤 다음으로 넘어간다.
+
+1. 저장소 기반: 상태 폴더 권한 확인, SQLite 열기(WAL·foreign key·쓰기 연결 하나), 스키마 v1과 migration 기록, 지원보다 새 스키마 거부.
+2. 관제탑·세션·가입: `controller_id` 범위, 불변 `session_id`와 별칭, 가입 세대 증가·제외·재초대, pane 결합 사실 기록.
+3. 관측·작업·답변 스냅샷: 원본 이벤트 ID 중복의 효과 한 번, 관측 세대, 작업 실행 상태 전이, 응답 종료와 완료의 구분, 스냅샷 고정.
+4. 지시·조건·대기열: 등록 ID 반환, 결정적 조건 평가, 대상별 순서와 재정렬, 수정 버전과 취소 경합.
+5. 전송 담당자와 가짜 provider: 5.1절의 공통 계약, 대상별 단일 전송 담당자, 시도 기록 commit 뒤 제출, 재시작 복구(자동화 일시정지, `dispatching`을 `delivery_unknown`으로, 자동 재전송 없음).
+6. 데몬과 로컬 통신: `wmux daemon run`, 사용자 전용 Unix socket, 버전 있는 JSON 프레임, 스냅샷과 이벤트 순번, 누락 시 전체 스냅샷, UI·메인 실행부 종료와 데몬 분리.
+7. 관제탑 목록과 편집 상태 계약: 목록 조회, `controller_id`별 초안 파일(0600), 다른 탑의 지시가 초안을 바꾸지 않음.
+
+진행 기록.
+
+- 1단계 완료(2026-11-28). `internal/store/`에 상태 폴더 확인(0700·0600, 심볼릭 링크·다른 소유자·열린 권한 거부, 기존 권한을 고치지 않음), SQLite 열기(WAL·foreign key·synchronous FULL·쓰기 연결 하나), `schema_migrations`와 스키마 v1(`schema/0001_init.sql`)을 넣었다. 지원보다 새 스키마는 파일을 바꾸지 않고 거부한다. 7절의 상태 이름과 가입·시도 규칙은 CHECK와 부분 unique index로도 막는다. 미정 시도(`dispatching`·`accepted`·`delivery_unknown`)가 있는 지시에는 새 시도를 만들 수 없고, `not_sent`만 다시 시도할 수 있다. 루트 모듈에 `modernc.org/sqlite v1.61.1`을 추가했다(spike와 같은 의존 버전). 검사 8개가 일반·race·CGo 비활성에서 통과했다.
+- 2단계 완료(2026-11-28). `internal/controller/`에 관제탑 생성, 초대(불변 `session_id`, 세대 1), 제외, 재초대(새 세대), 결합 대조를 넣었다. 별칭은 한 탑 안에서 살아 있는 세션 하나만 가리킨다. 이전 세대와 다른 탑 범위의 요청은 아무것도 바꾸지 않고 거절한다. pane 재사용·native 대화 전환·다른 tmux 서버는 `ErrBindingChanged`로 알리고 다시 결합하지 않는다. 제외하면 provider에 넘기지 않은 지시를 `waiting_target`으로 보류하고, 재초대해도 이전 세대에 묶인 채 다시 시작하지 않는다(IC-12). 바뀔 때마다 같은 트랜잭션에서 이벤트를 하나 남긴다. 동시 재초대 8개 중 하나만 성공했다. 검사 7개가 일반·race에서 통과했다.
+- 3·4단계 완료(2026-11-28). 관측은 원본 이벤트 ID별로 효과가 한 번이고, 같은 ID의 다른 내용은 거부한다. 원래 CLI의 직접 입력은 관측 세대를 올린다. 작업 상태는 관측을 따르지만(작업 중→`active`, 질문·권한→`needs_input`, 오류·끊김·불명→`needs_reconciliation`) idle만으로는 완료하지 않는다. 응답이 끝나면 답변을 불변 스냅샷으로 고정하고 `completion_pending`이 된다. 완료 보고에는 답변 뒤의 idle 관측, 그 사이 새 직접 입력 없음, 알려진 배경 작업 없음이 필요하다. 사용자 확인은 알려진 대기·오류·작업 중에는 거부하고 불명·끊김에서는 받되 불명을 함께 기록한다. 지시는 등록 ID를 돌려주고, 출처별로 공유 정책을 검사한다(공유 OFF에서 자율 메시지 거부, 끌 때 미전달 자율 메시지 취소). "응답 후" 규칙은 그 응답의, "완료 후" 규칙은 그 완료의 정확한 스냅샷을 같은 트랜잭션에서 자료로 고정한다. 원본 작업이 실패·취소되면 규칙은 대기한 채 알림만 남긴다. 수정·취소는 본 버전과 provider에 넘기기 전 상태에서만 된다. 제외의 보류 규칙을 고쳤다: 준비된 지시만 `waiting_target`으로 보류하고, 조건을 기다리는 규칙은 조건이 충족될 때 대상 세대가 끝나 있으면 보류한다.
+- 5단계 완료(2026-11-28). `internal/providers/`에 5.1절 계약과 `fake/` 가짜 provider를 넣었다. 전송 담당자는 대상마다 대기열 순서의 첫 준비 지시를 고르고, 트랜잭션 안에서 일시정지·가입 세대·전송 중이거나 결과 불명인 지시 부재·idle·지시 버전과 내용을 다시 확인한 뒤 시도를 commit하고 나서 제출한다. 다음 지시는 앞 지시 접수 뒤의 새 idle 관측이 있어야 나간다. 영수증 없는 접수·오류·시간 초과는 `delivery_unknown`이고 다시 보내지 않으며 그 대상의 다음 지시도 사용자가 정리할 때까지 기다린다(다른 대상은 계속). `not_sent`는 사용자가 다시 시도할 때만 다시 나간다. 시작 때 복구는 모든 탑을 일시정지하고, 남은 `dispatching` 시도를 provider 기록과 정확히 대조될 때만 `accepted`, 아니면 `delivery_unknown`으로 둔다. 제출은 하지 않는다.
+- 6·7단계 완료(2026-11-28). `internal/transport/`(socket 0600·같은 사용자 확인·버전 프레임·연결별 이벤트 이어 받기·공백 감지 재동기화), `internal/daemon/`(복구 → socket → 전송 주기, 출처는 메서드로 결정), CLI `daemon run|status`, `tower create|list`를 넣었다. 관제탑 목록은 탑별 설정과 소속 세션의 최소 메타데이터·주의 수를 주고, 같은 이름의 탑을 합치지 않는다. 초안은 `controller_id`별 0600 파일에 글과 커서만 원자적으로 저장하고, 비우면 지운다. 결과와 실행 방법은 [Phase 1 실증 기록](evidence/phase1/RESULTS.md)에 있다.
+
+- [x] 불변 세션 ID·가입 세대·작업 실행·답변 스냅샷·전송 상태를 구현한다. 1~3단계.
+- [x] 로컬 클라이언트 통신과 스냅샷·이벤트 재연결을 구현한다. 6단계.
+- [x] 작업·규칙·대기열·전송 시도의 트랜잭션 저장과 복구를 구현한다. 1·4·5단계.
+- [x] 대상별 전송 담당자와 결정적 조건 평가를 가짜 provider로 검증한다. 4·5단계.
+- [x] 모델 프로세스 사용 불가와 UI 종료를 관제 실행부의 종료와 분리한다. 6단계. 메인 실행부는 상태 보고뿐이며 없어도 직접 지시와 규칙이 전송된다.
+- [x] 관제탑별 이름·메인 설정·소속 세션의 목록 조회와 `controller_id` 범위를 구현한다(RQ-44, IC-16, M-34). UI 편집 상태가 다른 탑의 지시로 바뀌지 않는 계약을 정한다. 2·7단계. 화면 연결은 Phase 3이다.
 
 기준 검증: 조건 미충족 시 비실행, 중복 이벤트, 가입 세대 변경, 같은 대상의 여러 항목, DB 저장 전후 중단, 전송 결과 불명 복구, 이벤트 누락 후 스냅샷 복원 등 상태 불변식을 테스트한다.
 
 종료 조건: 가짜 provider로 대기열·복구·확인 불가 표시가 재현되고, DB만으로 규칙 상태를 복원한다. 외부 전송과 DB 커밋의 원자성을 가정하는 코드가 없어야 한다.
+
+Phase 1 종료 판정(2026-11-28). 기준 검증의 항목은 모두 자동 검사로 재현했다: 조건 미충족 시 비실행, 중복 이벤트, 가입 세대 변경, 같은 대상의 여러 항목, DB 저장 전후 중단(실패 주입·DB 재열기), 전송 결과 불명 복구, 이벤트 누락 뒤 스냅샷 복원. 종료 조건도 충족했다: 가짜 provider로 대기열·복구·`delivery_unknown` 표시를 재현했고, DB를 다시 열어 대기열과 규칙을 복원했다. provider 제출은 항상 시도 commit 뒤 트랜잭션 밖에서 하고, 결과는 별도 트랜잭션으로 기록하며, 기록에 실패하면 시도는 `dispatching`으로 남아 다음 시작의 복구가 정리한다. 새 검사는 최상위 58개와 하위 9개이며 일반·race·CGo 비활성에서 통과했다. 정한 기본 동작은 [DESIGN 12.3절](DESIGN.md#123-phase-1-기본-동작)에 모았다.
+
+Files: Git 기준 `202fbaa`(Phase 0 종료 커밋)부터 2026-11-28 작업 트리까지 35개(추가 28, 수정 7). 전체 목록은 `git diff --name-status 202fbaa <Phase 1 종료 커밋>`으로 확인한다.
+
+```text
+M  cmd/wmux/main.go, cmd/wmux/main_test.go
+M  docs/DESIGN.md, docs/IMPLEMENT.md, docs/MANUAL_TEST_CHECKLIST.md, docs/REQUIREMENTS.md
+M  go.mod
+A  go.sum, cmd/wmux/control.go, docs/evidence/phase1/RESULTS.md
+A  internal/store/          6 (paths.go, store.go, drafts.go, schema/0001_init.sql, 검사 2)
+A  internal/controller/     9 (controller.go, tasks.go, instructions.go, dispatch.go, snapshot.go, 검사 4)
+A  internal/providers/      2 (providers.go, fake/fake.go)
+A  internal/transport/      5 (transport.go, client.go, peer_darwin.go, peer_linux.go, 검사 1)
+A  internal/daemon/         3 (daemon.go, handler.go, 검사 1)
+```
 
 ## Phase 2 — tmux와 세 서비스의 기존·새 세션 연결: 미착수
 
@@ -452,6 +488,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- Phase 1 종료(2026-11-28). 관제 실행부·저장·통신 계약을 가짜 provider로 구현·검증했다. 결과는 [Phase 1 실증 기록](evidence/phase1/RESULTS.md), 정한 기본 동작은 [DESIGN 12.3절](DESIGN.md#123-phase-1-기본-동작)에 있다. 다음은 Phase 2(tmux와 세 서비스 연결)이며 진입은 사용자 결정에 따른다.
 - Phase 0 종료(2026-11-28). 남은 Phase 0 체크 항목에 처리 내용을 적고 닫았다. 서비스별 판정은 [DESIGN 5.9절](DESIGN.md#59-phase-0-종료-판정)에 있고, 남은 검증은 Phase 2·4·8 목록으로 옮겼다. `Files:` 블록은 Phase 0 절 끝에 있다. Phase 1 진입, 리뷰, 커밋은 사용자 결정에 따른다.
 - 남은 결정 일괄 채택(2026-11-28). 사용자가 남은 결정 14개를 모두 권장안으로 정했다. DC-13은 macOS와 로컬 tmux 3.4 이상, DC-17·DC-43은 첫 버전 제외다. DC-46의 나머지는 3.8 보류 안내, view에 들어온 client의 보류와 주기 정리, 팝업 안 보류·허용 화면, 설정 화면의 허용 목록, `/` 검색·접힘 저장·고정 정렬·첫 선택 위치다. IC-03은 조건부 확정, IC-15는 지금의 자동 전달 보류를 Phase 0 판정으로 두고 Phase 2에서 다시 판정한다. 사용자 직접 확인은 모두 Phase 8로 옮겼다. 구현은 제품 단계에서 한다.
 - tmux 3.6b·3.7c와 3.8 modal pane(2026-11-28). 결정 2번에 따라 두 계열의 마지막 판과 modal pane을 확인했다. 3.7.x의 `list-keys` 단일 조회 회귀로 호출 키 점유를 구별할 수 없어 테이블 전체 목록으로 바꿨다. 3.8 modal pane이 있는 window의 다른 pane으로 가는 이동은 오류 없이 무시되므로, 경로를 만들기 전과 native callback에서 보류한다. 3.4·3.5a에서 다른 client가 붙은 직후 prefix 키가 사라지는 fixture 타이밍 문제도 고쳤다(HEAD 코드에서도 재현). 바뀐 코드로 3.8·3.7c·3.6b·3.5a·3.4에서 probe 11종을 다시 실행했고, tmux 단위 검사 28개가 통과했다. [실증 기록](evidence/phase0/RESULTS.md#tmux-36b37c와-38-modal-pane--2026-11-28), [버전 요약](evidence/phase0/tmux-version-matrix-current.json).
@@ -559,5 +596,5 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 - 저장/계획 유지: modernc.org/sqlite의 CGo 비활성 합성 DB 5개 검사와 두 대상 cross compile, 세 provider의 고정 가상 계획 반환 근거를 유지한다. Codex는 정확한 code_mode_host 비활성 알림/구성/해시만 예상 제한으로 분류한다. 실제 저장 스키마·migration·등록/위임·공유/예약 실행은 후속 제품 단계다.
 - 입력 집계는 확인 provider 입력 54개/종료 답변 47개다. 이전 native 통합 3개/3개에 이어 이번 Antigravity 진단 1개/1개를 추가했다. Claude/Codex pane 참여·Antigravity 가입 검사 자체·정리/회귀에는 모델 입력이 없다. `resume-input-ledger-current.json`에 각 범위와 추가 peer 0개·재전송 0개를 기록했다. 내부 HTTP 모델 요청 수는 측정하지 않았다. 기존 접수 불명 전송 1개는 제외한다.
 - 이번 자동 검사는 실제 자체 pane 38개와 단위/회귀 51개(참여 14·Antigravity 34·popup 3)다. 최종 소스 해시·38개 예상 이유·정리/바이너리·입력 집계를 통합 JSON으로 대조했다. Python 9개의 3.9 문법·JSON 8개·로컬 문서 링크 275개·문서 ID 165개/참조·whitespace도 확인했다. 자세한 근거는 RESULTS에 기록했다. 이전 등록 실패 6개·대화 결합 9개·bootstrap IPC 13개·장애 8개·TUI 17개/race/vet/build·Claude 29개·cron/Ghostty·tmux/루트/store의 근거도 유지한다.
-- 다음 작업. Phase 0은 2026-11-28에 닫았다. 사용자가 정하면 Phase 1(관제 실행부·저장·통신 계약)을 가짜 provider로 시작한다. 그 전에 커밋과 ctxbin 인계 여부를 사용자에게 확인한다. M-13·M-15의 실제 Ghostty 확인은 Phase 8에서 한다. 자체 PTY의 tmux 드래그 복사·휠 결과는 위 실증 기록을 따른다.
+- 다음 작업. Phase 0·1은 2026-11-28에 닫았다. 사용자가 정하면 Phase 2를 Codex부터 시작한다(IC-11 순서). DESIGN 5.9절의 서비스별 관문을 그 시점의 CLI 버전으로 검증하고, 통과 전에는 기존 TUI 자동 전달을 꺼 둔다. M-13·M-15의 실제 Ghostty 확인은 Phase 8에서 한다. 자체 PTY의 tmux 드래그 복사·휠 결과는 위 실증 기록을 따른다.
 - 미결: IC-13 private 배포(Phase 6)·서비스별 자동 전달 자격(Phase 2에서 재판정)·DC-46 구현(호출 키 설치, 탑별 초안 저장, 보류·허용 화면, 허용 목록, 검색·접기 저장. 정책은 2026-11-26·2026-11-28 확정). IC-03은 2026-11-28 조건부 확정, IC-15는 같은 날 Phase 0 판정으로 확정했다. 현재 합성 fixture와 일부 사용자 확인을 요구 44개·시나리오 25개·수동 검증 34개 전체 합격으로 표시하지 않는다.

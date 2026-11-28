@@ -1,0 +1,404 @@
+package controller
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/superlucky84/wmux/internal/providers"
+)
+
+// Adapter is what the dispatcher needs from a provider adapter.
+type Adapter interface {
+	providers.Submitter
+	providers.ReadyChecker
+}
+
+// Dispatcher is the single sender: for each target it hands at most one instruction to the provider at a time.
+type Dispatcher struct {
+	svc      *Service
+	adapters map[string]Adapter
+	// Timeout bounds one Submit call. A timeout leaves the outcome unknown.
+	Timeout time.Duration
+}
+
+// NewDispatcher binds adapters by provider name (sessions.provider).
+func (s *Service) NewDispatcher(adapters map[string]Adapter) *Dispatcher {
+	return &Dispatcher{svc: s, adapters: adapters, Timeout: 30 * time.Second}
+}
+
+// Attempt is the result of one dispatch attempt.
+type Attempt struct {
+	AttemptID     string `json:"attempt_id"`
+	InstructionID string `json:"instruction_id"`
+	SessionID     string `json:"session_id"`
+	State         string `json:"state"`
+	ReceiptID     string `json:"receipt_id,omitempty"`
+	Reason        string `json:"reason,omitempty"`
+}
+
+// DispatchReport lists what one pass did and why other ready instructions waited.
+type DispatchReport struct {
+	Attempts []Attempt         `json:"attempts"`
+	Waiting  map[string]string `json:"waiting"` // instruction ID -> reason
+}
+
+type candidate struct {
+	instructionID, controllerID, sessionID, provider, body, material string
+	epoch, revision                                                  int
+}
+
+var errNotReady = errors.New("not ready")
+
+// RunOnce makes one pass over all targets. It never resubmits an attempt whose outcome is unknown.
+func (d *Dispatcher) RunOnce(ctx context.Context) (DispatchReport, error) {
+	report := DispatchReport{Waiting: map[string]string{}}
+	list, err := d.candidates(ctx)
+	if err != nil {
+		return report, err
+	}
+	for _, c := range list {
+		adapter, ok := d.adapters[c.provider]
+		if !ok {
+			report.Waiting[c.instructionID] = "no adapter for provider " + c.provider
+			continue
+		}
+		target := providers.Target{SessionID: c.sessionID, Epoch: c.epoch}
+		if ready, reason, err := adapter.Ready(ctx, target); err != nil || !ready {
+			if err != nil {
+				reason = "readiness unknown: " + err.Error()
+			}
+			report.Waiting[c.instructionID] = "target not ready: " + reason
+			continue
+		}
+		request, err := d.claim(ctx, c)
+		if errors.Is(err, errNotReady) {
+			report.Waiting[c.instructionID] = "changed before claim"
+			continue
+		}
+		if err != nil {
+			return report, err
+		}
+		attempt := d.submit(ctx, adapter, request)
+		attempt.SessionID = c.sessionID
+		if err := d.settle(ctx, c.controllerID, attempt); err != nil {
+			// The attempt stays dispatching; recovery will mark it unknown. It is never resubmitted.
+			return report, fmt.Errorf("record outcome of %s: %w", attempt.AttemptID, err)
+		}
+		report.Attempts = append(report.Attempts, attempt)
+	}
+	return report, nil
+}
+
+// candidates picks, per active membership of an unpaused tower, the first ready instruction in queue order.
+func (d *Dispatcher) candidates(ctx context.Context) ([]candidate, error) {
+	var list []candidate
+	err := d.svc.tx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT m.session_id, m.epoch, s.provider, s.controller_id FROM memberships m
+JOIN sessions s ON s.session_id = m.session_id JOIN controllers c ON c.controller_id = s.controller_id
+WHERE m.state = 'active' AND c.automation_paused = 0 AND c.deleted_at IS NULL ORDER BY s.created_at, m.session_id`)
+		if err != nil {
+			return err
+		}
+		type target struct {
+			sessionID, provider, controllerID string
+			epoch                             int
+		}
+		var targets []target
+		for rows.Next() {
+			var t target
+			if err := rows.Scan(&t.sessionID, &t.epoch, &t.provider, &t.controllerID); err != nil {
+				rows.Close()
+				return err
+			}
+			targets = append(targets, t)
+		}
+		rows.Close()
+		for _, t := range targets {
+			ref := SessionRef{SessionID: t.sessionID, Epoch: t.epoch}
+			if ok, err := targetReady(tx, ref); err != nil || !ok {
+				if err != nil {
+					return err
+				}
+				continue
+			}
+			c, found, err := nextInstruction(tx, ref)
+			if err != nil {
+				return err
+			}
+			if found {
+				c.provider, c.controllerID = t.provider, t.controllerID
+				list = append(list, c)
+			}
+		}
+		return nil
+	})
+	return list, err
+}
+
+// targetReady requires no in-flight or unknown delivery to the target and an idle observation newer than the last
+// accepted delivery, so an unverified idle never releases the next instruction.
+func targetReady(tx *sql.Tx, ref SessionRef) (bool, error) {
+	var blocking int
+	if err := tx.QueryRow(`SELECT count(*) FROM instructions WHERE target_session_id = ? AND state IN ('dispatching', 'delivery_unknown')`,
+		ref.SessionID).Scan(&blocking); err != nil {
+		return false, err
+	}
+	if blocking > 0 {
+		return false, nil
+	}
+	obs, seen, err := latest(tx, ref)
+	if err != nil || !seen || obs.activity != ActivityIdle {
+		return false, err
+	}
+	var lastAccepted int64
+	if err := tx.QueryRow(`SELECT coalesce(max(a.observation_seq), -1) FROM dispatch_attempts a JOIN instructions i ON i.instruction_id = a.instruction_id
+WHERE i.target_session_id = ? AND a.state = 'accepted'`, ref.SessionID).Scan(&lastAccepted); err != nil {
+		return false, err
+	}
+	return obs.seq > lastAccepted, nil
+}
+
+func nextInstruction(tx *sql.Tx, ref SessionRef) (candidate, bool, error) {
+	c := candidate{sessionID: ref.SessionID, epoch: ref.Epoch}
+	var material sql.NullString
+	err := tx.QueryRow(`SELECT i.instruction_id, i.revision, i.body, r.content FROM instructions i
+LEFT JOIN reply_snapshots r ON r.reply_id = i.material_reply_id
+WHERE i.target_session_id = ? AND i.target_epoch = ? AND i.state = 'registered' ORDER BY i.queue_position, i.created_at, i.instruction_id LIMIT 1`,
+		ref.SessionID, ref.Epoch).Scan(&c.instructionID, &c.revision, &c.body, &material)
+	if errors.Is(err, sql.ErrNoRows) {
+		return c, false, nil
+	}
+	c.material = material.String
+	return c, err == nil, err
+}
+
+// payload is the exact text handed to the provider: the instruction and, for a rule, its fixed material.
+func payload(body, material string) string {
+	if material == "" {
+		return body
+	}
+	return body + "\n\n---\n" + material
+}
+
+// claim re-checks everything inside one transaction and commits the attempt before anything is submitted.
+func (d *Dispatcher) claim(ctx context.Context, c candidate) (providers.SubmitRequest, error) {
+	request := providers.SubmitRequest{AttemptID: d.svc.newID("att"), InstructionID: c.instructionID, Revision: c.revision,
+		Target: providers.Target{SessionID: c.sessionID, Epoch: c.epoch}}
+	request.Payload = payload(c.body, c.material)
+	request.PayloadSHA256 = digest([]byte(request.Payload))
+	err := d.svc.tx(ctx, func(tx *sql.Tx) error {
+		var paused int
+		if err := tx.QueryRow("SELECT automation_paused FROM controllers WHERE controller_id = ?", c.controllerID).Scan(&paused); err != nil {
+			return err
+		}
+		ref := SessionRef{SessionID: c.sessionID, Epoch: c.epoch}
+		if paused != 0 {
+			return errNotReady
+		}
+		if err := requireActive(tx, c.controllerID, ref); err != nil {
+			return errNotReady
+		}
+		if ok, err := targetReady(tx, ref); err != nil || !ok {
+			if err != nil {
+				return err
+			}
+			return errNotReady
+		}
+		next, found, err := nextInstruction(tx, ref)
+		if err != nil {
+			return err
+		}
+		if !found || next.instructionID != c.instructionID || next.revision != c.revision || payload(next.body, next.material) != request.Payload {
+			return errNotReady
+		}
+		obs, _, err := latest(tx, ref)
+		if err != nil {
+			return err
+		}
+		now := d.svc.stamp()
+		if _, err := tx.Exec(`INSERT INTO dispatch_attempts (attempt_id, instruction_id, instruction_revision, membership_epoch, payload_sha256,
+method, observation_seq, state, started_at) VALUES (?, ?, ?, ?, ?, 'submit', ?, 'dispatching', ?)`, request.AttemptID, c.instructionID,
+			c.revision, c.epoch, request.PayloadSHA256, obs.seq, now); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("UPDATE instructions SET state = 'dispatching', updated_at = ? WHERE instruction_id = ?", now, c.instructionID); err != nil {
+			return err
+		}
+		return d.svc.event(tx, c.controllerID, "dispatch.started", c.instructionID, map[string]any{"attempt_id": request.AttemptID,
+			"instruction_id": c.instructionID, "revision": c.revision, "target": ref, "payload_sha256": request.PayloadSHA256})
+	})
+	return request, err
+}
+
+func (d *Dispatcher) submit(ctx context.Context, adapter Adapter, request providers.SubmitRequest) Attempt {
+	attempt := Attempt{AttemptID: request.AttemptID, InstructionID: request.InstructionID}
+	submitCtx, cancel := context.WithTimeout(ctx, d.Timeout)
+	defer cancel()
+	result, err := adapter.Submit(submitCtx, request)
+	switch {
+	case err != nil:
+		attempt.State, attempt.Reason = "delivery_unknown", "submit error: "+err.Error()
+	case result.Outcome == providers.Accepted && result.ReceiptID != "":
+		attempt.State, attempt.ReceiptID = "accepted", result.ReceiptID
+	case result.Outcome == providers.Accepted:
+		attempt.State, attempt.Reason = "delivery_unknown", "accepted without an observable receipt"
+	case result.Outcome == providers.NotSent:
+		attempt.State, attempt.Reason = "not_sent", result.Reason
+	default:
+		attempt.State, attempt.Reason = "delivery_unknown", result.Reason
+	}
+	return attempt
+}
+
+func (d *Dispatcher) settle(ctx context.Context, controllerID string, a Attempt) error {
+	// Use a fresh context: the outcome must be recorded even when the caller's context ended during Submit.
+	return d.svc.tx(context.WithoutCancel(ctx), func(tx *sql.Tx) error {
+		return d.svc.settleAttempt(tx, controllerID, a, "dispatch.settled")
+	})
+}
+
+func (s *Service) settleAttempt(tx *sql.Tx, controllerID string, a Attempt, kind string) error {
+	now := s.stamp()
+	if _, err := tx.Exec(`UPDATE dispatch_attempts SET state = ?, receipt_id = ?, reason = ?, finished_at = ? WHERE attempt_id = ? AND state = 'dispatching'`,
+		a.State, nullable(a.ReceiptID), nullable(a.Reason), now, a.AttemptID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("UPDATE instructions SET state = ?, updated_at = ? WHERE instruction_id = ? AND state = 'dispatching'",
+		a.State, now, a.InstructionID); err != nil {
+		return err
+	}
+	return s.event(tx, controllerID, kind, a.InstructionID, a)
+}
+
+// RecoveryReport is what Recover found after a restart.
+type RecoveryReport struct {
+	PausedControllers int       `json:"paused_controllers"`
+	Attempts          []Attempt `json:"attempts"`
+}
+
+// Recover runs before anything is dispatched after a start. It pauses automation of every tower (IC-14) and settles
+// attempts left dispatching by a stop or crash: accepted only when the provider's own record matches the attempt
+// exactly, otherwise delivery_unknown. Nothing is submitted again.
+func (s *Service) Recover(ctx context.Context, adapters map[string]Adapter) (RecoveryReport, error) {
+	var report RecoveryReport
+	type open struct {
+		request                providers.SubmitRequest
+		controllerID, provider string
+	}
+	var pending []open
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		result, err := tx.Exec("UPDATE controllers SET automation_paused = 1, paused_reason = 'restart' WHERE deleted_at IS NULL")
+		if err != nil {
+			return err
+		}
+		n, _ := result.RowsAffected()
+		report.PausedControllers = int(n)
+		if err := s.event(tx, "", "daemon.recovered", "", map[string]any{"paused_controllers": n}); err != nil {
+			return err
+		}
+		rows, err := tx.Query(`SELECT a.attempt_id, a.instruction_id, a.instruction_revision, a.membership_epoch, a.payload_sha256,
+i.target_session_id, i.controller_id, s.provider FROM dispatch_attempts a JOIN instructions i ON i.instruction_id = a.instruction_id
+JOIN sessions s ON s.session_id = i.target_session_id WHERE a.state = 'dispatching' ORDER BY a.started_at`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var o open
+			if err := rows.Scan(&o.request.AttemptID, &o.request.InstructionID, &o.request.Revision, &o.request.Target.Epoch,
+				&o.request.PayloadSHA256, &o.request.Target.SessionID, &o.controllerID, &o.provider); err != nil {
+				return err
+			}
+			pending = append(pending, o)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return report, err
+	}
+	for _, o := range pending {
+		attempt := Attempt{AttemptID: o.request.AttemptID, InstructionID: o.request.InstructionID, SessionID: o.request.Target.SessionID,
+			State: "delivery_unknown", Reason: "interrupted before the outcome was recorded"}
+		if lookup, ok := adapters[o.provider].(providers.ReceiptLookup); ok {
+			receipt, found, err := lookup.LookupReceipt(ctx, o.request)
+			switch {
+			case err != nil:
+				attempt.Reason += "; receipt lookup failed: " + err.Error()
+			case found && receipt != "":
+				attempt.State, attempt.ReceiptID, attempt.Reason = "accepted", receipt, "matched the provider record after restart"
+			default:
+				attempt.Reason += "; no matching provider record (not proof of non-delivery)"
+			}
+		}
+		if err := s.tx(ctx, func(tx *sql.Tx) error { return s.settleAttempt(tx, o.controllerID, attempt, "dispatch.recovered") }); err != nil {
+			return report, err
+		}
+		report.Attempts = append(report.Attempts, attempt)
+	}
+	return report, nil
+}
+
+// Resolution is the user's decision about a delivery whose outcome was unknown.
+type Resolution string
+
+const (
+	// ResolvedReceived records that the user saw the input arrive; it is not sent again.
+	ResolvedReceived Resolution = "received"
+	// ResolvedNotReceived records that the user confirmed it did not arrive; the instruction can then be retried.
+	ResolvedNotReceived Resolution = "not_received"
+)
+
+// ResolveUnknown applies the user's decision to an instruction in delivery_unknown.
+func (s *Service) ResolveUnknown(ctx context.Context, controllerID, instructionID string, r Resolution) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		in, err := loadInstruction(tx, controllerID, instructionID)
+		if err != nil {
+			return err
+		}
+		if in.State != "delivery_unknown" {
+			return fmt.Errorf("%w: instruction is %s", ErrInvalid, in.State)
+		}
+		state, receipt := "", any(nil)
+		switch r {
+		case ResolvedReceived:
+			state, receipt = "accepted", "user-confirmed:"+instructionID
+		case ResolvedNotReceived:
+			state = "not_sent"
+		default:
+			return fmt.Errorf("%w: resolution %q", ErrInvalid, r)
+		}
+		now := s.stamp()
+		if _, err := tx.Exec(`UPDATE dispatch_attempts SET state = ?, receipt_id = coalesce(receipt_id, ?), reason = 'resolved by user: ' || ?
+WHERE instruction_id = ? AND state = 'delivery_unknown'`, state, receipt, string(r), instructionID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("UPDATE instructions SET state = ?, updated_at = ? WHERE instruction_id = ?", state, now, instructionID); err != nil {
+			return err
+		}
+		return s.event(tx, controllerID, "dispatch.resolved", instructionID, map[string]any{"instruction_id": instructionID, "resolution": r})
+	})
+}
+
+// Retry makes a not_sent instruction ready again. It is always an explicit request; not_sent is never retried
+// automatically.
+func (s *Service) Retry(ctx context.Context, controllerID, instructionID string, revision int) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		in, err := loadInstruction(tx, controllerID, instructionID)
+		if err != nil {
+			return err
+		}
+		if in.State != "not_sent" {
+			return fmt.Errorf("%w: instruction is %s", ErrInvalid, in.State)
+		}
+		if in.Revision != revision {
+			return ErrRevisionConflict
+		}
+		if _, err := tx.Exec("UPDATE instructions SET state = 'registered', updated_at = ? WHERE instruction_id = ?", s.stamp(), instructionID); err != nil {
+			return err
+		}
+		return s.event(tx, controllerID, "instruction.retry", instructionID, map[string]any{"instruction_id": instructionID})
+	})
+}

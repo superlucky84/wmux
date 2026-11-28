@@ -1,0 +1,231 @@
+//go:build unix
+
+package store
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func openTemp(t *testing.T) (*Store, string) {
+	t.Helper()
+	home := filepath.Join(t.TempDir(), "state")
+	s, err := Open(context.Background(), home)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s, home
+}
+
+func mode(t *testing.T, path string) os.FileMode {
+	t.Helper()
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info.Mode().Perm()
+}
+
+func TestResolveHomePrefersAbsoluteEnvironmentValue(t *testing.T) {
+	config := func() (string, error) { return "/config", nil }
+	if got, _ := ResolveHome("", config); got != "/config/wmux" {
+		t.Fatalf("default home = %q", got)
+	}
+	if got, _ := ResolveHome("/tmp/x/../wmux-home", config); got != "/tmp/wmux-home" {
+		t.Fatalf("env home = %q", got)
+	}
+	if _, err := ResolveHome("relative/home", config); err == nil {
+		t.Fatal("relative WMUX_HOME accepted")
+	}
+	if _, err := ResolveHome("", func() (string, error) { return "", errors.New("no home") }); err == nil {
+		t.Fatal("missing config directory accepted")
+	}
+}
+
+func TestOpenCreatesPrivateStateAndAppliesSchema(t *testing.T) {
+	s, home := openTemp(t)
+	if got := mode(t, home); got != 0o700 {
+		t.Fatalf("state directory mode %04o", got)
+	}
+	if _, err := s.DB().Exec("INSERT INTO controllers (controller_id, name, created_at) VALUES ('c1', '탑', 'now')"); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{DatabaseName, DatabaseName + "-wal", DatabaseName + "-shm"} {
+		if got := mode(t, filepath.Join(home, name)); got != 0o600 {
+			t.Fatalf("%s mode %04o", name, got)
+		}
+	}
+	version, err := s.Version(context.Background())
+	if err != nil || version != SupportedVersion() || version < 1 {
+		t.Fatalf("version %d (supported %d): %v", version, SupportedVersion(), err)
+	}
+}
+
+func TestReopenKeepsDataAndAppliesEachMigrationOnce(t *testing.T) {
+	s, home := openTemp(t)
+	if _, err := s.DB().Exec("INSERT INTO controllers (controller_id, name, created_at) VALUES ('c1', '탑', 'now')"); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	again, err := Open(context.Background(), home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	var controllers, applied int
+	again.DB().QueryRow("SELECT count(*) FROM controllers").Scan(&controllers)
+	again.DB().QueryRow("SELECT count(*) FROM schema_migrations").Scan(&applied)
+	if controllers != 1 || applied != SupportedVersion() {
+		t.Fatalf("controllers=%d applied=%d", controllers, applied)
+	}
+}
+
+func TestNewerSchemaIsRefusedWithoutWriting(t *testing.T) {
+	s, home := openTemp(t)
+	if _, err := s.DB().Exec("INSERT INTO schema_migrations (version, name, applied_at) VALUES (99, 'future', 'now')"); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	before, _ := os.ReadFile(filepath.Join(home, DatabaseName))
+	if _, err := Open(context.Background(), home); !errors.Is(err, ErrSchemaTooNew) {
+		t.Fatalf("newer schema: %v", err)
+	}
+	after, _ := os.ReadFile(filepath.Join(home, DatabaseName))
+	if string(before) != string(after) {
+		t.Fatal("refused database was modified")
+	}
+}
+
+func TestUnsafeStatePathsAreRefused(t *testing.T) {
+	root := t.TempDir()
+	open := filepath.Join(root, "open")
+	if err := os.Mkdir(open, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.Chmod(open, 0o755)
+	real := filepath.Join(root, "real")
+	os.Mkdir(real, 0o700)
+	link := filepath.Join(root, "link")
+	os.Symlink(real, link)
+	loose := filepath.Join(root, "loose")
+	os.Mkdir(loose, 0o700)
+	os.WriteFile(filepath.Join(loose, DatabaseName), nil, 0o600)
+	os.Chmod(filepath.Join(loose, DatabaseName), 0o644)
+	linkedDB := filepath.Join(root, "linkeddb")
+	os.Mkdir(linkedDB, 0o700)
+	os.WriteFile(filepath.Join(root, "elsewhere.sqlite"), nil, 0o600)
+	os.Symlink(filepath.Join(root, "elsewhere.sqlite"), filepath.Join(linkedDB, DatabaseName))
+	for name, home := range map[string]string{"group-readable": open, "symlinked dir": link, "loose db": loose,
+		"symlinked db": linkedDB} {
+		s, err := Open(context.Background(), home)
+		if err == nil {
+			s.Close()
+			t.Errorf("%s: opened", name)
+		} else if !errors.Is(err, ErrUnsafePath) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if got := mode(t, open); got != 0o755 {
+		t.Fatalf("existing permissions were changed to %04o", got)
+	}
+}
+
+func seed(t *testing.T, s *Store) {
+	t.Helper()
+	for _, statement := range []string{
+		"INSERT INTO controllers (controller_id, name, created_at) VALUES ('c1', 'auth', 't')",
+		"INSERT INTO sessions (session_id, controller_id, alias, provider, created_at) VALUES ('s1', 'c1', 'A', 'fake', 't')",
+		"INSERT INTO memberships (session_id, epoch, state, joined_at) VALUES ('s1', 1, 'active', 't')",
+		"INSERT INTO instructions (instruction_id, controller_id, origin, target_session_id, target_epoch, condition_kind, body, queue_position, state, created_at, updated_at) VALUES ('i1', 'c1', 'user_direct', 's1', 1, 'immediate', '한글 지시', 1, 'registered', 't', 't')",
+	} {
+		if _, err := s.DB().Exec(statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+}
+
+func attempt(id, state, receipt, finished string) string {
+	quote := func(v string) string {
+		if v == "" {
+			return "NULL"
+		}
+		return "'" + v + "'"
+	}
+	return "INSERT INTO dispatch_attempts (attempt_id, instruction_id, instruction_revision, membership_epoch, payload_sha256, method, state, receipt_id, started_at, finished_at) VALUES ('" +
+		id + "', 'i1', 1, 1, '" + strings.Repeat("a", 64) + "', 'fake', '" + state + "', " + quote(receipt) + ", 't', " + quote(finished) + ")"
+}
+
+func TestSchemaConstraintsBackTheStateRules(t *testing.T) {
+	s, _ := openTemp(t)
+	seed(t, s)
+	rejected := map[string]string{
+		"unknown task state":         "INSERT INTO task_runs (task_run_id, session_id, membership_epoch, state, created_at, updated_at) VALUES ('r', 's1', 1, 'done', 't', 't')",
+		"completed without basis":    "INSERT INTO task_runs (task_run_id, session_id, membership_epoch, state, created_at, updated_at) VALUES ('r', 's1', 1, 'completed', 't', 't')",
+		"membership epoch missing":   "INSERT INTO task_runs (task_run_id, session_id, membership_epoch, state, created_at, updated_at) VALUES ('r', 's1', 2, 'active', 't', 't')",
+		"second active membership":   "INSERT INTO memberships (session_id, epoch, state, joined_at) VALUES ('s1', 2, 'active', 't')",
+		"excluded without end":       "INSERT INTO memberships (session_id, epoch, state, joined_at) VALUES ('s1', 2, 'excluded', 't')",
+		"live alias reused":          "INSERT INTO sessions (session_id, controller_id, alias, provider, created_at) VALUES ('s2', 'c1', 'A', 'fake', 't')",
+		"unknown provider":           "INSERT INTO sessions (session_id, controller_id, alias, provider, created_at) VALUES ('s2', 'c1', 'B', 'other', 't')",
+		"conditional without source": "INSERT INTO instructions (instruction_id, controller_id, origin, target_session_id, target_epoch, condition_kind, body, queue_position, state, created_at, updated_at) VALUES ('i2', 'c1', 'user_rule', 's1', 1, 'after_task_completion', 'x', 2, 'registered', 't', 't')",
+		"origin outside the list":    "INSERT INTO instructions (instruction_id, controller_id, origin, target_session_id, target_epoch, condition_kind, body, queue_position, state, created_at, updated_at) VALUES ('i2', 'c1', 'user', 's1', 1, 'immediate', 'x', 2, 'registered', 't', 't')",
+		"accepted without receipt":   attempt("a1", "accepted", "", "t"),
+		"settled without finish":     attempt("a1", "not_sent", "", ""),
+		"event body not JSON":        "INSERT INTO events (kind, body, created_at) VALUES ('x', 'not json', 't')",
+		"duplicate observation":      "", // filled below
+	}
+	if _, err := s.DB().Exec("INSERT INTO observations (session_id, membership_epoch, generation, source_event_id, activity, body_sha256, observed_at) VALUES ('s1', 1, 1, 'e1', 'idle', '" + strings.Repeat("b", 64) + "', 't')"); err != nil {
+		t.Fatal(err)
+	}
+	rejected["duplicate observation"] = "INSERT INTO observations (session_id, membership_epoch, generation, source_event_id, activity, body_sha256, observed_at) VALUES ('s1', 1, 2, 'e1', 'working', '" + strings.Repeat("c", 64) + "', 't')"
+	for name, statement := range rejected {
+		if _, err := s.DB().Exec(statement); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestOnlyNotSentLeavesAnInstructionFreeForAnotherAttempt(t *testing.T) {
+	s, _ := openTemp(t)
+	seed(t, s)
+	mustExec := func(statement string) {
+		t.Helper()
+		if _, err := s.DB().Exec(statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+	mustExec(attempt("a1", "not_sent", "", "t"))
+	mustExec(attempt("a2", "dispatching", "", ""))
+	if _, err := s.DB().Exec(attempt("a3", "dispatching", "", "")); err == nil {
+		t.Fatal("second in-flight attempt accepted")
+	}
+	mustExec("UPDATE dispatch_attempts SET state = 'delivery_unknown', finished_at = 't' WHERE attempt_id = 'a2'")
+	if _, err := s.DB().Exec(attempt("a3", "dispatching", "", "")); err == nil {
+		t.Fatal("new attempt accepted while the previous outcome is unknown")
+	}
+	mustExec("UPDATE dispatch_attempts SET state = 'accepted', receipt_id = 'r1' WHERE attempt_id = 'a2'")
+	if _, err := s.DB().Exec(attempt("a3", "dispatching", "", "")); err == nil {
+		t.Fatal("new attempt accepted after acceptance")
+	}
+}
+
+func TestEventSequenceIsNeverReused(t *testing.T) {
+	s, _ := openTemp(t)
+	insert := func() int64 {
+		result, err := s.DB().Exec("INSERT INTO events (kind, body, created_at) VALUES ('x', '{}', 't')")
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := result.LastInsertId()
+		return id
+	}
+	first, second := insert(), insert()
+	s.DB().Exec("DELETE FROM events WHERE seq = ?", second)
+	if third := insert(); third <= second || second <= first {
+		t.Fatalf("sequence %d, %d, %d", first, second, third)
+	}
+}

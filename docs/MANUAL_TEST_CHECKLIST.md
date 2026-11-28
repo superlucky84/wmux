@@ -1,6 +1,6 @@
 # wmux 수동 검증 체크리스트
 
-- 상태: 제품 수동 검증 미완료. Phase 0 부분 실증과 자동 검사 근거를 별도 기록하며, 아래 항목을 전체 합격으로 체크하지 않는다.
+- 상태: 제품 수동 검증 미완료. Phase 0 부분 실증과 Phase 1 자동 검사 근거를 별도 기록하며, 아래 항목을 전체 합격으로 체크하지 않는다.
 - 갱신일 2026-11-28
 - 연결 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [구현 계획](IMPLEMENT.md)
 - 첫 버전 항목은 출시 전 필수이며, 다음 단계·이후 확장은 해당 기능의 출시 전에 적용한다.
@@ -102,6 +102,17 @@
 2026-11-18 Codex 전제 결과: native project batchWrite가 user config 제한으로 거절됐으므로 프로젝트 API 저장/CAS는 미검증이다. 자체 파일 fixture의 저장·재시작 reload·게시 전 관측한 변경 거절·게시 뒤 ack 전 중단/재대조를 별도 기록한다. 비협조적 writer의 원자성·제품 installer·CLI /hooks를 통과시키지 않는다.
 
 2026-11-18 Codex 최종 부분 결과(M-02, M-18, M-19, M-31): metadata/파일 8개·참여 단위 75개 통과. 새 private 프로세스의 project state 재로드·정의 hash drift·관측한 외부 수정 보존·게시 뒤 ack 전 exit 17/committed 대조와 재게시 금지·복구 중 변경 conflict 보존을 확인했다. API project 쓰기는 user config 제한으로 거절됐고, 파일의 신뢰/비활성 값도 native 승인에 반영되지 않아 일반 입력/로컬 shell·hook runtime은 실행하지 않았다. 최종 GET /v1/models 3개·추론/불명 HTTP 0개·provider 입력/답변 0개·전역 설정/공유 daemon 0.169.1 보존·자체 자원 정리를 대조했다. 제품 installer·영속 사용자 신뢰/CLI /hooks·비협조적 writer 원자성·전원 장애는 미검증이다. [실행](evidence/phase0/codex-persisted-hooks-current.json), [후속 대조](evidence/phase0/codex-persisted-hooks-summary-current.json).
+
+## Phase 1 자동 검사 근거
+
+2026-11-28 가짜 provider와 임시 폴더의 자동 검사 근거다. 실제 서비스·터미널의 합격이 아니며 아래 항목을 체크하지 않는다. [Phase 1 실증 기록](evidence/phase1/RESULTS.md).
+
+- M-09 관련: 일시정지 중 새 전송 없음, 재시작 뒤 모든 탑 일시정지, 재개 뒤에도 결과 불명 시도의 재전송 없음.
+- M-10 관련: 같은 대상의 여러 항목 순서, 결과 불명 5종과 재시작 복구 4경우의 재전송 0, 사용자 정리 뒤 대기열 재개, DB 재열기 뒤 대기열·규칙 복원.
+- M-12 관련: 클라이언트가 모두 끊겨도 데몬이 전송을 계속함, 메인 실행부 없이 규칙 실행.
+- M-23 관련: 중복 관측의 효과 한 번, 같은 ID의 다른 내용 거부, 수정 버전 충돌, 전송 시도 이후 수정 거부.
+- M-24 관련: 이벤트 commit 순서 도착, 빠진 이벤트 뒤 스냅샷 재동기화, 재연결 뒤 이어 받기.
+- M-34 관련: 관제탑 목록의 탑별 분리, 다른 탑의 지시가 초안을 바꾸지 않음.
 
 ## 첫 대체 버전
 

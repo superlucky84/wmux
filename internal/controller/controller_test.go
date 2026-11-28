@@ -1,0 +1,258 @@
+package controller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/superlucky84/wmux/internal/store"
+)
+
+type fixture struct {
+	t   *testing.T
+	db  *store.Store
+	svc *Service
+	ctx context.Context
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	svc := New(db.DB())
+	clock := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
+	svc.now = func() time.Time { clock = clock.Add(time.Millisecond); return clock }
+	counter := 0
+	svc.newID = func(prefix string) string { counter++; return fmt.Sprintf("%s_%03d", prefix, counter) }
+	return &fixture{t: t, db: db, svc: svc, ctx: context.Background()}
+}
+
+func (f *fixture) count(query string, args ...any) int {
+	f.t.Helper()
+	var n int
+	if err := f.db.DB().QueryRow(query, args...).Scan(&n); err != nil {
+		f.t.Fatalf("%s: %v", query, err)
+	}
+	return n
+}
+
+func (f *fixture) tower(name string) string {
+	f.t.Helper()
+	c, err := f.svc.CreateController(f.ctx, Controller{Name: name, MainProvider: "fake"})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return c.ID
+}
+
+func (f *fixture) invite(controllerID, alias string) SessionRef {
+	f.t.Helper()
+	ref, err := f.svc.Invite(f.ctx, controllerID, alias, "fake", Binding{TmuxServer: "srv", PaneID: "%1", PanePID: 100,
+		PaneStarted: "start-1", NativeConversationID: "native-1"})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return ref
+}
+
+func (f *fixture) pendingInstruction(controllerID string, ref SessionRef, id, state string) {
+	f.t.Helper()
+	if _, err := f.db.DB().Exec(`INSERT INTO instructions (instruction_id, controller_id, origin, target_session_id, target_epoch,
+condition_kind, body, queue_position, state, created_at, updated_at) VALUES (?, ?, 'user_direct', ?, ?, 'immediate', '지시', 1, ?, 't', 't')`,
+		id, controllerID, ref.SessionID, ref.Epoch, state); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func TestAliasNamesOneLiveSessionPerTower(t *testing.T) {
+	f := newFixture(t)
+	auth, research := f.tower("auth"), f.tower("research")
+	first := f.invite(auth, "A")
+	if _, err := f.svc.Invite(f.ctx, auth, "A", "fake", Binding{}); !errors.Is(err, ErrAliasInUse) {
+		t.Fatalf("duplicate alias: %v", err)
+	}
+	other := f.invite(research, "A")
+	if first.SessionID == other.SessionID || first.Epoch != 1 || other.Epoch != 1 {
+		t.Fatalf("sessions %+v %+v", first, other)
+	}
+	if _, err := f.svc.Invite(f.ctx, "ctl_missing", "B", "fake", Binding{}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing tower: %v", err)
+	}
+	if n := f.count("SELECT count(*) FROM events WHERE kind = 'session.invited'"); n != 2 {
+		t.Fatalf("invite events %d (a refused invite must not leave one)", n)
+	}
+}
+
+func TestRejoinStartsANewEpochAndOldRequestsAreRefused(t *testing.T) {
+	f := newFixture(t)
+	auth := f.tower("auth")
+	old := f.invite(auth, "A")
+	if _, err := f.svc.Rejoin(f.ctx, auth, old.SessionID, Binding{}); !errors.Is(err, ErrAlreadyActive) {
+		t.Fatalf("rejoin while active: %v", err)
+	}
+	if _, err := f.svc.Exclude(f.ctx, auth, old, "user"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Exclude(f.ctx, auth, old, "again"); !errors.Is(err, ErrStaleMembership) {
+		t.Fatalf("second exclude: %v", err)
+	}
+	fresh, err := f.svc.Rejoin(f.ctx, auth, old.SessionID, Binding{TmuxServer: "srv", PaneID: "%7", PanePID: 200,
+		PaneStarted: "start-2", NativeConversationID: "native-2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fresh.SessionID != old.SessionID || fresh.Epoch != 2 {
+		t.Fatalf("rejoin ref %+v", fresh)
+	}
+	if err := f.svc.Verify(f.ctx, auth, old, nil); !errors.Is(err, ErrStaleMembership) {
+		t.Fatalf("old epoch accepted: %v", err)
+	}
+	if err := f.svc.Verify(f.ctx, auth, fresh, nil); err != nil {
+		t.Fatalf("new epoch refused: %v", err)
+	}
+}
+
+func TestBindingChangeIsReportedNotRebound(t *testing.T) {
+	f := newFixture(t)
+	auth := f.tower("auth")
+	ref := f.invite(auth, "A")
+	same := Binding{TmuxServer: "srv", PaneID: "%1", PanePID: 100, PaneStarted: "start-1", NativeConversationID: "native-1"}
+	if err := f.svc.Verify(f.ctx, auth, ref, &same); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*Binding){
+		"pane reused by a new process": func(b *Binding) { b.PanePID, b.PaneStarted = 101, "start-9" },
+		"native conversation switched": func(b *Binding) { b.NativeConversationID = "native-other" },
+		"other tmux server":            func(b *Binding) { b.TmuxServer = "srv-2" },
+	} {
+		observed := same
+		change(&observed)
+		if err := f.svc.Verify(f.ctx, auth, ref, &observed); !errors.Is(err, ErrBindingChanged) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := f.svc.Verify(f.ctx, auth, ref, &same); err != nil {
+		t.Fatalf("recorded binding was changed by a mismatch: %v", err)
+	}
+}
+
+func TestRequestsForAnotherTowerChangeNothing(t *testing.T) {
+	f := newFixture(t)
+	auth, research := f.tower("auth"), f.tower("research")
+	ref := f.invite(auth, "A")
+	before := f.count("SELECT count(*) FROM events")
+	if _, err := f.svc.Exclude(f.ctx, research, ref, "wrong tower"); !errors.Is(err, ErrOutOfScope) {
+		t.Fatalf("exclude: %v", err)
+	}
+	if err := f.svc.Verify(f.ctx, research, ref, nil); !errors.Is(err, ErrOutOfScope) {
+		t.Fatalf("verify: %v", err)
+	}
+	if _, err := f.svc.Rejoin(f.ctx, research, ref.SessionID, Binding{}); !errors.Is(err, ErrOutOfScope) {
+		t.Fatalf("rejoin: %v", err)
+	}
+	if f.count("SELECT count(*) FROM memberships WHERE state = 'active'") != 1 || f.count("SELECT count(*) FROM events") != before {
+		t.Fatal("out-of-scope request changed state")
+	}
+}
+
+func TestExclusionHoldsUnsentInstructionsAndRejoinDoesNotResumeThem(t *testing.T) {
+	f := newFixture(t)
+	auth := f.tower("auth")
+	ref := f.invite(auth, "A")
+	f.pendingInstruction(auth, ref, "i-registered", "registered")
+	f.pendingInstruction(auth, ref, "i-condition", "waiting_condition")
+	f.pendingInstruction(auth, ref, "i-accepted", "accepted")
+	f.pendingInstruction(auth, ref, "i-unknown", "delivery_unknown")
+	held, err := f.svc.Exclude(f.ctx, auth, ref, "user")
+	if err != nil || held != 1 {
+		t.Fatalf("held %d: %v", held, err)
+	}
+	if _, err := f.svc.Rejoin(f.ctx, auth, ref.SessionID, Binding{}); err != nil {
+		t.Fatal(err)
+	}
+	states := map[string]string{}
+	rows, _ := f.db.DB().Query("SELECT instruction_id, state, target_epoch FROM instructions")
+	for rows.Next() {
+		var id, state string
+		var epoch int
+		rows.Scan(&id, &state, &epoch)
+		if epoch != 1 {
+			t.Fatalf("%s rebound to epoch %d", id, epoch)
+		}
+		states[id] = state
+	}
+	rows.Close()
+	want := map[string]string{"i-registered": "waiting_target", "i-condition": "waiting_condition", "i-accepted": "accepted",
+		"i-unknown": "delivery_unknown"}
+	for id, state := range want {
+		if states[id] != state {
+			t.Errorf("%s = %s, want %s", id, states[id], state)
+		}
+	}
+}
+
+func TestConcurrentRejoinsCreateOneMembership(t *testing.T) {
+	f := newFixture(t)
+	f.svc.newID = randomID
+	auth := f.tower("auth")
+	ref := f.invite(auth, "A")
+	if _, err := f.svc.Exclude(f.ctx, auth, ref, "user"); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	results := make(chan error, 8)
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := f.svc.Rejoin(f.ctx, auth, ref.SessionID, Binding{})
+			results <- err
+		}()
+	}
+	wg.Wait()
+	close(results)
+	ok, refused := 0, 0
+	for err := range results {
+		switch {
+		case err == nil:
+			ok++
+		case errors.Is(err, ErrAlreadyActive):
+			refused++
+		default:
+			t.Errorf("unexpected: %v", err)
+		}
+	}
+	if ok != 1 || refused != 7 || f.count("SELECT count(*) FROM memberships WHERE session_id = ?", ref.SessionID) != 2 {
+		t.Fatalf("ok=%d refused=%d", ok, refused)
+	}
+}
+
+func TestEveryChangeAppendsOneOrderedEvent(t *testing.T) {
+	f := newFixture(t)
+	auth := f.tower("auth")
+	ref := f.invite(auth, "A")
+	f.svc.Exclude(f.ctx, auth, ref, "user")
+	f.svc.Rejoin(f.ctx, auth, ref.SessionID, Binding{})
+	rows, err := f.db.DB().Query("SELECT kind FROM events ORDER BY seq")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var kinds []string
+	for rows.Next() {
+		var kind string
+		rows.Scan(&kind)
+		kinds = append(kinds, kind)
+	}
+	want := []string{"controller.created", "session.invited", "session.excluded", "session.rejoined"}
+	if fmt.Sprint(kinds) != fmt.Sprint(want) {
+		t.Fatalf("events %v", kinds)
+	}
+}

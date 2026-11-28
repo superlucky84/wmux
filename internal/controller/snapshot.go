@@ -1,0 +1,163 @@
+package controller
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+)
+
+// Event is one committed state change, in commit order.
+type Event struct {
+	Seq          int64           `json:"seq"`
+	ControllerID string          `json:"controller_id,omitempty"`
+	Kind         string          `json:"kind"`
+	Subject      string          `json:"subject_id,omitempty"`
+	Body         json.RawMessage `json:"body"`
+	CreatedAt    string          `json:"created_at"`
+}
+
+// TowerSummary is one tower in the list layer: its settings and the minimum metadata of its member sessions.
+type TowerSummary struct {
+	Controller
+	AutomationPaused bool             `json:"automation_paused"`
+	PausedReason     string           `json:"paused_reason,omitempty"`
+	SharingEnabled   bool             `json:"sharing_enabled"`
+	PolicyGeneration int              `json:"policy_generation"`
+	Sessions         []SessionSummary `json:"sessions"`
+	Attention        int              `json:"attention"`
+}
+
+// SessionSummary is what the list layer shows for a session. It carries no conversation content.
+type SessionSummary struct {
+	SessionID string   `json:"session_id"`
+	Alias     string   `json:"alias"`
+	Provider  string   `json:"provider"`
+	Epoch     int      `json:"epoch,omitempty"` // 0 when not a member
+	Activity  Activity `json:"activity"`
+	// Attention counts what needs the user: a wait for input or permission, an unknown delivery, and so on.
+	Attention int `json:"attention"`
+}
+
+// Snapshot is the full state a client needs, consistent with the events up to Seq.
+type Snapshot struct {
+	Seq          int64          `json:"seq"`
+	Towers       []TowerSummary `json:"towers"`
+	Instructions []Instruction  `json:"instructions"`
+}
+
+// Towers lists every tower with its sessions in creation order. Towers with the same name or project are never merged.
+func (s *Service) Towers(ctx context.Context) ([]TowerSummary, error) {
+	var towers []TowerSummary
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		towers, err = towersTx(tx)
+		return err
+	})
+	return towers, err
+}
+
+func towersTx(tx *sql.Tx) ([]TowerSummary, error) {
+	rows, err := tx.Query(`SELECT controller_id, name, coalesce(main_provider, ''), coalesce(main_model, ''), coalesce(tmux_server, ''),
+automation_paused, coalesce(paused_reason, ''), sharing_enabled, policy_generation FROM controllers WHERE deleted_at IS NULL
+ORDER BY created_at, controller_id`)
+	if err != nil {
+		return nil, err
+	}
+	var towers []TowerSummary
+	for rows.Next() {
+		var t TowerSummary
+		var paused, sharing int
+		if err := rows.Scan(&t.ID, &t.Name, &t.MainProvider, &t.MainModel, &t.TmuxServer, &paused, &t.PausedReason, &sharing,
+			&t.PolicyGeneration); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		t.AutomationPaused, t.SharingEnabled, t.Sessions = paused == 1, sharing == 1, []SessionSummary{}
+		towers = append(towers, t)
+	}
+	rows.Close()
+	for i := range towers {
+		sessions, err := tx.Query(`SELECT s.session_id, s.alias, s.provider, coalesce(m.epoch, 0),
+coalesce((SELECT o.activity FROM observations o WHERE o.session_id = s.session_id AND o.membership_epoch = m.epoch ORDER BY o.seq DESC LIMIT 1), 'unknown'),
+(SELECT count(*) FROM instructions i WHERE i.target_session_id = s.session_id AND i.state IN ('delivery_unknown', 'not_sent'))
+FROM sessions s LEFT JOIN memberships m ON m.session_id = s.session_id AND m.state = 'active'
+WHERE s.controller_id = ? AND s.retired_at IS NULL ORDER BY s.created_at, s.session_id`, towers[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		for sessions.Next() {
+			var item SessionSummary
+			if err := sessions.Scan(&item.SessionID, &item.Alias, &item.Provider, &item.Epoch, &item.Activity, &item.Attention); err != nil {
+				sessions.Close()
+				return nil, err
+			}
+			if item.Epoch == 0 {
+				item.Activity = ActivityUnknown
+			}
+			if item.Activity == ActivityWaitingInput || item.Activity == ActivityWaitingPermission || item.Activity == ActivityError {
+				item.Attention++
+			}
+			towers[i].Attention += item.Attention
+			towers[i].Sessions = append(towers[i].Sessions, item)
+		}
+		sessions.Close()
+	}
+	return towers, nil
+}
+
+// Snapshot reads towers, sessions and instructions and the event sequence they correspond to, in one transaction.
+func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
+	var snap Snapshot
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRow("SELECT coalesce(max(seq), 0) FROM events").Scan(&snap.Seq); err != nil {
+			return err
+		}
+		var err error
+		if snap.Towers, err = towersTx(tx); err != nil {
+			return err
+		}
+		rows, err := tx.Query("SELECT instruction_id, controller_id FROM instructions ORDER BY target_session_id, queue_position, created_at, instruction_id")
+		if err != nil {
+			return err
+		}
+		type key struct{ id, controller string }
+		var keys []key
+		for rows.Next() {
+			var k key
+			rows.Scan(&k.id, &k.controller)
+			keys = append(keys, k)
+		}
+		rows.Close()
+		snap.Instructions = []Instruction{}
+		for _, k := range keys {
+			in, err := loadInstruction(tx, k.controller, k.id)
+			if err != nil {
+				return err
+			}
+			snap.Instructions = append(snap.Instructions, in)
+		}
+		return nil
+	})
+	return snap, err
+}
+
+// EventsAfter returns up to limit events with seq > after, oldest first.
+func (s *Service) EventsAfter(ctx context.Context, after int64, limit int) ([]Event, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT seq, coalesce(controller_id, ''), kind, coalesce(subject_id, ''), body, created_at
+FROM events WHERE seq > ? ORDER BY seq LIMIT ?`, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []Event
+	for rows.Next() {
+		var e Event
+		var body string
+		if err := rows.Scan(&e.Seq, &e.ControllerID, &e.Kind, &e.Subject, &body, &e.CreatedAt); err != nil {
+			return nil, err
+		}
+		e.Body = json.RawMessage(body)
+		list = append(list, e)
+	}
+	return list, rows.Err()
+}
