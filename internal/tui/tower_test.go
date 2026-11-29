@@ -576,3 +576,48 @@ func TestTheQueueShowsWhyAnInstructionIsHeldBack(t *testing.T) {
 		t.Fatalf("reason not shown:\n%s", screen)
 	}
 }
+
+// DC-48: a target nothing can be delivered to offers "copy and go" instead of failing; Enter copies the text and
+// opens the list on this screen's client with the session selected (the real key press is replaced here).
+func TestAnUndeliverableTargetOffersToCopyAndGo(t *testing.T) {
+	m, f := newTestTower(t, 130, 34)
+	m.Home = t.TempDir()
+	f.fail["instruction.direct"] = &transport.Error{Code: "delivery_unavailable", Message: "B (antigravity): no verified local delivery"}
+	var copied string
+	var went struct{ socket, pane, home, session string }
+	oldCopier, oldGoTo := Copier, goTo
+	t.Cleanup(func() { Copier, goTo = oldCopier, oldGoTo })
+	Copier = func(_ context.Context, text string) (string, error) { copied = text; return "테스트", nil }
+	goTo = func(_ context.Context, socket, pane, home, session string) error {
+		went.socket, went.pane, went.home, went.session = socket, pane, home, session
+		return nil
+	}
+	t.Setenv("TMUX", "/tmp/fake-tmux-socket,1,0")
+	t.Setenv("TMUX_PANE", "%9")
+	typeText(m, "!B 이 글을 넘겨 줘")
+	ctrl(m, 's')
+	screen := ansi.Strip(m.Render())
+	if m.overlay != overlayOffer || !strings.Contains(screen, "관제탑에서 보낼 수 없습니다") || !strings.Contains(screen, "no verified local delivery") {
+		t.Fatalf("no offer:\n%s", screen)
+	}
+	key(m, tea.KeyEnter)
+	if copied != "이 글을 넘겨 줘" || went.session != "sb" || went.pane != "%9" || went.socket != "/tmp/fake-tmux-socket" || went.home != m.Home {
+		t.Fatalf("copied %q went %+v", copied, went)
+	}
+	if m.overlay != overlayNone || !strings.Contains(m.notice, "열린 목록에서 Enter로 B에 이동") || m.input.Value() != "" {
+		t.Fatalf("after copy and go: overlay %v notice %q input %q", m.overlay, m.notice, m.input.Value())
+	}
+	// Esc keeps the text and sends nothing; c copies without opening the list.
+	typeText(m, "!B 두 번째")
+	ctrl(m, 's')
+	key(m, tea.KeyEscape)
+	if m.overlay != overlayNone || m.input.Value() != "!B 두 번째" {
+		t.Fatalf("esc: %v %q", m.overlay, m.input.Value())
+	}
+	went.session = ""
+	ctrl(m, 's')
+	letter(m, 'c')
+	if copied != "두 번째" || went.session != "" {
+		t.Fatalf("copy only: %q %+v", copied, went)
+	}
+}

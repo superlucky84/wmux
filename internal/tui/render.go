@@ -233,6 +233,13 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 		return t.overlayBox("중계 확인", t.relayText()), nil
 	case overlayProposal:
 		return t.overlayBox("메인 제안  ·  Enter 등록 · Esc 취소 · n 나중에", t.proposalText()), nil
+	case overlayOffer:
+		if o := t.offer; o != nil {
+			body := o.alias + "(" + providerLabel(o.provider) + ")에는 관제탑에서 보낼 수 없습니다.\n" + dim(o.reason) + "\n\n" +
+				"보낼 글을 복사하고, " + o.alias + "를 미리 고른 목록을 열까요?\n목록에서 Enter로 이동한 뒤 붙여 넣으세요(Cmd+V 또는 prefix+]).\n\n" +
+				dim("보낼 글: "+clip(strings.Join(strings.Fields(o.text), " "), 60))
+			return t.overlayBox("복사하고 이동  ·  Enter 복사하고 이동 · c 복사만 · Esc 취소", body), nil
+		}
 	case overlayList:
 		var lines []string
 		for i, row := range t.listRows() {
@@ -364,7 +371,7 @@ func (t *Tower) detailTitle() string {
 	alias := t.names.alias(t.selected)
 	switch t.detail {
 	case detailQueue:
-		return alias + " 대기열  ·  e 고치기 x 취소 t 다시 a 받음 n 안 받음 K/J 순서"
+		return alias + " 대기열  ·  s 지금 보내기 e 고치기 x 취소 t 다시 a 받음 n 안 받음 K/J 순서"
 	case detailPreview:
 		return alias + " 미리보기  ·  읽기 전용 · r 새로 고침"
 	}
@@ -384,9 +391,15 @@ func (t *Tower) detailText(width, height int) string {
 			if i == t.queueCursor && t.focus == focusDetail {
 				marker = "› "
 			}
-			label := fmt.Sprintf("%s%s · %s · %s · %s", marker, originLabel(in.Origin), instructionStateLabel(in.State), conditionLabel(in.Condition), clip(in.Body, 40))
+			state := instructionStateLabel(in.State)
+			if in.State == "registered" && in.ConfirmRequested && in.ConfirmedAt == "" {
+				state = "확인 필요(s)"
+			} else if in.State == "registered" && in.ConfirmedAt != "" {
+				state = "보내기 확인됨"
+			}
+			label := fmt.Sprintf("%s%s · %s · %s · %s", marker, originLabel(in.Origin), state, conditionLabel(in.Condition), clip(in.Body, 40))
 			color := text
-			if in.State == "delivery_unknown" || in.State == "not_sent" || in.State == "waiting_target" {
+			if in.State == "delivery_unknown" || in.State == "not_sent" || in.State == "waiting_target" || (in.ConfirmRequested && in.ConfirmedAt == "") {
 				color = gold
 			}
 			lines = append(lines, lipgloss.NewStyle().Foreground(color).Render(ansi.Truncate(label, width, "…")))
@@ -538,7 +551,7 @@ const helpText = `보내기       F5 또는 Ctrl+S (Enter는 줄바꿈, 상태 �
 세션 목록    ↑↓ 고르기, Enter 입력창으로
 상세         F2: 답변 → 대기열 → 미리보기
   답변       ↑↓ 고르기, c 복사(tmux 버퍼와 macOS 클립보드), m 다른 세션에 중계, y 이 답변으로 완료 확인, r 새로 고침
-  대기열     e 고치기, x 취소, t 다시 보내기(안 보냄), a 받음 / n 안 받음(결과 불명 정리), K/J 순서 · 고른 항목의 전달 내역
+  대기열     s 지금 보내기(조건이 맞은 지시, 확인 필요 표시), e 고치기, x 취소, t 다시 보내기(안 보냄), a 받음 / n 안 받음(결과 불명 정리), K/J 순서
   미리보기   r 새로 고침 (읽기 전용, 키를 보내지 않음)
 기록         PgUp / PgDn (끝에 닿으면 최신을 따라감)
 일시정지     F4: 자동 전달(규칙·메인 조건부·자율 메시지) 멈춤·재개. 지금 보내는 직접 지시는 나감

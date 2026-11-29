@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/transport"
 )
 
 type focusArea int
@@ -39,7 +41,61 @@ const (
 	overlayRelay    // confirm a relay: source, full content, note
 	overlayList     // towers and their sessions, to switch the tower or the chosen session
 	overlayProposal // a main plan waiting for the user's confirmation
+	overlayOffer    // a target nothing can be delivered to: copy the text and go to its pane (DC-48)
 )
+
+// offerState is what the tower could not deliver, to copy, and the session whose pane to go to.
+type offerState struct {
+	alias, sessionID, provider, reason, text string
+}
+
+type offerMsg struct{ offer offerState }
+
+// sendOrOffer registers like request, but when the daemon answers that nothing can be delivered to the target it
+// offers to copy the text and go to that session's pane instead of failing.
+func sendOrOffer(b Backend, method string, params any, notice string, clear bool, offer offerState) tea.Cmd {
+	return func() tea.Msg {
+		var out map[string]any
+		err := call(b, 15*time.Second, method, params, &out)
+		var coded *transport.Error
+		if errors.As(err, &coded) && coded.Code == "delivery_unavailable" {
+			offer.reason = coded.Message
+			return offerMsg{offer}
+		}
+		if id, ok := out["instruction_id"].(string); ok && err == nil {
+			notice += " · 등록 " + id
+		}
+		return doneMsg{notice, err, clear}
+	}
+}
+
+// copyAndGo copies the text and, inside tmux with the wmux key installed, opens the list layer on this screen's
+// client with the session selected; the user moves with Enter and pastes there.
+func copyAndGo(o offerState, home string, open bool) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		where, err := Copier(ctx, o.text)
+		if err != nil {
+			return doneMsg{notice: "복사하지 못했습니다", err: err}
+		}
+		notice := "복사했습니다(" + where + "). tmux의 wmux 키로 목록을 열어 " + o.alias + "를 고르고, 그 pane에 붙여 넣으세요"
+		if open {
+			socket, pane := CurrentPane()
+			switch {
+			case socket == "" || home == "":
+				notice += " (tmux 밖이라 목록을 대신 열지 못했습니다)"
+			default:
+				if err := goTo(ctx, socket, pane, home, o.sessionID); err != nil {
+					notice += " (목록을 대신 열지 못했습니다: " + err.Error() + ")"
+				} else {
+					notice = "복사했습니다(" + where + "). 열린 목록에서 Enter로 " + o.alias + "에 이동한 뒤 붙여 넣으세요(Cmd+V 또는 prefix+])"
+				}
+			}
+		}
+		return doneMsg{notice: notice, clear: true}
+	}
+}
 
 // relayState is a reply the user picked to relay, and where it goes.
 type relayState struct {
@@ -87,6 +143,7 @@ type Tower struct {
 	previewErr  string
 	relay       *relayState
 	overlay     overlayKind
+	offer       *offerState
 	diag        []providerStatus
 	diagErr     string
 	notice      string
@@ -367,6 +424,10 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case waitingMsg:
 		t.waiting = msg
 		return t, nil
+	case offerMsg:
+		offer := msg.offer
+		t.offer, t.overlay = &offer, overlayOffer
+		return t, nil
 	case tickMsg:
 		cmds := []tea.Cmd{tick(), t.saveDraft(), loadWaiting(t.backend, t.towerID)}
 		if t.Home != "" && time.Since(t.lastClean) > 30*time.Second {
@@ -449,6 +510,24 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 				r := rows[t.listCursor]
 				return t.switchTower(r.towerID, r.sessionID), true
 			}
+		}
+		return nil, true
+	case overlayOffer:
+		o := t.offer
+		switch s {
+		case "enter":
+			t.overlay, t.offer = overlayNone, nil
+			if o != nil {
+				return copyAndGo(*o, t.Home, true), true
+			}
+		case "c":
+			t.overlay, t.offer = overlayNone, nil
+			if o != nil {
+				return copyAndGo(*o, t.Home, false), true
+			}
+		case "esc", "q":
+			t.overlay, t.offer = overlayNone, nil
+			t.setNotice("보내지 않았습니다. 입력은 그대로 있습니다.", false)
 		}
 		return nil, true
 	case overlayProposal:
@@ -670,6 +749,13 @@ func (t *Tower) detailKey(s string) tea.Cmd {
 			t.focus = focusInput
 			t.setNotice("지시 "+in.ID+"를 고칩니다. F5로 저장, Esc로 취소", false)
 			return tea.Batch(load, t.input.Focus())
+		case "s":
+			// DC-48: the user sends a held instruction now (its condition met), at the revision shown.
+			if in.State != "registered" {
+				t.setNotice("조건이 맞아 기다리는 지시만 지금 보낼 수 있습니다("+instructionStateLabel(in.State)+").", true)
+				return load
+			}
+			return request(t.backend, "instruction.send_now", ref, "지금 보내기로 확인했습니다. 대상이 준비되면 보냅니다", false)
 		case "x":
 			return request(t.backend, "instruction.cancel", ref, "지시를 취소했습니다", false)
 		case "t":
@@ -788,18 +874,19 @@ func (t *Tower) submit() tea.Cmd {
 		return nil
 	}
 	ref := controller.SessionRef{SessionID: s.SessionID, Epoch: s.Epoch}
+	offer := offerState{alias: s.Alias, sessionID: s.SessionID, provider: s.Provider, text: body}
 	if t.timing == controller.Immediate {
-		return request(t.backend, "instruction.direct", map[string]any{"controller_id": t.towerID, "target": ref, "body": body},
-			s.Alias+"에 보냈습니다(지금)", true)
+		return sendOrOffer(t.backend, "instruction.direct", map[string]any{"controller_id": t.towerID, "target": ref, "body": body},
+			s.Alias+"에 보냈습니다(지금)", true, offer)
 	}
 	// "응답 후"·"완료 후" wait on the selected session's current task (the target itself unless `!B` named another).
 	source, ok := t.session(t.selected)
 	if !ok || source.Epoch == 0 {
 		source = s
 	}
-	return request(t.backend, "instruction.rule", map[string]any{"controller_id": t.towerID, "target": ref, "body": body,
+	return sendOrOffer(t.backend, "instruction.rule", map[string]any{"controller_id": t.towerID, "target": ref, "body": body,
 		"condition": t.timing, "source_session": controller.SessionRef{SessionID: source.SessionID, Epoch: source.Epoch}},
-		s.Alias+"에 "+conditionLabel(t.timing)+" 보내도록 등록했습니다("+source.Alias+"의 현재 작업 기준)", true)
+		s.Alias+"에 "+conditionLabel(t.timing)+" 보내도록 등록했습니다("+source.Alias+"의 현재 작업 기준)", true, offer)
 }
 
 func (t *Tower) sendRelay() tea.Cmd {
@@ -811,8 +898,9 @@ func (t *Tower) sendRelay() tea.Cmd {
 		return nil
 	}
 	t.relay = nil
-	return request(t.backend, "instruction.relay", map[string]any{"controller_id": t.towerID, "body": r.note, "material_reply_id": r.reply.ReplyID,
-		"target": controller.SessionRef{SessionID: target.SessionID, Epoch: target.Epoch}}, r.from+"의 답변을 "+target.Alias+"에 중계했습니다", true)
+	offer := offerState{alias: target.Alias, sessionID: target.SessionID, provider: target.Provider, text: controller.Payload(r.note, r.reply.Content)}
+	return sendOrOffer(t.backend, "instruction.relay", map[string]any{"controller_id": t.towerID, "body": r.note, "material_reply_id": r.reply.ReplyID,
+		"target": controller.SessionRef{SessionID: target.SessionID, Epoch: target.Epoch}}, r.from+"의 답변을 "+target.Alias+"에 중계했습니다", true, offer)
 }
 
 func (t *Tower) narrow() bool { return t.width < 96 }

@@ -79,7 +79,8 @@ ORDER BY created_at, controller_id`)
 	for i := range towers {
 		sessions, err := tx.Query(`SELECT s.session_id, s.alias, s.provider, coalesce(m.epoch, 0),
 coalesce((SELECT o.activity FROM observations o WHERE o.session_id = s.session_id AND o.membership_epoch = m.epoch ORDER BY o.seq DESC LIMIT 1), 'unknown'),
-(SELECT count(*) FROM instructions i WHERE i.target_session_id = s.session_id AND i.state IN ('delivery_unknown', 'not_sent'))
+(SELECT count(*) FROM instructions i WHERE i.target_session_id = s.session_id AND (i.state IN ('delivery_unknown', 'not_sent')
+ OR (i.state = 'registered' AND i.confirm_requested_at IS NOT NULL AND i.confirmed_at IS NULL)))
 FROM sessions s LEFT JOIN memberships m ON m.session_id = s.session_id AND m.state = 'active'
 WHERE s.controller_id = ? AND s.retired_at IS NULL ORDER BY s.created_at, s.session_id`, towers[i].ID)
 		if err != nil {

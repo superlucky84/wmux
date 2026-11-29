@@ -55,6 +55,8 @@ func run(args []string, out io.Writer) error {
 		return runSend(args[1:], out)
 	case "queue":
 		return runQueue(args[1:], out)
+	case "goto":
+		return runGoto(args[1:], out)
 	case "replies":
 		return runReplies(args[1:], out)
 	case "models":

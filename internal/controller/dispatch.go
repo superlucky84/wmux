@@ -47,6 +47,7 @@ type DispatchReport struct {
 
 type candidate struct {
 	instructionID, controllerID, sessionID, provider, body, material, nativeID, origin, condition, delegation string
+	confirmed, confirmRequested                                                                               string
 	epoch, revision                                                                                           int
 	// userNowOnly is set when only what the user sends now may go to this target (paused tower or limited path);
 	// since, while paused, is the start of the pause: only what the user sent after it goes.
@@ -57,13 +58,17 @@ type candidate struct {
 // directOnly reports whether a limited delivery path may carry this instruction: only what the user sends right now
 // (a direct instruction, a reply the user picked to relay, or an immediate step of a main plan the user confirmed).
 // Conditional, rule and autonomous deliveries need a verified path (DESIGN 5.10, 10.2).
+// An instruction the user confirmed with "send now" after its condition was met is also what the user sends now (DC-48).
 func (c candidate) directOnly() bool {
 	userNow := c.origin == "user_direct" || c.origin == "user_relay" || (c.origin == "main_plan" && c.delegation != "")
-	return userNow && c.condition == "immediate"
+	return (userNow && c.condition == "immediate") || c.confirmed != ""
 }
 
 // userNowSQL selects what the user sends now, in SQL (the same set as directOnly).
-const userNowSQL = ` AND i.condition_kind = 'immediate' AND (i.origin IN ('user_direct', 'user_relay') OR (i.origin = 'main_plan' AND i.delegation_id IS NOT NULL))`
+const userNowSQL = ` AND ((i.condition_kind = 'immediate' AND (i.origin IN ('user_direct', 'user_relay') OR (i.origin = 'main_plan' AND i.delegation_id IS NOT NULL))) OR i.confirmed_at IS NOT NULL)`
+
+// sentAtSQL is when the user sent an instruction: its confirmation, or its registration.
+const sentAtSQL = `coalesce(i.confirmed_at, i.created_at)`
 
 // submitLevel is the delivery capability of a provider's adapter ("" when the adapter does not describe itself:
 // treated as verified, as the Phase 1 contract does).
@@ -171,9 +176,18 @@ WHERE m.state = 'active' AND c.deleted_at IS NULL ORDER BY s.created_at, m.sessi
 					return err
 				}
 				if !found || c.instructionID != first.instructionID {
-					if t.paused != 0 {
+					switch {
+					case t.paused != 0:
 						waiting[first.instructionID] = "automation paused: only what the user sends after the pause is delivered"
-					} else {
+					case first.origin == "user_rule" || first.origin == "main_plan":
+						// DC-48: the condition is met; the user may send it now. Ask once.
+						waiting[first.instructionID] = ConfirmReason
+						if first.confirmRequested == "" {
+							if err := d.svc.requestConfirm(tx, t.controllerID, first); err != nil {
+								return err
+							}
+						}
+					default:
 						waiting[first.instructionID] = "delivery to " + t.provider + " is limited: only instructions the user sends now are delivered"
 					}
 				}
@@ -229,13 +243,14 @@ func nextInstruction(tx *sql.Tx, ref SessionRef, userNowOnly bool, since string)
 		filter = userNowSQL
 	}
 	if since != "" {
-		filter += " AND i.created_at >= ?"
+		filter += " AND " + sentAtSQL + " >= ?"
 		args = append(args, since)
 	}
-	err := tx.QueryRow(`SELECT i.instruction_id, i.revision, i.body, r.content, i.origin, i.condition_kind, coalesce(i.delegation_id, '') FROM instructions i
+	err := tx.QueryRow(`SELECT i.instruction_id, i.revision, i.body, r.content, i.origin, i.condition_kind, coalesce(i.delegation_id, ''),
+coalesce(i.confirmed_at, ''), coalesce(i.confirm_requested_at, '') FROM instructions i
 LEFT JOIN reply_snapshots r ON r.reply_id = i.material_reply_id
 WHERE i.target_session_id = ? AND i.target_epoch = ? AND i.state = 'registered'`+filter+` ORDER BY i.queue_position, i.created_at, i.instruction_id LIMIT 1`,
-		args...).Scan(&c.instructionID, &c.revision, &c.body, &material, &c.origin, &c.condition, &c.delegation)
+		args...).Scan(&c.instructionID, &c.revision, &c.body, &material, &c.origin, &c.condition, &c.delegation, &c.confirmed, &c.confirmRequested)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, false, nil
 	}
@@ -244,6 +259,10 @@ WHERE i.target_session_id = ? AND i.target_epoch = ? AND i.state = 'registered'`
 }
 
 // payload is the exact text handed to the provider: the instruction and, for a rule, its fixed material.
+// Payload is the exact text a provider receives for an instruction with this body and material (also what the
+// tower screen copies when it cannot deliver, DC-48).
+func Payload(body, material string) string { return payload(body, material) }
+
 func payload(body, material string) string {
 	if material == "" {
 		return body

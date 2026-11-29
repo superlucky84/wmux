@@ -1,0 +1,22 @@
+{
+  "antigravity_invite_ok": true,
+  "antigravity_queue_empty": true,
+  "antigravity_refused_with_goto": true,
+  "attempts_after_restart": 6,
+  "attempts_before_restart": 6,
+  "claude_cli": "2.1.326",
+  "claude_rule_asks_to_confirm": true,
+  "claude_rule_held_until_confirmed": true,
+  "claude_rule_sent_after_confirm": true,
+  "codex_cli": "0.172.0",
+  "direct_A_answered": true,
+  "model_prompts": 6,
+  "paused_after_restart": true,
+  "queue_B_while_paused": [
+    "ins_98705264f6c22caa009ef58c  registered       after_response         Reply with exactly the word BRAVOTWO and nothing else.",
+    "    보내지 않은 이유: automation paused: only what the user sends after the pause is delivered"
+  ],
+  "relay_C_answered": true,
+  "rule_held_while_paused": true,
+  "rule_sent_after_resume": true
+}

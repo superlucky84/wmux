@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"github.com/superlucky84/wmux/internal/tui"
 	"io"
 	"os"
 	"os/exec"
@@ -133,5 +136,62 @@ func TestKeysNeverReplaceABindingFromTheUsersConfig(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(conf); string(data) != "bind-key -T prefix C-p run-shell 'ccmux popup'\n" {
 		t.Fatal("the user's config file changed")
+	}
+}
+
+// DC-48 "copy and go": GoTo presses the installed wmux key for the client that shows a pane, the list opens with the
+// session selected, and the user's Enter moves that client there through the usual guarded route.
+func TestGoToOpensTheListWithTheSessionSelected(t *testing.T) {
+	w := newJoinWorld(t)
+	binary := filepath.Join(w.dir, "wmux")
+	if out, err := exec.Command("go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v %s", err, out)
+	}
+	paneA := w.agent("codex", "WMUX_FAKE_AGENT=idle")
+	paneB := w.agent("codex", "WMUX_FAKE_AGENT=idle")
+	for alias, pane := range map[string]string{"A": paneA, "B": paneB} {
+		if out, err := w.cli("session", "invite", "--tower", w.tower, "--pane", pane, "--alias", alias); err != nil {
+			t.Fatalf("invite %s: %v %s", alias, err, out)
+		}
+	}
+	keys := exec.Command(binary, "keys", "install", "--socket", w.socket, "--key", "F11")
+	keys.Env = append(os.Environ(), "WMUX_TMUX_CONFIG_FILES=")
+	if out, err := keys.CombinedOutput(); err != nil {
+		t.Fatalf("keys install: %v %s", err, out)
+	}
+	ctxFile := filepath.Join(w.dir, "ctx")
+	w.tmux("bind-key", "-T", "prefix", "q", "run-shell", "echo '#{pane_id}' > "+ctxFile)
+	caller := w.attachClient("base")
+	where := func() string {
+		os.Remove(ctxFile)
+		caller.keys("\x02q")
+		for i := 0; i < 60; i++ {
+			if data, err := os.ReadFile(ctxFile); err == nil && len(data) > 0 {
+				return strings.TrimSpace(string(data))
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		return ""
+	}
+	start := where()
+	sb, _ := w.session("B")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := tui.GoTo(ctx, w.socket, start, w.home, sb.SessionID); err != nil {
+		t.Fatalf("goto: %v", err)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	if _, err := os.Stat(tui.SelectHintPath(w.home, caller.pid)); err == nil {
+		t.Fatal("the list did not take the selection hint")
+	}
+	caller.keys("\r")
+	time.Sleep(time.Second)
+	if got := where(); got != paneB {
+		t.Fatalf("client at %s (started %s), want B's pane %s", got, start, paneB)
+	}
+	// Without the key installed GoTo says so and presses nothing.
+	w.tmux("unbind-key", "-T", "prefix", "F11")
+	if err := tui.GoTo(ctx, w.socket, paneB, w.home, sb.SessionID); !errors.Is(err, tui.ErrNoPopupKey) {
+		t.Fatalf("goto without the key: %v", err)
 	}
 }

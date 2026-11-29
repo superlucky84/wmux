@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/providers"
 	"github.com/superlucky84/wmux/internal/providers/claude"
 	"github.com/superlucky84/wmux/internal/providers/codex"
 	"github.com/superlucky84/wmux/internal/store"
@@ -108,6 +109,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	}
 	defer db.Close()
 	d.svc = controller.New(db.DB())
+	d.svc.Undeliverable = d.undeliverable
 	if a, ok := d.Adapters["codex"].(*codex.Adapter); ok && a.Screen == nil {
 		a.Screen = d.memberScreen         // DC-47
 		defer func() { a.Screen = nil }() // a later Run with the same adapter must not read through this one
@@ -199,6 +201,7 @@ func coded(err error) error {
 		{controller.ErrInvalid, "invalid"}, {controller.ErrAliasInUse, "alias_in_use"},
 		{controller.ErrTransition, "transition"}, {controller.ErrCompletionEvidence, "completion_evidence"},
 		{tmux.ErrPaneGone, "pane_gone"}, {tmux.ErrServerChanged, "server_changed"}, {controller.ErrProposalChanged, "proposal_changed"},
+		{controller.ErrUndeliverable, "delivery_unavailable"},
 	} {
 		if errors.Is(err, pair.target) {
 			return codedError{code: pair.code, err: err}
@@ -235,4 +238,22 @@ func (d *Daemon) WaitReason(instructionID string) string {
 	d.waitMu.Lock()
 	defer d.waitMu.Unlock()
 	return d.waiting[instructionID]
+}
+
+// undeliverable is why nothing can be delivered to a provider's running CLI: its adapter says its submit capability
+// is unknown or unsupported (Antigravity). "" otherwise: verified and limited deliver, and a missing adapter or one
+// that does not describe submission keeps the earlier behaviour (registered, held with a reason) (DC-48).
+func (d *Daemon) undeliverable(provider string) string {
+	described, ok := d.Adapters[provider].(providers.Described)
+	if !ok {
+		return ""
+	}
+	support, ok := described.Capabilities()[providers.CapSubmit]
+	if !ok || (support.Level != providers.Unknown && support.Level != providers.Unsupported) {
+		return ""
+	}
+	if support.Reason != "" {
+		return support.Reason
+	}
+	return "delivery is " + string(support.Level)
 }

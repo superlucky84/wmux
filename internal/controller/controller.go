@@ -28,6 +28,8 @@ var (
 	ErrBindingChanged = errors.New("pane or native conversation binding changed")
 	// ErrInvalid reports a malformed request.
 	ErrInvalid = errors.New("invalid request")
+	// ErrUndeliverable reports an instruction for a session whose CLI nothing can be delivered to (DC-48).
+	ErrUndeliverable = errors.New("nothing can be delivered to this session from the tower")
 )
 
 // Service applies control-plane changes to the product database.
@@ -35,6 +37,9 @@ type Service struct {
 	db    *sql.DB
 	now   func() time.Time
 	newID func(prefix string) string
+	// Undeliverable, when set (by the daemon), names why nothing can be delivered to a provider's running CLI
+	// ("" when something can). A user's instruction to such a session is refused at registration (DC-48).
+	Undeliverable func(provider string) string
 }
 
 // New wraps an open product database (store.Store.DB()).

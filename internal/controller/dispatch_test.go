@@ -463,7 +463,8 @@ func TestALimitedPathDoesNotLetARuleHoldBackADirectInstruction(t *testing.T) {
 	direct := f.direct("직접")
 	f.idle()
 	report := f.run()
-	if f.state(direct) != "accepted" || f.state(rule) != "registered" || !strings.Contains(report.Waiting[rule], "limited") {
+	// The rule waits for the user's "send now" (DC-48); it never holds back the direct instruction behind it.
+	if f.state(direct) != "accepted" || f.state(rule) != "registered" || report.Waiting[rule] != ConfirmReason {
 		t.Fatalf("direct %s rule %s %+v", f.state(direct), f.state(rule), report.Waiting)
 	}
 }

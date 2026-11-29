@@ -88,7 +88,7 @@ WHERE s.controller_id = ? AND s.alias = ? AND s.retired_at IS NULL`, controllerI
 }
 
 // resolvePlan checks every step against the state. A problem in any step refuses the whole plan.
-func resolvePlan(tx *sql.Tx, controllerID string, plan Plan) (actions []ResolvedAction, question string, problems []string, err error) {
+func resolvePlan(tx *sql.Tx, controllerID string, plan Plan, undeliverable func(string) string) (actions []ResolvedAction, question string, problems []string, err error) {
 	for _, a := range plan.Actions {
 		if a.Type == "ask" {
 			if q := strings.TrimSpace(a.Question); q != "" {
@@ -125,6 +125,16 @@ func resolvePlan(tx *sql.Tx, controllerID string, plan Plan) (actions []Resolved
 			if e != nil {
 				problems = append(problems, step+e.Error())
 				continue
+			}
+			if undeliverable != nil {
+				var provider string
+				if e := tx.QueryRow("SELECT provider FROM sessions WHERE session_id = ?", target.SessionID).Scan(&provider); e != nil {
+					return nil, "", nil, e
+				}
+				if reason := undeliverable(provider); reason != "" {
+					problems = append(problems, step+a.Target+"("+provider+")에는 관제탑에서 보낼 수 없습니다: "+reason)
+					continue
+				}
 			}
 			r = ResolvedAction{Type: "send", Target: target, TargetAlias: a.Target, Body: body, Condition: condition}
 			if condition != Immediate {
@@ -198,7 +208,7 @@ func (s *Service) Propose(ctx context.Context, controllerID string, plan Plan) (
 		if err := requireController(tx, controllerID); err != nil {
 			return err
 		}
-		actions, question, problems, err := resolvePlan(tx, controllerID, plan)
+		actions, question, problems, err := resolvePlan(tx, controllerID, plan, s.Undeliverable)
 		if err != nil {
 			return err
 		}

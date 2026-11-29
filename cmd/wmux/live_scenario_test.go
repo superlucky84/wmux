@@ -22,11 +22,11 @@ import (
 // TestLiveFirstVersionScenario uses the three services in one tower the way Phase 8 asks: two Codex TUIs (A, B), a
 // Claude Code session (C) and an Antigravity pane (G) in an owned tmux server. It goes through a direct instruction,
 // a rule after A's response to B that waits while the tower is paused and goes on resume, a relay of A's reply to C,
-// an Antigravity delivery that is refused with its reason, and a daemon restart that pauses the tower and sends
-// nothing again. About four model calls; only with WMUX_LIVE_SCENARIO=1 and both test folders set.
+// a rule to Claude that waits for "send now" (DC-48), an Antigravity instruction refused with the way there, and a
+// daemon restart that pauses the tower and sends nothing again. About six model calls; only with WMUX_LIVE_SCENARIO=1 and both test folders set.
 func TestLiveFirstVersionScenario(t *testing.T) {
 	if os.Getenv("WMUX_LIVE_SCENARIO") != "1" {
-		t.Skip("set WMUX_LIVE_SCENARIO=1 (calls the models about four times)")
+		t.Skip("set WMUX_LIVE_SCENARIO=1 (calls the models about six times)")
 	}
 	codexProject, claudeProject := os.Getenv("WMUX_LIVE_CODEX_PROJECT"), os.Getenv("WMUX_LIVE_CLAUDE_PROJECT")
 	if codexProject == "" || claudeProject == "" {
@@ -153,15 +153,35 @@ func TestLiveFirstVersionScenario(t *testing.T) {
 	}
 	evidence["relay_C_answered"] = wait("C answers", 180, func() bool { return reply("C", "CHARLIE") })
 
-	// 4. Antigravity takes nothing (delivery unknown) and says why.
+	// 3b. DC-48: a rule after A's response to Claude C (a limited path) waits for the user's "send now", then goes.
+	if out, err := w.cli("send", "--tower", w.tower, "--to", "A", "Count from one to three in words, then reply with the word ALPHATHREE."); err != nil {
+		t.Fatalf("send A third: %v %s", err, out)
+	}
+	must(wait("A working again", 60, func() bool { s, _ := w.session("A"); return s.Activity == controller.ActivityWorking }), "A working again")
+	ruleOut, err := w.cli("send", "--tower", w.tower, "--to", "C", "--when", "response", "--after", "A", "Reply with exactly the word CHARLIETWO and nothing else.")
+	if err != nil {
+		t.Fatalf("rule to C: %v %s", err, ruleOut)
+	}
+	ruleID := strings.Fields(strings.TrimPrefix(strings.TrimSpace(ruleOut), "등록했습니다: "))[0]
+	must(wait("A answers the third", 180, func() bool { return reply("A", "ALPHATHREE") }), "A third answer")
+	var queueC string
+	evidence["claude_rule_asks_to_confirm"] = wait("C asks", 30, func() bool {
+		queueC, _ = w.cli("queue", "--tower", w.tower, "--to", "C")
+		return strings.Contains(queueC, controller.ConfirmReason)
+	})
+	time.Sleep(3 * time.Second)
+	evidence["claude_rule_held_until_confirmed"] = !reply("C", "CHARLIETWO")
+	if out, err := w.cli("queue", "--tower", w.tower, "--now", ruleID); err != nil {
+		t.Fatalf("send now: %v %s", err, out)
+	}
+	evidence["claude_rule_sent_after_confirm"] = wait("C answers the rule", 180, func() bool { return reply("C", "CHARLIETWO") })
+
+	// 4. Antigravity: what the user sends is refused with the way there, and nothing waits in its queue (DC-48).
 	if errG == nil {
-		w.cli("send", "--tower", w.tower, "--to", "G", "이 지시는 보내지지 않아야 합니다")
-		var q string
-		evidence["antigravity_refused_with_reason"] = wait("G reason", 20, func() bool {
-			q, _ = w.cli("queue", "--tower", w.tower, "--to", "G")
-			return strings.Contains(q, "보내지 않은 이유")
-		})
-		evidence["antigravity_reason"] = lastLines(q, 1)
+		_, sendErr := w.cli("send", "--tower", w.tower, "--to", "G", "이 지시는 보내지지 않아야 합니다")
+		qG, _ := w.cli("queue", "--tower", w.tower, "--to", "G")
+		evidence["antigravity_refused_with_goto"] = sendErr != nil && strings.Contains(sendErr.Error(), "wmux goto")
+		evidence["antigravity_queue_empty"] = strings.Contains(qG, "대기열이 비어 있습니다")
 	}
 
 	// 5. A daemon restart pauses the tower; what was delivered is not sent again.
@@ -177,13 +197,15 @@ func TestLiveFirstVersionScenario(t *testing.T) {
 	time.Sleep(5 * time.Second)
 	evidence["attempts_before_restart"], evidence["attempts_after_restart"] = before, count()
 	evidence["queue_B_while_paused"] = lastLines(queueWhilePaused, 2)
-	evidence["model_prompts"] = 4
+	evidence["model_prompts"] = 6
 	data, _ := json.MarshalIndent(evidence, "", "  ")
 	t.Logf("%s", data)
 	if path := os.Getenv("WMUX_LIVE_EVIDENCE"); path != "" {
 		os.WriteFile(path, append(data, '\n'), 0o600)
 	}
-	for _, key := range []string{"rule_held_while_paused", "rule_sent_after_resume", "relay_C_answered", "paused_after_restart"} {
+	for _, key := range []string{"rule_held_while_paused", "rule_sent_after_resume", "relay_C_answered", "paused_after_restart",
+		"claude_rule_asks_to_confirm", "claude_rule_held_until_confirmed", "claude_rule_sent_after_confirm", "antigravity_refused_with_goto",
+		"antigravity_queue_empty"} {
 		if evidence[key] != true {
 			t.Errorf("%s: %v", key, evidence[key])
 		}

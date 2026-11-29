@@ -36,6 +36,8 @@ type PickerConfig struct {
 	RoutePath  string
 	Binary     string // wmux, for opening a tower screen that is not running
 	Socket     string // the popup's tmux server
+	// Select is a session to select first (left by GoTo for this client; DC-48 "copy and go").
+	Select string
 }
 
 // StoredView is a caller's view as kept in tmux-views.json, with the server it lives on.
@@ -242,6 +244,9 @@ func (p *Picker) firstRow() {
 		if out, err := p.mover.Run(ctx, "display-message", "-p", "-t", p.cfg.CallerPane, "#{@wmux_tower}"); err == nil && strings.TrimSpace(out) != "" {
 			p.cursor = "tower:" + strings.TrimSpace(out)
 		}
+	}
+	if p.cfg.Select != "" && slices.ContainsFunc(rows, func(r pickerRow) bool { return r.id == "session:"+p.cfg.Select }) {
+		p.cursor = "session:" + p.cfg.Select
 	}
 	if !slices.ContainsFunc(rows, func(r pickerRow) bool { return r.id == p.cursor }) && len(rows) > 0 {
 		p.cursor = rows[0].id

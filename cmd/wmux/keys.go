@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"github.com/superlucky84/wmux/internal/tmux"
 	"io"
 	"os"
 	"os/exec"
@@ -135,9 +136,7 @@ func tmuxQuote(s string) string {
 	return `"` + strings.ReplaceAll(strings.ReplaceAll(s, `\`, `\\`), `"`, `\"`) + `"`
 }
 
-func ours(line string) bool {
-	return strings.Contains(line, " popup --socket ") && strings.Contains(line, "route-#{client_pid}.conf")
-}
+func ours(line string) bool { return tmux.IsPopupBinding(line) }
 
 func runKeys(args []string, out io.Writer) error {
 	if len(args) == 0 {

@@ -196,6 +196,8 @@
 5. 목록 레이어(M-34): `wmux keys install`(기본 `prefix + F12`) → 키로 팝업을 열어 검색·접기·선택·Enter로 이동·Esc 취소, 관제탑 두 개에서 탑별 초안 복원, 같은 window를 다른 화면이 볼 때의 보류 안내.
 6. 개발자 환경 호출 키(승인 필요): `~/.tmux.conf.local`을 백업한 뒤 ccmux를 `prefix + F12`로, wmux를 `prefix + C-p`로 옮긴다. 승인하면 에이전트가 백업·변경·되돌리는 방법을 함께 준비한다.
 7. 실제 tmux 설정(M-34): 평소의 `detach-on-destroy`·`destroy-unattached`·hook 그대로 목록 호출·이동·view 정리.
+7-1. 확인 전송(DC-48): Claude 세션에 "응답 후" 규칙(F7)을 걸고 기준 세션이 답하면 tmux 알림과 대기열의 "확인 필요(s)"가 보이는지, `s`로 보내지는지.
+7-2. 복사하고 이동(DC-48): `wmux ui`에서 `!G 글`(Antigravity)을 보내면 "복사하고 이동"이 뜨고, Enter 뒤 G가 골라진 목록이 열리며, Enter로 이동해 붙여 넣을 수 있는지.
 8. Codex 대화 전환(M-18, DC-47): 참여한 Codex pane에서 `/new` 뒤 `wmux send` → 보내지 않고 대기열에 이유가 보이는지.
 9. 업데이트(M-21): 다음 판이 나오면 `brew upgrade wmux` → `brew services restart wmux` → 관제탑·별칭·기록이 그대로인지.
 

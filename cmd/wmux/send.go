@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -16,8 +17,10 @@ import (
 
 const sendHelp = `  send --tower ID --to A [--when now|response|completion] [--after B] 내용
                        지시 보내기 (응답 후·완료 후는 B의 현재 작업 기준, 기본은 A)
-  queue --tower ID [--to A] [--json]
-                       대기열과 전달 상태
+  goto --tower ID --to A
+                       A를 미리 고른 목록 열기 (Enter로 이동, tmux 안에서)
+  queue --tower ID [--to A] [--json] [--now 지시ID]
+                       대기열과 전달 상태 (--now: 조건이 맞은 지시를 지금 보내기로 확인)
   replies --tower ID --to A [--json] [--copy N] [--confirm N]
                        최근 답변 (N번째를 복사하거나 그 답변으로 작업 완료 확인)`
 
@@ -88,11 +91,54 @@ func runSend(args []string, out io.Writer) error {
 		err = callDaemon(client, "instruction.rule", map[string]any{"controller_id": *tower, "target": target, "body": body,
 			"condition": condition, "source_session": source}, &result)
 	}
+	var coded *transport.Error
+	if errors.As(err, &coded) && coded.Code == "delivery_unavailable" {
+		return fmt.Errorf("%s\n그 CLI에 직접 입력하세요: wmux goto --tower %s --to %s 로 그 세션을 고른 목록을 엽니다", coded.Message, *tower, *to)
+	}
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "등록했습니다: %s (%s)\n", result["instruction_id"], *when)
 	return nil
+}
+
+// runGoto opens the list layer on the client showing this pane with the session selected (DC-48): the user moves
+// with Enter there. It moves nothing itself.
+func runGoto(args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("goto", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	tower := flags.String("tower", "", "관제탑 ID")
+	to := flags.String("to", "", "갈 세션의 별칭")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *tower == "" || *to == "" {
+		return fmt.Errorf("--tower와 --to를 지정해 주세요")
+	}
+	socket, pane := tui.CurrentPane()
+	if socket == "" {
+		return fmt.Errorf("tmux 안에서 실행해 주세요 (이 화면을 보는 tmux 클라이언트에 목록을 엽니다)")
+	}
+	home, err := store.DefaultHome()
+	if err != nil {
+		return err
+	}
+	client, err := connect(home)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	ref, err := memberByAlias(client, *tower, *to)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := tui.GoTo(ctx, socket, pane, home, ref.SessionID); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "%s를 고른 목록을 열었습니다. Enter로 이동하세요.\n", *to)
+	return err
 }
 
 func runQueue(args []string, out io.Writer) error {
@@ -101,6 +147,7 @@ func runQueue(args []string, out io.Writer) error {
 	tower := flags.String("tower", "", "관제탑 ID")
 	to := flags.String("to", "", "대상 별칭 (생략하면 전체)")
 	asJSON := flags.Bool("json", false, "JSON 결과")
+	now := flags.String("now", "", "조건이 맞은 지시를 지금 보내기로 확인 (지시 ID)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -116,6 +163,24 @@ func runQueue(args []string, out io.Writer) error {
 		return err
 	}
 	defer client.Close()
+	if *now != "" {
+		// DC-48: confirm at the revision shown now (an edit in between is refused, so the user sees the new text).
+		var list []controller.Instruction
+		if err := callDaemon(client, "queue.list", map[string]any{"controller_id": *tower}, &list); err != nil {
+			return err
+		}
+		for _, in := range list {
+			if in.ID == *now {
+				if err := callDaemon(client, "instruction.send_now", map[string]any{"controller_id": *tower, "instruction_id": in.ID,
+					"revision": in.Revision}, nil); err != nil {
+					return err
+				}
+				_, err := fmt.Fprintf(out, "%s를 지금 보내기로 확인했습니다. 대상이 준비되면 보냅니다.\n", in.ID)
+				return err
+			}
+		}
+		return fmt.Errorf("관제탑 %s에 지시 %s가 없습니다", *tower, *now)
+	}
 	params := map[string]any{"controller_id": *tower}
 	if *to != "" {
 		ref, err := memberByAlias(client, *tower, *to)

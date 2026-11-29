@@ -389,6 +389,13 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 			list[i].WaitReason = h.d.WaitReason(list[i].ID)
 		}
 		return list, err
+	case "instruction.send_now":
+		// DC-48: the user's "send now" for a registered instruction at the revision the user saw.
+		var p changeParams
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return map[string]bool{"confirmed": true}, svc.ConfirmNow(ctx, p.ControllerID, p.InstructionID, p.Revision)
 	case "queue.waiting":
 		// Why queued instructions of a tower are held back, for clients that refresh it (the tower screen).
 		var p towerParams

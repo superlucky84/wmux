@@ -142,7 +142,7 @@ func TestConfirmedImmediateMainStepsUseLimitedPathsButRulesDoNot(t *testing.T) {
 	if f.state(ids[0]) != "accepted" {
 		t.Fatalf("confirmed immediate step: %s %+v", f.state(ids[0]), report)
 	}
-	if state := f.state(ids[1]); state != "registered" || !strings.Contains(report.Waiting[ids[1]], "limited") {
+	if state := f.state(ids[1]); state != "registered" || report.Waiting[ids[1]] != ConfirmReason {
 		t.Fatalf("conditional main step over a limited path: %s %+v", state, report)
 	}
 }

@@ -258,6 +258,10 @@ func (n eventNames) describe(e controller.Event) string {
 		line = instruction() + " 순서 변경"
 	case "instruction.retry":
 		line = instruction() + " 다시 보내기"
+	case "instruction.confirm_needed":
+		line = n.alias(b.Target.SessionID) + "에 보낼 지시의 조건이 맞음 · 확인하면 보냄 (F2 대기열에서 s)"
+	case "instruction.confirmed":
+		line = instruction() + " 지금 보내기 확인"
 	case "instruction.started":
 		line = instruction() + " 시작됨"
 	case "dispatch.started":

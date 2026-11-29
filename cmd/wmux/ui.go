@@ -119,7 +119,7 @@ func runPick(args []string, out io.Writer) error {
 	}
 	self, _ := os.Executable()
 	picker := tui.NewPicker(tui.Daemon{Client: client}, tmux.Client{Socket: *a.socket}, tui.PickerConfig{Home: home, CallerName: *a.client,
-		CallerPID: *a.pid, CallerPane: *a.pane, RoutePath: route, Binary: self, Socket: *a.socket}, 100, 30)
+		CallerPID: *a.pid, CallerPane: *a.pane, RoutePath: route, Binary: self, Socket: *a.socket, Select: tui.TakeSelectHint(home, *a.pid)}, 100, 30)
 	_, err = tea.NewProgram(picker).Run()
 	return err
 }

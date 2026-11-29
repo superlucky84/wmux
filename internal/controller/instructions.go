@@ -80,6 +80,60 @@ type Instruction struct {
 	State           string        `json:"state"`
 	// WaitReason is filled by the daemon from its last dispatch pass (why it was not sent); it is not stored.
 	WaitReason string `json:"wait_reason,omitempty"`
+	// ConfirmedAt is when the user confirmed "send now"; ConfirmRequested is set once the dispatcher asked for it.
+	ConfirmedAt      string `json:"confirmed_at,omitempty"`
+	ConfirmRequested bool   `json:"confirm_requested,omitempty"`
+}
+
+// ConfirmReason is why a rule waits on a limited path until the user confirms it (DC-48).
+const ConfirmReason = "조건이 맞았습니다. 이 서비스에는 자동으로 보내지 않습니다: 대기열에서 s(지금 보내기)로 확인하면 보냅니다"
+
+// requestConfirm records, once, that a held instruction waits for the user's "send now" (an attention item).
+func (s *Service) requestConfirm(tx *sql.Tx, controllerID string, c candidate) error {
+	now := s.stamp()
+	result, err := tx.Exec(`UPDATE instructions SET confirm_requested_at = ? WHERE instruction_id = ? AND confirm_requested_at IS NULL
+AND confirmed_at IS NULL AND state = 'registered'`, now, c.instructionID)
+	if err != nil {
+		return err
+	}
+	if n, _ := result.RowsAffected(); n == 0 {
+		return nil
+	}
+	return s.event(tx, controllerID, "instruction.confirm_needed", c.instructionID, map[string]any{"instruction_id": c.instructionID,
+		"target": SessionRef{SessionID: c.sessionID, Epoch: c.epoch}, "origin": c.origin, "condition": c.condition})
+}
+
+// ConfirmNow is the user's "send now" for a registered instruction (its condition met) at the revision the user saw.
+// From then on it counts as what the user sends now: a limited path carries it, and a pause that began before it does
+// not hold it (DC-48). An agent's message and an instruction already handed to the provider cannot be confirmed.
+func (s *Service) ConfirmNow(ctx context.Context, controllerID, id string, revision int) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		var state, origin, owner string
+		var current int
+		err := tx.QueryRow("SELECT state, origin, controller_id, revision FROM instructions WHERE instruction_id = ?", id).
+			Scan(&state, &origin, &owner, &current)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			return fmt.Errorf("%w: instruction %q", ErrNotFound, id)
+		case err != nil:
+			return err
+		case owner != controllerID:
+			return ErrOutOfScope
+		case current != revision:
+			return fmt.Errorf("%w: seen revision %d, now %d", ErrRevisionConflict, revision, current)
+		case origin == string(OriginAutonomous):
+			return fmt.Errorf("%w: an agent's message is taken with wmux inbox, not confirmed", ErrPolicy)
+		case state == "waiting_condition":
+			return fmt.Errorf("%w: its condition is not met yet", ErrTransition)
+		case state != "registered":
+			return fmt.Errorf("%w: the instruction is %s", ErrAlreadyHanded, state)
+		}
+		now := s.stamp()
+		if _, err := tx.Exec("UPDATE instructions SET confirmed_at = ?, updated_at = ? WHERE instruction_id = ?", now, now, id); err != nil {
+			return err
+		}
+		return s.event(tx, controllerID, "instruction.confirmed", id, map[string]any{"instruction_id": id, "revision": revision})
+	})
 }
 
 // Register stores an instruction and returns its registration ID. An immediate instruction is ready at once. A rule
@@ -113,6 +167,16 @@ func (s *Service) registerTx(tx *sql.Tx, controllerID string, r InstructionReque
 		}
 		if (r.Origin == OriginAutonomous) != (r.ConversationID != "" && r.SenderSessionID != "") {
 			return fmt.Errorf("%w: only an agent's message carries a sender and a conversation, and it needs both", ErrPolicy)
+		}
+		if r.Origin != OriginAutonomous && s.Undeliverable != nil {
+			// An agent's message is still taken with `wmux inbox`; what the user sends would only wait forever.
+			var provider, alias string
+			if err := tx.QueryRow("SELECT provider, alias FROM sessions WHERE session_id = ?", r.Target.SessionID).Scan(&provider, &alias); err != nil {
+				return err
+			}
+			if reason := s.Undeliverable(provider); reason != "" {
+				return fmt.Errorf("%w: %s (%s): %s", ErrUndeliverable, alias, provider, reason)
+			}
 		}
 		state, material := "registered", ""
 		if r.MaterialReplyID != "" && (r.Origin != OriginUserRelay || r.Condition != Immediate) {
@@ -263,9 +327,12 @@ func (s *Service) conditionsUnreachable(tx *sql.Tx, task taskRow, outcome TaskSt
 func loadInstruction(tx *sql.Tx, controllerID, id string) (Instruction, error) {
 	var in Instruction
 	var source, material sql.NullString
+	var requested sql.NullString
 	err := tx.QueryRow(`SELECT instruction_id, controller_id, origin, target_session_id, target_epoch, condition_kind, source_task_run_id,
-material_reply_id, body, revision, queue_position, state FROM instructions WHERE instruction_id = ?`, id).Scan(&in.ID, &in.ControllerID,
-		&in.Origin, &in.Target.SessionID, &in.Target.Epoch, &in.Condition, &source, &material, &in.Body, &in.Revision, &in.Position, &in.State)
+material_reply_id, body, revision, queue_position, state, coalesce(confirmed_at, ''), confirm_requested_at FROM instructions WHERE instruction_id = ?`, id).Scan(&in.ID, &in.ControllerID,
+		&in.Origin, &in.Target.SessionID, &in.Target.Epoch, &in.Condition, &source, &material, &in.Body, &in.Revision, &in.Position, &in.State,
+		&in.ConfirmedAt, &requested)
+	in.ConfirmRequested = requested.Valid
 	if errors.Is(err, sql.ErrNoRows) {
 		return in, fmt.Errorf("%w: instruction %q", ErrNotFound, id)
 	}
@@ -302,7 +369,9 @@ func (s *Service) Edit(ctx context.Context, controllerID, id string, revision in
 			return err
 		}
 		next = in.Revision + 1
-		if _, err := tx.Exec("UPDATE instructions SET body = ?, revision = ?, updated_at = ? WHERE instruction_id = ?", body, next, s.stamp(), id); err != nil {
+		// A confirmation was for the text the user saw: an edit asks again (DC-48).
+		if _, err := tx.Exec(`UPDATE instructions SET body = ?, revision = ?, updated_at = ?, confirmed_at = NULL, confirm_requested_at = NULL
+WHERE instruction_id = ?`, body, next, s.stamp(), id); err != nil {
 			return err
 		}
 		return s.event(tx, controllerID, "instruction.edited", id, map[string]any{"instruction_id": id, "revision": next})
