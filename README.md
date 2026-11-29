@@ -28,8 +28,7 @@ tmux 안에서 돌아가는 여러 AI 에이전트 CLI 세션(Codex CLI, Claude 
 macOS와 tmux 3.4 이상이 필요합니다.
 
 ```sh
-brew tap superlucky84/wmux https://github.com/superlucky84/wmux
-brew install wmux
+brew install superlucky84/tap/wmux
 brew services start wmux     # 관제 데몬(launchd). 직접 띄우려면 wmux daemon run
 wmux setup                   # tmux·CLI 버전과 로그인 확인 (설정은 바꾸지 않음)
 wmux keys install            # tmux 목록 키 (prefix + F12, 다른 키는 --key)
@@ -69,7 +68,7 @@ Go 1.26 이상.
 ```sh
 go test -race ./...
 make test vet
-scripts/release.sh 0.1.0     # 배포물과 Formula/wmux.rb (태그·공개는 하지 않음, docs/RELEASING.md)
+scripts/release.sh 0.1.0     # 배포물과 formula를 dist/에 (공개는 v* 태그의 Release 워크플로, docs/RELEASING.md)
 ```
 
 설계와 진행 기록은 [docs/](docs/)에 있습니다: [요구사항](docs/REQUIREMENTS.md), [설계](docs/DESIGN.md), [구현 계획](docs/IMPLEMENT.md), [수동 검증](docs/MANUAL_TEST_CHECKLIST.md), [실증 도구](docs/PROBES.md).

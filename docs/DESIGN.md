@@ -33,7 +33,7 @@ worktree와 인계 묶음은 다음 단계, 합류 조건·템플릿·메인 교
 | [x] IC-10 | 메인 AI의 출력은 구조화한 제안으로 받고, 검증된 명령으로 변환해 실행한다. | 모델의 기억과 응답 성공을 실제 작업 상태로 취급하지 않는다. DC-06, DC-23, M-01, M-30. |
 | [x] IC-11 | 첫 구현은 로컬 사용자·선택한 tmux 서버를 기준으로 한다. 개발 순서는 Codex, Claude, Antigravity 연동을 제안한다. | 확실한 메시지 인터페이스부터 검증한다. 세 도구 지원이라는 제품 범위는 유지한다. DC-04, DC-13, M-02, M-18. |
 | [x] IC-12 | 제외는 관제 연결 해제이며 작업 종료와 구분한다. 이전 예약은 보류하고 재초대만으로 자동 재개하지 않는다. | 원래 세션 사용과 미처리 지시의 가시성을 보존한다. DC-18, M-17. |
-| [x] IC-13 | 저장소는 공개(MIT)이고, Homebrew 배포는 이 저장소를 tap으로 쓰는 formula와 GitHub Release의 빌드한 실행 파일로 한다. 설치에 인증이 필요 없다. | 2026-11-29 사용자 결정: 사용자가 저장소를 공개로 바꾸고 권장안(MIT, 이 저장소의 formula)을 정했다. 새 저장소는 만들지 않는다. 릴리스 공개(태그·Release 생성)는 사용자가 정한 시점에 한다. DC-28, M-20, M-21. |
+| [x] IC-13 | 저장소는 공개(MIT)이고, Homebrew 배포는 사용자의 공개 tap `superlucky84/homebrew-tap`의 formula와 이 저장소 GitHub Release의 빌드한 실행 파일로 한다. 설치에 인증이 필요 없다. | 2026-11-29 사용자 결정: 사용자가 저장소를 공개로 바꾸고 권장안(MIT, 이 저장소의 formula)을 정했다. 같은 날 짧은 이름을 쓰려고 formula를 기존 tap 저장소로 옮겼다(14절). 새 저장소는 만들지 않는다. 릴리스는 사용자가 정한 때 `v*` 태그로 낸다. DC-28, M-20, M-21. |
 | [x] IC-14 | 재시작 시 자동화는 일시정지 상태로 복구하고, 연결·전송 결과를 확인한 뒤 사용자가 재개한다. | 결과 불명 작업과 오래된 관측값이 즉시 실행되는 일을 막는다. DC-29, DC-38, M-09, M-10, M-21. |
 | [x] IC-15 | 실제 터미널·CLI 버전별 지원표와 운영 기본값을 Phase 0 결과로 확정한다. 2026-11-28 사용자 결정: 5.8절의 운영 기본값(세 서비스 기존 TUI 자동 전달 보류)을 Phase 0 판정으로 확정한다. 지원 환경은 macOS와 로컬 tmux 3.4 이상이다(DC-13). | 서비스별 자동 전달 자격은 Phase 2에서 각 서비스 연결을 구현할 때 그 시점의 CLI 버전으로 다시 판정하고, 통과 전까지 자동 전달은 꺼 둔다. Phase 1은 가짜 provider로 검증하므로 이 판정에 묶이지 않는다. 실제 터미널 통합의 사용자 확인은 Phase 8에서 한다. DC-35, DC-37, M-04, M-13, M-31. |
 | [x] IC-16 | 목록 레이어를 관제탑 → 소속 세션의 두 단계로 구성한다. 탑 선택은 관제 화면, 세션 선택은 원래 CLI 이동으로 구분한다. | 사용자 확정 그룹 단위(DC-45)를 보존한다. 동일 프로젝트·별칭을 가진 탑을 합치지 않고 선택을 공유 권한 변경으로 해석하지 않는다. 세부 키맵·실제 tmux 동작은 DC-46, M-34에서 실증한다. |
@@ -998,7 +998,7 @@ Phase 8의 자체 통합 시나리오에서 찾은 결함을 고치며 정한 �
 
 ## 14. 설치·업데이트·운영
 
-독립 제품안에서는 wmux 실행 파일과 선택적 tmux 호출 설정을 배포한다. tmux·서비스 CLI는 진단 가능한 외부 의존성이다. brew 배포는 tap과 버전 배포물을 필요로 한다. 2026-11-29 IC-13 결정: 공개 저장소의 `Formula/wmux.rb`를 tap(`brew tap superlucky84/wmux https://github.com/superlucky84/wmux`)으로 쓰고, formula는 GitHub Release의 빌드한 실행 파일(arm64·x86_64)을 SHA-256으로 확인해 설치한다. [Homebrew tap 문서](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap).
+독립 제품안에서는 wmux 실행 파일과 선택적 tmux 호출 설정을 배포한다. tmux·서비스 CLI는 진단 가능한 외부 의존성이다. brew 배포는 tap과 버전 배포물을 필요로 한다. 2026-11-29 IC-13 결정: formula는 GitHub Release의 빌드한 실행 파일(arm64·x86_64)을 SHA-256으로 확인해 설치한다. 처음에는 이 저장소의 `Formula/wmux.rb`를 tap으로 썼다(`brew tap superlucky84/wmux <URL>`). 2026-11-29 사용자 결정(같은 날 바꿈): formula는 사용자의 기존 공개 tap `superlucky84/homebrew-tap`(portwatch cask와 같은 저장소)의 `Formula/wmux.rb`에 둔다. 짧은 이름으로 설치한다(`brew install superlucky84/tap/wmux`). 배포 파일은 이 저장소의 Release에 둔다. 새 버전은 `v*` 태그를 푸시하면 GitHub Actions(`.github/workflows/release.yml`)가 검사·빌드·Release·tap 갱신까지 한다. wmux 저장소의 `Formula/`는 지웠다(두 곳의 formula가 어긋나지 않게). [Homebrew tap 문서](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap).
 
 설치·설정은 기존 서비스 설정과 사용자 tmux 설정을 보존한다. 변경이 필요한 항목과 복원 방법을 setup에서 보여주고 wmux 소유 항목만 관리한다. 제거가 원래 AI 세션 종료나 사용자 대화 삭제로 이어지지 않게 한다.
 
@@ -1012,9 +1012,10 @@ Phase 8의 자체 통합 시나리오에서 찾은 결함을 고치며 정한 �
 
 - 버전: 의미 있는 버전 `MAJOR.MINOR.PATCH`이고 첫 공개는 `0.1.0`이다(1.0은 Phase 8의 첫 대체 판정 뒤). 실행 파일에 버전·커밋·빌드 날짜를 넣고 `wmux version`이 지원 환경(macOS, tmux 3.4 이상, 선택적 Codex·Claude Code·Antigravity CLI)과 함께 보인다. 버전을 넣지 않고 빌드하면 `dev`와 Go가 기록한 커밋을 보인다.
 - 배포물: `scripts/release.sh VERSION`이 CGo 없이 darwin arm64·amd64 실행 파일을 빌드하고 `wmux_VERSION_darwin_ARCH.tar.gz`(실행 파일·LICENSE·README)와 `checksums.txt`(SHA-256)를 `dist/`에 만든다. 같은 스크립트가 `Formula/wmux.rb`를 그 SHA-256으로 다시 쓴다. 태그와 GitHub Release 생성(`gh release create`)은 사용자가 정한 때만 한다.
-- Formula: `Formula/wmux.rb`. 칩에 맞는 Release 파일을 SHA-256으로 확인해 설치하고 `tmux`에 의존한다. `brew services`용 `service` 항목으로 `wmux daemon run`을 launchd에서 돌린다(설치만으로는 시작하지 않는다). 설치 뒤 안내(caveats)에는 `wmux setup`, `wmux keys install`, `brew services start wmux`를 적는다. 검사(`test do`)는 `wmux version --short`이다. formula는 Release 파일의 SHA-256을 담으므로 Release를 낼 때 `scripts/release.sh`가 만들고 커밋한다. 그 전에는 저장소에 formula가 없어 tap이 설치할 것이 없다(없는 파일을 가리키는 formula를 올리지 않는다).
+- Formula: tap 저장소 `superlucky84/homebrew-tap`의 `Formula/wmux.rb`. 칩에 맞는 Release 파일을 SHA-256으로 확인해 설치하고 `tmux`에 의존한다. `brew services`용 `service` 항목으로 `wmux daemon run`을 launchd에서 돌린다(설치만으로는 시작하지 않는다). 설치 뒤 안내(caveats)에는 `wmux setup`, `wmux keys install`, `brew services start wmux`를 적는다. 검사(`test do`)는 `wmux version --short`이다. formula는 Release 파일의 SHA-256을 담으므로 `scripts/release.sh`가 배포물과 함께 `dist/VERSION/wmux.rb`로 만들고, Release 워크플로가 tap에 커밋한다(없는 파일을 가리키는 formula를 올리지 않는다).
+- 배포 자동화: `v*` 태그 푸시 → GitHub Actions(macOS 15 실행기): go1.27.4 설치, tmux 설치, `go vet`·`go test -race`, `scripts/release.sh`, 배포물 확인(버전·go1.27.4·칩), artifact, 이 저장소의 Release(0.x는 사전 공개), tap의 `Formula/wmux.rb` 커밋(`TAP_TOKEN` 시크릿, 같은 tap에 portwatch 배포가 동시에 올리면 최신을 받아 다시 올림). 수동 실행은 공개하지 않는 리허설이다.
 - launchd의 짧은 PATH: `brew services`는 PATH를 Homebrew bin과 시스템 경로로 둔다. 데몬은 시작할 때 `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`(Antigravity `agy`), `~/bin` 중 있는 폴더와 `WMUX_EXTRA_PATH`를 PATH 뒤에 붙여 tmux와 에이전트 CLI를 찾는다. 앞의 순서는 바꾸지 않는다.
-- 설치 경로: `brew tap superlucky84/wmux https://github.com/superlucky84/wmux` 뒤 `brew install wmux`. 업데이트는 `brew upgrade wmux` 뒤 `brew services restart wmux`.
+- 설치 경로: `brew install superlucky84/tap/wmux`(tap은 자동). 업데이트는 `brew upgrade wmux` 뒤 `brew services restart wmux`.
 - 업데이트 중 데몬과 클라이언트: 연결 첫 단계(hello)에서 데몬이 자기 버전을 알린다. 프로토콜이 같고 버전만 다르면 클라이언트는 경고하고 데몬 재시작을 안내한다. 프로토콜이 다르면 지금처럼 거절한다. 실행 중인 작업 CLI는 업데이트 때문에 재시작하지 않는다.
 - DB: 새 migration을 적용하기 전에 기존 DB를 `backups/wmux-v이전스키마-시각.sqlite`(0600)로 일관되게 복사한다(`VACUUM INTO`). 바이너리보다 새 DB는 지금처럼 열지 않는다. 데몬이 다시 시작하면 모든 관제탑이 일시정지로 열리고(IC-14) 진행 중이던 전송은 결과 불명으로 남는다.
 - 제거: `wmux keys remove`, `brew services stop wmux`, `brew uninstall wmux` 순서다. 상태 폴더(관제탑·세션·기록·초안)는 지우지 않고 경로를 안내한다. 원래 AI 세션과 대화는 건드리지 않는다.

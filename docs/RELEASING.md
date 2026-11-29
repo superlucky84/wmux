@@ -1,15 +1,27 @@
 # 배포 절차
 
-DESIGN 14.1절의 절차다. 태그·GitHub Release 생성은 공개 행위라 사람이 정한 때만 한다.
+DESIGN 14.1절의 절차다. 태그 푸시는 공개 행위라 사람이 정한 때만 한다.
 
-## 새 버전 내기
+formula는 사용자의 공개 tap [`superlucky84/homebrew-tap`](https://github.com/superlucky84/homebrew-tap)의 `Formula/wmux.rb`에 있다(같은 tap에 portwatch cask가 있다). 배포 파일은 이 저장소의 Release에 둔다. 사용자는 `brew install superlucky84/tap/wmux`로 설치한다.
+
+평소의 코드 수정은 이 저장소에만 커밋한다. tap은 새 버전을 낼 때만 바뀌고, 그것도 워크플로가 한다.
+
+## 새 버전 내기 (자동)
 
 1. `main`이 깨끗하고 검사가 통과하는지 확인한다: `go test -race ./...`, `make test vet`.
-2. 태그를 만들고 올린다: `git tag v0.1.0 && git push origin v0.1.0`.
-3. 그 태그에서 배포물을 만든다: `scripts/release.sh 0.1.0`. `dist/0.1.0/`에 arm64·amd64 묶음과 `checksums.txt`가 생기고, `Formula/wmux.rb`가 그 SHA-256으로 다시 써진다.
-4. Release를 만든다: `gh release create v0.1.0 dist/0.1.0/*.tar.gz dist/0.1.0/checksums.txt --title v0.1.0 --notes "..."`.
-5. formula를 커밋해 올린다: `git add Formula/wmux.rb && git commit -m "release: v0.1.0 formula" && git push`. tap은 `main`의 `Formula/wmux.rb`를 읽으므로 이 커밋이 올라가야 설치된다.
-6. 깨끗한 환경에서 확인한다(Phase 8 M-20): `brew tap superlucky84/wmux https://github.com/superlucky84/wmux`, `brew install wmux`, `wmux version`, `brew test wmux`, `brew services start wmux`, `wmux setup`.
+2. 태그를 만들고 올린다: `git tag -a v0.1.1 -m "wmux 0.1.1" && git push origin v0.1.1`.
+3. [Release 워크플로](../.github/workflows/release.yml)가 macOS 실행기에서 한다: go1.27.4·tmux 설치, `go vet`, `go test -race`, `scripts/release.sh`, 배포물 확인(버전·go1.27.4·칩), artifact, 이 저장소의 Release(0.x는 사전 공개), tap의 `Formula/wmux.rb` 커밋(`wmux 0.1.1`).
+4. 확인한다: `brew update && brew upgrade wmux`(설치돼 있으면) 또는 `brew install superlucky84/tap/wmux`, `wmux version`, `brew test wmux`.
+
+준비: 이 저장소에 `TAP_TOKEN` 시크릿(homebrew-tap에 쓸 수 있는 토큰, portwatch와 같은 값이어도 된다)이 있어야 한다: `gh secret set TAP_TOKEN -R superlucky84/wmux`. 없으면 Release까지만 만들고 tap 단계에서 실패하며, 아래 수동 절차로 마저 한다.
+
+리허설: Actions 화면에서 Release 워크플로를 수동 실행(`workflow_dispatch`)하면 버전 0.0.0으로 검사·빌드·artifact까지만 하고 아무것도 공개하지 않는다.
+
+## 수동 절차 (워크플로를 쓸 수 없을 때)
+
+1. 태그에서 `scripts/release.sh 0.1.1` → `dist/0.1.1/`에 묶음 두 개, `checksums.txt`, `wmux.rb`.
+2. `gh release create v0.1.1 dist/0.1.1/*.tar.gz dist/0.1.1/checksums.txt --title "wmux 0.1.1" --prerelease --notes "..."`.
+3. tap 저장소를 받아 `dist/0.1.1/wmux.rb`를 `Formula/wmux.rb`로 복사해 커밋·푸시한다(`wmux 0.1.1`).
 
 ## 업데이트 확인
 
@@ -18,4 +30,4 @@ DESIGN 14.1절의 절차다. 태그·GitHub Release 생성은 공개 행위라 �
 ## 하지 않는 것
 
 - 사용자 tmux·CLI 설정 파일 수정. 키는 `wmux keys install`이 실행 중인 tmux에만 등록하고, 항상 쓰려면 붙여 넣을 한 줄을 안내한다.
-- 인증값 포함. formula·배포물·로그·DB에 인증값이 없다(`TestCredentialsNeverReachTheStateFolder`).
+- 인증값 포함. formula·배포물·로그·DB에 인증값이 없다(`TestCredentialsNeverReachTheStateFolder`). `TAP_TOKEN`은 Actions 시크릿으로만 쓴다.

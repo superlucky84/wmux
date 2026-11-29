@@ -1,0 +1,123 @@
+name: Release
+
+# 배포(docs/DESIGN.md 14.1절, docs/RELEASING.md).
+# v<버전> 태그를 푸시하면 검사하고, go1.27.4로 darwin arm64·amd64를 빌드해 이 저장소의 Release에 올리고,
+# 공개 tap 저장소(superlucky84/homebrew-tap)의 Formula/wmux.rb를 갱신한다.
+# 수동 실행은 리허설이다. 검사·빌드·artifact까지만 하고 아무것도 공개하지 않는다.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write # 이 저장소의 Release 만들기
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  TAP_REPO: superlucky84/homebrew-tap
+  HOMEBREW_NO_AUTO_UPDATE: '1'
+
+jobs:
+  release:
+    name: macOS / 검사, 빌드, 올리기
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.4'
+      - name: 버전 확인
+        id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version="${GITHUB_REF_NAME#v}"
+            case "$version" in
+              *[!0-9.]* | .* | *. | *..* | '') echo "태그는 v0.1.0 꼴이어야 합니다: $GITHUB_REF_NAME" >&2; exit 1 ;;
+            esac
+            publish=true
+          else
+            version=0.0.0 # 리허설: 공개하지 않는다
+            publish=false
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "version $version, publish $publish"
+      - name: tmux 설치(검사가 자체 tmux 서버를 띄운다)
+        run: |
+          brew install tmux
+          tmux -V
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - name: 빌드와 formula
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          scripts/release.sh "$VERSION"
+          cat "dist/$VERSION/wmux.rb"
+          ruby -c "dist/$VERSION/wmux.rb"
+      - name: 배포물 확인
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p check
+          tar -C check -xzf "dist/$VERSION/wmux_${VERSION}_darwin_arm64.tar.gz"
+          check/wmux_${VERSION}_darwin_arm64/wmux version
+          test "$(check/wmux_${VERSION}_darwin_arm64/wmux version --short)" = "$VERSION"
+          check/wmux_${VERSION}_darwin_arm64/wmux version | grep -q go1.27.4
+          lipo -archs check/wmux_${VERSION}_darwin_arm64/wmux
+          tar -xzOf "dist/$VERSION/wmux_${VERSION}_darwin_amd64.tar.gz" "wmux_${VERSION}_darwin_amd64/wmux" > amd64-wmux
+          lipo -archs amd64-wmux
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wmux-${{ steps.version.outputs.version }}
+          path: dist/${{ steps.version.outputs.version }}
+          retention-days: 14
+      - name: Release 만들기
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # 1.0(첫 대체 판정) 전의 0.x는 사전 공개로 낸다.
+          prerelease=
+          case "$VERSION" in 0.*) prerelease=--prerelease ;; esac
+          cat > notes.md <<NOTES
+          설치: \`brew install superlucky84/tap/wmux\` → \`brew services start wmux\` → \`wmux setup\`
+          업데이트: \`brew upgrade wmux\` → \`brew services restart wmux\`
+
+          macOS(arm64·x86_64), tmux 3.4 이상. go1.27.4 빌드. SHA-256은 checksums.txt에 있다.
+          NOTES
+          gh release create "v$VERSION" dist/"$VERSION"/*.tar.gz "dist/$VERSION/checksums.txt" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "wmux $VERSION" --notes-file notes.md $prerelease
+      - name: tap의 formula 갱신
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.TAP_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "TAP_TOKEN 시크릿이 없습니다. Release는 만들었지만 tap은 갱신하지 않았습니다(docs/RELEASING.md의 수동 절차)." >&2
+            exit 1
+          fi
+          gh auth setup-git
+          git clone --depth 1 "https://github.com/$TAP_REPO.git" tap
+          mkdir -p tap/Formula
+          cp "dist/$VERSION/wmux.rb" tap/Formula/wmux.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/wmux.rb
+          git commit -m "wmux $VERSION"
+          # portwatch의 배포가 같은 tap에 동시에 올릴 수 있다: 거절되면 최신을 받아 다시 올린다.
+          for attempt in 1 2 3; do
+            if git push origin HEAD; then exit 0; fi
+            git pull --rebase origin main
+          done
+          exit 1

@@ -189,7 +189,7 @@
 
 2026-11-29 `v0.1.0` 사전 공개 뒤. 위에서부터 차례로 하고, 각 줄의 결과(된다/안 된다와 화면)를 알려 주면 판정과 근거를 기록한다. 사용자 설정 파일은 6번에서 사용자가 승인한 뒤에만 바꾼다.
 
-1. 설치(M-20): `brew tap superlucky84/wmux https://github.com/superlucky84/wmux` → `brew install wmux` → `wmux version`(0.1.0, go1.27.4) → `brew test wmux` → `brew audit --strict wmux`.
+1. 설치(M-20): `brew install superlucky84/tap/wmux` → `wmux version`(0.1.0, go1.27.4) → `brew test wmux` → `brew audit --strict wmux`.
 2. 데몬과 진단(M-19·M-20): `brew services start wmux` → `wmux daemon status` → `wmux setup`(tmux 3.5a, Codex·Claude·Antigravity 버전과 로그인).
 3. 관제탑과 참여(M-01·M-02): `wmux tower create 테스트 --main-provider claude` → 평소 쓰는 Codex·Claude pane 하나씩을 `wmux session candidates`·`invite`로 초대(Codex는 안내되는 `!wmux join --code …`를 그 CLI에서 실행).
 4. 관제탑 화면(M-13·M-15): Ghostty에서 `wmux ui` → 입력창에 한글 조합(ㅎ→하→한)이 편집 위치에 바로 보이는지, 여러 줄·줄 중간 편집·창 크기 변경, `!A 짧은 지시` 전송과 답변, 답변 복사(F-키 안내 참고) 뒤 다른 앱에 붙여 넣어 원문 그대로인지, 마우스 드래그·휠.
@@ -379,7 +379,7 @@ Refs: RQ-03, RQ-24, RQ-32, UC-16
 
 Refs: RQ-24, RQ-32, UC-12
 
-- [ ] (2026-11-29 `v0.1.0` 사전 공개로 실행 가능) Release를 낸 뒤 `brew tap superlucky84/wmux https://github.com/superlucky84/wmux`, `brew install wmux`, `wmux version`, `brew test wmux`, `brew audit --strict wmux`, `brew services start wmux`, `wmux setup`을 실행한다(2026-11-29 공개 경로로 바꿈, IC-13).
+- [ ] (2026-11-29 `v0.1.0` 사전 공개로 실행 가능) Release를 낸 뒤 `brew install superlucky84/tap/wmux`, `wmux version`, `brew test wmux`, `brew audit --strict wmux`, `brew services start wmux`, `wmux setup`을 실행한다(2026-11-29 공개 경로로 바꿈, IC-13).
 - 합격 기준: 공개 tap으로 설치되며 인증값이 formula·출력·설정 DB에 남지 않는다. launchd로 뜬 데몬이 tmux와 에이전트 CLI를 찾는다. 필요한 외부 CLI와 미설치 상태가 진단된다.
 
 ### M-21. 업데이트와 저장 자료·실행 세션 보존

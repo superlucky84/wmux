@@ -279,7 +279,7 @@
 사용자는 Homebrew 명령으로 제품을 설치할 수 있어야 한다.
 
 - 검수 관점: 지원 환경에서 안내된 Homebrew 설치 절차로 관제 CLI를 설치하고 실행할 수 있다.
-- 2026-11-29 정함(IC-13, DESIGN 14.1): tap은 공개 저장소 자체(`brew tap superlucky84/wmux https://github.com/superlucky84/wmux`), 패키지 이름 `wmux`, macOS arm64·x86_64, 의존성 tmux(3.4 이상). 공개라 인증이 필요 없다. 실제 설치 확인은 Release를 낸 뒤의 M-20이다.
+- 2026-11-29 정함(IC-13, DESIGN 14.1): tap은 사용자의 공개 tap `superlucky84/homebrew-tap`(`brew install superlucky84/tap/wmux`, 같은 날 이 저장소 tap에서 옮김), 패키지 이름 `wmux`, macOS arm64·x86_64, 의존성 tmux(3.4 이상). 공개라 인증이 필요 없다. 실제 설치 확인은 Release를 낸 뒤의 M-20이다.
 
 ### RQ-25. 새 버전 업데이트
 

@@ -1,11 +1,12 @@
 #!/bin/sh
-# Build the release archives and the Homebrew formula (DESIGN 14.1). It never tags or publishes: creating the
-# GitHub Release is a separate, deliberate step (see the end of this script's output).
+# Build the release archives and the Homebrew formula (DESIGN 14.1). It never tags or publishes: the Release
+# workflow (.github/workflows/release.yml) runs it on a v* tag, then creates the GitHub Release and commits the
+# formula to the tap repository superlucky84/homebrew-tap (Formula/wmux.rb).
 #
 #   scripts/release.sh 0.1.0
 #
-# RELEASE_DIST (default dist/VERSION), RELEASE_FORMULA (default Formula/wmux.rb) and RELEASE_ALLOW_DIRTY=1 exist for
-# checks that must not touch the tree.
+# RELEASE_DIST (default dist/VERSION), RELEASE_FORMULA (default dist/VERSION/wmux.rb) and RELEASE_ALLOW_DIRTY=1 exist
+# for checks that must not touch the tree.
 set -eu
 VERSION=${1:?usage: scripts/release.sh VERSION (for example 0.1.0)}
 case "$VERSION" in
@@ -24,7 +25,7 @@ fi
 commit=$(git rev-parse --short=12 HEAD)
 date=$(git log -1 --format=%cI HEAD)
 dist=${RELEASE_DIST:-dist/$VERSION}
-formula=${RELEASE_FORMULA:-Formula/wmux.rb}
+formula=${RELEASE_FORMULA:-$dist/wmux.rb}
 rm -rf "$dist"
 mkdir -p "$dist"
 for arch in arm64 amd64; do
@@ -93,4 +94,5 @@ RUBY
 echo "built $dist:"
 cat "$dist/checksums.txt"
 echo "wrote $formula"
-echo "to publish (not done here): git tag v$VERSION && git push origin v$VERSION && gh release create v$VERSION $dist/*.tar.gz $dist/checksums.txt"
+echo "to publish: push the tag v$VERSION; the Release workflow uploads the archives and commits the formula to"
+echo "superlucky84/homebrew-tap (docs/RELEASING.md has the manual steps)."
