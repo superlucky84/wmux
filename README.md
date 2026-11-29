@@ -34,6 +34,8 @@ wmux setup                   # tmux·CLI 버전과 로그인 확인 (설정은 �
 wmux keys install            # tmux 목록 키 (prefix + F12, 다른 키는 --key)
 ```
 
+tmux를 이미 brew로 쓰고 있고 버전이 최신이 아니면 `brew install`이 tmux도 함께 올립니다. 지금 버전을 그대로 두려면 `brew install --ignore-dependencies superlucky84/tap/wmux`로 설치하세요(tmux 3.4 이상이면 됩니다).
+
 업데이트는 `brew upgrade wmux` 뒤 `brew services restart wmux`입니다. DB는 바뀌기 전에 상태 폴더의 `backups/`에 복사됩니다.
 
 ## 빠르게 써 보기
