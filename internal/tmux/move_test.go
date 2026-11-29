@@ -73,6 +73,8 @@ func (w *moveWorld) attach(session string, flags ...string) *attached {
 		args = append(args, "-f", strings.Join(flags, ","))
 	}
 	cmd := exec.Command("script", args...)
+	// A terminal type of its own: CI runners have no TERM, and tmux refuses to attach without one.
+	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
 	stdin, _ := cmd.StdinPipe()
 	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
 	if err := cmd.Start(); err != nil {

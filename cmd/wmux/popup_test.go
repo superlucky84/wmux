@@ -23,6 +23,8 @@ func (w *joinWorld) attachClient(session string) *popupClient {
 	before := w.tmux("list-clients", "-F", "#{client_name}")
 	// An ordinary attach, as a user's terminal does: no active-pane flag.
 	cmd := exec.Command("script", "-q", "/dev/null", "tmux", "-S", w.socket, "attach", "-t", session)
+	// A terminal type of its own: CI runners have no TERM, and tmux refuses to attach without one.
+	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
 	stdin, _ := cmd.StdinPipe()
 	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
 	if err := cmd.Start(); err != nil {
