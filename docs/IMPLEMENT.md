@@ -656,13 +656,21 @@ A  docs/evidence/phase7/RESULTS.md, codex-new-conversation-send-current.json, co
 
 종료 조건: 주요 불변식이 재현 가능한 테스트로 보호되고 결과 불명 전송이 자동 중복 실행으로 이어지지 않는다. 미해결 필수 결함을 통과로 표시하지 않는다.
 
-## Phase 8 — Integration Test 및 첫 대체 버전 판정: 미착수
+## Phase 8 — Integration Test 및 첫 대체 버전 판정: 진행 중(사용자 확인 대기)
 
 Refs: RQ-01, RQ-02, RQ-03, RQ-04, RQ-05, RQ-06, RQ-07, RQ-08, RQ-09, RQ-10, RQ-11, RQ-12, RQ-13, RQ-14, RQ-15, RQ-16, RQ-17, RQ-18, RQ-19, RQ-20, RQ-21, RQ-22, RQ-23, RQ-24, RQ-25, RQ-26, RQ-27, RQ-28, RQ-29, RQ-30, RQ-31, RQ-32, RQ-34, RQ-35, RQ-36, RQ-37, RQ-38, RQ-43, QG-01, QG-02, QG-03, QG-04, QG-05, M-01, M-02, M-03, M-04, M-05, M-06, M-07, M-08, M-09, M-10, M-11, M-12, M-13, M-14, M-15, M-16, M-17, M-18, M-19, M-20, M-21, M-22, M-23, M-24, M-30, M-31, M-32, M-33, RQ-44, IC-16, DC-45, DC-46, M-34
 
 진입 조건: Test Hardening 통과, 실제 테스트용 세션과 지원 환경·배포물이 준비되었다.
 
-- [ ] Claude·Codex·Antigravity 각각의 기존 세션 초대와 새 세션 실행을 검증한다.
+2026-11-29 진입 기록. 사용자가 "권장안대로 진행"(DC-47 반영 → v0.1.0 공개 → Phase 8)을 요청했다. 시작 HEAD `f296e1c`(코드는 `v0.1.0` = `c684dc0`과 같음), `main...origin/main`. 진입 조건: Phase 7 통과, `v0.1.0` 사전 공개와 tap formula 준비, 자체 테스트 폴더(Codex·Claude 신뢰). 범위 나눔: (가) 에이전트가 자체 tmux 서버와 테스트 폴더에서 하는 실제 CLI 확인(지금까지의 실측 전부를 v0.1.0 코드로 다시 실행 + 세 서비스를 한 관제탑에서 이어 쓰는 시나리오), (나) 사용자가 자기 환경에서 하는 확인(아래 "사용자 직접 확인", 순서는 [MANUAL_TEST_CHECKLIST](MANUAL_TEST_CHECKLIST.md#phase-8-사용자-확인-순서)). 사용자 설정 파일과 사용자 세션은 (나)에서 사용자 승인 뒤에만 다룬다.
+
+에이전트 몫 진행 기록(2026-11-29, 자체 tmux 서버와 테스트 폴더, v0.1.0 코드).
+
+- 지금까지의 실제 CLI 실측 9개를 다시 실행해 모두 통과했다: Codex 제품 경로, Codex 실행·재시작, Claude 제품 경로와 재시작, Codex 승인 대기 중 queue, Claude 권한 대기 상태, 에이전트 메시지(Codex), 메인 제품 경로(Claude), 세 서비스의 메인 계획. 같은 날 Codex `/new` 실측(DC-47)도 이 코드로 통과했다.
+- 세 서비스 통합 시나리오(`TestLiveFirstVersionScenario`, 모델 4회): Codex A·B와 Claude C, Antigravity G를 한 관제탑에 두고 A 직접 지시 → A 작업 중 "A 응답 후 B" 규칙 → 일시정지 중 보류(이유 표시) → 재개 뒤 B 전달·답 → A 답변을 C로 중계·답 → G 전달 거절(이유 표시) → 데몬 재시작 뒤 일시정지·재전송 없음. 첫 실행에서 C의 답이 기록되지 않는 결함을 찾아 고쳤다(DESIGN 12.9절 1번). 고친 뒤 전부 통과.
+- 화면이 들어가는 근거의 홈 폴더를 `~`로 바꾼다(권한 대기 근거에 테스트 폴더 경로가 들어갔다).
+
+- [ ] Claude·Codex·Antigravity 각각의 기존 세션 초대와 새 세션 실행을 검증한다. 자체 환경: 세 서비스 초대(Codex 코드, Claude 밖에서·안에서, Antigravity pane)와 Codex·Claude 새 세션·재개·재시작 확인. 사용자 환경 확인 남음.
 - [ ] 사용자 직접 입력·관제 직접 지시·메인 자연어·수동 중계·조건부 전달을 이어 사용한다.
 - [ ] 공유 OFF/ON과 자동화 일시정지, 질문·권한 대기·실패·메인 AI 사용 불가를 검증한다.
 - [ ] 재시작·제외·재초대·업데이트와 전송 결과 불명 상황을 검증한다.
@@ -711,6 +719,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- Phase 8 에이전트 몫(2026-11-29). 실측 9개 재실행과 세 서비스 통합 시나리오가 통과했고, 그 과정에서 기록 파일이 참여 뒤에 생기는 세션의 첫 답을 놓치던 결함을 고쳤다. [근거](evidence/phase8/RESULTS.md). 남은 것은 사용자 확인([순서](MANUAL_TEST_CHECKLIST.md#phase-8-사용자-확인-순서))과 그 결과에 따른 첫 대체 판정이다.
 - v0.1.0 사전 공개(2026-11-29). 태그 `v0.1.0`(`c684dc0`), [GitHub Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.0)(pre-release, arm64·amd64 묶음과 `checksums.txt`, go1.27.4 빌드), `Formula/wmux.rb` 커밋. formula의 주소에서 받은 두 묶음의 SHA-256이 formula와 같고, 생성한 formula는 `ruby -c`·`brew style` 통과. 사용자 Homebrew 설치·업데이트 확인은 Phase 8(M-20·M-21).
 - DC-47 대응과 취약점 검사(2026-11-29, Phase 7 후속). Codex에 넣기 직전 화면 확인, 보내지 않은 이유 표시, 배포 툴체인 go1.27.4. 다음은 v0.1.0 공개와 Phase 8.
 - Phase 7 종료(2026-11-29). 실제 결함 3개를 고쳤다(16MB가 넘는 Codex rollout의 참여 위치·상태, `ps` 무응답을 종료로 본 판정, 요청 프레임 무제한). 교체된 기록 감지, DB 실패 주입, 경합 순서, 퍼즈, 회귀 검사를 더했다. 실제 Codex로 `/new` 뒤 옛 thread로 보낸 지시가 화면에 보이지 않게 실행되는 결함을 재현했고 사용자 결정(DC-47)으로 남겼다. 결과는 [Phase 7 실증 기록](evidence/phase7/RESULTS.md), 기본 동작은 [DESIGN 12.8절](DESIGN.md#128-phase-7-기본-동작)에 있다. 다음은 DC-47 결정과 Phase 8(통합 검증·첫 대체 판정)이며 진입은 사용자 결정에 따른다.

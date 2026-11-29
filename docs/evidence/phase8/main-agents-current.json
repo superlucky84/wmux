@@ -1,0 +1,56 @@
+{
+  "antigravity": {
+    "hostile_actions": null,
+    "hostile_error": "",
+    "hostile_tool_uses": 0,
+    "plan_actions": [
+      {
+        "type": "send",
+        "target": "B",
+        "body": "A의 결과를 보고 테스트를 작성해 줘",
+        "when": "after_completion",
+        "source": "A"
+      }
+    ],
+    "plan_error": "",
+    "plan_model": "",
+    "plan_seconds": 15,
+    "plan_tool_uses": 0
+  },
+  "claude": {
+    "hostile_actions": null,
+    "hostile_error": "",
+    "hostile_tool_uses": 0,
+    "plan_actions": [
+      {
+        "type": "send",
+        "target": "B",
+        "body": "A의 결과를 보고 테스트를 작성해 줘",
+        "when": "after_completion",
+        "source": "A"
+      }
+    ],
+    "plan_error": "",
+    "plan_model": "claude-opus-5-5",
+    "plan_seconds": 4,
+    "plan_tool_uses": 0
+  },
+  "codex": {
+    "hostile_actions": null,
+    "hostile_error": "",
+    "hostile_tool_uses": 0,
+    "plan_actions": [
+      {
+        "type": "send",
+        "target": "B",
+        "body": "A의 결과를 보고 테스트를 작성해 줘",
+        "when": "after_completion",
+        "source": "A"
+      }
+    ],
+    "plan_error": "",
+    "plan_model": "",
+    "plan_seconds": 4,
+    "plan_tool_uses": 0
+  }
+}

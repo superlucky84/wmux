@@ -1,0 +1,16 @@
+{
+  "agent_is_pane_process": true,
+  "epoch_after_restart": 2,
+  "launched_and_paired": true,
+  "new_cli_process": true,
+  "same_pane": true,
+  "same_thread": true,
+  "screen_tail": [
+    "",
+    "",
+    "› Ask Codex to do anything",
+    "",
+    "  GPT-6.1-Sol default · ~/project/wmux/.cache/phase0-codex/proj · Standard",
+    "  ← for agents · ? for shortcuts"
+  ]
+}

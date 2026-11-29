@@ -1,0 +1,4 @@
+메인: A의 현재 작업이 완료되면 B에게 테스트 작성을 요청하도록 계획했습니다. 확인해 주세요.
+제안 prp_d63b38ffb0555f88923a5f1f (proposed):
+  1. B에 보내기 (after_task_completion · 기준 A): A의 결과를 보고 테스트를 작성해 줘
+등록: wmux proposal confirm --tower ctl_c77962c4892836c42107a528 prp_d63b38ffb0555f88923a5f1f · 취소: wmux proposal reject --tower ctl_c77962c4892836c42107a528 prp_d63b38ffb0555f88923a5f1f

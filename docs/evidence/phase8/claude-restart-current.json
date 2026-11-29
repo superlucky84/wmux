@@ -1,0 +1,25 @@
+{
+  "agent_pid_bound": true,
+  "instruction_state": "started",
+  "receipt_kind": "claude-transcript",
+  "reply": "WMUXLIVEPEER",
+  "restart": {
+    "epoch_after": 2,
+    "epoch_before": 1,
+    "new_cli_process": true,
+    "reply_after_restart": "WMUXLIVEPEER2",
+    "same_conversation": true
+  },
+  "screen_tail": [
+    "⏺ WMUXLIVEPEER",
+    "",
+    "✻ Cogitated for 2s · done 8:51 AM",
+    "",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── wmux-live ─",
+    "❯ ",
+    "──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "  ⏵⏵ auto mode on (shift+tab to cycle)      You've used 73% of your weekly limit · resets Dec 4 at 8pm (Asia/Seoul) · try /model sonnet · ~2× runway"
+  ],
+  "session_bound": true,
+  "task_state": "completion_pending"
+}

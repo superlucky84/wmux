@@ -85,7 +85,14 @@ func (d *Daemon) observeCodex(ctx context.Context, a *codex.Adapter, m controlle
 		return d.rewound(ctx, m, "codex", next, record)
 	}
 	if err != nil {
-		return false, nil // no rollout yet: nothing to observe
+		// No rollout yet (a thread writes its record after the first turn): everything it later holds is new.
+		return d.noRecordYet(ctx, m)
+	}
+	if m.Cursor == noRecordCursor {
+		path, _, _ := codex.ParseCursor(next) // the rollout that just appeared: read it from the start
+		if events, next, err = a.EventsFrom(thread, codex.Cursor(path, 0)); err != nil {
+			return false, nil
+		}
 	}
 	if m.Cursor == "" {
 		// First look after the join: record the current state; earlier turns are history, not new work.
@@ -287,11 +294,16 @@ func (d *Daemon) observeClaude(ctx context.Context, a *claude.Adapter, m control
 		}
 	}
 	if err != nil {
-		return changed, nil // no transcript yet
+		// No transcript yet (a new session writes it with its first message): everything it later holds is new.
+		did, err := d.noRecordYet(ctx, m)
+		return changed || did, err
 	}
 	offset := int64(-1)
 	if stored, at, ok := codex.ParseCursor(m.Cursor); ok && stored == path {
 		offset = at
+	}
+	if m.Cursor == noRecordCursor {
+		offset = 0
 	}
 	if offset < 0 {
 		// After the join: history is not new work.
@@ -377,4 +389,17 @@ func (d *Daemon) rewound(ctx context.Context, m controller.Member, provider, nex
 		return false, err
 	}
 	return true, d.svc.SetObserveCursor(ctx, m.ControllerID, m.Ref, next)
+}
+
+// noRecordCursor marks a membership whose CLI had written no record file when it was first observed: the file that
+// appears later is read from its start, since nothing in it predates the join. Without it the first look at the new
+// file would start at its end and skip the first delivered message and its reply (found in Phase 8 with a Claude
+// session invited before its first message).
+const noRecordCursor = "no-record-yet|0"
+
+func (d *Daemon) noRecordYet(ctx context.Context, m controller.Member) (bool, error) {
+	if m.Cursor != "" {
+		return false, nil
+	}
+	return true, d.svc.SetObserveCursor(ctx, m.ControllerID, m.Ref, noRecordCursor)
 }

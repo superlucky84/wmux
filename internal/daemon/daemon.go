@@ -109,7 +109,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 	defer db.Close()
 	d.svc = controller.New(db.DB())
 	if a, ok := d.Adapters["codex"].(*codex.Adapter); ok && a.Screen == nil {
-		a.Screen = d.memberScreen // DC-47
+		a.Screen = d.memberScreen         // DC-47
+		defer func() { a.Screen = nil }() // a later Run with the same adapter must not read through this one
 	}
 	// Recovery runs before the socket opens, so no client can trigger a dispatch first.
 	if d.recovery, err = d.svc.Recover(ctx, d.Adapters); err != nil {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/proc"
+	"github.com/superlucky84/wmux/internal/providers/claude"
 	"github.com/superlucky84/wmux/internal/providers/codex"
 	"github.com/superlucky84/wmux/internal/providers/fake"
 	"github.com/superlucky84/wmux/internal/store"
@@ -195,4 +196,67 @@ func TestAGoneOrReusedAgentProcessGetsNothing(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A session joined before its CLI wrote any record (a new Claude session invited from outside, a launched Codex
+// thread before its first turn): the record that appears later is read from its start, so the first delivered message
+// and its reply are observed (Phase 8 finding).
+func TestARecordThatAppearsAfterTheJoinIsReadFromItsStart(t *testing.T) {
+	t.Run("codex", func(t *testing.T) {
+		home := shortHome(t)
+		codexHome := t.TempDir()
+		thread := "0193f3a2-2222-7222-8333-444455556666"
+		r := start(t, home, fake.New(), func(d *Daemon) { d.Adapters["codex"] = &codex.Adapter{Home: codexHome} })
+		c, _ := dial(t, home)
+		var tower controller.Controller
+		call(t, c, "tower.create", map[string]string{"name": "new", "main_provider": "fake"}, &tower)
+		ctx := context.Background()
+		svc := r.d.Service()
+		ref, err := svc.Invite(ctx, tower.ID, "N", "codex", controller.Binding{NativeConversationID: thread})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cursor := func() string {
+			members, _ := svc.ActiveMembers(ctx)
+			return members[0].Cursor
+		}
+		eventually(t, "the join notes that no record exists yet", func() bool { return cursor() == noRecordCursor })
+		dir := filepath.Join(codexHome, "sessions", "2026", "11", "29")
+		os.MkdirAll(dir, 0o700)
+		os.WriteFile(filepath.Join(dir, "rollout-2026-11-29T00-00-00-"+thread+".jsonl"),
+			[]byte(rolloutLine("task_started", "first")+rolloutLine("task_complete", "first")), 0o600)
+		eventually(t, "the first turn and its reply are observed", func() bool {
+			replies, _ := svc.RecentReplies(ctx, tower.ID, ref.SessionID, 1)
+			return len(replies) == 1 && replies[0].Content == "done"
+		})
+	})
+	t.Run("claude", func(t *testing.T) {
+		home := shortHome(t)
+		root := t.TempDir()
+		session := "229c7920-3333-4222-8333-444455556666"
+		os.MkdirAll(filepath.Join(root, "sessions"), 0o700)
+		r := start(t, home, fake.New(), func(d *Daemon) { d.Adapters["claude"] = &claude.Adapter{Root: root} })
+		c, _ := dial(t, home)
+		var tower controller.Controller
+		call(t, c, "tower.create", map[string]string{"name": "new", "main_provider": "fake"}, &tower)
+		ctx := context.Background()
+		svc := r.d.Service()
+		ref, err := svc.Invite(ctx, tower.ID, "K", "claude", controller.Binding{NativeConversationID: session})
+		if err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, "the join notes that no transcript exists yet", func() bool {
+			members, _ := svc.ActiveMembers(ctx)
+			return members[0].Cursor == noRecordCursor
+		})
+		dir := filepath.Join(root, "projects", "-tmp-proj")
+		os.MkdirAll(dir, 0o700)
+		os.WriteFile(filepath.Join(dir, session+".jsonl"), []byte(
+			`{"type":"user","uuid":"u1","origin":{"kind":"peer","msg_id":"m1"},"message":{"role":"user","content":"첫 지시"}}`+"\n"+
+				`{"type":"assistant","uuid":"a1","parentUuid":"u1","message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"첫 답변"}]}}`+"\n"), 0o600)
+		eventually(t, "the first message and its reply are observed", func() bool {
+			replies, _ := svc.RecentReplies(ctx, tower.ID, ref.SessionID, 1)
+			return len(replies) == 1 && replies[0].Content == "첫 답변"
+		})
+	})
 }

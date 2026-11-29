@@ -1,0 +1,21 @@
+{
+  "antigravity_invite_ok": true,
+  "antigravity_reason": [
+    "    보내지 않은 이유: delivery is unknown for antigravity"
+  ],
+  "antigravity_refused_with_reason": true,
+  "attempts_after_restart": 4,
+  "attempts_before_restart": 4,
+  "claude_cli": "2.1.326",
+  "codex_cli": "0.172.0",
+  "direct_A_answered": true,
+  "model_prompts": 4,
+  "paused_after_restart": true,
+  "queue_B_while_paused": [
+    "ins_02d9d4f2afa7ff7433cabc36  registered       after_response         Reply with exactly the word BRAVOTWO and nothing else.",
+    "    보내지 않은 이유: automation paused: only what the user sends after the pause is delivered"
+  ],
+  "relay_C_answered": true,
+  "rule_held_while_paused": true,
+  "rule_sent_after_resume": true
+}

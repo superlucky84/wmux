@@ -1,0 +1,18 @@
+{
+  "agent_pid_bound": true,
+  "instruction_state": "started",
+  "receipt_kind": "claude-transcript",
+  "reply": "WMUXLIVEPEER",
+  "screen_tail": [
+    "⏺ WMUXLIVEPEER",
+    "",
+    "✻ Sautéed for 2s · done 8:51 AM",
+    "",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── wmux-live ─",
+    "❯ ",
+    "──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "  ⏵⏵ auto mode on (shift+tab to cycle)      You've used 73% of your weekly limit · resets Dec 4 at 8pm (Asia/Seoul) · try /model sonnet · ~2× runway"
+  ],
+  "session_bound": true,
+  "task_state": "completion_pending"
+}

@@ -1,0 +1,9 @@
+{
+  "answer_on_screen": true,
+  "codex_cli": "0.172.0",
+  "codex_tried_to_reply_with_wmux_tell": true,
+  "instruction_state": "started",
+  "model_prompts": 1,
+  "receipt_kind": "codex-queue",
+  "sender": "fake member A (served agent, ancestry)"
+}

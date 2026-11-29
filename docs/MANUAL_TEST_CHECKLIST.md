@@ -179,6 +179,26 @@
 - M-34 관련: 사용자 설정 파일에 ccmux의 `prefix + C-p`가 있으면 `keys install --key C-p`가 `--yes`로도 거절되고 tmux 키·파일이 그대로다.
 - 인증값: 가짜 Claude peer 토큰과 로그인 출력의 이메일이 전송 뒤 상태 폴더 어느 파일에도 없다.
 
+## Phase 8 자체 실측 근거
+
+2026-11-29 v0.1.0 코드, 자체 tmux 서버와 테스트 폴더(사용자 세션·설정은 쓰지 않음). 상세는 [Phase 8 근거](evidence/phase8/RESULTS.md).
+
+- 실측 9개 재실행 통과(M-01·M-02·M-03·M-07·M-08·M-17·M-22·M-24 관련). 세 서비스 통합 시나리오 통과(M-04·M-05·M-06·M-09·M-10·M-11 관련): 직접 지시, 응답 후 규칙, 일시정지 보류·재개, 중계, Antigravity 거절 이유, 데몬 재시작. 이 항목들의 체크는 사용자 환경 확인 뒤에 한다.
+
+## Phase 8 사용자 확인 순서
+
+2026-11-29 `v0.1.0` 사전 공개 뒤. 위에서부터 차례로 하고, 각 줄의 결과(된다/안 된다와 화면)를 알려 주면 판정과 근거를 기록한다. 사용자 설정 파일은 6번에서 사용자가 승인한 뒤에만 바꾼다.
+
+1. 설치(M-20): `brew tap superlucky84/wmux https://github.com/superlucky84/wmux` → `brew install wmux` → `wmux version`(0.1.0, go1.27.4) → `brew test wmux` → `brew audit --strict wmux`.
+2. 데몬과 진단(M-19·M-20): `brew services start wmux` → `wmux daemon status` → `wmux setup`(tmux 3.5a, Codex·Claude·Antigravity 버전과 로그인).
+3. 관제탑과 참여(M-01·M-02): `wmux tower create 테스트 --main-provider claude` → 평소 쓰는 Codex·Claude pane 하나씩을 `wmux session candidates`·`invite`로 초대(Codex는 안내되는 `!wmux join --code …`를 그 CLI에서 실행).
+4. 관제탑 화면(M-13·M-15): Ghostty에서 `wmux ui` → 입력창에 한글 조합(ㅎ→하→한)이 편집 위치에 바로 보이는지, 여러 줄·줄 중간 편집·창 크기 변경, `!A 짧은 지시` 전송과 답변, 답변 복사(F-키 안내 참고) 뒤 다른 앱에 붙여 넣어 원문 그대로인지, 마우스 드래그·휠.
+5. 목록 레이어(M-34): `wmux keys install`(기본 `prefix + F12`) → 키로 팝업을 열어 검색·접기·선택·Enter로 이동·Esc 취소, 관제탑 두 개에서 탑별 초안 복원, 같은 window를 다른 화면이 볼 때의 보류 안내.
+6. 개발자 환경 호출 키(승인 필요): `~/.tmux.conf.local`을 백업한 뒤 ccmux를 `prefix + F12`로, wmux를 `prefix + C-p`로 옮긴다. 승인하면 에이전트가 백업·변경·되돌리는 방법을 함께 준비한다.
+7. 실제 tmux 설정(M-34): 평소의 `detach-on-destroy`·`destroy-unattached`·hook 그대로 목록 호출·이동·view 정리.
+8. Codex 대화 전환(M-18, DC-47): 참여한 Codex pane에서 `/new` 뒤 `wmux send` → 보내지 않고 대기열에 이유가 보이는지.
+9. 업데이트(M-21): 다음 판이 나오면 `brew upgrade wmux` → `brew services restart wmux` → 관제탑·별칭·기록이 그대로인지.
+
 ## 첫 대체 버전
 
 ### M-01. 메인 에이전트 선택과 자연어 지시

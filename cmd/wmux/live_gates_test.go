@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -119,6 +120,7 @@ func TestLiveCodexQueueWhileApprovalIsPending(t *testing.T) {
 	evidence["screen_while_waiting"], evidence["screen_after_add"] = screenWaiting, screenAfterAdd
 	os.Remove(filepath.Join(project, "wmux-gate.txt"))
 	data, _ := json.MarshalIndent(evidence, "", "  ")
+	data = homeless(data) // the repository is public: screens name the test folder under the home directory
 	t.Logf("%s", data)
 	if path := os.Getenv("WMUX_LIVE_EVIDENCE"); path != "" {
 		os.WriteFile(path, append(data, '\n'), 0o600)
@@ -172,6 +174,7 @@ func TestLiveClaudeStatusDuringAPermissionPrompt(t *testing.T) {
 	evidence["idle_after_deny"] = idle
 	os.Remove(filepath.Join(project, "wmux-gate-claude.txt"))
 	data, _ := json.MarshalIndent(evidence, "", "  ")
+	data = homeless(data) // the repository is public: screens name the test folder under the home directory
 	t.Logf("%s", data)
 	if path := os.Getenv("WMUX_LIVE_EVIDENCE"); path != "" {
 		os.WriteFile(path, append(data, '\n'), 0o600)
@@ -179,4 +182,13 @@ func TestLiveClaudeStatusDuringAPermissionPrompt(t *testing.T) {
 	if prompted && ready {
 		t.Fatal("wmux would write into a permission prompt")
 	}
+}
+
+// homeless replaces the home directory with ~ in evidence written from screens.
+func homeless(data []byte) []byte {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return data
+	}
+	return bytes.ReplaceAll(data, []byte(home), []byte("~"))
 }
