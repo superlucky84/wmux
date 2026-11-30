@@ -565,7 +565,11 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			f.err = "초대하지 못했습니다. " + msg.err.Error()
 			return t, nil
 		}
-		t.setNotice(msg.alias+" 세션을 초대했습니다.", false)
+		notice := msg.alias + " 세션을 초대했습니다."
+		if f.candidates[f.index].Provider == "antigravity" {
+			notice += " 그 대화에서 에이전트에게 wmux receive를 실행해 달라고 해 주세요."
+		}
+		t.setNotice(notice, false)
 		f.invitedID, f.invitedAlias = msg.sessionID, msg.alias
 		if msg.code != "" && f.candidates[f.index].Provider == "codex" {
 			f.pairingCode = msg.code

@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/superlucky84/wmux/internal/controller"
@@ -49,4 +50,32 @@ func (h *handler) agentCaller(ctx context.Context, env map[string]string) (strin
 		return "", controller.SessionRef{}, errNotAMember
 	}
 	return found[0].ControllerID, found[0].Ref, nil
+}
+
+// receive requires both the model tool's conversation ID and its ancestry under the invited pane's CLI.
+func (h *handler) receive(ctx context.Context, params json.RawMessage) (controller.Received, error) {
+	var p struct {
+		NativeEnv map[string]string     `json:"native_env"`
+		Target    controller.SessionRef `json:"target"`
+		Ack       string                `json:"ack"`
+	}
+	var empty controller.Received
+	if err := decode(params, &p); err != nil {
+		return empty, err
+	}
+	cid, err := antigravity.ConversationFromEnv(p.NativeEnv)
+	if err != nil {
+		return empty, codedError{code: "not_in_agent", err: errors.New("Antigravity 대화에서 에이전트에게 wmux receive를 실행해 달라고 해 주세요")}
+	}
+	tower, ref, err := h.agentCaller(ctx, nil) // ancestry only
+	if err != nil {
+		return empty, err
+	}
+	if p.Target != (controller.SessionRef{}) && p.Target != ref {
+		return empty, controller.ErrStaleMembership
+	}
+	if _, err := h.locate(ctx, tower, ref); err != nil {
+		return empty, err
+	}
+	return h.d.svc.Receive(ctx, tower, ref, cid, p.Ack)
 }

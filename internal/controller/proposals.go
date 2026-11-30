@@ -126,15 +126,13 @@ func resolvePlan(tx *sql.Tx, controllerID string, plan Plan, undeliverable func(
 				problems = append(problems, step+e.Error())
 				continue
 			}
-			if undeliverable != nil {
-				var provider string
-				if e := tx.QueryRow("SELECT provider FROM sessions WHERE session_id = ?", target.SessionID).Scan(&provider); e != nil {
-					return nil, "", nil, e
-				}
-				if reason := undeliverable(provider); reason != "" {
-					problems = append(problems, step+a.Target+"("+provider+")에는 관제탑에서 보낼 수 없습니다: "+reason)
-					continue
-				}
+			reason, e := deliveryProblem(tx, target, undeliverable)
+			if e != nil {
+				return nil, "", nil, e
+			}
+			if reason != "" {
+				problems = append(problems, step+reason)
+				continue
 			}
 			r = ResolvedAction{Type: "send", Target: target, TargetAlias: a.Target, Body: body, Condition: condition}
 			if condition != Immediate {

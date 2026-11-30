@@ -299,6 +299,8 @@ func (n eventNames) describe(e controller.Event) string {
 		line = fmt.Sprintf("%s 원래 대화로 다시 열림 (세대 %d)", who, b.Session.Epoch)
 	case "session.restarted":
 		line = fmt.Sprintf("%s 재시작 (세대 %d)", who, b.Session.Epoch)
+	case "session.receive_enabled":
+		line = who + " 대화에서 관제 지시 수신을 켰습니다"
 	case "session.pairing_issued":
 		line = who + " 대화 연결 코드 발급"
 	case "session.pairing_claimed":
@@ -357,6 +359,8 @@ func (n eventNames) describe(e controller.Event) string {
 		line = instruction() + " 지금 보내기 확인"
 	case "instruction.started":
 		line = instruction() + " 시작됨"
+	case "dispatch.receive_claimed":
+		line = instruction() + " 수신 확인 중"
 	case "dispatch.started":
 		line = instruction() + " 전송 중"
 	case "dispatch.settled", "dispatch.recovered":

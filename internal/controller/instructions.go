@@ -168,14 +168,13 @@ func (s *Service) registerTx(tx *sql.Tx, controllerID string, r InstructionReque
 		if (r.Origin == OriginAutonomous) != (r.ConversationID != "" && r.SenderSessionID != "") {
 			return fmt.Errorf("%w: only an agent's message carries a sender and a conversation, and it needs both", ErrPolicy)
 		}
-		if r.Origin != OriginAutonomous && s.Undeliverable != nil {
-			// An agent's message is still taken with `wmux inbox`; what the user sends would only wait forever.
-			var provider, alias string
-			if err := tx.QueryRow("SELECT provider, alias FROM sessions WHERE session_id = ?", r.Target.SessionID).Scan(&provider, &alias); err != nil {
+		if r.Origin != OriginAutonomous {
+			reason, err := deliveryProblem(tx, r.Target, s.Undeliverable)
+			if err != nil {
 				return err
 			}
-			if reason := s.Undeliverable(provider); reason != "" {
-				return fmt.Errorf("%w: %s (%s): %s", ErrUndeliverable, alias, provider, reason)
+			if reason != "" {
+				return fmt.Errorf("%w: %s", ErrUndeliverable, reason)
 			}
 		}
 		state, material := "registered", ""
