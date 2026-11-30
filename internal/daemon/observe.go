@@ -282,6 +282,7 @@ func (d *Daemon) observeClaude(ctx context.Context, a *claude.Adapter, m control
 		return err
 	}
 	if status, at, err := a.Status(session); err == nil {
+		source := fmt.Sprintf("claude-registry:%s:%d", status, at)
 		activity := controller.ActivityUnknown
 		switch status {
 		case "idle":
@@ -289,14 +290,14 @@ func (d *Daemon) observeClaude(ctx context.Context, a *claude.Adapter, m control
 		case "busy":
 			activity = controller.ActivityWorking
 		case "waiting":
-			if a.WaitingKind(session) == "waiting_input" {
-				activity = controller.ActivityWaitingInput
-			} else {
-				activity = controller.ActivityWaitingPermission
-			}
+			activity = controller.Activity(a.WaitingKind(session))
+			// A prompt read later in this pass can supersede this observation. Recheck the
+			// same wait after consuming it, even when the registry timestamp hasn't changed.
+			_, offset, _ := codex.ParseCursor(m.Cursor)
+			source += fmt.Sprintf(":%d:%s", offset, activity)
 		}
 		// The new source ID also refreshes sessions whose old observer recorded a dismissal as work.
-		if err := record(fmt.Sprintf("claude-registry:%s:%d", status, at), activity, "", false); err != nil {
+		if err := record(source, activity, "", false); err != nil {
 			return changed, err
 		}
 	}
