@@ -20,7 +20,7 @@ func (a *Adapter) Capabilities() map[providers.Capability]providers.Support {
 		providers.CapBind: {Level: providers.Limited, Version: "1.5.19", VerifiedOn: "2026-11-28",
 			Reason: "`!` commands run below the CLI with TMUX_PANE but no conversation ID: pane only"},
 		providers.CapObserve: {Level: providers.Unknown, Reason: "no verified record of the running TUI's conversation"},
-		providers.CapSubmit:  {Level: providers.Unknown, Reason: "no verified local delivery into a running TUI (Phase 0 and 1.5.19)"},
+		providers.CapSubmit:  {Level: providers.Unknown, Reason: "Antigravity 대화에서 에이전트에게 wmux receive를 실행해 달라고 하면 그 대화로 지시를 보낼 수 있습니다"},
 		providers.CapMainPlan: {Level: providers.Limited, Version: "1.5.19", VerifiedOn: "2026-11-28",
 			Reason: "--print --json-schema with strict tool permission: plan returned, 0 tool uses, but the tool list stays loaded (no way to turn tools off)"},
 		providers.CapInterrupt: {Level: providers.Unsupported, Reason: "no verified local control of a running TUI; interrupt it in the CLI"},

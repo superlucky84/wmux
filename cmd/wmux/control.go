@@ -326,6 +326,9 @@ func runJoin(args []string, out io.Writer) error {
 		return err
 	}
 	_, err = fmt.Fprintf(out, "참여했습니다: 세션 %s (가입 세대 %d)\n", result.SessionID, result.Epoch)
+	if result.Provider == "antigravity" && err == nil {
+		printAttachHint(out, result)
+	}
 	return err
 }
 
@@ -337,6 +340,14 @@ func tmuxSocketFromEnv() string {
 		}
 	}
 	return value
+}
+
+func printAttachHint(out io.Writer, result daemon.AttachResult) {
+	if result.Provider == "antigravity" {
+		fmt.Fprintln(out, "관제 지시를 받으려면 Antigravity 대화에서 에이전트에게 wmux receive를 실행해 달라고 해 주세요.")
+	} else if result.PairingCode != "" {
+		fmt.Fprintf(out, "대화 연결: 그 pane의 CLI 안에서 !wmux join --code %s 를 실행해 주세요 (15분 안에 한 번)\n", result.PairingCode)
+	}
 }
 
 func runSession(args []string, out io.Writer) error {
@@ -402,9 +413,7 @@ func runSession(args []string, out io.Writer) error {
 			return err
 		}
 		fmt.Fprintf(out, "새 세션을 실행했습니다: 세션 %s\n", result.SessionID)
-		if result.PairingCode != "" {
-			fmt.Fprintf(out, "대화 연결: 그 pane의 CLI 안에서 !wmux join --code %s 를 실행해 주세요 (15분 안에 한 번)\n", result.PairingCode)
-		}
+		printAttachHint(out, result)
 		return nil
 	case "resume", "restart":
 		placement := "window"
@@ -417,9 +426,7 @@ func runSession(args []string, out io.Writer) error {
 			return err
 		}
 		fmt.Fprintf(out, "원래 대화를 다시 열었습니다: 세션 %s (가입 세대 %d). 이전 세대의 미전달 지시는 보류됩니다.\n", result.SessionID, result.Epoch)
-		if result.PairingCode != "" {
-			fmt.Fprintf(out, "대화 연결: 그 pane의 CLI 안에서 !wmux join --code %s 를 실행해 주세요 (15분 안에 한 번)\n", result.PairingCode)
-		}
+		printAttachHint(out, result)
 		return nil
 	case "exclude":
 		// The request names the membership epoch shown now, so a stale view is refused.
@@ -462,9 +469,7 @@ func runSession(args []string, out io.Writer) error {
 			return err
 		}
 		fmt.Fprintf(out, "초대했습니다: 세션 %s (가입 세대 %d)\n", result.SessionID, result.Epoch)
-		if result.PairingCode != "" {
-			fmt.Fprintf(out, "대화 연결: 그 pane의 CLI 안에서 !wmux join --code %s 를 실행해 주세요 (15분 안에 한 번)\n", result.PairingCode)
-		}
+		printAttachHint(out, result)
 		return nil
 	}
 	return fmt.Errorf("알 수 없는 session 명령: %s", args[0])

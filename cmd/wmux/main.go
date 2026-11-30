@@ -69,6 +69,8 @@ func run(args []string, out io.Writer) error {
 		return runPeers(args[1:], out)
 	case "tell":
 		return runTell(args[1:], out)
+	case "receive":
+		return runReceive(args[1:], out)
 	case "inbox":
 		return runInbox(args[1:], out)
 	case "sharing":

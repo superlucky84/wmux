@@ -130,7 +130,7 @@ func (d *Dispatcher) candidates(ctx context.Context, waiting map[string]string) 
 	var list []candidate
 	err := d.svc.tx(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.Query(`SELECT m.session_id, m.epoch, s.provider, s.controller_id, coalesce(m.native_conversation_id, ''), c.automation_paused,
-coalesce(c.paused_at, ''), c.name, s.alias, c.sharing_enabled, ` + pairingPendingSQL + ` FROM memberships m JOIN sessions s ON s.session_id = m.session_id JOIN controllers c ON c.controller_id = s.controller_id
+coalesce(c.paused_at, ''), c.name, s.alias, c.sharing_enabled, m.receive_conversation_id IS NOT NULL, ` + pairingPendingSQL + ` FROM memberships m JOIN sessions s ON s.session_id = m.session_id JOIN controllers c ON c.controller_id = s.controller_id
 WHERE m.state = 'active' AND c.deleted_at IS NULL ORDER BY s.created_at, m.session_id`)
 		if err != nil {
 			return err
@@ -138,13 +138,13 @@ WHERE m.state = 'active' AND c.deleted_at IS NULL ORDER BY s.created_at, m.sessi
 		type target struct {
 			sessionID, provider, controllerID, nativeID, pausedAt, towerName, targetAlias string
 			epoch, paused, sharing                                                        int
-			pairingPending                                                                bool
+			receives, pairingPending                                                      bool
 		}
 		var targets []target
 		for rows.Next() {
 			var t target
 			if err := rows.Scan(&t.sessionID, &t.epoch, &t.provider, &t.controllerID, &t.nativeID, &t.paused, &t.pausedAt,
-				&t.towerName, &t.targetAlias, &t.sharing, &t.pairingPending); err != nil {
+				&t.towerName, &t.targetAlias, &t.sharing, &t.receives, &t.pairingPending); err != nil {
 				rows.Close()
 				return err
 			}
@@ -158,6 +158,10 @@ WHERE m.state = 'active' AND c.deleted_at IS NULL ORDER BY s.created_at, m.sessi
 				return err
 			}
 			if !found {
+				continue
+			}
+			if t.receives {
+				waiting[first.instructionID] = "Antigravity 대화에서 wmux receive 수신 대기"
 				continue
 			}
 			level, ok := d.submitLevel(t.provider)

@@ -193,11 +193,7 @@ func (h *handler) finishLaunch(ctx context.Context, l controller.Launch, socket 
 	if err := h.d.svc.UpdateLaunch(ctx, l); err != nil {
 		return AttachResult{}, err
 	}
-	result := AttachResult{SessionRef: ref}
-	if bound.binding.NativeConversationID == "" {
-		result.PairingCode, err = h.d.svc.IssuePairing(ctx, l.ControllerID, ref)
-	}
-	return result, err
+	return h.attachResult(ctx, l.ControllerID, ref, bound)
 }
 
 // recoverLaunches finishes launches interrupted by a stop: the pane is found by its launch option. A launch whose

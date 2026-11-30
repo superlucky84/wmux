@@ -38,6 +38,7 @@ type sessionParams struct {
 // `wmux join --code CODE` inside that pane's CLI. Pending means a claim waits for confirmation from the record.
 type AttachResult struct {
 	controller.SessionRef
+	Provider    string `json:"provider,omitempty"`
 	PairingCode string `json:"pairing_code,omitempty"`
 	Pending     bool   `json:"pending,omitempty"`
 }
@@ -238,48 +239,51 @@ func (h *handler) discoverAgents(ctx context.Context, socket string) ([]Candidat
 }
 
 // attach invites the pane, or rejoins an excluded session, after checking that no live membership owns the pane.
-func (h *handler) attach(ctx context.Context, p sessionParams, joining bool) (controller.SessionRef, error) {
+func (h *handler) attach(ctx context.Context, p sessionParams, joining bool) (AttachResult, error) {
+	if joining && p.Code != "" {
+		return h.claim(ctx, p)
+	}
 	socket, err := h.towerSocket(ctx, p.ControllerID, p.TmuxSocket)
 	if err != nil {
-		return controller.SessionRef{}, err
+		return AttachResult{}, err
 	}
 	if joining && p.PaneID == "" {
 		// A CLI may drop TMUX_PANE from its commands (seen around Antigravity 1.5.16): find the pane whose agent the caller runs below.
 		if p.PaneID, err = paneOfCaller(ctx, socket); err != nil {
-			return controller.SessionRef{}, err
+			return AttachResult{}, err
 		}
 	}
 	bound, err := bindPane(ctx, socket, p.PaneID)
 	if err != nil {
-		return controller.SessionRef{}, err
+		return AttachResult{}, err
 	}
 	if p.ExpectedBinding != nil && *p.ExpectedBinding != bound.binding {
-		return controller.SessionRef{}, codedError{code: "binding_changed", err: controller.ErrBindingChanged}
+		return AttachResult{}, codedError{code: "binding_changed", err: controller.ErrBindingChanged}
 	}
 	if joining {
 		peer, ok := transport.PeerFrom(ctx)
 		if !ok || !bound.table.IsDescendant(peer.PID, bound.agent.Process) {
-			return controller.SessionRef{}, errNotInsideAgent
+			return AttachResult{}, errNotInsideAgent
 		}
 	}
 	if err := h.requireLogin(ctx, string(bound.agent.Provider)); err != nil {
-		return controller.SessionRef{}, err
+		return AttachResult{}, err
 	}
 	native, err := h.nativeID(ctx, bound, p.NativeEnv, joining)
 	if err != nil {
-		return controller.SessionRef{}, err
+		return AttachResult{}, err
 	}
 	bound.binding.NativeConversationID = native
 	owner, existing, found, err := h.d.svc.ActiveByPane(ctx, bound.binding.TmuxServer, bound.pane.ID)
 	if err != nil {
-		return controller.SessionRef{}, err
+		return AttachResult{}, err
 	}
 	if found {
 		recorded, err := h.d.svc.RecordedBinding(ctx, existing)
 		if err == nil && owner == p.ControllerID && recorded == bound.binding && h.aliasOf(ctx, owner, existing.SessionID) == p.Alias {
-			return existing, nil // the same request again
+			return h.attachResult(ctx, p.ControllerID, existing, bound)
 		}
-		return controller.SessionRef{}, codedError{code: "pane_taken",
+		return AttachResult{}, codedError{code: "pane_taken",
 			err: fmt.Errorf("pane %s is bound to session %s; exclude it first", bound.pane.ID, existing.SessionID)}
 	}
 	var ref controller.SessionRef
@@ -289,31 +293,22 @@ func (h *handler) attach(ctx context.Context, p sessionParams, joining bool) (co
 		ref, err = h.d.svc.Invite(ctx, p.ControllerID, p.Alias, string(bound.agent.Provider), bound.binding)
 	}
 	if err != nil {
-		return controller.SessionRef{}, err
-	}
-	return ref, h.d.svc.SetProjectRoot(ctx, ref.SessionID, bound.pane.CWD)
-}
-
-// attachWithPairing invites or joins and, when the conversation is still unknown, issues a pairing code.
-func (h *handler) attachWithPairing(ctx context.Context, p sessionParams, joining bool) (AttachResult, error) {
-	if joining && p.Code != "" {
-		return h.claim(ctx, p)
-	}
-	ref, err := h.attach(ctx, p, joining)
-	if err != nil {
 		return AttachResult{}, err
 	}
-	result := AttachResult{SessionRef: ref}
-	binding, err := h.d.svc.RecordedBinding(ctx, ref)
-	if err != nil {
-		return result, err
+	if err := h.d.svc.SetProjectRoot(ctx, ref.SessionID, bound.pane.CWD); err != nil {
+		return AttachResult{}, err
 	}
-	if binding.NativeConversationID == "" {
-		if result.PairingCode, err = h.d.svc.IssuePairing(ctx, p.ControllerID, ref); err != nil {
-			return result, err
-		}
+	return h.attachResult(ctx, p.ControllerID, ref, bound)
+}
+
+// Antigravity pairs from a model tool with wmux receive. Its interactive shell has no conversation ID.
+func (h *handler) attachResult(ctx context.Context, tower string, ref controller.SessionRef, pane boundPane) (AttachResult, error) {
+	result := AttachResult{SessionRef: ref, Provider: string(pane.agent.Provider)}
+	var err error
+	if pane.binding.NativeConversationID == "" && pane.agent.Provider != tmux.Antigravity {
+		result.PairingCode, err = h.d.svc.IssuePairing(ctx, tower, ref)
 	}
-	return result, nil
+	return result, err
 }
 
 // claim records the conversation a command in the CLI names for a pairing code. The observer confirms it.

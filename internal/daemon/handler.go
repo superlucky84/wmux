@@ -224,6 +224,8 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 			return nil, err
 		}
 		return struct{}{}, svc.SetAutomationPaused(ctx, p.ControllerID, method == "automation.pause", p.Reason)
+	case "agent.receive":
+		return h.receive(ctx, params)
 	case "agent.peers", "agent.tell", "agent.inbox":
 		var p struct {
 			To        string            `json:"to"`
@@ -325,9 +327,9 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		case "session.candidates":
 			return h.candidates(ctx, p)
 		case "session.invite":
-			return h.attachWithPairing(ctx, p, false)
+			return h.attach(ctx, p, false)
 		default:
-			return h.attachWithPairing(ctx, p, true)
+			return h.attach(ctx, p, true)
 		}
 	case "session.launch":
 		var p launchParams

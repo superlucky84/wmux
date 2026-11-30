@@ -17,6 +17,7 @@ const sharingHelp = `  sharing on|off|reset|limit N --tower ID
                        에이전트끼리의 공유(기본 끔), 멈춘 자율 대화 다시 열기, 왕복 한도(기본 5, 0은 없음)
   automation pause|resume --tower ID
                        자동 전달 일시정지·재개 (지금 보내는 직접 지시는 일시정지 중에도 나감)
+  receive [--wait 5m]  Antigravity 대화에서 관제 지시 한 건을 기다려 수신
 에이전트가 자기 셸에서 쓰는 명령 (공유 켬·일시정지 아님일 때):
   peers                같은 관제탑의 다른 세션과 상태
   tell 별칭 내용       다른 세션에 메시지 (왕복 한도 안에서)
