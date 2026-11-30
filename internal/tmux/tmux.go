@@ -41,7 +41,8 @@ func (c Client) run(ctx context.Context, args ...string) (string, error) {
 	if c.Socket == "" || !filepath.IsAbs(c.Socket) {
 		return "", fmt.Errorf("tmux server socket must be an absolute path: %q", c.Socket)
 	}
-	cmd := exec.CommandContext(ctx, "tmux", append([]string{"-S", c.Socket}, args...)...)
+	// Without a UTF-8 locale, tmux 3.5a escapes the tabs that delimit metadata fields.
+	cmd := exec.CommandContext(ctx, "tmux", append([]string{"-u", "-S", c.Socket}, args...)...)
 	for _, v := range os.Environ() {
 		if !strings.HasPrefix(v, "TMUX=") && !strings.HasPrefix(v, "TMUX_PANE=") {
 			cmd.Env = append(cmd.Env, v)
@@ -115,28 +116,31 @@ func SameSocket(a, b string) bool {
 
 // Pane is the minimum metadata wmux reads about a pane. It carries no screen contents.
 type Pane struct {
-	ID        string `json:"pane_id"`
-	SessionID string `json:"session_id"`
-	WindowID  string `json:"window_id"`
-	PID       int    `json:"pane_pid"`
-	Started   string `json:"pane_started"`
-	CWD       string `json:"cwd"`
-	Command   string `json:"command"`
-	Dead      bool   `json:"dead"`
+	ID          string `json:"pane_id"`
+	SessionID   string `json:"session_id"`
+	SessionName string `json:"session_name,omitempty"`
+	WindowID    string `json:"window_id"`
+	WindowName  string `json:"window_name,omitempty"`
+	PID         int    `json:"pane_pid"`
+	Started     string `json:"pane_started"`
+	CWD         string `json:"cwd"`
+	Command     string `json:"command"`
+	Dead        bool   `json:"dead"`
 }
 
-const paneFormat = "#{pane_id}\t#{session_id}\t#{window_id}\t#{pane_pid}\t#{pane_dead}\t#{pane_current_command}\t#{pane_current_path}"
+const paneFormat = "#{pane_id}\t#{session_id}\t#{window_id}\t#{pane_pid}\t#{pane_dead}\t#{pane_current_command}\t#{session_name}\t#{window_name}\t#{pane_current_path}"
 
 func parsePane(line string) (Pane, error) {
-	fields := strings.SplitN(line, "\t", 7)
-	if len(fields) != 7 || !strings.HasPrefix(fields[0], "%") {
+	fields := strings.SplitN(line, "\t", 9)
+	if len(fields) != 9 || !strings.HasPrefix(fields[0], "%") {
 		return Pane{}, fmt.Errorf("unexpected pane line %q", line)
 	}
 	pid, err := strconv.Atoi(fields[3])
 	if err != nil {
 		return Pane{}, fmt.Errorf("unexpected pane pid %q", fields[3])
 	}
-	return Pane{ID: fields[0], SessionID: fields[1], WindowID: fields[2], PID: pid, Dead: fields[4] == "1", Command: fields[5], CWD: fields[6]}, nil
+	return Pane{ID: fields[0], SessionID: fields[1], WindowID: fields[2], PID: pid, Dead: fields[4] == "1",
+		Command: fields[5], SessionName: fields[6], WindowName: fields[7], CWD: fields[8]}, nil
 }
 
 // Panes lists every pane of the server with start times from the process table.

@@ -79,10 +79,44 @@ func ptext(p *Picker, text string) {
 	}
 }
 
+func TestPickerCreatesAndSelectsATowerInItsTmuxServer(t *testing.T) {
+	p, f, _, _ := newTestPicker(t)
+	p.cfg.Socket = "/tmp/popup.sock"
+	f.snap.Towers = nil
+	runPicker(p, p.Init()())
+	if screen := ansi.Strip(p.Render()); !strings.Contains(screen, "n 새 관제탑") {
+		t.Fatalf("missing creation shortcut in the empty list:\n%s", screen)
+	}
+	ptext(p, "n")
+	pkey(p, tea.KeyEnter)
+	if len(f.called("tower.create")) != 0 {
+		t.Fatal("created a tower with an empty name")
+	}
+	runPicker(p, tea.PasteMsg{Content: "취소할 이름"})
+	pkey(p, tea.KeyEscape)
+	if p.done || p.create != nil || len(f.called("tower.create")) != 0 {
+		t.Fatal("cancelling creation closed the popup or created a tower")
+	}
+	ptext(p, "n")
+	runPicker(p, tea.PasteMsg{Content: "  새 프로젝트  "})
+	_, submit := p.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if _, duplicate := p.Update(tea.KeyPressMsg{Code: tea.KeyEnter}); duplicate != nil {
+		t.Fatal("a second Enter started another creation")
+	}
+	runPicker(p, submit())
+	calls := f.called("tower.create")
+	if len(calls) != 1 || calls[0].params["name"] != "새 프로젝트" || calls[0].params["tmux_server"] != p.cfg.Socket {
+		t.Fatalf("create requests %+v", calls)
+	}
+	if screen := ansi.Strip(p.Render()); p.cursor != "tower:new" || p.done || !strings.Contains(screen, "› ▾ 새 프로젝트") {
+		t.Fatalf("new tower was not selected:\n%s", screen)
+	}
+}
+
 func TestPickerListsTowersThenSessionsAndSearchesWithSlash(t *testing.T) {
 	p, _, _, _ := newTestPicker(t)
 	screen := ansi.Strip(p.Render())
-	for _, want := range []string{"▾ 로그인 기능", "메인 없음", "2 세션 · 주의 1", "A  Claude  대기", "B  Codex  권한 대기", "▾ 기술 조사"} {
+	for _, want := range []string{"▾ 로그인 기능", "메인 없음", "2 세션 · 주의 1", "A  Claude  준비", "B  Codex  권한 대기", "▾ 기술 조사"} {
 		if !strings.Contains(screen, want) {
 			t.Fatalf("list lacks %q:\n%s", want, screen)
 		}
@@ -199,5 +233,178 @@ func TestAttentionListShowsOnlySessionsWaitingForTheUser(t *testing.T) {
 	ptext(p, "a")
 	if !strings.Contains(ansi.Strip(p.Render()), "A  Claude") {
 		t.Fatal("attention filter did not turn off")
+	}
+}
+
+func TestPickerDirectJumpAutoHoldAndTowerShortcut(t *testing.T) {
+	home := t.TempDir()
+	os.Chmod(home, 0o700)
+	snap := towerSnapshot(1)
+	snap.Towers[0].Sessions[0].ProjectRoot = "/Users/dev/my-api"
+	f := &fakeBackend{snap: snap, replies: map[string][]controller.ReplyRecord{}, fail: map[string]error{}}
+	m := &fakeMover{}
+	route := filepath.Join(home, "routes", "route-42.conf")
+	cfg := PickerConfig{Home: home, CallerName: "/dev/ttys9", CallerPID: 42, RoutePath: route}
+
+	// Direct jump with no hold writes route directly (no popup needed).
+	plan, hold, err := PlanDirectJump(context.Background(), f, m, cfg, "session:sb")
+	if err != nil || hold != nil || plan.Kind != "single_window" {
+		t.Fatalf("direct jump: plan=%+v hold=%+v err=%v", plan, hold, err)
+	}
+	if data, err := os.ReadFile(route); err != nil || !strings.Contains(string(data), "select-pane") {
+		t.Fatalf("direct jump route %q %v", data, err)
+	}
+
+	// Direct jump that hits a hold returns the hold without writing a route; AutoJump opens straight to the hold screen.
+	os.Remove(route)
+	m.results = []error{&tmux.Hold{Code: "shared_pane", Message: "다른 화면이 봄", Client: "/dev/ttys3"}}
+	_, hold, err = PlanDirectJump(context.Background(), f, m, cfg, "session:sb")
+	if err != nil || hold == nil || hold.Code != "shared_pane" {
+		t.Fatalf("direct jump hold: %+v %v", hold, err)
+	}
+	if _, err := os.Stat(route); err == nil {
+		t.Fatal("held direct jump wrote a route")
+	}
+	m.results = []error{&tmux.Hold{Code: "shared_pane", Message: "다른 화면이 봄", Client: "/dev/ttys3"}}
+	cfg.AutoJump = "session:sb"
+	p := NewPicker(f, m, cfg, 100, 30)
+	runPicker(p, p.Init()())
+	if screen := ansi.Strip(p.Render()); p.hold == nil || !strings.Contains(screen, "이동하지 않았습니다") || !strings.Contains(screen, "[1 미리보기]") {
+		t.Fatalf("AutoJump did not open directly onto hold screen:\n%s", screen)
+	}
+
+	// Pressing 't' on a session row jumps straight to that session's tower, and project folder names are shown.
+	cfg.AutoJump = ""
+	m.results = nil
+	p2 := NewPicker(f, m, cfg, 100, 30)
+	runPicker(p2, p2.Init()())
+	if screen := ansi.Strip(p2.Render()); !strings.Contains(screen, "my-api") {
+		t.Fatalf("project folder name missing from picker:\n%s", screen)
+	}
+	pkey(p2, tea.KeyDown) // A
+	ptext(p2, "t")
+	if !p2.done || p2.Result != "moved:single_window" {
+		t.Fatalf("tower shortcut 't' did not move to tower: done=%v result=%q", p2.done, p2.Result)
+	}
+}
+
+func TestPickerCreatesTowerWithMainAgentAndModel(t *testing.T) {
+	p, f, _, _ := newTestPicker(t)
+	p.cfg.Socket = "/tmp/popup.sock"
+
+	// Open create form using Korean 'ㅜ' (physical 'n').
+	ptext(p, "ㅜ")
+	if p.create == nil {
+		t.Fatal("Korean 'ㅜ' did not open tower create form")
+	}
+	runPicker(p, tea.PasteMsg{Content: "에이전트 탑"})
+	pkey(p, tea.KeyTab) // focus -> main provider
+	ptext(p, "ㅣ")      // Korean 'l' -> right -> Claude
+	if p.create.selectedProvider() != "claude" {
+		t.Fatalf("selected provider: %q", p.create.selectedProvider())
+	}
+	if screen := ansi.Strip(p.Render()); !strings.Contains(screen, "[Claude]") || !strings.Contains(screen, "sonnet") || !strings.Contains(screen, "로그인됨") {
+		t.Fatalf("create form missing provider/model state:\n%s", screen)
+	}
+	pkey(p, tea.KeyTab) // focus -> model
+	pkey(p, tea.KeyRight)
+	if p.create.selectedModel() != "sonnet" {
+		t.Fatalf("selected model: %q", p.create.selectedModel())
+	}
+	pkey(p, tea.KeyEnter)
+	calls := f.called("tower.create")
+	if len(calls) != 1 || calls[0].params["name"] != "에이전트 탑" || calls[0].params["main_provider"] != "claude" || calls[0].params["main_model"] != "sonnet" {
+		t.Fatalf("tower.create params: %+v", calls)
+	}
+	if screen := ansi.Strip(p.Render()); p.cursor != "tower:new" || !strings.Contains(screen, "메인 Claude / sonnet") {
+		t.Fatalf("created tower with main not shown:\n%s", screen)
+	}
+}
+
+func TestPickerKoreanShortcutsAndLastTowerRestore(t *testing.T) {
+	p, f, m, _ := newTestPicker(t)
+	// Navigate down to c2 ("기술 조사") using Korean 'ㅓ' (j): c1 -> A -> B -> c2.
+	ptext(p, "ㅓㅓㅓ")
+	if p.cursor != "tower:c2" {
+		t.Fatalf("Korean j navigation cursor=%q", p.cursor)
+	}
+	// Fold and unfold c2 with Korean 'ㅗ' (h) and 'ㅣ' (l).
+	ptext(p, "ㅗ")
+	if !p.collapsed["c2"] {
+		t.Fatal("Korean h did not fold c2")
+	}
+	ptext(p, "ㅣ")
+	if p.collapsed["c2"] {
+		t.Fatal("Korean l did not unfold c2")
+	}
+	// Enter c2 -> records last-tower.json (0600).
+	pkey(p, tea.KeyEnter)
+	if !p.done || LoadLastTower(p.cfg.Home) != "c2" {
+		t.Fatalf("last tower not saved: done=%v last=%q", p.done, LoadLastTower(p.cfg.Home))
+	}
+	if info, err := os.Stat(lastTowerPath(p.cfg.Home)); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("last-tower.json perms: %v %v", info, err)
+	}
+
+	// Reopening the picker outside any tower/session restores cursor to last entered tower c2 with "(최근)".
+	reopened := NewPicker(f, m, p.cfg, 100, 30)
+	runPicker(reopened, reopened.Init()())
+	if reopened.cursor != "tower:c2" {
+		t.Fatalf("reopened picker did not select last tower c2: cursor=%q", reopened.cursor)
+	}
+	if screen := ansi.Strip(reopened.Render()); !strings.Contains(screen, "› ▾ 기술 조사") || !strings.Contains(screen, "(최근)") {
+		t.Fatalf("reopened picker missing last tower highlight:\n%s", screen)
+	}
+	// Korean 'ㅅ' (t) jumps straight to that tower.
+	ptext(reopened, "ㅅ")
+	if !reopened.done || reopened.Result != "moved:single_window" {
+		t.Fatalf("Korean 'ㅅ' (t) did not jump to tower: done=%v result=%q", reopened.done, reopened.Result)
+	}
+}
+
+func TestPickerDeletesTowerAndExcludedSession(t *testing.T) {
+	p, f, _, _ := newTestPicker(t)
+	// Mark session A as excluded (Epoch=0), keep B active (Epoch=1).
+	p.snap.Towers[0].Sessions[0].Epoch = 0
+	SaveLastTower(p.cfg.Home, "c2")
+
+	// Pressing 'd' on active session B refuses with guidance (must exclude first).
+	pkey(p, tea.KeyDown) // A (excluded)
+	pkey(p, tea.KeyDown) // B (active)
+	ptext(p, "d")
+	if p.deleting != nil || !strings.Contains(p.notice, "먼저 제외") {
+		t.Fatalf("active session should not open delete confirm: deleting=%+v notice=%q", p.deleting, p.notice)
+	}
+
+	// Pressing 'd' on excluded session A opens confirm and Enter calls session.remove.
+	pkey(p, tea.KeyUp) // A (excluded)
+	ptext(p, "ㅇ")      // Korean 'd'
+	if p.deleting == nil || p.deleting.sessionID != "sa" {
+		t.Fatalf("excluded session confirm not opened: %+v", p.deleting)
+	}
+	pkey(p, tea.KeyEnter)
+	if calls := f.called("session.remove"); len(calls) != 1 || calls[0].params["session_id"] != "sa" {
+		t.Fatalf("session.remove calls: %+v", calls)
+	}
+	if strings.Contains(ansi.Strip(p.Render()), "A  Claude") {
+		t.Fatal("removed session still rendered in picker")
+	}
+
+	// Move to tower c2 header and press 'd' + Enter -> deletes tower and clears last-tower.json.
+	pkey(p, tea.KeyDown) // B
+	pkey(p, tea.KeyDown) // c2
+	ptext(p, "d")
+	if p.deleting == nil || p.deleting.towerID != "c2" || p.deleting.sessionID != "" {
+		t.Fatalf("tower delete confirm not opened: %+v", p.deleting)
+	}
+	pkey(p, tea.KeyEnter)
+	if calls := f.called("tower.delete"); len(calls) != 1 || calls[0].params["controller_id"] != "c2" {
+		t.Fatalf("tower.delete calls: %+v", calls)
+	}
+	if LoadLastTower(p.cfg.Home) != "" {
+		t.Fatalf("last-tower.json not cleared after deleting c2: %q", LoadLastTower(p.cfg.Home))
+	}
+	if strings.Contains(ansi.Strip(p.Render()), "기술 조사") {
+		t.Fatal("deleted tower still rendered in picker")
 	}
 }

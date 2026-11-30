@@ -150,7 +150,15 @@ VALUES (?, ?, ?, ?, ?, ?)`, out.ConversationID, controllerID, low, high, now, no
 			out.Stopped = out.Remaining == 0
 		}
 		sender := aliasOfTx(tx, from.SessionID)
-		delivered := "[wmux · " + sender + "가 보낸 메시지]\n" + body + "\n\n답하려면: wmux tell " + sender + " \"내용\" · 받은 메시지 보기: wmux inbox"
+		var towerName string
+		tx.QueryRow("SELECT name FROM controllers WHERE controller_id = ?", controllerID).Scan(&towerName)
+		header := "[wmux · 세션 " + sender + " → " + toAlias + "]"
+		if towerName != "" {
+			header = "[wmux 관제탑 \"" + towerName + "\" · 세션 " + sender + " → " + toAlias + "]"
+		}
+		delivered := header + "\n" + body +
+			"\n\n※ 답장 방법: 셸에서 `wmux tell " + sender + " \"내용\"` 실행 (동료: `wmux peers`, 수신함: `wmux inbox`)." +
+			"\n※ CLI 내장 피어 도구(SendMessage 등)가 아니라 wmux 관제탑 메시지입니다."
 		id, err := s.registerTx(tx, controllerID, InstructionRequest{Origin: OriginAutonomous, Target: to, Condition: Immediate, Body: delivered,
 			SenderSessionID: from.SessionID, ConversationID: out.ConversationID})
 		if err != nil {

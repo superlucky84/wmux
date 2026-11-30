@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -38,6 +39,9 @@ type PickerConfig struct {
 	Socket     string // the popup's tmux server
 	// Select is a session to select first (left by GoTo for this client; DC-48 "copy and go").
 	Select string
+	// AutoJump is a row ID ("session:<id>" or "tower:<id>") to immediately attempt moving to on load
+	// (used when a direct 1-step jump hit a safety hold and opened the popup to show the confirmation).
+	AutoJump string
 }
 
 // StoredView is a caller's view as kept in tmux-views.json, with the server it lives on.
@@ -85,6 +89,8 @@ type Picker struct {
 	loaded        bool
 	panes         map[string]string // session_id -> "server|pane"
 	server        string            // key of this popup's tmux server
+	currentRow    string            // row id of the calling pane, if any
+	lastTower     string            // tower_id last entered by the user (restored on reopen)
 	cursor        string            // row id
 	query         string
 	searching     bool
@@ -94,14 +100,33 @@ type Picker struct {
 	holdFor       pickerRow
 	preview       []string
 	notice        string
+	create        *towerCreateForm
+	deleting      *pickerDeleteState
 	done          bool
 	Result        string // what happened, for the caller of the program
+}
+
+type pickerDeleteState struct {
+	towerID     string
+	sessionID   string // empty when deleting a tower
+	name        string
+	activeCount int
+	busy        bool
+	err         string
+}
+
+type pickerDeletedMsg struct {
+	towerID   string
+	sessionID string
+	err       error
 }
 
 type pickerRow struct {
 	id, towerID, sessionID string
 	label                  string
 	header, foreign        bool
+	session                *controller.SessionSummary
+	attention              int
 }
 
 type pickerLoadedMsg struct {
@@ -117,9 +142,96 @@ type planMsg struct {
 	err  error
 }
 
-// NewPicker builds the list layer. Folds are read from the state folder.
+var mainProviderOptions = []struct {
+	id, label string
+}{
+	{"", "없음"},
+	{"claude", "Claude"},
+	{"codex", "Codex"},
+	{"antigravity", "Antigravity"},
+}
+
+type modelChoice struct {
+	ID    string `json:"id"`
+	Label string `json:"label,omitempty"`
+}
+
+type modelListResult struct {
+	Provider string        `json:"provider"`
+	Listed   bool          `json:"listed"`
+	Models   []modelChoice `json:"models"`
+	Login    string        `json:"login"`
+	Detail   string        `json:"detail,omitempty"`
+}
+
+type towerCreateModelsMsg struct {
+	form     *towerCreateForm
+	provider string
+	list     modelListResult
+	err      error
+}
+
+type towerCreateForm struct {
+	name        textinput.Model
+	focus       int // 0: name, 1: main provider, 2: main model
+	providerIdx int // index into mainProviderOptions
+	modelIdx    int // 0: CLI 기본값, 1..: models[provider].Models
+	models      map[string]modelListResult
+	modelErr    map[string]string
+	loadingProv map[string]bool
+	busy        bool
+	err         string
+}
+
+func newTowerCreateForm(width int) *towerCreateForm {
+	return &towerCreateForm{
+		name:        promptInput(max(1, width-14), "이름  ", "예: 프로젝트 이름"),
+		models:      map[string]modelListResult{},
+		modelErr:    map[string]string{},
+		loadingProv: map[string]bool{},
+	}
+}
+
+func (f *towerCreateForm) selectedProvider() string {
+	if f.providerIdx < 0 || f.providerIdx >= len(mainProviderOptions) {
+		return ""
+	}
+	return mainProviderOptions[f.providerIdx].id
+}
+
+func (f *towerCreateForm) modelChoices() []string {
+	prov := f.selectedProvider()
+	if prov == "" {
+		return nil
+	}
+	choices := []string{""} // "" = CLI 기본값
+	if list, ok := f.models[prov]; ok {
+		for _, m := range list.Models {
+			if m.ID != "" {
+				choices = append(choices, m.ID)
+			}
+		}
+	}
+	return choices
+}
+
+func (f *towerCreateForm) selectedModel() string {
+	choices := f.modelChoices()
+	if len(choices) == 0 || f.modelIdx < 0 || f.modelIdx >= len(choices) {
+		return ""
+	}
+	return choices[f.modelIdx]
+}
+
+type towerCreatedMsg struct {
+	tower controller.Controller
+	err   error
+}
+
+// NewPicker builds the list layer. Folds and the last entered tower are read from the state folder.
 func NewPicker(b Backend, m Mover, cfg PickerConfig, width, height int) *Picker {
-	p := &Picker{backend: b, mover: m, cfg: cfg, width: width, height: height, collapsed: map[string]bool{}}
+	p := &Picker{backend: b, mover: m, cfg: cfg, width: width, height: height,
+		collapsed: map[string]bool{}, lastTower: LoadLastTower(cfg.Home)}
 	store.ReadPrivateJSON(p.foldPath(), &p.collapsed)
 	return p
 }
@@ -174,14 +286,16 @@ func (p *Picker) rows() []pickerRow {
 		var children []pickerRow
 		attention := 0
 		for _, s := range t.Sessions {
-			state := activityLabel(s.Activity)
-			if s.Epoch == 0 {
-				state = "제외됨"
-			}
+			sess := s
+			state := sessionActivityLabel(s)
 			if needsAttention(s.Activity) || s.Attention > 0 {
 				attention++
 			}
-			label := fmt.Sprintf("    %s  %s  %s", s.Alias, providerLabel(s.Provider), state)
+			icon, _ := activityStyle(s)
+			label := fmt.Sprintf("    %s %s  %s  %s", icon, s.Alias, providerLabel(s.Provider), state)
+			if proj := shortProject(s.ProjectRoot); proj != "" {
+				label += "  " + proj
+			}
 			if s.Attention > 0 {
 				label += fmt.Sprintf("  주의 %d", s.Attention)
 			}
@@ -190,7 +304,8 @@ func (p *Picker) rows() []pickerRow {
 				continue
 			}
 			if groupMatch || strings.Contains(strings.ToLower(label), query) {
-				children = append(children, pickerRow{id: "session:" + s.SessionID, towerID: t.ID, sessionID: s.SessionID, label: label})
+				children = append(children, pickerRow{id: "session:" + s.SessionID, towerID: t.ID, sessionID: s.SessionID,
+					label: label, session: &sess, attention: s.Attention})
 			}
 		}
 		if (!groupMatch || p.attentionOnly) && len(children) == 0 {
@@ -206,7 +321,7 @@ func (p *Picker) rows() []pickerRow {
 		if foreign {
 			label += "  (다른 tmux 서버)"
 		}
-		rows = append(rows, pickerRow{id: "tower:" + t.ID, towerID: t.ID, label: label, header: true, foreign: foreign})
+		rows = append(rows, pickerRow{id: "tower:" + t.ID, towerID: t.ID, label: label, header: true, foreign: foreign, attention: attention})
 		if !folded {
 			for i := range children {
 				children[i].foreign = foreign
@@ -215,6 +330,92 @@ func (p *Picker) rows() []pickerRow {
 		}
 	}
 	return rows
+}
+
+// allRows ignores folds so a direct jump can find a session even inside a collapsed tower.
+func (p *Picker) allRows() []pickerRow {
+	saved := p.collapsed
+	p.collapsed = map[string]bool{}
+	rows := p.rows()
+	p.collapsed = saved
+	return rows
+}
+
+// PlanDirectJump plans a 1-step guarded move for targetID ("session:<id>" or "tower:<id>") without opening a
+// popup. When no hold is needed it updates tmux-views.json and writes cfg.RoutePath directly so the caller's
+// tmux key binding can source it immediately (DESIGN 11.4, DC-50).
+func PlanDirectJump(ctx context.Context, b Backend, m Mover, cfg PickerConfig, targetID string) (tmux.Plan, *tmux.Hold, error) {
+	if targetID != "" && !strings.HasPrefix(targetID, "session:") && !strings.HasPrefix(targetID, "tower:") {
+		targetID = "session:" + targetID
+	}
+	p := NewPicker(b, m, cfg, 100, 30)
+	if err := call(b, 10*time.Second, "snapshot", struct{}{}, &p.snap); err != nil {
+		return tmux.Plan{}, nil, err
+	}
+	call(b, 10*time.Second, "sessions.panes", struct{}{}, &p.panes)
+	if server, err := m.Server(ctx); err == nil {
+		p.server = server.Key()
+	}
+	var row pickerRow
+	found := false
+	for _, r := range p.allRows() {
+		if r.id == targetID {
+			row, found = r, true
+			break
+		}
+	}
+	if !found {
+		return tmux.Plan{}, &tmux.Hold{Code: "not_found", Message: "이동할 대상을 찾지 못했습니다."}, nil
+	}
+	if row.foreign {
+		return tmux.Plan{}, &tmux.Hold{Code: "other_server", Message: "이 관제탑은 다른 tmux 서버에 있어 이 화면에서 옮길 수 없습니다."}, nil
+	}
+	target, err := p.targetOf(ctx, row)
+	var hold *tmux.Hold
+	if errors.As(err, &hold) {
+		return tmux.Plan{}, hold, nil
+	}
+	if err != nil {
+		return tmux.Plan{}, nil, err
+	}
+	var allow tmux.Allow
+	store.ReadPrivateJSON(p.allowPath(), &allow)
+	views := map[string]StoredView{}
+	store.ReadPrivateJSON(p.viewPath(), &views)
+	req := tmux.MoveRequest{CallerName: cfg.CallerName, CallerPID: cfg.CallerPID, Target: target, Allow: allow,
+		ViewFor: func(original string) *tmux.View {
+			if v, ok := views[p.viewKey(original)]; ok {
+				return &v.View
+			}
+			return nil
+		}}
+	plan, err := m.Plan(ctx, req)
+	if errors.As(err, &hold) {
+		if hold.Code == "view_changed_group" {
+			allow.ApprovedHooks = slices.DeleteFunc(allow.ApprovedHooks, func(a tmux.Hook) bool {
+				return slices.ContainsFunc(hold.Hooks, func(x tmux.Hook) bool { return x.Key() == a.Key() })
+			})
+			store.WritePrivateJSON(p.allowPath(), allow)
+		}
+		return tmux.Plan{}, hold, nil
+	}
+	if err != nil {
+		return tmux.Plan{}, nil, err
+	}
+	key := p.viewKey(plan.ViewOriginal())
+	if plan.View != nil {
+		views[key] = StoredView{Socket: cfg.Socket, View: *plan.View}
+	} else {
+		delete(views, key)
+	}
+	store.WritePrivateJSON(p.viewPath(), views)
+	if err := store.WritePrivateFile(cfg.RoutePath, []byte(plan.Command)); err != nil {
+		return tmux.Plan{}, nil, err
+	}
+	if row.header && row.towerID != "" {
+		SaveLastTower(cfg.Home, row.towerID)
+	}
+	return plan, nil, nil
 }
 
 func (p *Picker) index(rows []pickerRow) int {
@@ -229,6 +430,7 @@ func (p *Picker) index(rows []pickerRow) int {
 func (p *Picker) firstRow() {
 	rows := p.rows()
 	p.cursor = ""
+	p.currentRow = ""
 	if len(rows) > 0 {
 		p.cursor = rows[0].id
 	}
@@ -236,6 +438,7 @@ func (p *Picker) firstRow() {
 	for id, pane := range p.panes {
 		if pane == p.server+"|"+p.cfg.CallerPane {
 			p.cursor = "session:" + id
+			p.currentRow = "session:" + id
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -243,10 +446,24 @@ func (p *Picker) firstRow() {
 	if p.cfg.CallerPane != "" {
 		if out, err := p.mover.Run(ctx, "display-message", "-p", "-t", p.cfg.CallerPane, "#{@wmux_tower}"); err == nil && strings.TrimSpace(out) != "" {
 			p.cursor = "tower:" + strings.TrimSpace(out)
+			p.currentRow = "tower:" + strings.TrimSpace(out)
 		}
+	}
+	// When invoked outside a tower or joined session, restore the cursor to the last entered tower.
+	if p.currentRow == "" && p.lastTower != "" && slices.ContainsFunc(rows, func(r pickerRow) bool { return r.id == "tower:"+p.lastTower }) {
+		p.cursor = "tower:" + p.lastTower
 	}
 	if p.cfg.Select != "" && slices.ContainsFunc(rows, func(r pickerRow) bool { return r.id == "session:"+p.cfg.Select }) {
 		p.cursor = "session:" + p.cfg.Select
+	}
+	if p.cfg.AutoJump != "" {
+		target := p.cfg.AutoJump
+		if !strings.HasPrefix(target, "session:") && !strings.HasPrefix(target, "tower:") {
+			target = "session:" + target
+		}
+		if slices.ContainsFunc(rows, func(r pickerRow) bool { return r.id == target }) {
+			p.cursor = target
+		}
 	}
 	if !slices.ContainsFunc(rows, func(r pickerRow) bool { return r.id == p.cursor }) && len(rows) > 0 {
 		p.cursor = rows[0].id
@@ -257,6 +474,9 @@ func (p *Picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width, p.height = msg.Width, msg.Height
+		if p.create != nil {
+			p.create.name.SetWidth(max(1, p.width-14))
+		}
 	case pickerLoadedMsg:
 		if msg.err != nil {
 			p.notice = "데몬에서 목록을 읽지 못했습니다: " + msg.err.Error() + " (wmux daemon run)"
@@ -264,14 +484,92 @@ func (p *Picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		p.snap, p.panes, p.server, p.loaded = msg.snap, msg.panes, msg.server, true
 		p.firstRow()
+		if p.cfg.AutoJump != "" {
+			target := p.cfg.AutoJump
+			if !strings.HasPrefix(target, "session:") && !strings.HasPrefix(target, "tower:") {
+				target = "session:" + target
+			}
+			for _, r := range p.allRows() {
+				if r.id == target {
+					return p, p.choose(r, tmux.MoveRequest{})
+				}
+			}
+			p.notice = "이동할 대상을 찾지 못했습니다."
+		}
 	case planMsg:
 		return p, p.planned(msg)
+	case towerCreateModelsMsg:
+		if p.create != msg.form {
+			return p, nil
+		}
+		delete(p.create.loadingProv, msg.provider)
+		if msg.err != nil {
+			p.create.modelErr[msg.provider] = msg.err.Error()
+		} else {
+			delete(p.create.modelErr, msg.provider)
+			p.create.models[msg.provider] = msg.list
+		}
+		if p.create.selectedProvider() == msg.provider {
+			if choices := p.create.modelChoices(); p.create.modelIdx >= len(choices) {
+				p.create.modelIdx = 0
+			}
+		}
+		return p, nil
+	case towerCreatedMsg:
+		if msg.err != nil {
+			p.create.busy, p.create.err = false, "관제탑을 만들지 못했습니다. "+msg.err.Error()
+			return p, nil
+		}
+		p.create, p.notice = nil, ""
+		p.snap.Towers = append(p.snap.Towers, controller.TowerSummary{Controller: msg.tower})
+		p.searching, p.query, p.attentionOnly = false, "", false
+		p.cursor = "tower:" + msg.tower.ID
+	case pickerDeletedMsg:
+		if p.deleting == nil {
+			return p, nil
+		}
+		if msg.err != nil {
+			p.deleting.busy = false
+			p.deleting.err = "삭제하지 못했습니다: " + msg.err.Error()
+			return p, nil
+		}
+		p.deleting = nil
+		if msg.sessionID == "" {
+			p.snap.Towers = slices.DeleteFunc(p.snap.Towers, func(t controller.TowerSummary) bool { return t.ID == msg.towerID })
+			delete(p.collapsed, msg.towerID)
+			store.WritePrivateJSON(p.foldPath(), p.collapsed)
+			ClearLastTower(p.cfg.Home, msg.towerID)
+			if p.lastTower == msg.towerID {
+				p.lastTower = ""
+			}
+			p.notice = "관제탑을 삭제했습니다. 원래 CLI와 대화는 유지됩니다."
+		} else {
+			for i := range p.snap.Towers {
+				if p.snap.Towers[i].ID == msg.towerID {
+					p.snap.Towers[i].Sessions = slices.DeleteFunc(p.snap.Towers[i].Sessions, func(s controller.SessionSummary) bool {
+						return s.SessionID == msg.sessionID
+					})
+				}
+			}
+			p.notice = "제외된 세션을 목록에서 삭제했습니다."
+		}
+		rows := p.rows()
+		if !slices.ContainsFunc(rows, func(r pickerRow) bool { return r.id == p.cursor }) {
+			if len(rows) > 0 {
+				p.cursor = rows[0].id
+			} else {
+				p.cursor = ""
+			}
+		}
 	case previewMsg:
 		p.preview = msg.lines
 		if msg.err != nil {
 			p.preview = []string{"미리보기를 읽지 못했습니다: " + msg.err.Error()}
 		}
 	case tea.PasteMsg:
+		if p.create != nil {
+			return p, p.createKey(msg)
+		}
 		if p.searching {
 			p.query += strings.Join(strings.Fields(msg.Content), " ")
 			p.firstRow()
@@ -288,9 +586,15 @@ func (p *Picker) finish(result string) tea.Cmd {
 }
 
 func (p *Picker) key(k tea.KeyPressMsg) tea.Cmd {
-	s := k.String()
+	s := commandKey(k)
 	if s == "ctrl+c" {
 		return p.finish("cancelled")
+	}
+	if p.create != nil {
+		return p.createKey(k)
+	}
+	if p.deleting != nil {
+		return p.deleteKey(s)
 	}
 	if p.hold != nil {
 		return p.holdKey(s)
@@ -321,9 +625,53 @@ func (p *Picker) key(k tea.KeyPressMsg) tea.Cmd {
 	switch s {
 	case "/":
 		p.searching = true
+	case "n":
+		if p.loaded {
+			p.create = newTowerCreateForm(p.width)
+		}
+	case "d", "x", "backspace", "delete":
+		if p.loaded && len(rows) > 0 {
+			r := rows[i]
+			if r.header {
+				for _, tw := range p.snap.Towers {
+					if tw.ID == r.towerID {
+						active := 0
+						for _, s := range tw.Sessions {
+							if s.Epoch > 0 {
+								active++
+							}
+						}
+						p.deleting = &pickerDeleteState{towerID: tw.ID, name: tw.Name, activeCount: active}
+						p.notice = ""
+						break
+					}
+				}
+			} else if r.session != nil {
+				if r.session.Epoch > 0 {
+					p.notice = r.session.Alias + "는 참여 중입니다. 관제탑에서 먼저 제외(x)한 뒤 삭제하세요."
+				} else {
+					p.deleting = &pickerDeleteState{towerID: r.towerID, sessionID: r.sessionID, name: r.session.Alias}
+					p.notice = ""
+				}
+			}
+		}
 	case "a":
 		p.attentionOnly = !p.attentionOnly
 		p.firstRow()
+	case "t":
+		towerID := ""
+		if len(rows) > 0 {
+			towerID = rows[i].towerID
+		} else if p.lastTower != "" {
+			towerID = p.lastTower
+		}
+		if towerID != "" {
+			for _, r := range p.allRows() {
+				if r.header && r.towerID == towerID {
+					return p.choose(r, tmux.MoveRequest{})
+				}
+			}
+		}
 	case "esc", "q":
 		return p.finish("cancelled")
 	case "up", "k":
@@ -334,12 +682,12 @@ func (p *Picker) key(k tea.KeyPressMsg) tea.Cmd {
 		if len(rows) > 0 {
 			p.cursor = rows[(i+1)%len(rows)].id
 		}
-	case "left", "right":
+	case "left", "right", "h", "l":
 		if len(rows) == 0 {
 			return nil
 		}
 		r := rows[i]
-		fold := s == "left"
+		fold := s == "left" || s == "h"
 		if p.collapsed[r.towerID] != fold {
 			if fold {
 				p.collapsed[r.towerID] = true
@@ -352,6 +700,141 @@ func (p *Picker) key(k tea.KeyPressMsg) tea.Cmd {
 	case "enter":
 		if len(rows) > 0 {
 			return p.choose(rows[i], tmux.MoveRequest{})
+		}
+	}
+	return nil
+}
+
+func (p *Picker) loadCreateModels(f *towerCreateForm, provider string) tea.Cmd {
+	if provider == "" {
+		return nil
+	}
+	if _, loaded := f.models[provider]; loaded || f.loadingProv[provider] {
+		return nil
+	}
+	f.loadingProv[provider] = true
+	return func() tea.Msg {
+		var list modelListResult
+		err := call(p.backend, 15*time.Second, "models.list", map[string]any{"provider": provider}, &list)
+		return towerCreateModelsMsg{form: f, provider: provider, list: list, err: err}
+	}
+}
+
+func (p *Picker) createKey(msg tea.Msg) tea.Cmd {
+	f := p.create
+	if f.busy {
+		return nil
+	}
+	if key, ok := msg.(tea.KeyPressMsg); ok {
+		s := commandKey(key)
+		maxFocus := 1
+		if f.selectedProvider() != "" {
+			maxFocus = 2
+		}
+		switch s {
+		case "esc":
+			p.create = nil
+			return nil
+		case "tab", "down":
+			f.focus = (f.focus + 1) % (maxFocus + 1)
+			if f.focus == 0 {
+				return f.name.Focus()
+			}
+			f.name.Blur()
+			return nil
+		case "shift+tab", "up":
+			f.focus = (f.focus + maxFocus) % (maxFocus + 1)
+			if f.focus == 0 {
+				return f.name.Focus()
+			}
+			f.name.Blur()
+			return nil
+		case "enter":
+			name := strings.TrimSpace(f.name.Value())
+			if name == "" {
+				f.focus = 0
+				f.err = "관제탑 이름을 입력하세요."
+				return f.name.Focus()
+			}
+			f.busy, f.err = true, ""
+			params := controller.Controller{
+				Name:         name,
+				MainProvider: f.selectedProvider(),
+				MainModel:    f.selectedModel(),
+				TmuxServer:   p.cfg.Socket,
+			}
+			return func() tea.Msg {
+				var created controller.Controller
+				err := call(p.backend, 15*time.Second, "tower.create", params, &created)
+				return towerCreatedMsg{created, err}
+			}
+		}
+		if f.focus == 1 {
+			switch s {
+			case "left", "h":
+				f.providerIdx = (f.providerIdx + len(mainProviderOptions) - 1) % len(mainProviderOptions)
+				f.modelIdx, f.err = 0, ""
+				return p.loadCreateModels(f, f.selectedProvider())
+			case "right", "l", " ", "space":
+				f.providerIdx = (f.providerIdx + 1) % len(mainProviderOptions)
+				f.modelIdx, f.err = 0, ""
+				return p.loadCreateModels(f, f.selectedProvider())
+			case "1", "2", "3", "4":
+				idx := int(s[0] - '1')
+				if idx < len(mainProviderOptions) {
+					f.providerIdx = idx
+					f.modelIdx, f.err = 0, ""
+					return p.loadCreateModels(f, f.selectedProvider())
+				}
+			}
+			return nil
+		}
+		if f.focus == 2 {
+			choices := f.modelChoices()
+			if len(choices) > 0 {
+				switch s {
+				case "left", "h":
+					f.modelIdx = (f.modelIdx + len(choices) - 1) % len(choices)
+				case "right", "l", " ", "space":
+					f.modelIdx = (f.modelIdx + 1) % len(choices)
+				}
+			}
+			return nil
+		}
+	}
+	if f.focus != 0 {
+		if _, isPaste := msg.(tea.PasteMsg); isPaste {
+			f.focus = 0
+			f.name.Focus()
+		} else {
+			return nil
+		}
+	}
+	var cmd tea.Cmd
+	f.name, cmd = f.name.Update(msg)
+	return cmd
+}
+
+func (p *Picker) deleteKey(s string) tea.Cmd {
+	d := p.deleting
+	if d == nil || d.busy {
+		return nil
+	}
+	switch s {
+	case "esc", "n", "q":
+		p.deleting = nil
+		return nil
+	case "enter", "y":
+		d.busy, d.err = true, ""
+		tid, sid := d.towerID, d.sessionID
+		return func() tea.Msg {
+			var err error
+			if sid == "" {
+				err = call(p.backend, 10*time.Second, "tower.delete", map[string]any{"controller_id": tid}, nil)
+			} else {
+				err = call(p.backend, 10*time.Second, "session.remove", map[string]any{"controller_id": tid, "session_id": sid}, nil)
+			}
+			return pickerDeletedMsg{towerID: tid, sessionID: sid, err: err}
 		}
 	}
 	return nil
@@ -486,6 +969,9 @@ func (p *Picker) planned(msg planMsg) tea.Cmd {
 		p.notice = "이동 명령을 쓰지 못했습니다: " + err.Error()
 		return nil
 	}
+	if msg.row.header && msg.row.towerID != "" {
+		SaveLastTower(p.cfg.Home, msg.row.towerID)
+	}
 	return p.finish("moved:" + msg.plan.Kind)
 }
 
@@ -563,13 +1049,128 @@ func (p *Picker) holdKey(s string) tea.Cmd {
 func (p *Picker) View() tea.View {
 	v := tea.NewView(p.Render())
 	v.AltScreen = true
+	v.KeyboardEnhancements.ReportAlternateKeys = true
 	return v
 }
 
 // Render draws the layer; the hold screen replaces the list until the user chooses.
 func (p *Picker) Render() string {
-	w := max(20, p.width-4)
-	title := lipgloss.NewStyle().Foreground(accent).Bold(true).Render("관제탑 · 세션 선택")
+	w := max(20, p.width-8)
+	page := lipgloss.NewStyle().Padding(1, 2).MaxWidth(p.width).MaxHeight(p.height)
+	box := func(title, body string) string {
+		return page.Render(panel(max(24, p.width-4), max(8, p.height-2), title, body, true))
+	}
+	if f := p.create; f != nil {
+		title := lipgloss.NewStyle().Foreground(accent).Bold(true).Render("새 관제탑")
+		namePrefix := "  "
+		if f.focus == 0 {
+			namePrefix = lipgloss.NewStyle().Foreground(accent).Bold(true).Render("› ")
+		}
+		provPrefix := "  "
+		if f.focus == 1 {
+			provPrefix = lipgloss.NewStyle().Foreground(accent).Bold(true).Render("› ")
+		}
+		var chips []string
+		for i, opt := range mainProviderOptions {
+			label := opt.label
+			if i == f.providerIdx {
+				st := lipgloss.NewStyle().Foreground(accent).Bold(true)
+				if f.focus == 1 {
+					chips = append(chips, st.Render("["+label+"]"))
+				} else {
+					chips = append(chips, lipgloss.NewStyle().Foreground(cyan).Bold(true).Render("["+label+"]"))
+				}
+			} else {
+				chips = append(chips, dim(label))
+			}
+		}
+		provLine := provPrefix + "메인  " + strings.Join(chips, "  ")
+		lines := []string{"", namePrefix + f.name.View(), "", ansi.Truncate(provLine, w, "…")}
+		if prov := f.selectedProvider(); prov != "" {
+			modPrefix := "  "
+			if f.focus == 2 {
+				modPrefix = lipgloss.NewStyle().Foreground(accent).Bold(true).Render("› ")
+			}
+			var modView string
+			switch {
+			case f.loadingProv[prov]:
+				modView = dim("모델 목록 확인 중…")
+			case f.modelErr[prov] != "":
+				modView = lipgloss.NewStyle().Foreground(gold).Render("기본값") + "  " + dim("("+f.modelErr[prov]+")")
+			default:
+				choices := f.modelChoices()
+				var mchips []string
+				for i, id := range choices {
+					label := id
+					if label == "" {
+						label = "기본값"
+					}
+					if i == f.modelIdx {
+						st := lipgloss.NewStyle().Foreground(cyan).Bold(true)
+						if f.focus == 2 {
+							st = lipgloss.NewStyle().Foreground(accent).Bold(true)
+						}
+						mchips = append(mchips, st.Render("["+label+"]"))
+					} else {
+						mchips = append(mchips, dim(label))
+					}
+				}
+				modView = strings.Join(mchips, "  ")
+				if list, ok := f.models[prov]; ok && list.Login != "" {
+					switch list.Login {
+					case "logged_in":
+						modView += "  " + lipgloss.NewStyle().Foreground(green).Render("로그인됨")
+					case "not_logged_in", "not_installed":
+						modView += "  " + lipgloss.NewStyle().Foreground(red).Render(list.Login)
+					}
+				}
+			}
+			lines = append(lines, ansi.Truncate(modPrefix+"모델  "+modView, w, "…"))
+		} else {
+			lines = append(lines, dim("        메인 에이전트를 고르면 입력창에 자연어로 지시할 수 있습니다 (Tab/↓ 선택)"))
+		}
+		status := dim("Enter 만들기  ·  Tab/↑↓ 항목 이동  ·  ←→ 메인·모델 선택  ·  Esc 취소")
+		if f.busy {
+			status = dim("만드는 중…")
+		}
+		lines = append(lines, "", status)
+		if f.err != "" {
+			lines = append(lines, lipgloss.NewStyle().Foreground(red).Render(ansi.Truncate(f.err, w, "…")))
+		}
+		return box(title, strings.Join(lines, "\n"))
+	}
+	if d := p.deleting; d != nil {
+		title := lipgloss.NewStyle().Foreground(gold).Bold(true).Render("관제탑 삭제 확인")
+		var lines []string
+		if d.sessionID == "" {
+			lines = []string{
+				"",
+				fmt.Sprintf("관제탑 '%s'을(를) 삭제할까요?", d.name),
+				"",
+				fmt.Sprintf("• 참여 중인 세션 %d개는 관제에서 해제됩니다 (원래 CLI와 대화는 유지됩니다).", d.activeCount),
+				"• 저장된 초안과 대기 중인 지시가 정리됩니다.",
+			}
+		} else {
+			title = lipgloss.NewStyle().Foreground(gold).Bold(true).Render("제외된 세션 삭제 확인")
+			lines = []string{
+				"",
+				fmt.Sprintf("제외된 세션 '%s'을(를) 목록에서 완전히 삭제할까요?", d.name),
+				"",
+				"• 원래 실행 중인 CLI와 대화 기록은 건드리지 않습니다.",
+				fmt.Sprintf("• 삭제하면 별칭 '%s'을(를) 다시 사용할 수 있습니다.", d.name),
+			}
+		}
+		status := dim("Enter / y 삭제  ·  Esc / n 취소")
+		if d.busy {
+			status = dim("삭제하는 중…")
+		}
+		lines = append(lines, "", status)
+		if d.err != "" {
+			lines = append(lines, lipgloss.NewStyle().Foreground(red).Render(ansi.Truncate(d.err, w, "…")))
+		}
+		return box(title, strings.Join(lines, "\n"))
+	}
+	title := lipgloss.NewStyle().Foreground(accent).Bold(true).Render("wmux  관제탑 · 세션 선택")
 	search := ""
 	if p.attentionOnly {
 		search += "   [주의 목록]"
@@ -580,9 +1181,10 @@ func (p *Picker) Render() string {
 			search += "▏"
 		}
 	}
-	lines := []string{title + dim(search), ""}
+	headerTitle := title + dim(search)
+	var lines []string
 	if p.hold != nil {
-		lines = append(lines, lipgloss.NewStyle().Foreground(gold).Render("이동하지 않았습니다"), "")
+		lines = append(lines, lipgloss.NewStyle().Foreground(gold).Bold(true).Render("이동하지 않았습니다"), "")
 		lines = append(lines, strings.Split(ansi.Hardwrap(p.hold.Message, w, true), "\n")...)
 		if p.hold.Group != nil {
 			lines = append(lines, "", "group "+p.hold.Group.Name+": "+strings.Join(p.hold.Group.Members, ", "))
@@ -604,32 +1206,51 @@ func (p *Picker) Render() string {
 		for i, o := range p.holdOptions() {
 			options = append(options, fmt.Sprintf("[%d %s]", i+1, o))
 		}
-		lines = append(lines, "", strings.Join(options, "  "), dim("Enter 첫 항목 · Esc 마지막 항목"))
+		lines = append(lines, "", strings.Join(options, "  "), dim("Enter 첫 항목  ·  Esc 마지막 항목"))
 	} else {
 		rows := p.rows()
 		switch {
 		case !p.loaded && p.notice == "":
 			lines = append(lines, dim("불러오는 중…"))
 		case p.loaded && len(p.snap.Towers) == 0:
-			lines = append(lines, dim("관제탑이 없습니다. wmux tower create NAME"))
+			lines = append(lines, dim("관제탑이 없습니다. n을 눌러 만드세요."))
 		case p.loaded && len(rows) == 0:
 			lines = append(lines, dim("일치하는 항목이 없습니다."))
 		}
-		for _, r := range rows {
-			style := lipgloss.NewStyle().Foreground(text)
+		visible := max(1, p.height-10)
+		start := max(0, p.index(rows)-visible+1)
+		for _, r := range rows[start:min(len(rows), start+visible)] {
+			selected := r.id == p.cursor
 			marker := "  "
-			if r.id == p.cursor {
-				marker, style = "› ", style.Foreground(accent).Bold(true)
+			if selected {
+				marker = "› "
 			}
-			if r.foreign {
+			label := r.label
+			if r.id == p.currentRow {
+				label += "  (현재)"
+			} else if r.header && r.towerID == p.lastTower {
+				label += "  (최근)"
+			}
+			truncated := ansi.Truncate(marker+label, w, "…")
+			style := lipgloss.NewStyle().Foreground(text)
+			switch {
+			case r.foreign:
 				style = style.Foreground(muted)
+			case selected:
+				style = style.Foreground(accent).Bold(true)
+			case r.header:
+				style = style.Foreground(text).Bold(true)
+			case r.session != nil:
+				_, c := activityStyle(*r.session)
+				style = style.Foreground(c)
 			}
-			lines = append(lines, style.Render(ansi.Truncate(marker+r.label, w, "…")))
+			lines = append(lines, style.Render(truncated))
 		}
-		lines = append(lines, "", dim("↑↓ 선택  ←→ 접기/펼치기  / 검색  a 주의 목록  Enter 열기(탑: 관제 화면, 세션: 원래 pane)  Esc 닫기"))
+		lines = append(lines, "", dim("Enter 열기/이동  ·  t 소속 관제탑  ·  n 새 관제탑  ·  d 삭제  ·  Esc 닫기"),
+			dim("j/k 선택  ·  h/l 접기/펼치기  ·  / 검색  ·  a 주의 목록"))
 	}
 	if p.notice != "" {
 		lines = append(lines, "", lipgloss.NewStyle().Foreground(red).Render(ansi.Truncate(p.notice, w, "…")))
 	}
-	return lipgloss.NewStyle().Padding(1, 2).MaxWidth(p.width).MaxHeight(p.height).Render(strings.Join(lines, "\n"))
+	return box(headerTitle, strings.Join(lines, "\n"))
 }

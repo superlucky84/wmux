@@ -23,13 +23,14 @@ var (
 )
 
 type sessionParams struct {
-	ControllerID string            `json:"controller_id"`
-	TmuxSocket   string            `json:"tmux_socket"`
-	PaneID       string            `json:"pane_id"`
-	Alias        string            `json:"alias"`
-	SessionID    string            `json:"session_id"` // rejoin an excluded session
-	NativeEnv    map[string]string `json:"native_env"`
-	Code         string            `json:"code"` // pairing code issued by an invite
+	ControllerID    string              `json:"controller_id"`
+	TmuxSocket      string              `json:"tmux_socket"`
+	PaneID          string              `json:"pane_id"`
+	Alias           string              `json:"alias"`
+	SessionID       string              `json:"session_id"` // rejoin an excluded session
+	NativeEnv       map[string]string   `json:"native_env"`
+	Code            string              `json:"code"` // pairing code issued by an invite
+	ExpectedBinding *controller.Binding `json:"expected_binding"`
 }
 
 // AttachResult is the answer to an invite or a join. A pairing code means the conversation is still unknown: run
@@ -43,10 +44,11 @@ type AttachResult struct {
 // Candidate is one pane offered for invitation: metadata only, never screen contents.
 type Candidate struct {
 	tmux.Pane
-	Provider        tmux.Provider `json:"provider,omitempty"`
-	AgentPID        int           `json:"agent_pid,omitempty"`
-	Problem         string        `json:"problem,omitempty"`
-	JoinedSessionID string        `json:"joined_session_id,omitempty"`
+	Provider        tmux.Provider       `json:"provider,omitempty"`
+	AgentPID        int                 `json:"agent_pid,omitempty"`
+	Problem         string              `json:"problem,omitempty"`
+	JoinedSessionID string              `json:"joined_session_id,omitempty"`
+	Binding         *controller.Binding `json:"binding,omitempty"`
 }
 
 // towerSocket returns the tmux server of the tower. A request naming a different server is refused.
@@ -79,6 +81,11 @@ type boundPane struct {
 	table   proc.Table
 }
 
+func paneBinding(server string, pane tmux.Pane, agent tmux.AgentProcess) controller.Binding {
+	return controller.Binding{TmuxServer: server, PaneID: pane.ID, PanePID: pane.PID, PaneStarted: pane.Started,
+		AgentPID: agent.Process.PID, AgentStarted: agent.Process.Started}
+}
+
 // bindPane reads the server, the pane and the agent CLI in it. The pane and agent start times guard against reuse.
 func bindPane(ctx context.Context, socket, paneID string) (boundPane, error) {
 	client := tmux.Client{Socket: socket}
@@ -104,8 +111,7 @@ func bindPane(ctx context.Context, socket, paneID string) (boundPane, error) {
 	if !ok {
 		return boundPane{}, errNoAgent
 	}
-	return boundPane{pane: pane, agent: agent, table: table, binding: controller.Binding{TmuxServer: server.Key(), PaneID: pane.ID,
-		PanePID: pane.PID, PaneStarted: pane.Started, AgentPID: agent.Process.PID, AgentStarted: agent.Process.Started}}, nil
+	return boundPane{pane: pane, agent: agent, table: table, binding: paneBinding(server.Key(), pane, agent)}, nil
 }
 
 // nativeID reads the conversation of the agent from evidence that cannot belong to another pane: Claude's PID
@@ -156,14 +162,17 @@ func (h *handler) candidates(ctx context.Context, p sessionParams) ([]Candidate,
 		return nil, err
 	}
 	list := make([]Candidate, 0, len(panes))
+	serverKey := server.Key()
 	for _, pane := range panes {
 		c := Candidate{Pane: pane}
 		if agent, ok, err := tmux.Detect(table, pane); err != nil {
 			c.Problem = err.Error()
 		} else if ok {
 			c.Provider, c.AgentPID = agent.Provider, agent.Process.PID
+			binding := paneBinding(serverKey, pane, agent)
+			c.Binding = &binding
 		}
-		if _, ref, found, err := h.d.svc.ActiveByPane(ctx, server.Key(), pane.ID); err == nil && found {
+		if _, ref, found, err := h.d.svc.ActiveByPane(ctx, serverKey, pane.ID); err == nil && found {
 			c.JoinedSessionID = ref.SessionID
 		}
 		list = append(list, c)
@@ -186,6 +195,9 @@ func (h *handler) attach(ctx context.Context, p sessionParams, joining bool) (co
 	bound, err := bindPane(ctx, socket, p.PaneID)
 	if err != nil {
 		return controller.SessionRef{}, err
+	}
+	if p.ExpectedBinding != nil && *p.ExpectedBinding != bound.binding {
+		return controller.SessionRef{}, codedError{code: "binding_changed", err: controller.ErrBindingChanged}
 	}
 	if joining {
 		peer, ok := transport.PeerFrom(ctx)

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/superlucky84/wmux/internal/providers"
@@ -99,6 +100,32 @@ type queuedSubmission struct {
 	ClientUserMessageID string `json:"clientUserMessageId"`
 }
 
+// formatSubmission attaches a concise wmux context header when sharing is on or a reply is relayed, while keeping
+// direct instructions clean when metadata is absent or sharing is off.
+func formatSubmission(r providers.SubmitRequest) string {
+	m := r.Meta
+	if m.Origin == "autonomous" || (!m.SharingEnabled && m.Origin != "user_relay" && m.Origin != "user_rule") {
+		return r.Payload
+	}
+	tower := "wmux 관제탑"
+	if m.TowerName != "" {
+		tower = fmt.Sprintf("wmux 관제탑 %q", m.TowerName)
+	}
+	parts := []string{tower}
+	if m.TargetAlias != "" {
+		parts = append(parts, "내 별칭: "+m.TargetAlias)
+	}
+	if m.Origin == "user_relay" && m.SourceAlias != "" {
+		parts = append(parts, m.SourceAlias+"의 답변 중계")
+	} else if m.Origin == "user_rule" && m.SourceAlias != "" {
+		parts = append(parts, m.SourceAlias+" 기준 예약 지시")
+	}
+	if m.SharingEnabled {
+		parts = append(parts, "공유 ON · 셸에서 `wmux peers` / `wmux tell 별칭 \"내용\"`")
+	}
+	return "[" + strings.Join(parts, " · ") + "]\n\n" + r.Payload
+}
+
 // Submit adds the payload to the thread's native queue under the attempt's client message ID.
 func (a *Adapter) Submit(ctx context.Context, r providers.SubmitRequest) (providers.SubmitResult, error) {
 	if r.Target.NativeID == "" {
@@ -113,7 +140,7 @@ func (a *Adapter) Submit(ctx context.Context, r providers.SubmitRequest) (provid
 		QueuedSubmission queuedSubmission `json:"queuedSubmission"`
 	}
 	err = app.Call(ctx, "thread/queue/add", map[string]any{"threadId": r.Target.NativeID, "clientUserMessageId": client,
-		"input": []map[string]any{{"type": "text", "text": r.Payload, "text_elements": []any{}}}}, &reply)
+		"input": []map[string]any{{"type": "text", "text": formatSubmission(r), "text_elements": []any{}}}}, &reply)
 	var refused *RPCError
 	switch {
 	case errors.As(err, &refused):

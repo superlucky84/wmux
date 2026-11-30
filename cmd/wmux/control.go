@@ -22,6 +22,7 @@ import (
 	"github.com/superlucky84/wmux/internal/providers/codex"
 	"github.com/superlucky84/wmux/internal/store"
 	"github.com/superlucky84/wmux/internal/transport"
+	"github.com/superlucky84/wmux/internal/tui"
 )
 
 const controlHelp = `  setup [--json]       상태 폴더·tmux 3.4+·CLI 버전과 로그인 확인 (설정은 바꾸지 않음)
@@ -30,7 +31,8 @@ const controlHelp = `  setup [--json]       상태 폴더·tmux 3.4+·CLI 버전
                        데몬 상태와 관제탑 요약
   tower create NAME [--main-provider P] [--main-model M] [--tmux-socket S]
                        관제탑 만들기
-  tower list [--json]  관제탑과 소속 세션 목록`
+  tower list [--json]  관제탑과 소속 세션 목록
+  tower delete ID      관제탑 삭제 (소속 세션의 원래 CLI와 대화는 유지)`
 
 func runDaemon(args []string, out io.Writer) error {
 	if len(args) == 0 {
@@ -147,6 +149,32 @@ func runTower(args []string, out io.Writer) error {
 		}
 		printTowers(out, towers)
 		return nil
+	case "delete":
+		flags := flag.NewFlagSet("tower delete", flag.ContinueOnError)
+		flags.SetOutput(io.Discard)
+		tower := flags.String("tower", "", "관제탑 ID")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		id := *tower
+		if id == "" && flags.NArg() > 0 {
+			id = flags.Arg(0)
+		}
+		if id == "" {
+			return fmt.Errorf("삭제할 관제탑 ID를 지정해 주세요 (wmux tower delete ID)")
+		}
+		client, err := connect(home)
+		if err != nil {
+			return err
+		}
+		defer client.Close()
+		var result map[string]any
+		if err := callDaemon(client, "tower.delete", map[string]any{"controller_id": id}, &result); err != nil {
+			return err
+		}
+		tui.ClearLastTower(home, id)
+		fmt.Fprintf(out, "관제탑 %s를 삭제했습니다. 원래 CLI와 대화는 그대로 유지됩니다.\n", id)
+		return nil
 	default:
 		return fmt.Errorf("알 수 없는 tower 명령: %s", args[0])
 	}
@@ -250,6 +278,8 @@ const sessionHelp = `  join --tower ID --alias A [--session S] | join --code COD
                        idle인 CLI를 종료하고 원래 대화로 다시 열기
   session exclude --tower ID --session S
                        관제에서만 제외 (CLI와 작업은 그대로)
+  session remove --tower ID --session S
+                       제외된 세션을 목록에서 완전히 삭제 (별칭 재사용 가능, CLI는 유지)
   providers [--json]   서비스별 기능 수준(전달·중단·재개·재시작)과 로그인 상태`
 
 // nativeEnvKeys are the only environment values a join passes on: the conversation IDs agent CLIs give their
@@ -414,6 +444,16 @@ func runSession(args []string, out io.Writer) error {
 			return err
 		}
 		fmt.Fprintln(out, "관제에서 제외했습니다. CLI와 진행 중인 작업은 그대로입니다.")
+		return nil
+	case "remove":
+		if *sessionID == "" {
+			return fmt.Errorf("--session ID를 지정해 주세요")
+		}
+		var result map[string]any
+		if err := callDaemon(client, "session.remove", map[string]any{"controller_id": *tower, "session_id": *sessionID}, &result); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "제외된 세션을 목록에서 삭제했습니다. 원래 CLI와 대화는 그대로입니다.")
 		return nil
 	case "invite":
 		var result daemon.AttachResult

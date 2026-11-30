@@ -260,3 +260,70 @@ func TestARecordThatAppearsAfterTheJoinIsReadFromItsStart(t *testing.T) {
 		})
 	})
 }
+
+func TestClaudeWaitingStatusAndSplitAssistantReplyAreObserved(t *testing.T) {
+	home := shortHome(t)
+	root := t.TempDir()
+	session := "229c7920-4444-4222-8333-444455556666"
+	os.MkdirAll(filepath.Join(root, "sessions"), 0o700)
+	dir := filepath.Join(root, "projects", "-tmp-proj")
+	os.MkdirAll(dir, 0o700)
+	transcript := filepath.Join(dir, session+".jsonl")
+	os.WriteFile(transcript, nil, 0o600)
+	writeReg := func(status string, at int64) {
+		data, _ := json.Marshal(map[string]any{"pid": 5151, "sessionId": session, "status": status, "statusUpdatedAt": at, "peerProtocol": 1, "messagingSocketPath": "/tmp/m.sock"})
+		os.WriteFile(filepath.Join(root, "sessions", "5151.json"), data, 0o600)
+	}
+	writeReg("idle", 1)
+	r := start(t, home, fake.New(), func(d *Daemon) { d.Adapters["claude"] = &claude.Adapter{Root: root} })
+	c, _ := dial(t, home)
+	var tower controller.Controller
+	call(t, c, "tower.create", map[string]string{"name": "wait", "main_provider": "fake"}, &tower)
+	ctx := context.Background()
+	svc := r.d.Service()
+	ref, err := svc.Invite(ctx, tower.ID, "K", "claude", controller.Binding{NativeConversationID: session})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stateOf := func() (controller.Activity, int) {
+		towers, _ := svc.Towers(ctx)
+		for _, tw := range towers {
+			for _, s := range tw.Sessions {
+				if s.SessionID == ref.SessionID {
+					return s.Activity, s.Attention
+				}
+			}
+		}
+		return "", 0
+	}
+	eventually(t, "idle observed", func() bool { a, _ := stateOf(); return a == controller.ActivityIdle })
+
+	appendLine := func(line string) {
+		f, _ := os.OpenFile(transcript, os.O_APPEND|os.O_WRONLY, 0)
+		f.WriteString(line + "\n")
+		f.Close()
+	}
+	appendLine(`{"type":"user","uuid":"u1","origin":{"kind":"peer","msg_id":"m1"},"message":{"role":"user","content":"질문해 봐"}}`)
+	appendLine(`{"type":"assistant","uuid":"a1","parentUuid":"u1","message":{"id":"msg_p","role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","name":"Bash"}]}}`)
+	writeReg("waiting", 2)
+	eventually(t, "permission waiting raises attention", func() bool {
+		a, att := stateOf()
+		return a == controller.ActivityWaitingPermission && att == 1
+	})
+
+	appendLine(`{"type":"assistant","uuid":"a2","parentUuid":"u1","message":{"id":"msg_q","role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","name":"AskUserQuestion"}]}}`)
+	writeReg("waiting", 3)
+	eventually(t, "question waiting classified as waiting_input", func() bool {
+		a, att := stateOf()
+		return a == controller.ActivityWaitingInput && att == 1
+	})
+
+	// Split assistant turn: text written in an earlier chunk with null stop_reason, followed by an empty end_turn chunk.
+	appendLine(`{"type":"assistant","uuid":"a3","parentUuid":"u1","message":{"id":"msg_fin","role":"assistant","stop_reason":null,"content":[{"type":"text","text":"분할된 최종 답변"}]}}`)
+	appendLine(`{"type":"assistant","uuid":"a4","parentUuid":"a3","message":{"id":"msg_fin","role":"assistant","stop_reason":"end_turn","content":[]}}`)
+	writeReg("idle", 4)
+	eventually(t, "split assistant reply captured", func() bool {
+		replies, _ := svc.RecentReplies(ctx, tower.ID, ref.SessionID, 5)
+		return len(replies) == 1 && replies[0].Content == "분할된 최종 답변"
+	})
+}

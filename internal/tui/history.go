@@ -28,7 +28,14 @@ func (h *historyViewport) reflow(width int, entries []string) {
 		return
 	}
 	h.width = width
+	h.replace(entries)
+}
+
+func (h *historyViewport) replace(entries []string) {
 	h.rows = h.rows[:0]
+	if h.width <= 0 {
+		return
+	}
 	for i, entry := range entries {
 		h.appendEntry(i, entry)
 	}

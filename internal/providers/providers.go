@@ -61,14 +61,27 @@ type Target struct {
 	NativeID  string `json:"native_id,omitempty"`
 }
 
+// DeliveryMeta describes who sent a message and how the receiving session should reply (DESIGN 11.4).
+// All fields are optional so legacy adapters and tests continue to work without them.
+type DeliveryMeta struct {
+	TowerName      string `json:"tower_name,omitempty"`
+	Origin         string `json:"origin,omitempty"`
+	Condition      string `json:"condition,omitempty"`
+	TargetAlias    string `json:"target_alias,omitempty"`
+	SourceAlias    string `json:"source_alias,omitempty"`
+	SenderAlias    string `json:"sender_alias,omitempty"`
+	SharingEnabled bool   `json:"sharing_enabled,omitempty"`
+}
+
 // SubmitRequest is one dispatch attempt. The attempt is committed before Submit is called.
 type SubmitRequest struct {
-	AttemptID     string `json:"attempt_id"`
-	InstructionID string `json:"instruction_id"`
-	Revision      int    `json:"revision"`
-	Target        Target `json:"target"`
-	Payload       string `json:"payload"`
-	PayloadSHA256 string `json:"payload_sha256"`
+	AttemptID     string       `json:"attempt_id"`
+	InstructionID string       `json:"instruction_id"`
+	Revision      int          `json:"revision"`
+	Target        Target       `json:"target"`
+	Payload       string       `json:"payload"`
+	PayloadSHA256 string       `json:"payload_sha256"`
+	Meta          DeliveryMeta `json:"meta,omitempty"`
 }
 
 // Outcome is what an adapter knows about a submission.

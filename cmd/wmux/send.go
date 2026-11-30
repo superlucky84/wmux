@@ -17,8 +17,8 @@ import (
 
 const sendHelp = `  send --tower ID --to A [--when now|response|completion] [--after B] 내용
                        지시 보내기 (응답 후·완료 후는 B의 현재 작업 기준, 기본은 A)
-  goto --tower ID --to A
-                       A를 미리 고른 목록 열기 (Enter로 이동, tmux 안에서)
+  goto --tower ID --to A [--pick]
+                       A의 원래 pane으로 바로 이동 (--pick: 목록 팝업을 열어 선택)
   queue --tower ID [--to A] [--json] [--now 지시ID]
                        대기열과 전달 상태 (--now: 조건이 맞은 지시를 지금 보내기로 확인)
   replies --tower ID --to A [--json] [--copy N] [--confirm N]
@@ -102,13 +102,14 @@ func runSend(args []string, out io.Writer) error {
 	return nil
 }
 
-// runGoto opens the list layer on the client showing this pane with the session selected (DC-48): the user moves
-// with Enter there. It moves nothing itself.
+// runGoto moves the client showing this pane directly to the session's pane through the installed wmux key
+// binding (or opens the pre-selected list with --pick) (DESIGN 11.4, DC-50).
 func runGoto(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("goto", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	tower := flags.String("tower", "", "관제탑 ID")
 	to := flags.String("to", "", "갈 세션의 별칭")
+	pick := flags.Bool("pick", false, "바로 이동 대신 목록 팝업에서 선택")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -117,7 +118,7 @@ func runGoto(args []string, out io.Writer) error {
 	}
 	socket, pane := tui.CurrentPane()
 	if socket == "" {
-		return fmt.Errorf("tmux 안에서 실행해 주세요 (이 화면을 보는 tmux 클라이언트에 목록을 엽니다)")
+		return fmt.Errorf("tmux 안에서 실행해 주세요 (이 화면을 보는 tmux 클라이언트를 이동합니다)")
 	}
 	home, err := store.DefaultHome()
 	if err != nil {
@@ -134,10 +135,17 @@ func runGoto(args []string, out io.Writer) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := tui.GoTo(ctx, socket, pane, home, ref.SessionID); err != nil {
+	if *pick {
+		if err := tui.GoTo(ctx, socket, pane, home, ref.SessionID); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(out, "%s를 고른 목록을 열었습니다. Enter로 이동하세요.\n", *to)
 		return err
 	}
-	_, err = fmt.Fprintf(out, "%s를 고른 목록을 열었습니다. Enter로 이동하세요.\n", *to)
+	if err := tui.JumpTo(ctx, socket, pane, home, "session:"+ref.SessionID); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "%s의 원래 pane으로 이동합니다.\n", *to)
 	return err
 }
 

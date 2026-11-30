@@ -29,11 +29,14 @@ type TowerSummary struct {
 
 // SessionSummary is what the list layer shows for a session. It carries no conversation content.
 type SessionSummary struct {
-	SessionID string   `json:"session_id"`
-	Alias     string   `json:"alias"`
-	Provider  string   `json:"provider"`
-	Epoch     int      `json:"epoch,omitempty"` // 0 when not a member
-	Activity  Activity `json:"activity"`
+	SessionID   string   `json:"session_id"`
+	Alias       string   `json:"alias"`
+	Provider    string   `json:"provider"`
+	ProjectRoot string   `json:"project_root,omitempty"`
+	Epoch       int      `json:"epoch,omitempty"` // 0 when not a member
+	Activity    Activity `json:"activity"`
+	// PairingPending marks a Codex membership whose issued code has not been verified yet.
+	PairingPending bool `json:"pairing_pending,omitempty"`
 	// Attention counts what needs the user: a wait for input or permission, an unknown delivery, and so on.
 	Attention int `json:"attention"`
 }
@@ -77,8 +80,9 @@ ORDER BY created_at, controller_id`)
 	}
 	rows.Close()
 	for i := range towers {
-		sessions, err := tx.Query(`SELECT s.session_id, s.alias, s.provider, coalesce(m.epoch, 0),
+		sessions, err := tx.Query(`SELECT s.session_id, s.alias, s.provider, coalesce(s.project_root, ''), coalesce(m.epoch, 0),
 coalesce((SELECT o.activity FROM observations o WHERE o.session_id = s.session_id AND o.membership_epoch = m.epoch ORDER BY o.seq DESC LIMIT 1), 'unknown'),
+(s.provider = 'codex' AND `+pairingPendingSQL+`),
 (SELECT count(*) FROM instructions i WHERE i.target_session_id = s.session_id AND (i.state IN ('delivery_unknown', 'not_sent')
  OR (i.state = 'registered' AND i.confirm_requested_at IS NOT NULL AND i.confirmed_at IS NULL)))
 FROM sessions s LEFT JOIN memberships m ON m.session_id = s.session_id AND m.state = 'active'
@@ -88,7 +92,7 @@ WHERE s.controller_id = ? AND s.retired_at IS NULL ORDER BY s.created_at, s.sess
 		}
 		for sessions.Next() {
 			var item SessionSummary
-			if err := sessions.Scan(&item.SessionID, &item.Alias, &item.Provider, &item.Epoch, &item.Activity, &item.Attention); err != nil {
+			if err := sessions.Scan(&item.SessionID, &item.Alias, &item.Provider, &item.ProjectRoot, &item.Epoch, &item.Activity, &item.PairingPending, &item.Attention); err != nil {
 				sessions.Close()
 				return nil, err
 			}
@@ -117,7 +121,11 @@ func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 		if snap.Towers, err = towersTx(tx); err != nil {
 			return err
 		}
-		rows, err := tx.Query("SELECT instruction_id, controller_id FROM instructions ORDER BY target_session_id, queue_position, created_at, instruction_id")
+		rows, err := tx.Query(`SELECT i.instruction_id, i.controller_id FROM instructions i
+JOIN controllers c ON c.controller_id = i.controller_id
+JOIN sessions s ON s.session_id = i.target_session_id
+WHERE c.deleted_at IS NULL AND s.retired_at IS NULL
+ORDER BY i.target_session_id, i.queue_position, i.created_at, i.instruction_id`)
 		if err != nil {
 			return err
 		}

@@ -203,6 +203,17 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		return svc.Attempts(ctx, p.ControllerID, p.InstructionID)
 	case "tower.list":
 		return svc.Towers(ctx)
+	case "tower.delete":
+		var p towerParams
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		excluded, err := svc.DeleteController(ctx, p.ControllerID)
+		if err != nil {
+			return nil, err
+		}
+		store.Drafts(h.d.Home).Delete(p.ControllerID)
+		return map[string]any{"deleted": true, "excluded_sessions": excluded}, nil
 	case "automation.pause", "automation.resume":
 		var p struct {
 			towerParams
@@ -376,6 +387,29 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		}
 		held, err := svc.Exclude(ctx, p.ControllerID, p.Session, p.Reason)
 		return map[string]int{"held_instructions": held}, err
+	case "session.remove":
+		var p struct {
+			towerParams
+			SessionID    string                `json:"session_id"`
+			Session      controller.SessionRef `json:"session"`
+			ExcludeFirst bool                  `json:"exclude_first"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		sid := p.SessionID
+		if sid == "" {
+			sid = p.Session.SessionID
+		}
+		if p.ExcludeFirst && p.Session.SessionID != "" && p.Session.Epoch > 0 {
+			if _, err := svc.Exclude(ctx, p.ControllerID, p.Session, "user"); err != nil {
+				return nil, err
+			}
+		}
+		if err := svc.RetireSession(ctx, p.ControllerID, sid); err != nil {
+			return nil, err
+		}
+		return map[string]bool{"removed": true}, nil
 	case "queue.list":
 		var p struct {
 			towerParams

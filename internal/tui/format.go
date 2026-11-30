@@ -3,6 +3,8 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -14,7 +16,7 @@ import (
 func activityLabel(a controller.Activity) string {
 	switch a {
 	case controller.ActivityIdle:
-		return "대기"
+		return "준비"
 	case controller.ActivityWorking:
 		return "작업 중"
 	case "waiting_input":
@@ -29,6 +31,43 @@ func activityLabel(a controller.Activity) string {
 		return "CLI 종료"
 	}
 	return "불명"
+}
+
+func shortProject(path string) string {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return ""
+	}
+	base := filepath.Base(path)
+	if base == "." || base == "/" {
+		return path
+	}
+	return base
+}
+
+func tildePath(path string) string {
+	if path == "" {
+		return ""
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		if path == home {
+			return "~"
+		}
+		if strings.HasPrefix(path, home+string(filepath.Separator)) {
+			return "~" + strings.TrimPrefix(path, home)
+		}
+	}
+	return path
+}
+
+func sessionActivityLabel(s controller.SessionSummary) string {
+	if s.Epoch == 0 {
+		return "제외됨"
+	}
+	if s.PairingPending {
+		return controller.PairingWaitReason
+	}
+	return activityLabel(s.Activity)
 }
 
 // needsAttention reports activities the user must act on in the original CLI.
@@ -117,11 +156,12 @@ func clock(stamp string) string {
 	return t.Local().Format("15:04:05")
 }
 
-// eventNames resolves IDs in event bodies to what the user knows: aliases and instruction text.
+// eventNames resolves IDs in event bodies to what the user knows: aliases, instruction text, and reply previews.
 type eventNames struct {
 	aliases      map[string]string // session_id -> alias
 	instructions map[string]controller.Instruction
 	taskSession  map[string]string // task_run_id -> session_id
+	replies      map[string]controller.ReplyRecord
 }
 
 func (n eventNames) alias(sessionID string) string {
@@ -131,7 +171,23 @@ func (n eventNames) alias(sessionID string) string {
 	return "?"
 }
 
-// describe turns one event into a history line. It never shows reply content (that is in the reply panel).
+// clipReplyPreview formats up to maxLines non-empty lines of a captured reply for inline timeline display.
+func clipReplyPreview(content string, maxLines, lineLimit int) []string {
+	var out []string
+	for _, raw := range strings.Split(content, "\n") {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+		out = append(out, clip(trimmed, lineLimit))
+		if len(out) >= maxLines {
+			break
+		}
+	}
+	return out
+}
+
+// describe turns one event into a timeline entry, including sent instruction text and reply previews when loaded.
 func (n eventNames) describe(e controller.Event) string {
 	var b struct {
 		Session       controller.SessionRef `json:"session"`
@@ -139,6 +195,7 @@ func (n eventNames) describe(e controller.Event) string {
 		Provider      string                `json:"provider"`
 		Activity      controller.Activity   `json:"activity"`
 		TaskRunID     string                `json:"task_run_id"`
+		ReplyID       string                `json:"reply_id"`
 		To            string                `json:"to"`
 		Reason        string                `json:"reason"`
 		Paused        bool                  `json:"paused"`
@@ -180,6 +237,8 @@ func (n eventNames) describe(e controller.Event) string {
 	switch e.Kind {
 	case "controller.created":
 		line = "관제탑을 만들었습니다"
+	case "controller.deleted":
+		line = "관제탑을 삭제했습니다"
 	case "controller.automation":
 		if b.Paused {
 			line = "자동화 일시정지 (" + b.Reason + ")"
@@ -220,6 +279,12 @@ func (n eventNames) describe(e controller.Event) string {
 		line = b.Alias + " 참여 (" + providerLabel(b.Provider) + ")"
 	case "session.excluded":
 		line = fmt.Sprintf("%s 관제에서 제외 · 보류한 지시 %d", who, b.Held)
+	case "session.retired":
+		name := b.Alias
+		if name == "" {
+			name = who
+		}
+		line = name + " 세션을 목록에서 삭제했습니다"
 	case "session.rejoined":
 		line = fmt.Sprintf("%s 다시 참여 (세대 %d)", who, b.Session.Epoch)
 	case "session.resumed":
@@ -242,10 +307,30 @@ func (n eventNames) describe(e controller.Event) string {
 		line = task() + " 작업 " + taskStateLabel(controller.TaskState(b.To))
 	case "task.response_ready":
 		line = task() + " 응답 종료 · 답변 저장"
+		if b.ReplyID != "" {
+			if rep, ok := n.replies[b.ReplyID]; ok {
+				if preview := clipReplyPreview(rep.Content, 3, 76); len(preview) > 0 {
+					var sb strings.Builder
+					sb.WriteString(clock(e.CreatedAt) + "  " + line)
+					for _, p := range preview {
+						sb.WriteString("\n          │ " + p)
+					}
+					return sb.String()
+				}
+			}
+		}
 	case "task.completed":
 		line = task() + " 작업 완료"
 	case "instruction.registered":
-		line = n.alias(b.Target.SessionID) + "에 지시 등록 (" + conditionLabel(controller.ConditionKind(b.Condition)) + ")"
+		id := b.InstructionID
+		if id == "" {
+			id = e.Subject
+		}
+		if in, ok := n.instructions[id]; ok && strings.TrimSpace(in.Body) != "" {
+			line = "→ " + n.alias(b.Target.SessionID) + "에게 지시 (" + conditionLabel(controller.ConditionKind(b.Condition)) + "): \"" + clip(in.Body, 64) + "\""
+		} else {
+			line = "→ " + n.alias(b.Target.SessionID) + "에 지시 등록 (" + conditionLabel(controller.ConditionKind(b.Condition)) + ")"
+		}
 	case "instruction.condition_met":
 		line = instruction() + " 조건 충족"
 	case "instruction.condition_unreachable":
@@ -259,7 +344,7 @@ func (n eventNames) describe(e controller.Event) string {
 	case "instruction.retry":
 		line = instruction() + " 다시 보내기"
 	case "instruction.confirm_needed":
-		line = n.alias(b.Target.SessionID) + "에 보낼 지시의 조건이 맞음 · 확인하면 보냄 (F2 대기열에서 s)"
+		line = n.alias(b.Target.SessionID) + "에 보낼 지시의 조건이 맞음 · 확인하면 보냄 (대기열에서 s)"
 	case "instruction.confirmed":
 		line = instruction() + " 지금 보내기 확인"
 	case "instruction.started":
@@ -282,7 +367,7 @@ func (n eventNames) describe(e controller.Event) string {
 		who := map[string]string{"user": "나", "main": "메인", "system": "알림"}[m.Role]
 		line = who + " · " + strings.TrimSpace(m.Text)
 	case "main.proposed":
-		line = "메인 제안 " + e.Subject + " · 확인을 기다립니다 (F9)"
+		line = "메인 제안 " + e.Subject + " · 확인을 기다립니다 (Ctrl+G, m)"
 	case "main.confirmed":
 		line = "제안 " + e.Subject + " 등록"
 	case "main.rejected":

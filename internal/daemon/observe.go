@@ -288,6 +288,12 @@ func (d *Daemon) observeClaude(ctx context.Context, a *claude.Adapter, m control
 			activity = controller.ActivityIdle
 		case "busy":
 			activity = controller.ActivityWorking
+		case "waiting":
+			if a.WaitingKind(session) == "waiting_input" {
+				activity = controller.ActivityWaitingInput
+			} else {
+				activity = controller.ActivityWaitingPermission
+			}
 		}
 		if err := record(fmt.Sprintf("claude-status:%s:%d", status, at), activity, "", false); err != nil {
 			return changed, err
@@ -325,8 +331,16 @@ func (d *Daemon) observeClaude(ctx context.Context, a *claude.Adapter, m control
 	if err != nil {
 		return changed, nil
 	}
+	textByMsg := map[string]string{}
 	for _, rec := range records {
 		source := fmt.Sprintf("claude:%d", rec.Offset)
+		if rec.Type == "assistant" && rec.Text != "" && rec.MessageID != "" {
+			if prev := textByMsg[rec.MessageID]; prev != "" {
+				textByMsg[rec.MessageID] = prev + "\n" + rec.Text
+			} else {
+				textByMsg[rec.MessageID] = rec.Text
+			}
+		}
 		switch {
 		case rec.Type == "user" && (rec.Prompt || rec.PeerMessageID != ""):
 			task, found, err := svc.TaskByNativeTurn(ctx, ref, rec.UUID)
@@ -361,8 +375,12 @@ func (d *Daemon) observeClaude(ctx context.Context, a *claude.Adapter, m control
 			if err != nil {
 				return changed, err
 			}
-			if task != "" && rec.Text != "" {
-				_, err := svc.CaptureReply(ctx, cid, task, controller.Reply{ID: "claude:" + rec.UUID, NativeTurnID: rec.UUID, Content: rec.Text})
+			replyText := rec.Text
+			if replyText == "" && rec.MessageID != "" {
+				replyText = textByMsg[rec.MessageID]
+			}
+			if task != "" && replyText != "" {
+				_, err := svc.CaptureReply(ctx, cid, task, controller.Reply{ID: "claude:" + rec.UUID, NativeTurnID: rec.UUID, Content: replyText})
 				if err != nil && !errors.Is(err, controller.ErrTransition) {
 					return changed, err
 				}

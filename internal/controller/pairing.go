@@ -12,6 +12,11 @@ import (
 // PairingTTL bounds how long an issued code can be claimed.
 const PairingTTL = 15 * time.Minute
 
+// PairingWaitReason explains why a registered instruction has not been attempted.
+const PairingWaitReason = "대화 연결 대기"
+
+const pairingPendingSQL = `(m.pairing_issued IS NOT NULL AND coalesce(m.native_conversation_id, '') = '')`
+
 var (
 	// ErrPairing reports an unknown, expired, used or mismatched pairing code.
 	ErrPairing = errors.New("pairing code not valid")

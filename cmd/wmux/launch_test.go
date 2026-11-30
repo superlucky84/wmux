@@ -17,6 +17,7 @@ import (
 	"github.com/superlucky84/wmux/internal/proc"
 	"github.com/superlucky84/wmux/internal/providers"
 	"github.com/superlucky84/wmux/internal/store"
+	"github.com/superlucky84/wmux/internal/tui"
 )
 
 // copyAs copies the test binary under an agent CLI's name.
@@ -266,7 +267,38 @@ func TestStructuredCommandsWorkWithoutTheMainAgent(t *testing.T) {
 		t.Fatalf("replies: %v %s", err, out)
 	}
 	out, err = w.cli("ui", "--tower", w.tower, "--snapshot", "--width", "130", "--height", "30")
-	if err != nil || !strings.Contains(out, "A  Codex") || !strings.Contains(out, "에 지시 등록") {
+	if err != nil || !strings.Contains(out, "A  Codex") || !strings.Contains(out, "A에게 지시") {
 		t.Fatalf("ui snapshot: %v\n%s", err, out)
+	}
+	// With two towers, `wmux ui` without --tower opens the last entered tower recorded in last-tower.json.
+	out2, err := w.cli("tower", "create", "두번째탑", "--tmux-socket", w.socket)
+	if err != nil {
+		t.Fatalf("second tower: %v %s", err, out2)
+	}
+	secondID := strings.Fields(out2)[0]
+	if _, err := w.cli("ui", "--snapshot", "--width", "130", "--height", "30"); err == nil {
+		t.Fatal("ui without --tower or last-tower succeeded with two towers")
+	}
+	tui.SaveLastTower(w.home, secondID)
+	out, err = w.cli("ui", "--snapshot", "--width", "130", "--height", "30")
+	if err != nil || !strings.Contains(out, "두번째탑") {
+		t.Fatalf("ui without --tower did not restore last tower %s: %v\n%s", secondID, err, out)
+	}
+	// Exclude then remove session A, and delete the second tower via CLI.
+	sa, _ := w.session("A")
+	if out, err := w.cli("session", "exclude", "--tower", w.tower, "--session", sa.SessionID); err != nil {
+		t.Fatalf("exclude A: %v %s", err, out)
+	}
+	if out, err := w.cli("session", "remove", "--tower", w.tower, "--session", sa.SessionID); err != nil || !strings.Contains(out, "삭제했습니다") {
+		t.Fatalf("remove A: %v %s", err, out)
+	}
+	if out, err := w.cli("tower", "delete", secondID); err != nil || !strings.Contains(out, "삭제했습니다") {
+		t.Fatalf("delete second tower: %v %s", err, out)
+	}
+	if tui.LoadLastTower(w.home) != "" {
+		t.Fatalf("last-tower.json not cleared after tower delete: %q", tui.LoadLastTower(w.home))
+	}
+	if out, err := w.cli("tower", "list"); err != nil || strings.Contains(out, "두번째탑") || strings.Contains(out, "Codex") {
+		t.Fatalf("deleted tower or removed session still listed:\n%s", out)
 	}
 }

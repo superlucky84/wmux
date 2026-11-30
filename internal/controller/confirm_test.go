@@ -54,7 +54,7 @@ func TestALimitedPathAsksOnceAndSendsWhatTheUserConfirms(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.run()
-	if calls := f.provider.Calls(); len(calls) != 1 || calls[0].Payload != payload("규칙", "응답") || f.state(rule) != "accepted" || f.attention() != 0 {
+	if calls := f.provider.Calls(); len(calls) != 1 || calls[0].Payload != PayloadWithSource("규칙", "응답", "A") || f.state(rule) != "accepted" || f.attention() != 0 {
 		t.Fatalf("after the confirmation: %+v %s attention %d", calls, f.state(rule), f.attention())
 	}
 	if err := f.svc.ConfirmNow(f.ctx, f.auth, rule, revision); !errors.Is(err, ErrAlreadyHanded) {
@@ -158,5 +158,45 @@ func TestNothingTheUserSendsIsRegisteredForAnUndeliverableSession(t *testing.T) 
 	f.svc.Undeliverable = nil
 	if out := f.propose(f.auth, Plan{Reply: "보낼게요", Actions: []PlanAction{send("A", "해 줘", "now", "")}}); out.Proposal == nil {
 		t.Fatalf("plan without the check: %+v", out)
+	}
+}
+
+func TestRetireSessionAndDeleteController(t *testing.T) {
+	f := newDispatchFixture(t)
+	// Cannot retire an active session before excluding it.
+	if err := f.svc.RetireSession(f.ctx, f.auth, f.ref.SessionID); !errors.Is(err, ErrAlreadyActive) {
+		t.Fatalf("retire active session: %v", err)
+	}
+	if _, err := f.svc.Exclude(f.ctx, f.auth, f.ref, "user"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.RetireSession(f.ctx, f.auth, f.ref.SessionID); err != nil {
+		t.Fatalf("retire excluded session: %v", err)
+	}
+	// Retired session disappears from Towers/Snapshot, cannot be rejoined, and frees its alias "A".
+	towers, err := f.svc.Towers(f.ctx)
+	if err != nil || len(towers) != 1 || len(towers[0].Sessions) != 0 {
+		t.Fatalf("retired session still listed: %+v %v", towers, err)
+	}
+	if _, err := f.svc.Rejoin(f.ctx, f.auth, f.ref.SessionID, Binding{PaneID: "%2"}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("rejoined retired session: %v", err)
+	}
+	reused, err := f.svc.Invite(f.ctx, f.auth, "A", "fake", Binding{PaneID: "%3"})
+	if err != nil {
+		t.Fatalf("alias A not freed after retire: %v", err)
+	}
+	// DeleteController removes the tower, ends active memberships, hides instructions, and leaves other towers intact.
+	other := f.tower("other")
+	f.register(f.auth, InstructionRequest{Origin: OriginUserDirect, Target: reused, Condition: Immediate, Body: "pending"})
+	excluded, err := f.svc.DeleteController(f.ctx, f.auth)
+	if err != nil || excluded != 1 {
+		t.Fatalf("delete controller: excluded=%d err=%v", excluded, err)
+	}
+	snap, err := f.svc.Snapshot(f.ctx)
+	if err != nil || len(snap.Towers) != 1 || snap.Towers[0].ID != other || len(snap.Instructions) != 0 {
+		t.Fatalf("snapshot after delete: %+v %v", snap, err)
+	}
+	if members, err := f.svc.ActiveMembers(f.ctx); err != nil || len(members) != 0 {
+		t.Fatalf("active members after delete: %+v %v", members, err)
 	}
 }

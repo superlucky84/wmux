@@ -132,6 +132,62 @@ func (a *Adapter) Ready(ctx context.Context, t providers.Target) (bool, string, 
 
 var tokenPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
+// FormatPeerMessage wraps a wmux instruction for Claude Code's peer messaging socket so the receiving Claude
+// session does not mistake a wmux tower instruction for an anonymous Claude-to-Claude peer message and attempt
+// to reply via Claude's built-in peer messaging tools (DESIGN 11.4, DC-50).
+func FormatPeerMessage(r providers.SubmitRequest) string {
+	m := r.Meta
+	tower := "wmux 관제탑"
+	if m.TowerName != "" {
+		tower = fmt.Sprintf("wmux 관제탑 %q", m.TowerName)
+	}
+	to := ""
+	if m.TargetAlias != "" {
+		to = " → " + m.TargetAlias
+	}
+	if m.Origin == "autonomous" {
+		if strings.HasPrefix(r.Payload, "[wmux") {
+			return "※ 다른 Claude의 내장 피어 도구(SendMessage 등)가 아니라 wmux 관제탑 메시지입니다. 아래 안내대로 셸에서 `wmux tell`로 회신하세요.\n\n" + r.Payload
+		}
+		sender := m.SenderAlias
+		if sender == "" {
+			sender = "다른 세션"
+		}
+		return fmt.Sprintf("[%s · 세션 %s%s]\n※ 다른 Claude의 내장 피어 도구(SendMessage 등)가 아니라 wmux 관제탑을 통해 %s 세션이 보낸 메시지입니다.\n※ %s에게 답장하려면 셸에서 `wmux tell %s \"내용\"`을 실행하세요 (동료: `wmux peers`, 수신함: `wmux inbox`).\n\n%s",
+			tower, sender, to, sender, sender, sender, r.Payload)
+	}
+	var header string
+	switch {
+	case m.Origin == "user_relay":
+		src := m.SourceAlias
+		if src == "" {
+			src = "다른 세션"
+		}
+		header = fmt.Sprintf("[%s · 사용자가 %s의 답변을 중계%s]", tower, src, to)
+	case m.Origin == "user_rule" || (m.Origin == "main_plan" && m.Condition != "" && m.Condition != "immediate"):
+		cond := "예약"
+		switch m.Condition {
+		case "after_response":
+			cond = "응답 후"
+		case "after_task_completion":
+			cond = "완료 후"
+		}
+		if m.SourceAlias != "" {
+			header = fmt.Sprintf("[%s · 사용자 예약 지시(%s %s)%s]", tower, m.SourceAlias, cond, to)
+		} else {
+			header = fmt.Sprintf("[%s · 사용자 예약 지시(%s)%s]", tower, cond, to)
+		}
+	default:
+		header = fmt.Sprintf("[%s · 사용자 직접 지시%s]", tower, to)
+	}
+	note := "※ 다른 Claude 세션이 보낸 피어 메시지가 아닙니다. 사용자가 wmux 관제탑에서 직접 보낸 지시입니다.\n" +
+		"※ Claude 내장 피어 도구(SendMessage 등)로 답장하거나 다른 세션을 찾지 말고, 이 대화에서 평소처럼 바로 답변하세요. 답변은 wmux 관제탑에 자동 표시됩니다."
+	if m.SharingEnabled {
+		note += "\n※ 이 관제탑은 공유 ON 상태입니다. 다른 세션 확인은 셸에서 `wmux peers`, 메시지 전송은 `wmux tell 별칭 \"내용\"`을 사용하세요."
+	}
+	return header + "\n" + note + "\n\n" + r.Payload
+}
+
 // Submit writes the peer frame and waits for the transcript record that carries the attempt's msg_id.
 func (a *Adapter) Submit(ctx context.Context, r providers.SubmitRequest) (providers.SubmitResult, error) {
 	if r.Target.NativeID == "" {
@@ -156,7 +212,7 @@ func (a *Adapter) Submit(ctx context.Context, r providers.SubmitRequest) (provid
 		return providers.SubmitResult{Outcome: providers.NotSent, Reason: "messaging key not valid"}, nil
 	}
 	id := MessageID(r.AttemptID)
-	frame := map[string]any{"type": "user", "message": map[string]string{"role": "user", "content": r.Payload}, "priority": "next",
+	frame := map[string]any{"type": "user", "message": map[string]string{"role": "user", "content": FormatPeerMessage(r)}, "priority": "next",
 		"from": "wmux", "msgV": 1, "msg_id": id, "session_id": r.Target.NativeID}
 	auth, _ := json.Marshal(map[string]string{"type": "auth", "token": key.PeerToken})
 	body, _ := json.Marshal(frame)
@@ -216,14 +272,16 @@ func (a *Adapter) findReceipt(sessionID, messageID string) (string, bool, error)
 
 // Record is the part of a transcript line wmux uses.
 type Record struct {
-	Offset        int64  `json:"offset"`
-	Type          string `json:"type"`
-	UUID          string `json:"uuid"`
-	ParentUUID    string `json:"parent_uuid,omitempty"`
-	PeerMessageID string `json:"peer_message_id,omitempty"` // origin.msg_id of a peer message
-	StopReason    string `json:"stop_reason,omitempty"`
-	Text          string `json:"text,omitempty"` // assistant text, for the reply snapshot
-	Prompt        bool   `json:"prompt,omitempty"`
+	Offset        int64    `json:"offset"`
+	Type          string   `json:"type"`
+	UUID          string   `json:"uuid"`
+	ParentUUID    string   `json:"parent_uuid,omitempty"`
+	MessageID     string   `json:"message_id,omitempty"`
+	PeerMessageID string   `json:"peer_message_id,omitempty"` // origin.msg_id of a peer message
+	StopReason    string   `json:"stop_reason,omitempty"`
+	Text          string   `json:"text,omitempty"` // assistant text, for the reply snapshot
+	ToolNames     []string `json:"tool_names,omitempty"`
+	Prompt        bool     `json:"prompt,omitempty"`
 }
 
 // TranscriptPath finds the transcript of a session.
@@ -276,6 +334,7 @@ func parseRecord(offset int64, line []byte) (Record, bool) {
 			MsgID string `json:"msg_id"`
 		} `json:"origin"`
 		Message *struct {
+			ID         string          `json:"id"`
 			Role       string          `json:"role"`
 			Content    json.RawMessage `json:"content"`
 			StopReason string          `json:"stop_reason"`
@@ -284,7 +343,8 @@ func parseRecord(offset int64, line []byte) (Record, bool) {
 	if json.Unmarshal(line, &raw) != nil || (raw.Type != "user" && raw.Type != "assistant") || raw.Message == nil {
 		return Record{}, false
 	}
-	rec := Record{Offset: offset, Type: raw.Type, UUID: raw.UUID, ParentUUID: raw.ParentUUID, StopReason: raw.Message.StopReason}
+	rec := Record{Offset: offset, Type: raw.Type, UUID: raw.UUID, ParentUUID: raw.ParentUUID,
+		MessageID: raw.Message.ID, StopReason: raw.Message.StopReason}
 	if raw.Origin != nil {
 		rec.PeerMessageID = raw.Origin.MsgID
 	}
@@ -295,16 +355,21 @@ func parseRecord(offset int64, line []byte) (Record, bool) {
 		var parts []struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
+			Name string `json:"name"`
 		}
 		json.Unmarshal(raw.Message.Content, &parts)
 		for _, p := range parts {
-			if p.Type == "text" {
+			switch p.Type {
+			case "text":
 				text += p.Text
 				if raw.Type == "user" && !raw.IsMeta {
 					rec.Prompt = true
 				}
-			}
-			if p.Type == "tool_result" {
+			case "tool_use":
+				if p.Name != "" {
+					rec.ToolNames = append(rec.ToolNames, p.Name)
+				}
+			case "tool_result":
 				rec.Prompt = false
 			}
 		}
@@ -313,6 +378,40 @@ func parseRecord(offset int64, line []byte) (Record, bool) {
 		rec.Text = strings.TrimSpace(text)
 	}
 	return rec, true
+}
+
+// WaitingKind distinguishes a user question prompt (AskUserQuestion) from a tool permission prompt by checking the
+// tail of the session transcript when the registry reports "waiting" (DESIGN 11.4).
+func (a *Adapter) WaitingKind(sessionID string) string {
+	path, err := a.TranscriptPath(sessionID)
+	if err != nil {
+		return "waiting_permission"
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return "waiting_permission"
+	}
+	offset := max(int64(0), info.Size()-64*1024)
+	read, _, err := lines.Read(path, offset)
+	if err != nil {
+		return "waiting_permission"
+	}
+	for i := len(read) - 1; i >= 0; i-- {
+		if read[i].Skipped {
+			continue
+		}
+		rec, ok := parseRecord(read[i].Offset, read[i].Data)
+		if !ok || rec.Type != "assistant" || len(rec.ToolNames) == 0 {
+			continue
+		}
+		for _, name := range rec.ToolNames {
+			if name == "AskUserQuestion" {
+				return "waiting_input"
+			}
+		}
+		return "waiting_permission"
+	}
+	return "waiting_permission"
 }
 
 // Status reads the registry status of a running session ("idle", "busy", ...) and when it last changed.

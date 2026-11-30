@@ -140,6 +140,24 @@ func TestPaneReadsMetadataExactlyAndNoticesReuse(t *testing.T) {
 	}
 }
 
+func TestMetadataWithoutAUTF8Locale(t *testing.T) {
+	c, _ := isolated(t)
+	for _, variable := range []string{"LC_ALL", "LC_CTYPE", "LANG"} {
+		t.Setenv(variable, "")
+	}
+	ctx := context.Background()
+	if server, err := c.Server(ctx); err != nil || server.Version == "" {
+		t.Fatalf("server identity: %+v, %v", server, err)
+	}
+	panes, err := c.Panes(ctx, snapshot(t))
+	if err != nil || len(panes) != 1 {
+		t.Fatalf("pane list: %+v, %v", panes, err)
+	}
+	if pane, err := c.Pane(ctx, panes[0].ID); err != nil || pane != panes[0] {
+		t.Fatalf("pane lookup: %+v, %v", pane, err)
+	}
+}
+
 func TestDetectFindsTheAgentCLIInAPane(t *testing.T) {
 	c, dir := isolated(t)
 	ctx := context.Background()

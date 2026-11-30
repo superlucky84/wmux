@@ -77,6 +77,51 @@ func TestReadyInstructionIsHandedOnceWithAReceipt(t *testing.T) {
 	}
 }
 
+func TestPendingPairingExplainsTheWaitAndReleasesTheRegisteredInstruction(t *testing.T) {
+	f := newFixture(t)
+	tower := f.tower("test")
+	ref, err := f.svc.Invite(f.ctx, tower, "C", "codex", Binding{TmuxServer: "srv", PaneID: "%3", PanePID: 300, PaneStarted: "s3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := f.svc.IssuePairing(f.ctx, tower, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := f.register(tower, InstructionRequest{Origin: OriginUserDirect, Target: ref, Condition: Immediate, Body: "test"})
+	provider := fake.New()
+	dispatcher := f.svc.NewDispatcher(map[string]Adapter{"codex": provider})
+	checkWaiting := func() {
+		t.Helper()
+		towers, err := f.svc.Towers(f.ctx)
+		if err != nil || !towers[0].Sessions[0].PairingPending {
+			t.Fatalf("pairing status %+v: %v", towers, err)
+		}
+		report, err := dispatcher.RunOnce(f.ctx)
+		if err != nil || report.Waiting[id] != PairingWaitReason || len(report.Attempts) != 0 || len(provider.Calls()) != 0 {
+			t.Fatalf("pending pairing: %+v, %v", report, err)
+		}
+	}
+	checkWaiting()
+	claim, err := f.svc.ClaimPairing(f.ctx, code, "thread-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkWaiting()
+	if err := f.svc.SettlePairing(f.ctx, claim, true, "test"); err != nil {
+		t.Fatal(err)
+	}
+	f.observe(tower, ref, "first-idle", ActivityIdle, "", false)
+	report, err := dispatcher.RunOnce(f.ctx)
+	if err != nil || len(report.Attempts) != 1 || report.Attempts[0].InstructionID != id || report.Attempts[0].State != "accepted" {
+		t.Fatalf("after pairing and observation: %+v, %v", report, err)
+	}
+	towers, err := f.svc.Towers(f.ctx)
+	if err != nil || towers[0].Sessions[0].PairingPending {
+		t.Fatalf("pairing status after binding %+v: %v", towers, err)
+	}
+}
+
 func TestNothingIsSentWithoutAFreshIdleOrWhileTheUserIsTyping(t *testing.T) {
 	f := newDispatchFixture(t)
 	id := f.direct("지시")
@@ -376,7 +421,8 @@ func TestRulesAndQueueAreRestoredFromTheDatabaseAlone(t *testing.T) {
 	f.observe(f.auth, target, "b-idle2", ActivityIdle, "", false)
 	f.run()
 	calls := f.provider.Calls()
-	if len(calls) != 2 || calls[0].Payload != "먼저" || calls[1].Payload != "검토\n\n---\n결과" {
+	if len(calls) != 2 || calls[0].Payload != "먼저" || calls[1].Payload != PayloadWithSource("검토", "결과", "A") ||
+		calls[1].Meta.SourceAlias != "A" || calls[1].Meta.TargetAlias != "B" || calls[1].Meta.TowerName != "auth" {
 		t.Fatalf("calls %+v", calls)
 	}
 }
@@ -390,8 +436,36 @@ func TestReadyInstructionsGoInRegistrationOrder(t *testing.T) {
 	f.complete(f.auth, f.ref, task, f.capture(f.auth, task, "r1", "자료"))
 	f.observe(f.auth, target, "b-idle", ActivityIdle, "", false)
 	f.run()
-	if calls := f.provider.Calls(); len(calls) != 1 || calls[0].Payload != "규칙\n\n---\n자료" {
+	if calls := f.provider.Calls(); len(calls) != 1 || calls[0].Payload != PayloadWithSource("규칙", "자료", "A") {
 		t.Fatalf("calls %+v", calls)
+	}
+}
+
+func TestDispatchMetadataProjectRootAndTowerWideReplies(t *testing.T) {
+	f := newDispatchFixture(t)
+	b := f.invite(f.auth, "B")
+	if err := f.svc.SetProjectRoot(f.ctx, f.ref.SessionID, "/Users/dev/proj-a"); err != nil {
+		t.Fatal(err)
+	}
+	towers, err := f.svc.Towers(f.ctx)
+	if err != nil || towers[0].Sessions[0].ProjectRoot != "/Users/dev/proj-a" {
+		t.Fatalf("project root missing from snapshot: %+v %v", towers, err)
+	}
+	task := f.start(f.auth, f.ref)
+	repID := f.capture(f.auth, task, "rep-a", "A의 답변 원문")
+	allReplies, err := f.svc.RecentReplies(f.ctx, f.auth, "", 10)
+	if err != nil || len(allReplies) != 1 || allReplies[0].ReplyID != repID || allReplies[0].SessionID != f.ref.SessionID {
+		t.Fatalf("tower-wide replies: %+v %v", allReplies, err)
+	}
+	f.svc.SetSharing(f.ctx, f.auth, true)
+	f.register(f.auth, InstructionRequest{Origin: OriginUserRelay, Target: b, Condition: Immediate, MaterialReplyID: repID, Body: "검토해 줘"})
+	f.observe(f.auth, b, "b-idle", ActivityIdle, "", false)
+	f.run()
+	calls := f.provider.Calls()
+	if len(calls) != 1 || calls[0].Payload != PayloadWithSource("검토해 줘", "A의 답변 원문", "A") ||
+		calls[0].Meta.TowerName != "auth" || calls[0].Meta.Origin != string(OriginUserRelay) ||
+		calls[0].Meta.TargetAlias != "B" || calls[0].Meta.SourceAlias != "A" || !calls[0].Meta.SharingEnabled {
+		t.Fatalf("relay delivery meta: %+v", calls)
 	}
 }
 

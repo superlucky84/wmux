@@ -41,8 +41,17 @@ const (
 	overlayRelay    // confirm a relay: source, full content, note
 	overlayList     // towers and their sessions, to switch the tower or the chosen session
 	overlayProposal // a main plan waiting for the user's confirmation
-	overlayOffer    // a target nothing can be delivered to: copy the text and go to its pane (DC-48)
+	overlayOffer       // a target nothing can be delivered to: copy the text and go to its pane (DC-48)
+	overlayExclude     // confirm excluding an active session or removing an excluded session (DESIGN 11.4)
+	overlayDeleteTower // confirm deleting a tower (original CLIs stay untouched)
+	overlayPalette     // searchable command palette opened with Ctrl+K (DESIGN 11.4, DC-50)
 )
+
+type towerDeletedMsg struct {
+	towerID string
+	name    string
+	err     error
+}
 
 // offerState is what the tower could not deliver, to copy, and the session whose pane to go to.
 type offerState struct {
@@ -63,14 +72,14 @@ func sendOrOffer(b Backend, method string, params any, notice string, clear bool
 			return offerMsg{offer}
 		}
 		if id, ok := out["instruction_id"].(string); ok && err == nil {
-			notice += " · 등록 " + id
+			notice += " · ID " + id
 		}
 		return doneMsg{notice, err, clear}
 	}
 }
 
-// copyAndGo copies the text and, inside tmux with the wmux key installed, opens the list layer on this screen's
-// client with the session selected; the user moves with Enter and pastes there.
+// copyAndGo copies the text and, when open is true inside tmux with the wmux key installed, jumps directly to
+// the target session's pane in 1 step (falling back to a hold popup if needed; DESIGN 11.4, DC-50).
 func copyAndGo(o offerState, home string, open bool) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -79,21 +88,41 @@ func copyAndGo(o offerState, home string, open bool) tea.Cmd {
 		if err != nil {
 			return doneMsg{notice: "복사하지 못했습니다", err: err}
 		}
-		notice := "복사했습니다(" + where + "). tmux의 wmux 키로 목록을 열어 " + o.alias + "를 고르고, 그 pane에 붙여 넣으세요"
+		notice := "복사했습니다(" + where + "). " + o.alias + " pane으로 이동해 붙여 넣으세요(Cmd+V 또는 prefix+])"
 		if open {
 			socket, pane := CurrentPane()
 			switch {
 			case socket == "" || home == "":
-				notice += " (tmux 밖이라 목록을 대신 열지 못했습니다)"
+				notice += " (tmux 밖이라 자동 이동하지 못했습니다)"
 			default:
-				if err := goTo(ctx, socket, pane, home, o.sessionID); err != nil {
-					notice += " (목록을 대신 열지 못했습니다: " + err.Error() + ")"
+				if err := jumpTo(ctx, socket, pane, home, "session:"+o.sessionID); err != nil {
+					notice += " (바로 이동 실패: " + err.Error() + ")"
 				} else {
-					notice = "복사했습니다(" + where + "). 열린 목록에서 Enter로 " + o.alias + "에 이동한 뒤 붙여 넣으세요(Cmd+V 또는 prefix+])"
+					notice = "복사했습니다(" + where + "). " + o.alias + "의 원래 pane으로 바로 이동합니다. 붙여 넣으세요(Cmd+V 또는 prefix+])"
 				}
 			}
 		}
 		return doneMsg{notice: notice, clear: true}
+	}
+}
+
+// copyAndJump copies text (such as a Codex pairing command) and jumps straight to the session's pane.
+func copyAndJump(text, alias, sessionID, home string) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		where, err := Copier(ctx, text)
+		if err != nil {
+			return doneMsg{notice: "복사하지 못했습니다", err: err}
+		}
+		socket, pane := CurrentPane()
+		if socket == "" || home == "" || sessionID == "" {
+			return doneMsg{notice: "복사했습니다(" + where + "). " + alias + " pane에 붙여 넣어 실행하세요: " + text}
+		}
+		if err := jumpTo(ctx, socket, pane, home, "session:"+sessionID); err != nil {
+			return doneMsg{notice: "복사했습니다(" + where + "), 바로 이동 실패: " + err.Error()}
+		}
+		return doneMsg{notice: "복사했습니다(" + where + "). " + alias + " pane으로 이동합니다 — 붙여 넣고 Enter를 누르세요"}
 	}
 }
 
@@ -119,11 +148,13 @@ type Tower struct {
 	loaded        bool
 	fatal         string
 
-	snap    controller.Snapshot
-	tower   controller.TowerSummary
-	names   eventNames
-	entries []string
-	history historyViewport
+	snap          controller.Snapshot
+	tower         controller.TowerSummary
+	names         eventNames
+	rawEvents     []controller.Event
+	entries       []string
+	history       historyViewport
+	repliesLoaded map[string]bool
 
 	input       textarea.Model
 	restored    bool
@@ -143,6 +174,8 @@ type Tower struct {
 	previewErr  string
 	relay       *relayState
 	overlay     overlayKind
+	invite      *inviteForm
+	prefix      bool
 	offer       *offerState
 	diag        []providerStatus
 	diagErr     string
@@ -150,8 +183,11 @@ type Tower struct {
 	noticeErr   bool
 	tab         int // narrow screens: 0 기록, 1 세션, 2 상세
 	quitting    bool
-	listCursor  int
-	proposal    *controller.Proposal // the latest proposal still waiting
+	listCursor    int
+	paletteQuery  string
+	paletteCursor int
+	deleteTower   *controller.TowerSummary
+	proposal      *controller.Proposal // the latest proposal still waiting
 	mainBusy    bool
 	editing     *controller.Instruction // the queue item whose body is in the input
 	attempts    []controller.AttemptRecord
@@ -173,10 +209,7 @@ func (t *Tower) listRows() []listRow {
 		}
 		rows = append(rows, listRow{towerID: tw.ID, label: mark + "▾ " + tw.Name + "  " + itoa(len(tw.Sessions)) + " 세션 · 주의 " + itoa(tw.Attention)})
 		for _, s := range tw.Sessions {
-			state := activityLabel(s.Activity)
-			if s.Epoch == 0 {
-				state = "제외됨"
-			}
+			state := sessionActivityLabel(s)
 			rows = append(rows, listRow{towerID: tw.ID, sessionID: s.SessionID, label: "      " + s.Alias + "  " + providerLabel(s.Provider) + "  " + state})
 		}
 	}
@@ -205,7 +238,15 @@ func (t *Tower) switchTower(id, session string) tea.Cmd {
 		}
 		return nil
 	}
-	t.towerID, t.tower, t.entries, t.history = id, controller.TowerSummary{}, nil, historyViewport{width: t.history.width}
+	t.towerID, t.tower, t.rawEvents, t.entries, t.history = id, controller.TowerSummary{}, nil, nil, historyViewport{width: t.history.width}
+	SaveLastTower(t.Home, id)
+	retag := func() tea.Msg {
+		if t.Home != "" {
+			tagCurrentPaneTower(id)
+		}
+		return nil
+	}
+	t.repliesLoaded = map[string]bool{}
 	t.input.Reset()
 	t.restored, t.draftSaved, t.draftDirty = false, "", time.Time{}
 	t.selected, t.selEpoch, t.relay, t.notice = session, 0, nil, ""
@@ -214,13 +255,13 @@ func (t *Tower) switchTower(id, session string) tea.Cmd {
 	if s, ok := t.session(session); ok {
 		t.selEpoch = s.Epoch
 	}
-	return tea.Batch(save, loadHistory(t.backend, id), loadDraft(t.backend, id), loadSnapshot(t.backend)) // different towers: no order needed
+	return tea.Batch(save, retag, loadHistory(t.backend, id), loadDraft(t.backend, id), loadSnapshot(t.backend)) // different towers: no order needed
 }
 
 // NewTower builds the screen of towerID.
 func NewTower(b Backend, towerID string, width, height int) *Tower {
 	input := textarea.New()
-	input.Placeholder = "!A 테스트를 작성해줘   (대상: !별칭 또는 목록에서 선택)"
+	input.Placeholder = "!A 테스트를 작성해줘   (Enter 보내기 · Shift+Enter/Ctrl+J 줄바꿈)"
 	input.Prompt = "› "
 	input.ShowLineNumbers = false
 	input.CharLimit = 0
@@ -228,7 +269,9 @@ func NewTower(b Backend, towerID string, width, height int) *Tower {
 	input.SetVirtualCursor(false)
 	input.Focus()
 	t := &Tower{backend: b, towerID: towerID, input: input, timing: controller.Immediate,
-		names: eventNames{aliases: map[string]string{}, instructions: map[string]controller.Instruction{}, taskSession: map[string]string{}}}
+		repliesLoaded: map[string]bool{},
+		names: eventNames{aliases: map[string]string{}, instructions: map[string]controller.Instruction{},
+			taskSession: map[string]string{}, replies: map[string]controller.ReplyRecord{}}}
 	t.resize(max(width, 1), max(height, 1))
 	return t
 }
@@ -304,12 +347,76 @@ func (t *Tower) appendEntry(line string) {
 	t.history.appendEntry(len(t.entries)-1, line)
 }
 
+func (t *Tower) appendEvent(e controller.Event) {
+	t.names.learn(e)
+	t.rawEvents = append(t.rawEvents, e)
+	t.appendEntry(t.names.describe(e))
+}
+
+// rebuildHistory re-renders timeline lines from raw events whenever newly loaded aliases, instructions, or
+// replies resolve earlier placeholders, without changing the user's scroll position.
+func (t *Tower) rebuildHistory() {
+	if len(t.rawEvents) == 0 || len(t.rawEvents) != len(t.entries) {
+		return
+	}
+	changed := false
+	for i, e := range t.rawEvents {
+		next := t.names.describe(e)
+		if next != t.entries[i] {
+			t.entries[i] = next
+			changed = true
+		}
+	}
+	if changed {
+		t.history.replace(t.entries)
+	}
+}
+
+func (t *Tower) jumpToSession(sessionID string) tea.Cmd {
+	s, ok := t.session(sessionID)
+	if !ok {
+		t.setNotice("이동할 세션을 먼저 고르세요.", true)
+		return nil
+	}
+	if s.Epoch == 0 {
+		t.setNotice(s.Alias+"는 지금 관제 대상이 아닙니다(제외됨). 이동하지 않았습니다.", true)
+		return nil
+	}
+	home := t.Home
+	return func() tea.Msg {
+		socket, pane := CurrentPane()
+		if socket == "" || home == "" {
+			return doneMsg{notice: "tmux 안에서 실행한 관제 화면에서만 원래 pane으로 이동할 수 있습니다", err: errors.New("tmux 환경이 아닙니다")}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := jumpTo(ctx, socket, pane, home, "session:"+s.SessionID); err != nil {
+			return doneMsg{notice: s.Alias + " pane 이동", err: err}
+		}
+		return doneMsg{notice: s.Alias + "의 원래 pane으로 이동합니다"}
+	}
+}
+
+func (t *Tower) loadMissingReplies() []tea.Cmd {
+	var cmds []tea.Cmd
+	for _, s := range t.tower.Sessions {
+		if !t.repliesLoaded[s.SessionID] {
+			t.repliesLoaded[s.SessionID] = true
+			cmds = append(cmds, loadReplies(t.backend, t.towerID, s.SessionID))
+		}
+	}
+	return cmds
+}
+
 func (t *Tower) setNotice(text string, isErr bool) { t.notice, t.noticeErr = text, isErr }
 
 func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		t.resize(msg.Width, msg.Height)
+		if t.invite != nil && t.invite.alias != nil {
+			t.invite.alias.SetWidth(max(1, t.width-20))
+		}
 		return t, nil
 	case snapshotMsg:
 		if msg.err != nil {
@@ -317,26 +424,34 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return t, nil
 		}
 		t.applySnapshot(msg.snap)
-		return t, t.refreshDetail(false)
+		t.rebuildHistory()
+		cmds := t.loadMissingReplies()
+		if cmd := t.refreshDetail(false); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+		return t, tea.Batch(cmds...)
 	case historyMsg:
 		if msg.err == nil {
 			for _, e := range msg.events {
 				t.names.learn(e)
 			}
 			for _, e := range msg.events {
-				t.appendEntry(t.names.describe(e))
+				t.appendEvent(e)
 			}
 		}
 		return t, nil
 	case eventMsg:
 		cmds := []tea.Cmd{waitEvent(t.backend), loadSnapshot(t.backend)}
 		if msg.event.ControllerID == t.towerID {
-			t.names.learn(msg.event)
-			t.appendEntry(t.names.describe(msg.event))
+			t.appendEvent(msg.event)
 			switch msg.event.Kind {
 			case "task.response_ready", "task.completed":
-				if t.detail == detailReplies {
-					cmds = append(cmds, loadReplies(t.backend, t.towerID, t.selected))
+				targetSess := t.names.taskSession[msg.event.Subject]
+				if targetSess == "" {
+					targetSess = t.selected
+				}
+				if targetSess != "" {
+					cmds = append(cmds, loadReplies(t.backend, t.towerID, targetSess))
 				}
 			case "main.message":
 				var m controller.MainMessage
@@ -363,6 +478,12 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		t.setNotice("데몬 연결이 끊겼습니다. 입력은 보존됩니다. wmux daemon run을 확인한 뒤 다시 여세요.", true)
 		return t, nil
 	case repliesMsg:
+		if msg.err == nil {
+			for _, r := range msg.list {
+				t.names.replies[r.ReplyID] = r
+			}
+			t.rebuildHistory()
+		}
 		if msg.sessionID == t.selected {
 			t.replies, t.repliesFor = msg.list, msg.sessionID
 			if t.replyCursor >= len(t.replies) {
@@ -407,6 +528,37 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			t.diagErr = msg.err.Error()
 		}
 		return t, nil
+	case inviteCandidatesMsg:
+		if t.invite != msg.form {
+			return t, nil
+		}
+		f := t.invite
+		f.loading, f.candidates, f.index = false, nil, 0
+		if msg.err != nil {
+			f.err = "초대 후보를 읽지 못했습니다. " + msg.err.Error()
+			return t, nil
+		}
+		for _, candidate := range msg.list {
+			if candidate.Provider != "" && candidate.JoinedSessionID == "" {
+				f.candidates = append(f.candidates, candidate)
+			}
+		}
+		return t, nil
+	case invitedMsg:
+		f := t.invite
+		f.submitting = false
+		if msg.err != nil {
+			f.err = "초대하지 못했습니다. " + msg.err.Error()
+			return t, nil
+		}
+		t.setNotice(msg.alias+" 세션을 초대했습니다.", false)
+		f.invitedID, f.invitedAlias = msg.sessionID, msg.alias
+		if msg.code != "" && f.candidates[f.index].Provider == "codex" {
+			f.pairingCode = msg.code
+		} else {
+			t.invite = nil
+		}
+		return t, loadSnapshot(t.backend)
 	case doneMsg:
 		if msg.err != nil {
 			t.setNotice(msg.notice+" 실패: "+msg.err.Error(), true)
@@ -421,6 +573,30 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, request(t.backend, "draft.delete", map[string]any{"controller_id": t.towerID}, msg.notice, false))
 		}
 		return t, tea.Batch(cmds...)
+	case towerDeletedMsg:
+		if msg.err != nil {
+			t.setNotice("관제탑 삭제 실패: "+msg.err.Error(), true)
+			return t, nil
+		}
+		ClearLastTower(t.Home, msg.towerID)
+		var remaining []controller.TowerSummary
+		for _, tw := range t.snap.Towers {
+			if tw.ID != msg.towerID {
+				remaining = append(remaining, tw)
+			}
+		}
+		t.snap.Towers = remaining
+		if msg.towerID == t.towerID {
+			if len(remaining) > 0 {
+				cmd := t.switchTower(remaining[0].ID, "")
+				t.setNotice("관제탑 '"+msg.name+"'을(를) 삭제했습니다.", false)
+				return t, cmd
+			}
+			t.quitting = true
+			return t, tea.Quit
+		}
+		t.setNotice("관제탑 '"+msg.name+"'을(를) 삭제했습니다.", false)
+		return t, loadSnapshot(t.backend)
 	case waitingMsg:
 		t.waiting = msg
 		return t, nil
@@ -442,6 +618,15 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return t, tea.Batch(cmds...)
 	case tea.PasteMsg:
+		t.prefix = false
+		if t.invite != nil {
+			return t, t.inviteKey(msg)
+		}
+		if t.overlay == overlayPalette {
+			t.paletteQuery += strings.ReplaceAll(msg.Content, "\n", " ")
+			t.paletteCursor = 0
+			return t, nil
+		}
 		if t.overlay != overlayNone || t.focus != focusInput {
 			return t, nil
 		}
@@ -483,27 +668,128 @@ func (t *Tower) saveDraft() tea.Cmd {
 
 // key handles keys that are not text. It reports whether the key was taken.
 func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
-	s := k.String()
+	s := commandKey(k)
 	if s == "ctrl+c" {
 		t.quitting = true
 		t.draftDirty = time.Now().Add(-time.Hour)
 		return tea.Sequence(t.saveDraft(), tea.Quit), true
 	}
+	if t.invite != nil {
+		return t.inviteKey(k), true
+	}
+	action := legacyTowerKeys[s]
+	if t.prefix {
+		t.prefix = false
+		action = towerPrefixKeys[s]
+		if action == "" && k.BaseCode != 0 && (k.Mod == 0 || k.Mod == tea.ModShift) {
+			action = towerPrefixKeys[string(k.BaseCode)]
+		}
+		if action == "" {
+			return nil, true
+		}
+	} else if s == "ctrl+g" || ctrlLetter(k, 'g', 'ㅎ', 'ᄒ') {
+		t.prefix = true
+		return nil, true
+	} else if a := singleStrokeTowerAction(k); a != "" {
+		action = a
+	}
 	switch t.overlay {
+	case overlayPalette:
+		return t.paletteKey(k), true
 	case overlayHelp, overlayDiagnostics:
-		if s == "esc" || s == "f1" || s == "f8" || s == "q" {
+		if s == "esc" || s == "q" || action == "help" || action == "diagnostics" {
 			t.overlay = overlayNone
+		}
+		return nil, true
+	case overlayExclude:
+		sess, ok := t.session(t.selected)
+		switch s {
+		case "enter", "y":
+			t.overlay = overlayNone
+			if !ok {
+				t.setNotice("대상 세션이 없습니다.", true)
+				return nil, true
+			}
+			if sess.Epoch == 0 {
+				return func() tea.Msg {
+					err := call(t.backend, 10*time.Second, "session.remove", map[string]any{
+						"controller_id": t.towerID, "session_id": sess.SessionID,
+					}, nil)
+					return doneMsg{notice: sess.Alias + " 세션을 목록에서 완전히 삭제했습니다", err: err}
+				}, true
+			}
+			ref := controller.SessionRef{SessionID: sess.SessionID, Epoch: sess.Epoch}
+			return func() tea.Msg {
+				var out map[string]int
+				err := call(t.backend, 10*time.Second, "session.exclude", map[string]any{"controller_id": t.towerID, "session": ref, "reason": "user"}, &out)
+				return doneMsg{notice: sess.Alias + " 세션을 관제에서 제외했습니다(보류 지시 " + itoa(out["held_instructions"]) + "개)", err: err}
+			}, true
+		case "d":
+			if ok && sess.Epoch > 0 {
+				t.overlay = overlayNone
+				ref := controller.SessionRef{SessionID: sess.SessionID, Epoch: sess.Epoch}
+				return func() tea.Msg {
+					err := call(t.backend, 10*time.Second, "session.remove", map[string]any{
+						"controller_id": t.towerID, "session_id": sess.SessionID, "session": ref, "exclude_first": true,
+					}, nil)
+					return doneMsg{notice: sess.Alias + " 세션을 제외하고 목록에서 삭제했습니다", err: err}
+				}, true
+			}
+		case "esc", "q", "n":
+			t.overlay = overlayNone
+			t.setNotice("취소했습니다.", false)
+		}
+		return nil, true
+	case overlayDeleteTower:
+		tw := t.deleteTower
+		switch s {
+		case "enter", "y":
+			t.overlay, t.deleteTower = overlayNone, nil
+			if tw == nil {
+				return nil, true
+			}
+			id, name := tw.ID, tw.Name
+			return func() tea.Msg {
+				err := call(t.backend, 10*time.Second, "tower.delete", map[string]any{"controller_id": id}, nil)
+				return towerDeletedMsg{towerID: id, name: name, err: err}
+			}, true
+		case "esc", "q", "n":
+			t.overlay, t.deleteTower = overlayNone, nil
+			t.setNotice("관제탑 삭제를 취소했습니다.", false)
 		}
 		return nil, true
 	case overlayList:
 		rows := t.listRows()
+		if action == "list" {
+			t.overlay = overlayNone
+			return nil, true
+		}
 		switch s {
-		case "esc", "f3", "q":
+		case "esc", "q":
 			t.overlay = overlayNone
 		case "up", "k":
 			t.listCursor = max(0, t.listCursor-1)
 		case "down", "j":
-			t.listCursor = min(len(rows)-1, t.listCursor+1)
+			t.listCursor = min(max(0, len(rows)-1), t.listCursor+1)
+		case "g":
+			if t.listCursor < len(rows) && rows[t.listCursor].sessionID != "" {
+				r := rows[t.listCursor]
+				t.overlay = overlayNone
+				return t.jumpToSession(r.sessionID), true
+			}
+		case "d", "x", "backspace", "delete":
+			if t.listCursor < len(rows) {
+				r := rows[t.listCursor]
+				if r.sessionID == "" {
+					return t.openDeleteTower(r.towerID), true
+				}
+				if r.towerID == t.towerID {
+					if sess, ok := t.session(r.sessionID); ok {
+						t.selected, t.selEpoch = sess.SessionID, sess.Epoch
+						return t.openExclude(), true
+					}
+				}
+			}
 		case "enter":
 			t.overlay = overlayNone
 			if t.listCursor < len(rows) {
@@ -532,6 +818,9 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		return nil, true
 	case overlayProposal:
 		p := t.proposal
+		if action == "proposal" {
+			s = "n"
+		}
 		switch s {
 		case "enter":
 			t.overlay = overlayNone
@@ -543,9 +832,9 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 			if p != nil {
 				return request(t.backend, "main.reject", map[string]any{"controller_id": t.towerID, "proposal_id": p.ID}, "제안을 취소했습니다", false), true
 			}
-		case "n", "f9":
+		case "n":
 			t.overlay = overlayNone
-			t.setNotice("제안은 그대로 둡니다. F9로 다시 열 수 있습니다.", false)
+			t.setNotice("Ctrl+K 또는 /proposal로 대기 중인 제안을 다시 열 수 있습니다.", false)
 		}
 		return nil, true
 	case overlayRelay:
@@ -558,55 +847,25 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		}
 		return nil, true
 	}
+	if t.focus == focusInput && isNewlineKey(k) {
+		before := t.input.Value()
+		var cmd tea.Cmd
+		t.input, cmd = t.input.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		if t.input.Value() != before {
+			t.restored = false
+			t.draftDirty = time.Now()
+		}
+		return cmd, true
+	}
+	if action == "" && isSubmitKey(k) {
+		if k.Mod != 0 || k.Code != tea.KeyEnter || t.focus == focusInput {
+			action = "send"
+		}
+	}
+	if action != "" {
+		return t.execAction(action), true
+	}
 	switch s {
-	case "f1":
-		t.overlay = overlayHelp
-		return nil, true
-	case "f8":
-		t.overlay, t.diag, t.diagErr = overlayDiagnostics, nil, ""
-		return loadDiagnostics(t.backend), true
-	case "f4":
-		if t.tower.AutomationPaused {
-			return request(t.backend, "automation.resume", map[string]any{"controller_id": t.towerID, "reason": "user"},
-				"자동 전달을 재개했습니다. 기다리던 항목은 대기열 순서대로 이어 갑니다", false), true
-		}
-		return request(t.backend, "automation.pause", map[string]any{"controller_id": t.towerID, "reason": "user"},
-			"자동 전달을 일시정지했습니다. 이미 넘긴 작업은 그대로이고, 지금 보내는 직접 지시는 나갑니다", false), true
-	case "f6":
-		enable := !t.tower.SharingEnabled
-		return func() tea.Msg {
-			var out map[string]int
-			err := call(t.backend, 10*time.Second, "sharing.set", map[string]any{"controller_id": t.towerID, "enabled": enable}, &out)
-			notice := "공유를 켰습니다. 에이전트가 wmux peers·tell·inbox를 쓸 수 있습니다"
-			if !enable {
-				notice = "공유를 껐습니다. 넘기지 않은 자율 메시지 " + itoa(out["cancelled_autonomous"]) + "개를 취소했습니다"
-			}
-			return doneMsg{notice: notice, err: err}
-		}, true
-	case "f9":
-		if t.proposal != nil {
-			t.overlay = overlayProposal
-		} else {
-			t.setNotice("확인을 기다리는 메인 제안이 없습니다.", false)
-		}
-		return nil, true
-	case "f3":
-		t.overlay, t.listCursor = overlayList, 0
-		for i, r := range t.listRows() {
-			if r.towerID == t.towerID && (r.sessionID == t.selected || (r.sessionID == "" && t.selected == "")) {
-				t.listCursor = i
-			}
-		}
-		return nil, true
-	case "f2":
-		t.detail = (t.detail + 1) % 3
-		return t.refreshDetail(true), true
-	case "f7":
-		t.timing = map[controller.ConditionKind]controller.ConditionKind{controller.Immediate: "after_response",
-			"after_response": "after_task_completion", "after_task_completion": controller.Immediate}[t.timing]
-		return nil, true
-	case "f5", "ctrl+s":
-		return t.submit(), true
 	case "tab", "shift+tab":
 		order := []focusArea{focusInput, focusSessions, focusDetail}
 		step := 1
@@ -640,9 +899,19 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 			t.setNotice("수정을 취소했습니다.", false)
 			return nil, true
 		}
-	}
-	if isSubmitKey(k) {
-		return t.submit(), true
+		if t.focus != focusInput {
+			t.focus = focusInput
+			if t.narrow() {
+				t.tab = 0
+			}
+			return t.input.Focus(), true
+		}
+		t.focus = focusSessions
+		if t.narrow() {
+			t.tab = 1
+		}
+		t.input.Blur()
+		return nil, true
 	}
 	switch t.focus {
 	case focusSessions:
@@ -653,7 +922,142 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	return nil, false
 }
 
+func (t *Tower) execAction(action string) tea.Cmd {
+	switch action {
+	case "palette":
+		return t.openPalette()
+	case "help":
+		t.overlay = overlayHelp
+		return nil
+	case "diagnostics":
+		t.overlay, t.diag, t.diagErr = overlayDiagnostics, nil, ""
+		return loadDiagnostics(t.backend)
+	case "invite":
+		return t.openInvite()
+	case "goto":
+		return t.jumpToSession(t.selected)
+	case "exclude", "remove_session":
+		return t.openExclude()
+	case "delete_tower":
+		return t.openDeleteTower(t.towerID)
+	case "pause":
+		return t.togglePause()
+	case "sharing":
+		return t.toggleSharing()
+	case "proposal":
+		if t.proposal != nil {
+			t.overlay = overlayProposal
+		} else {
+			t.setNotice("확인을 기다리는 메인 제안이 없습니다.", false)
+		}
+		return nil
+	case "list":
+		return t.openList()
+	case "details":
+		t.detail = (t.detail + 1) % 3
+		return t.refreshDetail(true)
+	case "timing":
+		t.timing = map[controller.ConditionKind]controller.ConditionKind{controller.Immediate: "after_response",
+			"after_response": "after_task_completion", "after_task_completion": controller.Immediate}[t.timing]
+		return nil
+	case "send":
+		return t.submit()
+	case "older":
+		t.scrollHistory(-1)
+		return nil
+	case "newer":
+		t.scrollHistory(1)
+		return nil
+	}
+	return nil
+}
+
+func (t *Tower) openExclude() tea.Cmd {
+	if _, ok := t.session(t.selected); !ok {
+		t.setNotice("대상 세션을 먼저 고르세요.", true)
+		return nil
+	}
+	t.overlay = overlayExclude
+	return nil
+}
+
+func (t *Tower) openDeleteTower(towerID string) tea.Cmd {
+	if towerID == "" {
+		towerID = t.towerID
+	}
+	for _, tw := range t.snap.Towers {
+		if tw.ID == towerID {
+			copy := tw
+			t.deleteTower = &copy
+			t.overlay = overlayDeleteTower
+			return nil
+		}
+	}
+	t.setNotice("삭제할 관제탑을 찾지 못했습니다.", true)
+	return nil
+}
+
+func (t *Tower) openList() tea.Cmd {
+	t.overlay, t.listCursor = overlayList, 0
+	for i, r := range t.listRows() {
+		if r.towerID == t.towerID && (r.sessionID == t.selected || (r.sessionID == "" && t.selected == "")) {
+			t.listCursor = i
+		}
+	}
+	return nil
+}
+
+func (t *Tower) togglePause() tea.Cmd {
+	if t.tower.AutomationPaused {
+		return request(t.backend, "automation.resume", map[string]any{"controller_id": t.towerID, "reason": "user"},
+			"자동 전달을 재개했습니다. 기다리던 항목은 대기열 순서대로 이어 갑니다", false)
+	}
+	return request(t.backend, "automation.pause", map[string]any{"controller_id": t.towerID, "reason": "user"},
+		"자동 전달을 일시정지했습니다. 이미 넘긴 작업은 그대로이고, 지금 보내는 직접 지시는 나갑니다", false)
+}
+
+func (t *Tower) toggleSharing() tea.Cmd {
+	enable := !t.tower.SharingEnabled
+	return func() tea.Msg {
+		var out map[string]int
+		err := call(t.backend, 10*time.Second, "sharing.set", map[string]any{"controller_id": t.towerID, "enabled": enable}, &out)
+		notice := "공유를 켰습니다. 에이전트가 wmux peers·tell·inbox를 쓸 수 있습니다"
+		if !enable {
+			notice = "공유를 껐습니다. 넘기지 않은 자율 메시지 " + itoa(out["cancelled_autonomous"]) + "개를 취소했습니다"
+		}
+		return doneMsg{notice: notice, err: err}
+	}
+}
+
 func (t *Tower) sessionKey(s string) tea.Cmd {
+	switch s {
+	case "i":
+		return t.openInvite()
+	case "p":
+		return t.togglePause()
+	case "a":
+		return t.toggleSharing()
+	case "w":
+		return t.openList()
+	case "t":
+		return t.execAction("timing")
+	case "v":
+		return t.execAction("diagnostics")
+	case "m":
+		return t.execAction("proposal")
+	case "?":
+		t.overlay = overlayHelp
+		return nil
+	case "d":
+		t.detail = (t.detail + 1) % 3
+		return t.refreshDetail(true)
+	case " ":
+		t.focus = focusInput
+		if t.narrow() {
+			t.tab = 0
+		}
+		return t.input.Focus()
+	}
 	list := t.sessions()
 	if len(list) == 0 {
 		return nil
@@ -669,15 +1073,23 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 		index = (index + len(list) - 1) % len(list)
 	case "down", "j":
 		index = (index + 1) % len(list)
+	case "1", "2", "3", "4", "5", "6", "7", "8", "9":
+		n := int(s[0] - '1')
+		if n < len(list) {
+			index = n
+		}
+	case "g":
+		return t.jumpToSession(list[index].SessionID)
+	case "x", "backspace", "delete":
+		return t.openExclude()
 	case "enter":
 		if t.relay != nil && t.relay.choosing {
 			t.relay.choosing, t.relay.target = false, list[index].SessionID
 			t.focus = focusInput
-			t.setNotice("중계 대상 "+list[index].Alias+" · 메모를 쓰고 F5로 확인하세요(비워도 됩니다). Esc 취소", false)
+			t.setNotice("중계 대상 "+list[index].Alias+" · 메모를 쓰고 Enter로 확인하세요. Esc 취소", false)
 			return t.input.Focus()
 		}
-		t.focus = focusInput
-		return t.input.Focus()
+		return t.jumpToSession(list[index].SessionID)
 	default:
 		return nil
 	}
@@ -690,6 +1102,30 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 }
 
 func (t *Tower) detailKey(s string) tea.Cmd {
+	switch s {
+	case "1":
+		t.detail = detailReplies
+		return t.refreshDetail(true)
+	case "2":
+		t.detail = detailQueue
+		return t.refreshDetail(true)
+	case "3":
+		t.detail = detailPreview
+		return t.refreshDetail(true)
+	case "[":
+		t.detail = (t.detail + 2) % 3
+		return t.refreshDetail(true)
+	case "]", "d":
+		t.detail = (t.detail + 1) % 3
+		return t.refreshDetail(true)
+	case "g":
+		return t.jumpToSession(t.selected)
+	case "i":
+		return t.openInvite()
+	case "?":
+		t.overlay = overlayHelp
+		return nil
+	}
 	switch t.detail {
 	case detailReplies:
 		switch s {
@@ -747,7 +1183,7 @@ func (t *Tower) detailKey(s string) tea.Cmd {
 			t.editing = &edit
 			t.input.SetValue(in.Body)
 			t.focus = focusInput
-			t.setNotice("지시 "+in.ID+"를 고칩니다. F5로 저장, Esc로 취소", false)
+			t.setNotice("지시 "+in.ID+"를 고칩니다. Enter 저장 · Esc 취소", false)
 			return tea.Batch(load, t.input.Focus())
 		case "s":
 			// DC-48: the user sends a held instruction now (its condition met), at the revision shown.
@@ -858,6 +1294,11 @@ func (t *Tower) submit() tea.Cmd {
 		return request(t.backend, "instruction.edit", map[string]any{"controller_id": t.towerID, "instruction_id": in.ID,
 			"revision": in.Revision, "body": text}, "지시 "+in.ID+"를 고쳤습니다", true)
 	}
+	if strings.HasPrefix(text, "/") {
+		if cmd, handled := t.trySlashCommand(text); handled {
+			return cmd
+		}
+	}
 	if !strings.HasPrefix(text, "!") && t.hasMain() {
 		// Plain text is for the main agent; it answers with a proposal the user confirms (DESIGN 10.2).
 		t.mainBusy = true
@@ -876,8 +1317,12 @@ func (t *Tower) submit() tea.Cmd {
 	ref := controller.SessionRef{SessionID: s.SessionID, Epoch: s.Epoch}
 	offer := offerState{alias: s.Alias, sessionID: s.SessionID, provider: s.Provider, text: body}
 	if t.timing == controller.Immediate {
+		notice := s.Alias + "에 보낼 지시를 등록했습니다(지금)"
+		if s.PairingPending {
+			notice += " · " + controller.PairingWaitReason
+		}
 		return sendOrOffer(t.backend, "instruction.direct", map[string]any{"controller_id": t.towerID, "target": ref, "body": body},
-			s.Alias+"에 보냈습니다(지금)", true, offer)
+			notice, true, offer)
 	}
 	// "응답 후"·"완료 후" wait on the selected session's current task (the target itself unless `!B` named another).
 	source, ok := t.session(t.selected)
@@ -898,9 +1343,9 @@ func (t *Tower) sendRelay() tea.Cmd {
 		return nil
 	}
 	t.relay = nil
-	offer := offerState{alias: target.Alias, sessionID: target.SessionID, provider: target.Provider, text: controller.Payload(r.note, r.reply.Content)}
+	offer := offerState{alias: target.Alias, sessionID: target.SessionID, provider: target.Provider, text: controller.PayloadWithSource(r.note, r.reply.Content, r.from)}
 	return sendOrOffer(t.backend, "instruction.relay", map[string]any{"controller_id": t.towerID, "body": r.note, "material_reply_id": r.reply.ReplyID,
-		"target": controller.SessionRef{SessionID: target.SessionID, Epoch: target.Epoch}}, r.from+"의 답변을 "+target.Alias+"에 중계했습니다", true, offer)
+		"target": controller.SessionRef{SessionID: target.SessionID, Epoch: target.Epoch}}, target.Alias+"에 보낼 중계를 등록했습니다", true, offer)
 }
 
 func (t *Tower) narrow() bool { return t.width < 96 }
