@@ -165,16 +165,18 @@ func TestTranscriptRecordsKeepPromptsRepliesAndPeerIDs(t *testing.T) {
 	w.append(`{"type":"user","uuid":"u1","message":{"role":"user","content":"직접 입력"}}`)
 	w.append(`{"type":"user","uuid":"u2","isMeta":true,"message":{"role":"user","content":"meta"}}`)
 	w.append(`{"type":"user","uuid":"u3","message":{"role":"user","content":[{"type":"tool_result","content":"x"}]}}`)
+	w.append(`{"type":"user","uuid":"cancel","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}`)
+	w.append(`{"type":"user","uuid":"literal","promptSource":"user","message":{"role":"user","content":"[Request interrupted by user for tool use]"}}`)
 	w.append(`{"type":"assistant","uuid":"a1","parentUuid":"u1","message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":" 답변 "}]}}`)
 	w.append(`{"type":"system","uuid":"s1"}`)
 	records, end, err := w.adapter.Records(session, 0)
-	if err != nil || len(records) != 4 || end == 0 {
+	if err != nil || len(records) != 6 || end == 0 {
 		t.Fatalf("records %+v %v", records, err)
 	}
-	if !records[0].Prompt || records[1].Prompt || records[2].Prompt {
-		t.Fatalf("prompt flags %+v", records[:3])
+	if !records[0].Prompt || records[1].Prompt || records[2].Prompt || records[3].Prompt || !records[4].Prompt {
+		t.Fatalf("prompt flags %+v", records[:5])
 	}
-	if r := records[3]; r.Type != "assistant" || r.StopReason != "end_turn" || r.Text != "답변" || r.ParentUUID != "u1" {
+	if r := records[5]; r.Type != "assistant" || r.StopReason != "end_turn" || r.Text != "답변" || r.ParentUUID != "u1" {
 		t.Fatalf("reply %+v", r)
 	}
 	if again, _, _ := w.adapter.Records(session, end); len(again) != 0 {

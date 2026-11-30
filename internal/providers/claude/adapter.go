@@ -326,11 +326,12 @@ func (a *Adapter) End(sessionID string) (int64, error) {
 
 func parseRecord(offset int64, line []byte) (Record, bool) {
 	var raw struct {
-		Type       string `json:"type"`
-		UUID       string `json:"uuid"`
-		ParentUUID string `json:"parentUuid"`
-		IsMeta     bool   `json:"isMeta"`
-		Origin     *struct {
+		Type         string          `json:"type"`
+		UUID         string          `json:"uuid"`
+		ParentUUID   string          `json:"parentUuid"`
+		IsMeta       bool            `json:"isMeta"`
+		PromptSource json.RawMessage `json:"promptSource"`
+		Origin       *struct {
 			MsgID string `json:"msg_id"`
 		} `json:"origin"`
 		Message *struct {
@@ -373,6 +374,10 @@ func parseRecord(offset int64, line []byte) (Record, bool) {
 				rec.Prompt = false
 			}
 		}
+	}
+	// Claude logs a dismissed tool or question as untagged user text in the original turn.
+	if rec.Prompt && raw.Origin == nil && len(raw.PromptSource) == 0 && text == "[Request interrupted by user for tool use]" {
+		rec.Prompt = false
 	}
 	if raw.Type == "assistant" {
 		rec.Text = strings.TrimSpace(text)

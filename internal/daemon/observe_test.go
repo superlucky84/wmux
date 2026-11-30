@@ -326,4 +326,21 @@ func TestClaudeWaitingStatusAndSplitAssistantReplyAreObserved(t *testing.T) {
 		replies, _ := svc.RecentReplies(ctx, tower.ID, ref.SessionID, 5)
 		return len(replies) == 1 && replies[0].Content == "분할된 최종 답변"
 	})
+
+	writeReg("waiting", 5)
+	eventually(t, "waiting before dismissal", func() bool { a, _ := stateOf(); return a == controller.ActivityWaitingInput })
+	appendLine(`{"type":"user","uuid":"cancel","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}`)
+	writeReg("idle", 6)
+	info, err := os.Stat(transcript)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "Claude is idle after the recorded dismissal", func() bool {
+		members, _ := svc.ActiveMembers(ctx)
+		a, _ := stateOf()
+		return len(members) == 1 && members[0].Cursor == codex.Cursor(transcript, info.Size()) && a == controller.ActivityIdle
+	})
+	if _, found, err := svc.TaskByNativeTurn(ctx, ref, "cancel"); err != nil || found {
+		t.Fatalf("dismissal created a task: found=%v error=%v", found, err)
+	}
 }
