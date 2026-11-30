@@ -312,7 +312,7 @@ func TestClaudeWaitingStatusAndSplitAssistantReplyAreObserved(t *testing.T) {
 	})
 
 	appendLine(`{"type":"assistant","uuid":"a2","parentUuid":"u1","message":{"id":"msg_q","role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","name":"AskUserQuestion"}]}}`)
-	writeReg("waiting", 3)
+	// The tool can change while the registry remains on the same waiting timestamp.
 	eventually(t, "question waiting classified as waiting_input", func() bool {
 		a, att := stateOf()
 		return a == controller.ActivityWaitingInput && att == 1
