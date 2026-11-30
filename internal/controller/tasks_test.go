@@ -95,11 +95,22 @@ func TestResponseEndIsNotCompletion(t *testing.T) {
 	auth := f.tower("auth")
 	ref := f.invite(auth, "A")
 	task := f.start(auth, ref)
+	assertListedTask := func(want TaskState) {
+		t.Helper()
+		snapshot, err := f.svc.Snapshot(f.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := snapshot.Towers[0].Sessions[0].TaskState; got != want {
+			t.Fatalf("listed task state %q, want %q", got, want)
+		}
+	}
 	f.observe(auth, ref, "e1", ActivityIdle, "", false)
 	reply := f.capture(auth, task, "r1", "결과 답변")
 	if f.taskState(task) != TaskCompletionPending {
 		t.Fatalf("state after response: %s", f.taskState(task))
 	}
+	assertListedTask(TaskCompletionPending)
 	report := Completion{Basis: BasisReport, ReplyID: reply, BackgroundClear: true}
 	if err := f.svc.Complete(f.ctx, auth, task, report); !errors.Is(err, ErrCompletionEvidence) {
 		t.Fatalf("completion from an idle seen before the reply: %v", err)
@@ -117,6 +128,7 @@ func TestResponseEndIsNotCompletion(t *testing.T) {
 	if f.taskState(task) != TaskCompleted {
 		t.Fatal("not completed")
 	}
+	assertListedTask(TaskCompleted)
 	if err := f.svc.SetTaskState(f.ctx, auth, task, TaskActive, "again"); !errors.Is(err, ErrTransition) {
 		t.Fatalf("completed task reopened: %v", err)
 	}

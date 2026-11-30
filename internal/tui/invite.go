@@ -25,6 +25,7 @@ type inviteCandidate struct {
 	CWD             string              `json:"cwd"`
 	JoinedSessionID string              `json:"joined_session_id"`
 	Binding         *controller.Binding `json:"binding"`
+	Status          string              `json:"status"`
 }
 
 type inviteForm struct {

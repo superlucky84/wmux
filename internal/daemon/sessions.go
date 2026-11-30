@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/proc"
@@ -41,7 +42,7 @@ type AttachResult struct {
 	Pending     bool   `json:"pending,omitempty"`
 }
 
-// Candidate is one pane offered for invitation: metadata only, never screen contents.
+// Candidate describes a tmux pane using metadata only.
 type Candidate struct {
 	tmux.Pane
 	Provider        tmux.Provider       `json:"provider,omitempty"`
@@ -49,6 +50,7 @@ type Candidate struct {
 	Problem         string              `json:"problem,omitempty"`
 	JoinedSessionID string              `json:"joined_session_id,omitempty"`
 	Binding         *controller.Binding `json:"binding,omitempty"`
+	Status          string              `json:"status,omitempty"`
 }
 
 // towerSocket returns the tmux server of the tower. A request naming a different server is refused.
@@ -148,18 +150,32 @@ func (h *handler) candidates(ctx context.Context, p sessionParams) ([]Candidate,
 	if err != nil {
 		return nil, err
 	}
+	list, serverKey, err := scanCandidates(ctx, socket)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		c := &list[i]
+		if _, ref, found, err := h.d.svc.ActiveByPane(ctx, serverKey, c.ID); err == nil && found {
+			c.JoinedSessionID = ref.SessionID
+		}
+	}
+	return list, nil
+}
+
+func scanCandidates(ctx context.Context, socket string) ([]Candidate, string, error) {
 	client := tmux.Client{Socket: socket}
 	server, err := client.Server(ctx)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	table, err := proc.Snapshot(ctx)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	panes, err := client.Panes(ctx, table)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	list := make([]Candidate, 0, len(panes))
 	serverKey := server.Key()
@@ -172,8 +188,49 @@ func (h *handler) candidates(ctx context.Context, p sessionParams) ([]Candidate,
 			binding := paneBinding(serverKey, pane, agent)
 			c.Binding = &binding
 		}
-		if _, ref, found, err := h.d.svc.ActiveByPane(ctx, serverKey, pane.ID); err == nil && found {
-			c.JoinedSessionID = ref.SessionID
+		list = append(list, c)
+	}
+	return list, serverKey, nil
+}
+
+// discoverAgents lists supported agents on one tmux server independently of tower membership.
+func (h *handler) discoverAgents(ctx context.Context, socket string) ([]Candidate, error) {
+	if socket == "" {
+		return nil, fmt.Errorf("%w: tmux socket is required", controller.ErrInvalid)
+	}
+	candidates, _, err := scanCandidates(ctx, socket)
+	if err != nil {
+		return nil, err
+	}
+	members, err := h.d.svc.ActiveMembers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	joined := make(map[controller.Binding]controller.Member, len(members))
+	for _, member := range members {
+		binding := member.Binding
+		binding.NativeConversationID = ""
+		joined[binding] = member
+	}
+	list := make([]Candidate, 0, len(candidates))
+	seen := map[string]bool{}
+	statusCtx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	for _, c := range candidates {
+		if c.Binding == nil || seen[c.ID] {
+			continue
+		}
+		seen[c.ID] = true
+		if member := joined[*c.Binding]; member.Provider == string(c.Provider) {
+			c.JoinedSessionID = member.Ref.SessionID
+		} else if c.Provider == tmux.Claude && statusCtx.Err() == nil {
+			agent := proc.Process{PID: c.AgentPID, Started: c.Binding.AgentStarted}
+			if identity, err := claude.ReadIdentity(statusCtx, h.d.claudeRoot(), agent, c.CWD); err == nil {
+				switch identity.Status {
+				case "busy", "idle", "waiting":
+					c.Status = identity.Status
+				}
+			}
 		}
 		list = append(list, c)
 	}

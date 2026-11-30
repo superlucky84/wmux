@@ -1,5 +1,5 @@
-// Package claude adapts Claude Code. It reads only the PID registry entry of a joined session's own process (never
-// the messaging key) and that session's transcript.
+// Package claude adapts Claude Code. It verifies pane identity and reads activity from the process's PID registry.
+// It reads transcripts for joined sessions.
 package claude
 
 import (

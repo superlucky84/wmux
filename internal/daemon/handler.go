@@ -9,6 +9,7 @@ import (
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/providers"
 	"github.com/superlucky84/wmux/internal/store"
+	"github.com/superlucky84/wmux/internal/tmux"
 	"github.com/superlucky84/wmux/internal/transport"
 )
 
@@ -357,6 +358,24 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		return h.preview(ctx, p.ControllerID, p.Session, p.Lines)
 	case "sessions.panes":
 		return h.memberPanes(ctx)
+	case "sessions.discover":
+		var p struct {
+			Socket string `json:"tmux_socket"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return h.discoverAgents(ctx, p.Socket)
+	case "pane.locate":
+		var p struct {
+			Socket   string             `json:"tmux_socket"`
+			Provider tmux.Provider      `json:"provider"`
+			Binding  controller.Binding `json:"binding"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return locateAgent(ctx, p.Socket, p.Provider, p.Binding)
 	case "replies.list":
 		var p struct {
 			towerParams

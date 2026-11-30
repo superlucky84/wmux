@@ -16,7 +16,7 @@ import (
 func activityLabel(a controller.Activity) string {
 	switch a {
 	case controller.ActivityIdle:
-		return "준비"
+		return "대기"
 	case controller.ActivityWorking:
 		return "작업 중"
 	case "waiting_input":
@@ -66,6 +66,14 @@ func sessionActivityLabel(s controller.SessionSummary) string {
 	}
 	if s.PairingPending {
 		return controller.PairingWaitReason
+	}
+	if s.Activity == controller.ActivityIdle {
+		switch s.TaskState {
+		case controller.TaskCompletionPending:
+			return "응답 완료"
+		case controller.TaskCompleted:
+			return "작업 완료"
+		}
 	}
 	return activityLabel(s.Activity)
 }

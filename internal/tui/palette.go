@@ -59,7 +59,7 @@ func (t *Tower) paletteItems() []paletteItem {
 			shortcut: "Ctrl+N", slash: "/invite", keywords: "invite new add session pane 초대 추가 새세션",
 		},
 		{
-			action: "list", title: "관제탑 · 세션 목록", detail: "다른 관제탑 전환 또는 삭제·세션 선택·이동",
+			action: "list", title: "관제탑 · 세션 목록", detail: "실행 중인 에이전트 확인·이동, 관제탑 전환·삭제",
 			shortcut: "Ctrl+L", slash: "/list", keywords: "list tower switch window 목록 전환 관제탑",
 		},
 		{

@@ -22,7 +22,7 @@ func SelectHintPath(home string, clientPID int) string {
 	return filepath.Join(home, "routes", "select-"+strconv.Itoa(clientPID))
 }
 
-// JumpHintPath is where JumpTo leaves the row ID ("session:<id>" or "tower:<id>") that the next key-binding
+// JumpHintPath is where JumpTo leaves the row ID that the next key-binding
 // invocation should move to directly without opening the list popup (DESIGN 11.4, DC-50).
 func JumpHintPath(home string, clientPID int) string {
 	return filepath.Join(home, "routes", "jump-"+strconv.Itoa(clientPID))
@@ -35,14 +35,19 @@ func GoTo(ctx context.Context, socket, pane, home, sessionID string) error {
 	return triggerKeyWithHint(ctx, socket, pane, func(pid int) string { return SelectHintPath(home, pid) }, sessionID)
 }
 
-// JumpTo moves the tmux client showing pane directly to target ("session:<id>" or "tower:<id>", bare session IDs
-// default to "session:<id>") through the client's installed wmux key binding without opening a popup unless a
+// JumpTo moves the tmux client showing pane directly to a picker row through the client's installed wmux
+// key binding without opening a popup unless a
 // safety hold requires confirmation (DESIGN 11.4, DC-50).
 func JumpTo(ctx context.Context, socket, pane, home, target string) error {
-	if target != "" && !strings.HasPrefix(target, "session:") && !strings.HasPrefix(target, "tower:") {
-		target = "session:" + target
+	return triggerKeyWithHint(ctx, socket, pane, func(pid int) string { return JumpHintPath(home, pid) }, jumpRowID(target))
+}
+
+func jumpRowID(target string) string {
+	if target == "" || strings.HasPrefix(target, "session:") || strings.HasPrefix(target, "tower:") ||
+		strings.HasPrefix(target, agentRowPrefix) {
+		return target
 	}
-	return triggerKeyWithHint(ctx, socket, pane, func(pid int) string { return JumpHintPath(home, pid) }, target)
+	return "session:" + target
 }
 
 func triggerKeyWithHint(ctx context.Context, socket, pane string, hintPath func(int) string, value string) error {

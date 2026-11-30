@@ -318,6 +318,32 @@ func TestTimingRegistersARuleOnTheChosenSessionsTask(t *testing.T) {
 	}
 }
 
+func TestSlashTimingShowsTheNewModeWithAMainAgent(t *testing.T) {
+	m, f := newTestTower(t, 46, 24)
+	f.snap.Towers[0].MainProvider = "codex"
+	run(m, loadSnapshot(f)())
+
+	for _, step := range []struct{ command, label string }{
+		{"/timing", "응답 후"},
+		{"/시점", "완료 후"},
+		{"/timing", "지금"},
+	} {
+		typeText(m, step.command)
+		key(m, tea.KeyEnter)
+		screen := ansi.Strip(m.Render())
+		if m.input.Value() != "" || !strings.Contains(screen, "전달 시점 "+step.label) {
+			t.Fatalf("%s did not show the change to %s:\n%s", step.command, step.label, screen)
+		}
+		m.setNotice("", false)
+		if !strings.Contains(ansi.Strip(m.heading()), "!지시 시점 "+step.label) {
+			t.Fatalf("heading lost the current mode %s:\n%s", step.label, m.heading())
+		}
+	}
+	if len(f.called("main.ask")) != 0 {
+		t.Fatal("a timing command was sent to the main agent")
+	}
+}
+
 func TestUpdatesKeepTheDraftCursorAndReadingPosition(t *testing.T) {
 	m, f := newTestTower(t, 110, 30)
 	for i := 0; i < 60; i++ {
