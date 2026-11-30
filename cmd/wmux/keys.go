@@ -3,7 +3,6 @@ package main
 import (
 	"flag"
 	"fmt"
-	"github.com/superlucky84/wmux/internal/tmux"
 	"io"
 	"os"
 	"os/exec"
@@ -11,9 +10,10 @@ import (
 	"strings"
 
 	"github.com/superlucky84/wmux/internal/store"
+	"github.com/superlucky84/wmux/internal/tmux"
 )
 
-// The key rules of DESIGN 11.1 (2026-11-26 decision): the default is prefix+F12; a key in use is shown with what
+// The key rules of DESIGN 11.1 and 11.3: the default is prefix+v; a key in use is shown with what
 // uses it and taken only with confirmation; a key written in the user's tmux config is never replaced at run time
 // (the line to change is shown instead); after every change the table is read again; the user's config files are
 // never edited.
@@ -144,7 +144,7 @@ func runKeys(args []string, out io.Writer) error {
 	}
 	flags := flag.NewFlagSet("keys "+args[0], flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	key := flags.String("key", "F12", "prefix 뒤에 누를 키")
+	key := flags.String("key", tmux.DefaultPopupKey, "prefix 뒤에 누를 키")
 	socket := flags.String("socket", "", "tmux 서버 socket (기본: 지금 tmux)")
 	yes := flags.Bool("yes", false, "이미 쓰이는 키를 바꾸는 데 동의")
 	if err := flags.Parse(args[1:]); err != nil {

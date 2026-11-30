@@ -12,6 +12,7 @@ import (
 type ReplyRecord struct {
 	ReplyID    string    `json:"reply_id"`
 	TaskRunID  string    `json:"task_run_id"`
+	SessionID  string    `json:"session_id,omitempty"`
 	Epoch      int       `json:"epoch"`
 	TaskState  TaskState `json:"task_state"`
 	Content    string    `json:"content"`
@@ -19,19 +20,31 @@ type ReplyRecord struct {
 	CapturedAt string    `json:"captured_at"`
 }
 
-// RecentReplies lists a session's latest reply snapshots, newest first.
+// RecentReplies lists a session's latest reply snapshots, newest first. When sessionID is empty, it returns the
+// latest reply snapshots across the entire tower.
 func (s *Service) RecentReplies(ctx context.Context, controllerID, sessionID string, limit int) ([]ReplyRecord, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 20
 	}
 	var list []ReplyRecord
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		if err := sessionScope(tx, controllerID, sessionID); err != nil {
-			return err
-		}
-		rows, err := tx.Query(`SELECT r.reply_id, r.task_run_id, t.membership_epoch, t.state, r.content, r.truncated, r.captured_at
+		var rows *sql.Rows
+		var err error
+		if sessionID == "" {
+			if err := requireController(tx, controllerID); err != nil {
+				return err
+			}
+			rows, err = tx.Query(`SELECT r.reply_id, r.task_run_id, t.session_id, t.membership_epoch, t.state, r.content, r.truncated, r.captured_at
+FROM reply_snapshots r JOIN task_runs t ON t.task_run_id = r.task_run_id JOIN sessions s ON s.session_id = t.session_id
+WHERE s.controller_id = ? ORDER BY r.captured_at DESC, r.reply_id DESC LIMIT ?`, controllerID, limit)
+		} else {
+			if err := sessionScope(tx, controllerID, sessionID); err != nil {
+				return err
+			}
+			rows, err = tx.Query(`SELECT r.reply_id, r.task_run_id, t.session_id, t.membership_epoch, t.state, r.content, r.truncated, r.captured_at
 FROM reply_snapshots r JOIN task_runs t ON t.task_run_id = r.task_run_id WHERE t.session_id = ?
 ORDER BY r.captured_at DESC, r.reply_id DESC LIMIT ?`, sessionID, limit)
+		}
 		if err != nil {
 			return err
 		}
@@ -39,7 +52,7 @@ ORDER BY r.captured_at DESC, r.reply_id DESC LIMIT ?`, sessionID, limit)
 		for rows.Next() {
 			var r ReplyRecord
 			var truncated int
-			if err := rows.Scan(&r.ReplyID, &r.TaskRunID, &r.Epoch, &r.TaskState, &r.Content, &truncated, &r.CapturedAt); err != nil {
+			if err := rows.Scan(&r.ReplyID, &r.TaskRunID, &r.SessionID, &r.Epoch, &r.TaskState, &r.Content, &truncated, &r.CapturedAt); err != nil {
 				return err
 			}
 			r.Truncated = truncated == 1

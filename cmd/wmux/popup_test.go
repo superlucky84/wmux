@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"github.com/superlucky84/wmux/internal/tui"
 	"io"
 	"os"
 	"os/exec"
@@ -12,6 +11,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/tmux"
+	"github.com/superlucky84/wmux/internal/tui"
 )
 
 // popupClient is a tmux client attached through `script`, so keys reach its own queue and popups open on it.
@@ -52,6 +55,132 @@ func (w *joinWorld) attachClient(session string) *popupClient {
 func (c *popupClient) keys(s string) {
 	io.WriteString(c.stdin, s)
 	time.Sleep(150 * time.Millisecond)
+}
+
+func TestLetterShortcutsCreateTowerAndInvitePane(t *testing.T) {
+	w := newJoinWorld(t)
+	binary := filepath.Join(w.dir, "wmux")
+	if out, err := exec.Command("go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v %s", err, out)
+	}
+	for _, extra := range [][]string{{"--key", "F12"}, nil} {
+		keys := exec.Command(binary, append([]string{"keys", "install", "--socket", w.socket}, extra...)...)
+		keys.Env = append(os.Environ(), "WMUX_TMUX_CONFIG_FILES=")
+		if out, err := keys.CombinedOutput(); err != nil {
+			t.Fatalf("keys install %v: %v %s", extra, err, out)
+		}
+	}
+	client := tmux.Client{Socket: w.socket}
+	if key, err := client.PopupKey(context.Background()); err != nil || key != "v" {
+		t.Fatalf("default popup key %q: %v", key, err)
+	}
+	legacy := keyTool{socket: w.socket, key: "F12"}
+	if keys, err := legacy.binding(); err != nil || !tmux.IsPopupBinding(keys) {
+		t.Fatalf("the old binding changed: %s (%v)", keys, err)
+	}
+
+	wait := func(label string, ready func() bool) {
+		t.Helper()
+		for deadline := time.Now().Add(8 * time.Second); time.Now().Before(deadline); time.Sleep(40 * time.Millisecond) {
+			if ready() {
+				return
+			}
+		}
+		t.Fatalf("timed out waiting for %s", label)
+	}
+	findTower := func(name string) controller.TowerSummary {
+		towers, err := w.d.Service().Towers(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tower := range towers {
+			if tower.Name == name {
+				return tower
+			}
+		}
+		return controller.TowerSummary{}
+	}
+	agyPane := w.agent("agy", "WMUX_FAKE_AGENT=idle")
+	caller := w.attachClient("base")
+	caller.keys("\x02v")
+	time.Sleep(1500 * time.Millisecond) // let the popup attach before sending its own keys
+	caller.keys("n")
+	caller.keys("Shortcut tower")
+	caller.keys("\r")
+	var towerID string
+	wait("the new tower", func() bool {
+		towerID = findTower("Shortcut tower").ID
+		return towerID != ""
+	})
+	caller.keys("\r")
+	var towerPane string
+	wait("the selected tower's screen", func() bool {
+		towerPane = w.tmux("display-message", "-p", "-c", caller.name, "#{pane_id}")
+		return w.tmux("display-message", "-p", "-t", towerPane, "#{@wmux_tower}") == towerID &&
+			strings.Contains(w.tmux("capture-pane", "-p", "-t", towerPane), "Ctrl+K")
+	})
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("tower screen:\n%s", w.tmux("capture-pane", "-p", "-t", towerPane))
+		}
+	})
+	capture := func(want string) {
+		t.Helper()
+		wait(want, func() bool { return strings.Contains(w.tmux("capture-pane", "-p", "-t", towerPane), want) })
+	}
+	caller.keys("\x07i")
+	capture(agyPane + "  Antigravity")
+	caller.keys("\r")
+	capture("Enter 초대")
+	caller.keys("A")
+	fixture, err := filepath.Glob(filepath.Join(w.dir, "bin-*", "agy"))
+	if err != nil || len(fixture) != 1 {
+		t.Fatalf("agy fixture %v: %v", fixture, err)
+	}
+	w.tmux("respawn-pane", "-k", "-t", agyPane, "env", "WMUX_FAKE_AGENT=idle", fixture[0])
+	wait("the replacement agy", func() bool {
+		out, err := w.cli("session", "candidates", "--tower", towerID)
+		return err == nil && strings.Contains(out, "antigravity")
+	})
+	caller.keys("\r")
+	capture("binding_changed")
+	if tower := findTower("Shortcut tower"); len(tower.Sessions) != 0 {
+		t.Fatalf("invited a replacement pane: %+v", tower.Sessions)
+	}
+	caller.keys("\x1b")
+	capture("Enter 별칭 입력")
+	caller.keys("\r")
+	capture("Enter 초대")
+	caller.keys("A")
+	caller.keys("\r")
+	wait("the Antigravity membership", func() bool {
+		sessions := findTower("Shortcut tower").Sessions
+		return len(sessions) == 1 && sessions[0].Alias == "A" && sessions[0].Provider == "antigravity"
+	})
+	caller.keys("\x02v")
+	time.Sleep(1500 * time.Millisecond)
+	caller.keys("j") // from this tower's header to the newly invited session
+	caller.keys("\r")
+	wait("the original agy pane", func() bool {
+		return w.tmux("display-message", "-p", "-c", caller.name, "#{pane_id}") == agyPane
+	})
+	// Outside the tower (on agyPane), pressing prefix+v returns straight to the last entered tower without a popup.
+	caller.keys("\x02v")
+	wait("1-step return to the last tower", func() bool {
+		got := strings.TrimSpace(w.tmux("display-message", "-p", "-c", caller.name, "#{pane_id}"))
+		return strings.TrimSpace(w.tmux("display-message", "-p", "-t", got, "#{@wmux_tower}")) == towerID
+	})
+	// Close the tower with Ctrl+C, then press prefix+v again -> reopens and returns directly to that same tower.
+	caller.keys("\x03")
+	wait("tower pane closed", func() bool {
+		got := strings.TrimSpace(w.tmux("display-message", "-p", "-c", caller.name, "#{pane_id}"))
+		return strings.TrimSpace(w.tmux("display-message", "-p", "-t", got, "#{@wmux_tower}")) == ""
+	})
+	caller.keys("\x02v")
+	wait("reopened last tower directly", func() bool {
+		got := strings.TrimSpace(w.tmux("display-message", "-p", "-c", caller.name, "#{pane_id}"))
+		return strings.TrimSpace(w.tmux("display-message", "-p", "-t", got, "#{@wmux_tower}")) == towerID
+	})
 }
 
 func TestPopupKeyMovesTheCallingClientToTheChosenSession(t *testing.T) {
@@ -194,4 +323,58 @@ func TestGoToOpensTheListWithTheSessionSelected(t *testing.T) {
 	if err := tui.GoTo(ctx, w.socket, paneB, w.home, sb.SessionID); !errors.Is(err, tui.ErrNoPopupKey) {
 		t.Fatalf("goto without the key: %v", err)
 	}
+}
+
+// DC-50 1-step direct jump: JumpTo moves the calling client directly to the target session's pane through the
+// installed wmux key binding without opening a popup or needing a second Enter, and pressing 't' in the popup
+// returns straight to the session's tower screen.
+func TestDirectJumpMovesWithoutPopupAndTowerShortcutReturns(t *testing.T) {
+	w := newJoinWorld(t)
+	binary := filepath.Join(w.dir, "wmux")
+	if out, err := exec.Command("go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v %s", err, out)
+	}
+	paneA := w.agent("codex", "WMUX_FAKE_AGENT=idle")
+	paneB := w.agent("codex", "WMUX_FAKE_AGENT=idle")
+	for alias, pane := range map[string]string{"A": paneA, "B": paneB} {
+		if out, err := w.cli("session", "invite", "--tower", w.tower, "--pane", pane, "--alias", alias); err != nil {
+			t.Fatalf("invite %s: %v %s", alias, err, out)
+		}
+	}
+	keys := exec.Command(binary, "keys", "install", "--socket", w.socket)
+	keys.Env = append(os.Environ(), "WMUX_TMUX_CONFIG_FILES=")
+	if out, err := keys.CombinedOutput(); err != nil {
+		t.Fatalf("keys install: %v %s", err, out)
+	}
+	caller := w.attachClient("base")
+	waitPane := func(label string, want func(string) bool) string {
+		t.Helper()
+		for deadline := time.Now().Add(8 * time.Second); time.Now().Before(deadline); time.Sleep(40 * time.Millisecond) {
+			if got := strings.TrimSpace(w.tmux("display-message", "-p", "-c", caller.name, "#{pane_id}")); want(got) {
+				return got
+			}
+		}
+		got := strings.TrimSpace(w.tmux("display-message", "-p", "-c", caller.name, "#{pane_id}"))
+		t.Fatalf("timed out waiting for %s (current pane %s)", label, got)
+		return got
+	}
+	start := strings.TrimSpace(w.tmux("display-message", "-p", "-c", caller.name, "#{pane_id}"))
+	sb, _ := w.session("B")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	// 1-step JumpTo: ZERO extra Enter keys pressed, client lands straight on paneB.
+	if err := tui.JumpTo(ctx, w.socket, start, w.home, "session:"+sb.SessionID); err != nil {
+		t.Fatalf("jumpTo: %v", err)
+	}
+	waitPane("direct jump to B's pane", func(got string) bool { return got == paneB })
+	if _, err := os.Stat(tui.JumpHintPath(w.home, caller.pid)); err == nil {
+		t.Fatal("jump hint was not consumed")
+	}
+	// From B's pane, open popup (prefix+v) and press 't' to jump straight to B's tower screen.
+	caller.keys("\x02v")
+	time.Sleep(1500 * time.Millisecond)
+	caller.keys("t")
+	waitPane("tower screen via 't'", func(got string) bool {
+		return strings.TrimSpace(w.tmux("display-message", "-p", "-t", got, "#{@wmux_tower}")) == w.tower
+	})
 }

@@ -117,6 +117,11 @@ func TestIdlePeerDeliveryIsAcceptedOnlyWithItsTranscriptRecord(t *testing.T) {
 	if frame["msg_id"] != MessageID("att_1") || frame["session_id"] != session || frame["from"] != "wmux" || frame["priority"] != "next" {
 		t.Fatalf("frame %+v", frame)
 	}
+	content, _ := frame["message"].(map[string]any)["content"].(string)
+	if !strings.Contains(content, "한글 지시") || !strings.Contains(content, "다른 Claude 세션이 보낸 피어 메시지가 아닙니다") ||
+		!strings.Contains(content, "이 대화에서 평소처럼 바로 답변하세요") {
+		t.Fatalf("peer content lacks sender/reply context: %q", content)
+	}
 	if receipt, found, _ := w.adapter.LookupReceipt(ctx, submitRequest("att_1")); !found || !strings.HasSuffix(receipt, MessageID("att_1")) {
 		t.Fatalf("lookup %s %v", receipt, found)
 	}
@@ -210,5 +215,59 @@ func TestAClearedConversationIsNotWrittenTo(t *testing.T) {
 	os.WriteFile(w.transcript, nil, 0o600)
 	if _, _, err := w.adapter.Records(session, end); !errors.Is(err, lines.ErrRewound) {
 		t.Fatalf("cut transcript: %v", err)
+	}
+}
+
+func TestFormatPeerMessageExplainsSenderAndReplyPathForEveryOrigin(t *testing.T) {
+	direct := FormatPeerMessage(providers.SubmitRequest{Payload: "내말 들려?",
+		Meta: providers.DeliveryMeta{TowerName: "작업", Origin: "user_direct", TargetAlias: "A"}})
+	for _, want := range []string{`wmux 관제탑 "작업"`, "사용자 직접 지시 → A", "다른 Claude 세션이 보낸 피어 메시지가 아닙니다", "SendMessage", "이 대화에서 평소처럼 바로 답변하세요", "내말 들려?"} {
+		if !strings.Contains(direct, want) {
+			t.Fatalf("direct message lacks %q:\n%s", want, direct)
+		}
+	}
+	if strings.Contains(direct, "공유 ON") {
+		t.Fatalf("sharing off mentioned sharing on:\n%s", direct)
+	}
+	sharingOn := FormatPeerMessage(providers.SubmitRequest{Payload: "B한테 물어봐",
+		Meta: providers.DeliveryMeta{TowerName: "작업", Origin: "user_direct", TargetAlias: "A", SharingEnabled: true}})
+	if !strings.Contains(sharingOn, "공유 ON") || !strings.Contains(sharingOn, "wmux peers") || !strings.Contains(sharingOn, "wmux tell") {
+		t.Fatalf("sharing on lacks orientation:\n%s", sharingOn)
+	}
+	relay := FormatPeerMessage(providers.SubmitRequest{Payload: "리뷰해 줘\n\n--- A의 답변 ---\n구현 완료",
+		Meta: providers.DeliveryMeta{TowerName: "작업", Origin: "user_relay", TargetAlias: "B", SourceAlias: "A"}})
+	for _, want := range []string{"사용자가 A의 답변을 중계 → B", "이 대화에서 평소처럼 바로 답변하세요", "구현 완료"} {
+		if !strings.Contains(relay, want) {
+			t.Fatalf("relay lacks %q:\n%s", want, relay)
+		}
+	}
+	rule := FormatPeerMessage(providers.SubmitRequest{Payload: "테스트 작성",
+		Meta: providers.DeliveryMeta{TowerName: "작업", Origin: "user_rule", Condition: "after_task_completion", TargetAlias: "B", SourceAlias: "A"}})
+	if !strings.Contains(rule, "사용자 예약 지시(A 완료 후) → B") {
+		t.Fatalf("rule header:\n%s", rule)
+	}
+	auto := FormatPeerMessage(providers.SubmitRequest{Payload: "[wmux 관제탑 \"작업\" · 세션 A → B]\n스펙 확인해 줘",
+		Meta: providers.DeliveryMeta{TowerName: "작업", Origin: "autonomous", TargetAlias: "B", SenderAlias: "A"}})
+	if !strings.Contains(auto, "wmux tell") || !strings.Contains(auto, "세션 A → B") {
+		t.Fatalf("autonomous:\n%s", auto)
+	}
+}
+
+func TestWaitingKindDistinguishesQuestionFromPermissionAndParsesMessageID(t *testing.T) {
+	w := newWorld(t, "waiting")
+	if got := w.adapter.WaitingKind(session); got != "waiting_permission" {
+		t.Fatalf("empty transcript waiting kind: %s", got)
+	}
+	w.append(`{"type":"assistant","uuid":"a1","message":{"id":"msg_1","role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","name":"Bash"}]}}`)
+	if got := w.adapter.WaitingKind(session); got != "waiting_permission" {
+		t.Fatalf("bash tool waiting kind: %s", got)
+	}
+	w.append(`{"type":"assistant","uuid":"a2","message":{"id":"msg_2","role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","name":"AskUserQuestion"}]}}`)
+	if got := w.adapter.WaitingKind(session); got != "waiting_input" {
+		t.Fatalf("question tool waiting kind: %s", got)
+	}
+	recs, _, err := w.adapter.Records(session, 0)
+	if err != nil || len(recs) != 2 || recs[1].MessageID != "msg_2" || len(recs[1].ToolNames) != 1 || recs[1].ToolNames[0] != "AskUserQuestion" {
+		t.Fatalf("records %+v %v", recs, err)
 	}
 }

@@ -20,12 +20,12 @@ import (
 	"github.com/superlucky84/wmux/internal/tui"
 )
 
-const uiHelp = `  ui [--tower ID]      관제탑 화면 (탑이 하나면 생략 가능)
+const uiHelp = `  ui [--tower ID]      관제탑 화면 (생략 시 마지막으로 연 탑 또는 하나뿐인 탑)
   sidebar [--tower ID] [--width N]
                        지금 tmux pane 옆에 관제탑 화면을 좁게 연다 (같은 화면·상태)
   pick ...             목록 레이어 (팝업이 부름)
   popup ...            tmux 키가 부르는 팝업 실행부
-  keys status|install|remove [--key F12] [--socket S] [--yes]
+  keys status|install|remove [--key v] [--socket S] [--yes]
                        tmux 호출 키 (사용자 설정 파일은 바꾸지 않음)`
 
 // runUI opens one tower's screen. Its pane carries @wmux_tower so the list layer can come back to it.
@@ -53,10 +53,24 @@ func runUI(args []string, out io.Writer) error {
 		if err := callDaemon(client, "tower.list", struct{}{}, &towers); err != nil {
 			return err
 		}
-		if len(towers) != 1 {
-			return fmt.Errorf("관제탑이 %d개입니다. --tower ID로 골라 주세요 (wmux tower list)", len(towers))
+		switch len(towers) {
+		case 0:
+			return fmt.Errorf("관제탑이 없습니다. prefix + v 후 n으로 만들거나 wmux tower create를 실행하세요")
+		case 1:
+			*towerID = towers[0].ID
+		default:
+			if last := tui.LoadLastTower(home); last != "" {
+				for _, tw := range towers {
+					if tw.ID == last {
+						*towerID = last
+						break
+					}
+				}
+			}
+			if *towerID == "" {
+				return fmt.Errorf("관제탑이 %d개입니다. --tower ID로 골라 주세요 (wmux tower list)", len(towers))
+			}
 		}
-		*towerID = towers[0].ID
 	}
 	backend := tui.Daemon{Client: client}
 	model := tui.NewTower(backend, *towerID, *width, *height)
@@ -65,6 +79,7 @@ func runUI(args []string, out io.Writer) error {
 		fmt.Fprintln(out, tui.RenderOnce(model))
 		return nil
 	}
+	tui.SaveLastTower(home, *towerID)
 	if pane := os.Getenv("TMUX_PANE"); pane != "" {
 		exec.Command("tmux", "set-option", "-p", "-t", pane, "@wmux_tower", *towerID).Run()
 		defer exec.Command("tmux", "set-option", "-p", "-u", "-t", pane, "@wmux_tower").Run()
@@ -74,8 +89,8 @@ func runUI(args []string, out io.Writer) error {
 }
 
 type pickArgs struct {
-	socket, client, pane, route *string
-	pid                         *int
+	socket, client, pane, route, jump *string
+	pid                               *int
 }
 
 func pickFlags(name string) (*flag.FlagSet, pickArgs) {
@@ -83,7 +98,8 @@ func pickFlags(name string) (*flag.FlagSet, pickArgs) {
 	flags.SetOutput(io.Discard)
 	a := pickArgs{socket: flags.String("socket", "", "tmux 서버 socket"), client: flags.String("client", "", "호출한 client 이름(tty)"),
 		pane: flags.String("pane", "", "키를 누른 pane"), route: flags.String("route", "", "이동 명령 파일"),
-		pid: flags.Int("caller-pid", 0, "호출한 client PID")}
+		jump: flags.String("jump", "", "즉시 이동할 대상 ID (보류 시 확인 화면 표시)"),
+		pid:  flags.Int("caller-pid", 0, "호출한 client PID")}
 	return flags, a
 }
 
@@ -119,13 +135,15 @@ func runPick(args []string, out io.Writer) error {
 	}
 	self, _ := os.Executable()
 	picker := tui.NewPicker(tui.Daemon{Client: client}, tmux.Client{Socket: *a.socket}, tui.PickerConfig{Home: home, CallerName: *a.client,
-		CallerPID: *a.pid, CallerPane: *a.pane, RoutePath: route, Binary: self, Socket: *a.socket, Select: tui.TakeSelectHint(home, *a.pid)}, 100, 30)
+		CallerPID: *a.pid, CallerPane: *a.pane, RoutePath: route, Binary: self, Socket: *a.socket,
+		Select: tui.TakeSelectHint(home, *a.pid), AutoJump: *a.jump}, 100, 30)
 	_, err = tea.NewProgram(picker).Run()
 	return err
 }
 
-// runPopup is what the key binding runs first: it clears this client's route, opens the list layer in a popup on
-// the calling client and returns when the popup closes. The binding then sources the route.
+// runPopup is what the key binding runs first: it clears this client's route, handles a direct 1-step jump when a
+// JumpTo hint is present (skipping the popup unless a safety hold requires confirmation), or opens the list layer
+// in a popup on the calling client and returns when the popup closes. The binding then sources the route.
 func runPopup(args []string, out io.Writer) error {
 	flags, a := pickFlags("popup")
 	if err := flags.Parse(args); err != nil {
@@ -149,8 +167,51 @@ func runPopup(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	command := shellJoin(self, "pick", "--socket", *a.socket, "--client", *a.client, "--caller-pid", strconv.Itoa(*a.pid),
-		"--pane", *a.pane, "--route", route)
+	jump := tui.TakeJumpHint(home, *a.pid)
+	autoLastTower := false
+	if jump == "" {
+		// If the user is outside a tower screen (e.g. closed the tower or moved to another pane)
+		// and has previously entered a tower, prefix+v jumps straight back to that last tower in 1 step.
+		// Inside a tower screen (or when GoTo left a selection hint), prefix+v opens the picker list.
+		_, hasSelectHint := os.Stat(tui.SelectHintPath(home, *a.pid))
+		if hasSelectHint != nil {
+			if last := tui.LoadLastTower(home); last != "" {
+				cctx, ccancel := context.WithTimeout(context.Background(), 3*time.Second)
+				out, _ := (tmux.Client{Socket: *a.socket}).Run(cctx, "display-message", "-p", "-t", *a.pane, "#{@wmux_tower}")
+				ccancel()
+				if strings.TrimSpace(out) == "" {
+					jump = "tower:" + last
+					autoLastTower = true
+				}
+			}
+		}
+	}
+	if jump != "" {
+		if client, err := connect(home); err == nil {
+			jctx, jcancel := context.WithTimeout(context.Background(), 15*time.Second)
+			cfg := tui.PickerConfig{Home: home, CallerName: *a.client, CallerPID: *a.pid, CallerPane: *a.pane,
+				RoutePath: route, Binary: self, Socket: *a.socket}
+			_, hold, planErr := tui.PlanDirectJump(jctx, tui.Daemon{Client: client}, tmux.Client{Socket: *a.socket}, cfg, jump)
+			jcancel()
+			client.Close()
+			if planErr == nil && hold == nil {
+				return nil
+			}
+			// If the remembered last tower no longer exists or belongs to another tmux server,
+			// fall back silently to the normal picker list instead of an error hold screen.
+			if autoLastTower && (planErr != nil || (hold != nil && (hold.Code == "not_found" || hold.Code == "other_server"))) {
+				jump = ""
+			}
+		} else if autoLastTower {
+			jump = ""
+		}
+	}
+	pickCmd := []string{self, "pick", "--socket", *a.socket, "--client", *a.client, "--caller-pid", strconv.Itoa(*a.pid),
+		"--pane", *a.pane, "--route", route}
+	if jump != "" {
+		pickCmd = append(pickCmd, "--jump", jump)
+	}
+	command := shellJoin(pickCmd...)
 	popup := []string{"-S", *a.socket, "display-popup", "-E", "-c", *a.client, "-w", "90%", "-h", "85%"}
 	if env := os.Getenv(store.HomeEnv); env != "" {
 		popup = append(popup, "-e", store.HomeEnv+"="+env)

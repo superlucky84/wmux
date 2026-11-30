@@ -179,7 +179,7 @@ func TestOriginComesFromTheMethodAndRulesRunWithoutTheMainExecutor(t *testing.T)
 	}
 	idle(t, r, w, w.b, "b-idle")
 	eventually(t, "rule delivery", func() bool { return r.provider.Received() == 1 })
-	if calls := r.provider.Calls(); calls[0].Payload != "검토\n\n---\nA 결과" || calls[0].Target.SessionID != w.b.SessionID {
+	if calls := r.provider.Calls(); calls[0].Payload != controller.PayloadWithSource("검토", "A 결과", "A") || calls[0].Target.SessionID != w.b.SessionID {
 		t.Fatalf("delivered %+v", calls[0])
 	}
 }

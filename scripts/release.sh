@@ -73,7 +73,7 @@ class Wmux < Formula
     <<~EOS
       Start the control daemon (launchd):  brew services start wmux
       Check tmux, the agent CLIs and their logins:  wmux setup
-      Add the tmux popup key (prefix + F12 by default):  wmux keys install
+      Add the tmux popup key (prefix + v by default):  wmux keys install
       wmux never edits your tmux or agent CLI configuration files.
     EOS
   end

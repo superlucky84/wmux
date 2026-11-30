@@ -1,0 +1,348 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/superlucky84/wmux/internal/controller"
+)
+
+type paletteItem struct {
+	action   string
+	title    string
+	detail   string
+	shortcut string
+	slash    string
+	keywords string
+}
+
+func (t *Tower) paletteItems() []paletteItem {
+	selAlias := "선택 없음"
+	if s, ok := t.session(t.selected); ok {
+		selAlias = s.Alias
+	}
+	nextTiming := map[controller.ConditionKind]controller.ConditionKind{
+		controller.Immediate:    "after_response",
+		"after_response":        "after_task_completion",
+		"after_task_completion": controller.Immediate,
+	}[t.timing]
+	pauseTitle, pauseDetail := "자동 전달 일시정지", "이미 넘긴 작업은 유지하고 대기열만 멈춤"
+	if t.tower.AutomationPaused {
+		pauseTitle, pauseDetail = "자동 전달 재개", "멈춰 있던 대기열을 순서대로 이어 감"
+	}
+	shareTitle, shareDetail := "에이전트 공유 켜기", "세션끼리 wmux peers·tell·inbox 사용 허용"
+	if t.tower.SharingEnabled {
+		shareTitle, shareDetail = "에이전트 공유 끄기", "넘기지 않은 자율 메시지를 취소하고 공유 해제"
+	}
+	detailName := map[detailMode]string{detailReplies: "답변", detailQueue: "대기열", detailPreview: "미리보기"}[t.detail]
+	excludeTitle := "선택한 세션 관제에서 제외"
+	excludeDetail := "대상: " + selAlias + " (원래 CLI는 유지 · 확인 창에서 d로 바로 삭제)"
+	excludeSlash := "/exclude"
+	if s, ok := t.session(t.selected); ok && s.Epoch == 0 {
+		excludeTitle = "제외된 세션 목록에서 삭제"
+		excludeDetail = "대상: " + selAlias + " (별칭 재사용 가능 · 원래 CLI 유지)"
+		excludeSlash = "/remove"
+	}
+	items := []paletteItem{
+		{
+			action: "goto", title: "원래 pane으로 바로 이동", detail: "대상: " + selAlias + " (팝업 없이 1-step 이동)",
+			shortcut: "Ctrl+O", slash: "/go", keywords: "goto jump pane move open 이동 점프 바로가기",
+		},
+		{
+			action: "invite", title: "세션 초대", detail: "실행 중인 tmux pane을 이 관제탑에 추가",
+			shortcut: "Ctrl+N", slash: "/invite", keywords: "invite new add session pane 초대 추가 새세션",
+		},
+		{
+			action: "list", title: "관제탑 · 세션 목록", detail: "다른 관제탑 전환 또는 삭제·세션 선택·이동",
+			shortcut: "Ctrl+L", slash: "/list", keywords: "list tower switch window 목록 전환 관제탑",
+		},
+		{
+			action: "timing", title: "전달 시점 전환", detail: "현재: " + conditionLabel(t.timing) + " → " + conditionLabel(nextTiming),
+			slash: "/timing", keywords: "timing condition schedule 시점 지금 응답 완료",
+		},
+		{
+			action: "details", title: "상세 패널 탭 전환", detail: "현재: " + detailName + " (답변 · 대기열 · 미리보기)",
+			slash: "/detail", keywords: "detail reply queue preview 상세 답변 대기열 미리보기",
+		},
+		{
+			action: "pause", title: pauseTitle, detail: pauseDetail,
+			slash: "/pause", keywords: "pause resume stop automation 일시정지 재개 멈춤 자동화",
+		},
+		{
+			action: "sharing", title: shareTitle, detail: shareDetail,
+			slash: "/share", keywords: "share sharing peers tell inbox 공유 자율 협업",
+		},
+		{
+			action: "exclude", title: excludeTitle, detail: excludeDetail,
+			slash: excludeSlash, keywords: "exclude remove delete retire leave session 제외 제거 삭제 정리 빼기",
+		},
+		{
+			action: "delete_tower", title: "현재 관제탑 삭제", detail: "관제탑 '" + t.tower.Name + "' 정리 (원래 CLI는 유지)",
+			slash: "/delete-tower", keywords: "delete tower remove archive 관제탑 삭제 정리 제거",
+		},
+		{
+			action: "diagnostics", title: "진단 (로그인 · 서비스 기능 수준)", detail: "Codex·Claude·Antigravity 상태 확인",
+			slash: "/diag", keywords: "diagnostics doctor status login 진단 상태 로그인",
+		},
+	}
+	if t.proposal != nil || t.hasMain() {
+		detail := "확인을 기다리는 메인 제안이 없습니다"
+		if t.proposal != nil {
+			detail = fmt.Sprintf("대기 중인 제안 %d개 액션 확인", len(t.proposal.Actions))
+		}
+		items = append(items, paletteItem{
+			action: "proposal", title: "메인 제안 열기", detail: detail,
+			slash: "/proposal", keywords: "proposal main plan 제안 메인",
+		})
+	}
+	items = append(items, paletteItem{
+		action: "help", title: "도움말", detail: "단축키 · 슬래시 명령 · 사용법 안내",
+		slash: "/help", keywords: "help keys shortcut manual 도움말 단축키",
+	})
+	return items
+}
+
+func (t *Tower) filteredPalette() []paletteItem {
+	items := t.paletteItems()
+	q := strings.ToLower(strings.TrimSpace(t.paletteQuery))
+	if q == "" {
+		return items
+	}
+	tokens := strings.Fields(q)
+	var out []paletteItem
+	for _, it := range items {
+		hay := strings.ToLower(it.title + " " + it.detail + " " + it.shortcut + " " + it.slash + " " + it.keywords)
+		ok := true
+		for _, tok := range tokens {
+			if !strings.Contains(hay, tok) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+func (t *Tower) openPalette() tea.Cmd {
+	t.overlay = overlayPalette
+	t.paletteQuery = ""
+	t.paletteCursor = 0
+	return nil
+}
+
+func (t *Tower) paletteKey(k tea.KeyPressMsg) tea.Cmd {
+	s := commandKey(k)
+	if s == "esc" || singleStrokeTowerAction(k) == "palette" {
+		t.overlay = overlayNone
+		t.paletteQuery = ""
+		t.paletteCursor = 0
+		return nil
+	}
+	items := t.filteredPalette()
+	switch {
+	case s == "up" || s == "shift+tab" || s == "ctrl+p":
+		if len(items) > 0 {
+			t.paletteCursor = (t.paletteCursor + len(items) - 1) % len(items)
+		}
+		return nil
+	case s == "down" || s == "tab" || s == "ctrl+n":
+		if len(items) > 0 {
+			t.paletteCursor = (t.paletteCursor + 1) % len(items)
+		}
+		return nil
+	case s == "enter":
+		if len(items) == 0 {
+			return nil
+		}
+		idx := min(max(0, t.paletteCursor), len(items)-1)
+		chosen := items[idx]
+		t.overlay = overlayNone
+		t.paletteQuery = ""
+		t.paletteCursor = 0
+		return t.execAction(chosen.action)
+	case s == "backspace":
+		if t.paletteQuery != "" {
+			_, size := utf8.DecodeLastRuneInString(t.paletteQuery)
+			t.paletteQuery = t.paletteQuery[:len(t.paletteQuery)-size]
+			t.paletteCursor = 0
+		}
+		return nil
+	case s == "ctrl+u":
+		t.paletteQuery = ""
+		t.paletteCursor = 0
+		return nil
+	case k.Text != "" && (k.Mod == 0 || k.Mod == tea.ModShift):
+		t.paletteQuery += k.Text
+		t.paletteCursor = 0
+		return nil
+	}
+	return nil
+}
+
+func (t *Tower) paletteText() string {
+	width := max(20, t.width-10)
+	queryView := t.paletteQuery
+	if queryView == "" {
+		queryView = dim("검색어 입력 (예: 이동, 초대, 공유, 목록, /go) · ↑↓ 선택 · Enter 실행")
+	} else {
+		queryView = lipgloss.NewStyle().Foreground(text).Bold(true).Render(queryView) + lipgloss.NewStyle().Foreground(accent).Render("▎")
+	}
+	lines := []string{
+		lipgloss.NewStyle().Foreground(accent).Bold(true).Render("› ") + queryView,
+		dim(strings.Repeat("─", min(width, 64))),
+	}
+	items := t.filteredPalette()
+	if len(items) == 0 {
+		lines = append(lines, dim("일치하는 명령이 없습니다."))
+	} else {
+		cur := min(max(0, t.paletteCursor), len(items)-1)
+		for i, it := range items {
+			badge := it.slash
+			if it.shortcut != "" {
+				badge = it.shortcut + " · " + it.slash
+			}
+			prefix := "  "
+			titleStyle := lipgloss.NewStyle().Foreground(text)
+			if i == cur {
+				prefix = lipgloss.NewStyle().Foreground(accent).Bold(true).Render("› ")
+				titleStyle = lipgloss.NewStyle().Foreground(accent).Bold(true)
+			}
+			row := prefix + titleStyle.Render(it.title) + "  " + lipgloss.NewStyle().Foreground(cyan).Render(badge)
+			if it.detail != "" {
+				row += "  " + dim(it.detail)
+			}
+			lines = append(lines, ansi.Truncate(row, width, "…"))
+		}
+	}
+	lines = append(lines, "", dim("Enter 실행  ·  ↑↓ / Tab 이동  ·  Esc 닫기  (입력 중인 초안은 그대로 유지됩니다)"))
+	return strings.Join(lines, "\n")
+}
+
+// clearInput resets the input box and silently clears any saved draft for this tower.
+func (t *Tower) clearInput() tea.Cmd {
+	t.input.Reset()
+	t.restored = false
+	hadSaved := t.draftSaved != ""
+	t.draftSaved = ""
+	if !hadSaved {
+		return nil
+	}
+	id := t.towerID
+	return func() tea.Msg {
+		call(t.backend, 5*time.Second, "draft.delete", map[string]any{"controller_id": id}, nil)
+		return nil
+	}
+}
+
+// trySlashCommand executes Claude/Slack-style slash commands typed into the input box (DESIGN 11.4, DC-50).
+// To send a literal slash command to an agent session, prefix with `!alias /cmd`.
+func (t *Tower) trySlashCommand(text string) (tea.Cmd, bool) {
+	if !strings.HasPrefix(text, "/") {
+		return nil, false
+	}
+	firstLine, rest, hasMore := strings.Cut(text, "\n")
+	if hasMore && strings.TrimSpace(rest) != "" {
+		return nil, false
+	}
+	fields := strings.Fields(firstLine)
+	if len(fields) == 0 {
+		return nil, false
+	}
+	cmdName := strings.ToLower(strings.TrimPrefix(fields[0], "/"))
+	arg := ""
+	if len(fields) > 1 {
+		arg = strings.TrimSpace(strings.TrimPrefix(fields[1], "!"))
+	}
+	var action string
+	switch cmdName {
+	case "g", "go", "pane", "jump", "이동", "ㅎ":
+		if arg != "" {
+			s, ok := t.byAlias(arg)
+			if !ok {
+				t.setNotice("별칭 "+arg+"인 세션이 없습니다.", true)
+				return nil, true
+			}
+			clearCmd := t.clearInput()
+			return tea.Batch(clearCmd, t.jumpToSession(s.SessionID)), true
+		}
+		action = "goto"
+	case "i", "invite", "초대", "ㅑ":
+		action = "invite"
+	case "w", "list", "towers", "목록", "ㅈ":
+		action = "list"
+	case "x", "exclude", "remove", "rm", "제외", "삭제", "정리", "ㅌ":
+		if arg != "" {
+			s, ok := t.byAlias(arg)
+			if !ok {
+				t.setNotice("별칭 "+arg+"인 세션이 없습니다.", true)
+				return nil, true
+			}
+			t.selected, t.selEpoch = s.SessionID, s.Epoch
+		}
+		action = "exclude"
+	case "delete-tower", "del-tower", "탑삭제":
+		action = "delete_tower"
+	case "p", "pause", "resume", "정지", "재개", "ㅔ":
+		action = "pause"
+	case "a", "share", "sharing", "공유", "ㅁ":
+		action = "sharing"
+	case "t", "timing", "시점", "ㅅ":
+		action = "timing"
+	case "d", "detail", "상세", "ㅇ":
+		action = "details"
+	case "v", "diag", "diagnostics", "진단", "ㅍ":
+		action = "diagnostics"
+	case "m", "proposal", "제안", "ㅡ":
+		action = "proposal"
+	case "?", "h", "help", "도움", "도움말", "ㅗ":
+		action = "help"
+	case "k", "cmd", "palette", "명령", "ㅏ":
+		action = "palette"
+	default:
+		t.setNotice("알 수 없는 명령입니다: /"+cmdName+" (Ctrl+K로 명령 열기 · 세션에 보내려면 !별칭 /"+cmdName+")", true)
+		return nil, true
+	}
+	clearCmd := t.clearInput()
+	actCmd := t.execAction(action)
+	if actCmd == nil {
+		return clearCmd, true
+	}
+	return tea.Batch(clearCmd, actCmd), true
+}
+
+func (t *Tower) slashHint() string {
+	typed := strings.TrimSpace(t.input.Value())
+	if !strings.HasPrefix(typed, "/") || strings.Contains(typed, "\n") {
+		return ""
+	}
+	q := strings.ToLower(strings.TrimPrefix(strings.Fields(typed)[0], "/"))
+	all := []struct{ cmd, label string }{
+		{"/go", "pane이동"},
+		{"/invite", "초대"},
+		{"/list", "목록"},
+		{"/pause", "정지/재개"},
+		{"/share", "공유"},
+		{"/timing", "시점"},
+		{"/exclude", "제외"},
+		{"/help", "도움말"},
+	}
+	var parts []string
+	for _, c := range all {
+		if q == "" || strings.HasPrefix(strings.TrimPrefix(c.cmd, "/"), q) || strings.Contains(c.label, q) {
+			parts = append(parts, c.cmd+" "+c.label)
+		}
+	}
+	if len(parts) == 0 {
+		return "명령  ·  Enter 실행 · Ctrl+K 전체 명령 · 세션에 보내려면 !별칭 /명령"
+	}
+	return "명령  ·  " + strings.Join(parts, " · ")
+}

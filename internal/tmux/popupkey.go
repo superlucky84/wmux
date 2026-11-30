@@ -10,6 +10,8 @@ import (
 	"time"
 )
 
+const DefaultPopupKey = "v"
+
 // IsPopupBinding reports whether a `list-keys` line is the list-layer binding that `wmux keys install` adds.
 func IsPopupBinding(line string) bool {
 	return strings.Contains(line, " popup --socket ") && strings.Contains(line, "route-#{client_pid}.conf")
@@ -21,6 +23,7 @@ func (c Client) PopupKey(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	fallback := ""
 	for _, line := range strings.Split(out, "\n") {
 		if !IsPopupBinding(line) {
 			continue
@@ -28,11 +31,18 @@ func (c Client) PopupKey(ctx context.Context) (string, error) {
 		f := strings.Fields(line)
 		for i := 0; i+2 < len(f); i++ {
 			if f[i] == "-T" && f[i+1] == "prefix" {
-				return f[i+2], nil
+				key := f[i+2]
+				if key == DefaultPopupKey {
+					return key, nil
+				}
+				if fallback == "" {
+					fallback = key
+				}
+				break
 			}
 		}
 	}
-	return "", nil
+	return fallback, nil
 }
 
 // ViewerOf is the attached client that shows pane in its current window, the most recently active one when several

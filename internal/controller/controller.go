@@ -220,11 +220,12 @@ func requireController(tx *sql.Tx, controllerID string) error {
 	return nil
 }
 
-// sessionScope checks that the session exists and belongs to controllerID.
+// sessionScope checks that the session exists, is not retired, and belongs to controllerID.
 func sessionScope(tx *sql.Tx, controllerID, sessionID string) error {
 	var owner string
-	err := tx.QueryRow("SELECT controller_id FROM sessions WHERE session_id = ?", sessionID).Scan(&owner)
-	if errors.Is(err, sql.ErrNoRows) {
+	var retired sql.NullString
+	err := tx.QueryRow("SELECT controller_id, retired_at FROM sessions WHERE session_id = ?", sessionID).Scan(&owner, &retired)
+	if errors.Is(err, sql.ErrNoRows) || retired.Valid {
 		return fmt.Errorf("%w: session %q", ErrNotFound, sessionID)
 	}
 	if err != nil {
@@ -291,6 +292,96 @@ WHERE target_session_id = ? AND target_epoch = ? AND state = 'registered'`, now,
 			map[string]any{"session": ref, "reason": reason, "held_instructions": held})
 	})
 	return held, err
+}
+
+// RetireSession removes an already-excluded session from the tower's list and frees its alias for reuse.
+// Historical records remain intact for audit integrity and the underlying CLI process is never touched.
+func (s *Service) RetireSession(ctx context.Context, controllerID, sessionID string) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if err := requireController(tx, controllerID); err != nil {
+			return err
+		}
+		var owner, alias string
+		var retired sql.NullString
+		err := tx.QueryRow("SELECT controller_id, alias, retired_at FROM sessions WHERE session_id = ?", sessionID).Scan(&owner, &alias, &retired)
+		if errors.Is(err, sql.ErrNoRows) || retired.Valid {
+			return fmt.Errorf("%w: session %q", ErrNotFound, sessionID)
+		}
+		if err != nil {
+			return err
+		}
+		if owner != controllerID {
+			return ErrOutOfScope
+		}
+		active, err := activeEpoch(tx, sessionID)
+		if err != nil {
+			return err
+		}
+		if active != 0 {
+			return fmt.Errorf("%w: 먼저 세션을 관제에서 제외한 뒤 삭제하세요", ErrAlreadyActive)
+		}
+		var inFlight int
+		if err := tx.QueryRow("SELECT count(*) FROM instructions WHERE target_session_id = ? AND state = 'dispatching'", sessionID).Scan(&inFlight); err != nil {
+			return err
+		}
+		if inFlight > 0 {
+			return fmt.Errorf("%w: 전송 중인 지시가 있어 지금 삭제할 수 없습니다", ErrInvalid)
+		}
+		now := s.stamp()
+		if _, err := tx.Exec(`UPDATE instructions SET state = 'cancelled', updated_at = ?
+WHERE target_session_id = ? AND state IN ('registered', 'waiting_condition', 'waiting_target', 'not_sent')`, now, sessionID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("UPDATE sessions SET retired_at = ? WHERE session_id = ?", now, sessionID); err != nil {
+			return err
+		}
+		return s.event(tx, controllerID, "session.retired", sessionID, map[string]any{"session_id": sessionID, "alias": alias})
+	})
+}
+
+// DeleteController soft-deletes a tower: ends active memberships without touching any running CLI process,
+// cancels pending/held instructions, retires its sessions, and hides the tower from lists and snapshots.
+func (s *Service) DeleteController(ctx context.Context, controllerID string) (excludedSessions int, err error) {
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		var name string
+		var deleted sql.NullString
+		err := tx.QueryRow("SELECT name, deleted_at FROM controllers WHERE controller_id = ?", controllerID).Scan(&name, &deleted)
+		if errors.Is(err, sql.ErrNoRows) || deleted.Valid {
+			return fmt.Errorf("%w: controller %q", ErrNotFound, controllerID)
+		}
+		if err != nil {
+			return err
+		}
+		var inFlight int
+		if err := tx.QueryRow("SELECT count(*) FROM instructions WHERE controller_id = ? AND state = 'dispatching'", controllerID).Scan(&inFlight); err != nil {
+			return err
+		}
+		if inFlight > 0 {
+			return fmt.Errorf("%w: 전송 중인 지시가 있어 지금 관제탑을 삭제할 수 없습니다", ErrInvalid)
+		}
+		now := s.stamp()
+		res, err := tx.Exec(`UPDATE memberships SET state = 'excluded', ended_at = ?
+WHERE state = 'active' AND session_id IN (SELECT session_id FROM sessions WHERE controller_id = ?)`, now, controllerID)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		excludedSessions = int(n)
+		if _, err := tx.Exec(`UPDATE instructions SET state = 'cancelled', updated_at = ?
+WHERE controller_id = ? AND state IN ('registered', 'waiting_condition', 'waiting_target', 'not_sent')`, now, controllerID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("UPDATE sessions SET retired_at = ? WHERE controller_id = ? AND retired_at IS NULL", now, controllerID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE controllers SET deleted_at = ?, automation_paused = 1, paused_reason = 'deleted', sharing_enabled = 0
+WHERE controller_id = ?`, now, controllerID); err != nil {
+			return err
+		}
+		return s.event(tx, controllerID, "controller.deleted", controllerID,
+			map[string]any{"controller_id": controllerID, "name": name, "excluded_sessions": excludedSessions})
+	})
+	return excludedSessions, err
 }
 
 // Rejoin starts a new membership epoch for a session that is not currently a member.

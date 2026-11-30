@@ -48,6 +48,8 @@ type DispatchReport struct {
 type candidate struct {
 	instructionID, controllerID, sessionID, provider, body, material, nativeID, origin, condition, delegation string
 	confirmed, confirmRequested                                                                               string
+	towerName, targetAlias, sourceAlias, senderAlias                                                          string
+	sharingEnabled                                                                                            bool
 	epoch, revision                                                                                           int
 	// userNowOnly is set when only what the user sends now may go to this target (paused tower or limited path);
 	// since, while paused, is the start of the pause: only what the user sent after it goes.
@@ -128,19 +130,21 @@ func (d *Dispatcher) candidates(ctx context.Context, waiting map[string]string) 
 	var list []candidate
 	err := d.svc.tx(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.Query(`SELECT m.session_id, m.epoch, s.provider, s.controller_id, coalesce(m.native_conversation_id, ''), c.automation_paused,
-coalesce(c.paused_at, '') FROM memberships m JOIN sessions s ON s.session_id = m.session_id JOIN controllers c ON c.controller_id = s.controller_id
+coalesce(c.paused_at, ''), c.name, s.alias, c.sharing_enabled, ` + pairingPendingSQL + ` FROM memberships m JOIN sessions s ON s.session_id = m.session_id JOIN controllers c ON c.controller_id = s.controller_id
 WHERE m.state = 'active' AND c.deleted_at IS NULL ORDER BY s.created_at, m.session_id`)
 		if err != nil {
 			return err
 		}
 		type target struct {
-			sessionID, provider, controllerID, nativeID, pausedAt string
-			epoch, paused                                         int
+			sessionID, provider, controllerID, nativeID, pausedAt, towerName, targetAlias string
+			epoch, paused, sharing                                                        int
+			pairingPending                                                                bool
 		}
 		var targets []target
 		for rows.Next() {
 			var t target
-			if err := rows.Scan(&t.sessionID, &t.epoch, &t.provider, &t.controllerID, &t.nativeID, &t.paused, &t.pausedAt); err != nil {
+			if err := rows.Scan(&t.sessionID, &t.epoch, &t.provider, &t.controllerID, &t.nativeID, &t.paused, &t.pausedAt,
+				&t.towerName, &t.targetAlias, &t.sharing, &t.pairingPending); err != nil {
 				rows.Close()
 				return err
 			}
@@ -195,6 +199,10 @@ WHERE m.state = 'active' AND c.deleted_at IS NULL ORDER BY s.created_at, m.sessi
 					continue
 				}
 			}
+			if t.pairingPending {
+				waiting[c.instructionID] = PairingWaitReason
+				continue
+			}
 			if ok, err := targetReady(tx, ref); err != nil || !ok {
 				if err != nil {
 					return err
@@ -202,6 +210,7 @@ WHERE m.state = 'active' AND c.deleted_at IS NULL ORDER BY s.created_at, m.sessi
 				continue
 			}
 			c.provider, c.controllerID, c.nativeID, c.userNowOnly, c.since = t.provider, t.controllerID, t.nativeID, userNowOnly, since
+			c.towerName, c.targetAlias, c.sharingEnabled = t.towerName, t.targetAlias, t.sharing == 1
 			list = append(list, c)
 		}
 		return nil
@@ -247,10 +256,17 @@ func nextInstruction(tx *sql.Tx, ref SessionRef, userNowOnly bool, since string)
 		args = append(args, since)
 	}
 	err := tx.QueryRow(`SELECT i.instruction_id, i.revision, i.body, r.content, i.origin, i.condition_kind, coalesce(i.delegation_id, ''),
-coalesce(i.confirmed_at, ''), coalesce(i.confirm_requested_at, '') FROM instructions i
+coalesce(i.confirmed_at, ''), coalesce(i.confirm_requested_at, ''),
+coalesce(src_s.alias, mat_s.alias, ''), coalesce(snd_s.alias, '') FROM instructions i
 LEFT JOIN reply_snapshots r ON r.reply_id = i.material_reply_id
+LEFT JOIN task_runs mat_t ON mat_t.task_run_id = r.task_run_id
+LEFT JOIN sessions mat_s ON mat_s.session_id = mat_t.session_id
+LEFT JOIN task_runs src_t ON src_t.task_run_id = i.source_task_run_id
+LEFT JOIN sessions src_s ON src_s.session_id = src_t.session_id
+LEFT JOIN sessions snd_s ON snd_s.session_id = i.sender_session_id
 WHERE i.target_session_id = ? AND i.target_epoch = ? AND i.state = 'registered'`+filter+` ORDER BY i.queue_position, i.created_at, i.instruction_id LIMIT 1`,
-		args...).Scan(&c.instructionID, &c.revision, &c.body, &material, &c.origin, &c.condition, &c.delegation, &c.confirmed, &c.confirmRequested)
+		args...).Scan(&c.instructionID, &c.revision, &c.body, &material, &c.origin, &c.condition, &c.delegation,
+		&c.confirmed, &c.confirmRequested, &c.sourceAlias, &c.senderAlias)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, false, nil
 	}
@@ -258,23 +274,33 @@ WHERE i.target_session_id = ? AND i.target_epoch = ? AND i.state = 'registered'`
 	return c, err == nil, err
 }
 
-// payload is the exact text handed to the provider: the instruction and, for a rule, its fixed material.
 // Payload is the exact text a provider receives for an instruction with this body and material (also what the
 // tower screen copies when it cannot deliver, DC-48).
-func Payload(body, material string) string { return payload(body, material) }
+func Payload(body, material string) string { return payloadWithSource(body, material, "") }
 
-func payload(body, material string) string {
+// PayloadWithSource formats an instruction with fixed reply material and its source session alias (DESIGN 11.4).
+func PayloadWithSource(body, material, sourceAlias string) string {
+	return payloadWithSource(body, material, sourceAlias)
+}
+
+func payloadWithSource(body, material, sourceAlias string) string {
 	if material == "" {
 		return body
 	}
-	return body + "\n\n---\n" + material
+	sep := "\n\n---\n"
+	if sourceAlias != "" {
+		sep = "\n\n--- " + sourceAlias + "의 답변 ---\n"
+	}
+	return body + sep + material
 }
 
 // claim re-checks everything inside one transaction and commits the attempt before anything is submitted.
 func (d *Dispatcher) claim(ctx context.Context, c candidate) (providers.SubmitRequest, error) {
 	request := providers.SubmitRequest{AttemptID: d.svc.newID("att"), InstructionID: c.instructionID, Revision: c.revision,
-		Target: providers.Target{SessionID: c.sessionID, Epoch: c.epoch, NativeID: c.nativeID}}
-	request.Payload = payload(c.body, c.material)
+		Target: providers.Target{SessionID: c.sessionID, Epoch: c.epoch, NativeID: c.nativeID},
+		Meta: providers.DeliveryMeta{TowerName: c.towerName, Origin: c.origin, Condition: c.condition,
+			TargetAlias: c.targetAlias, SourceAlias: c.sourceAlias, SenderAlias: c.senderAlias, SharingEnabled: c.sharingEnabled}}
+	request.Payload = payloadWithSource(c.body, c.material, c.sourceAlias)
 	request.PayloadSHA256 = digest([]byte(request.Payload))
 	err := d.svc.tx(ctx, func(tx *sql.Tx) error {
 		var paused int
@@ -304,7 +330,7 @@ func (d *Dispatcher) claim(ctx context.Context, c candidate) (providers.SubmitRe
 		if err != nil {
 			return err
 		}
-		if !found || next.instructionID != c.instructionID || next.revision != c.revision || payload(next.body, next.material) != request.Payload {
+		if !found || next.instructionID != c.instructionID || next.revision != c.revision || payloadWithSource(next.body, next.material, next.sourceAlias) != request.Payload {
 			return errNotReady
 		}
 		obs, _, err := latest(tx, ref)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -59,6 +60,30 @@ func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) 
 		result = map[string]any{"server_key": "srv", "pane_id": "%7", "pane_pid": 700, "window_id": "@3", "tmux_session_id": "$2"}
 	case "sessions.panes":
 		result = map[string]string{"sa": "srv|%5", "sb": "srv|%7"}
+	case "tower.create":
+		str := func(k string) string {
+			if v, ok := p[k].(string); ok {
+				return v
+			}
+			return ""
+		}
+		result = controller.Controller{ID: "new", Name: str("name"), MainProvider: str("main_provider"), MainModel: str("main_model"), TmuxServer: str("tmux_server")}
+	case "models.list":
+		prov := fmt.Sprint(p["provider"])
+		switch prov {
+		case "claude":
+			result = modelListResult{Provider: "claude", Login: "logged_in", Models: []modelChoice{{ID: "sonnet"}, {ID: "opus"}, {ID: "haiku"}}}
+		case "codex":
+			result = modelListResult{Provider: "codex", Listed: true, Login: "logged_in", Models: []modelChoice{{ID: "gpt-5.4"}, {ID: "gpt-5.4-mini"}}}
+		default:
+			result = modelListResult{Provider: prov, Login: "unknown"}
+		}
+	case "session.candidates":
+		result = []inviteCandidate{{PaneID: "%1"}, {PaneID: "%5", Provider: "claude", JoinedSessionID: "sa"},
+			{PaneID: "%8", Provider: "antigravity", CWD: "/tmp/agy", Binding: &controller.Binding{PaneID: "%8", AgentPID: 123}},
+			{PaneID: "%9", Provider: "codex", CWD: "/tmp/codex"}}
+	case "session.invite":
+		result = map[string]any{"session_id": "new-session", "epoch": 1, "pairing_code": "ABCD-EFGH"}
 	case "instruction.direct", "instruction.rule", "instruction.relay":
 		result = map[string]any{"instruction_id": "ins-9"}
 	case "main.proposal":
@@ -158,6 +183,69 @@ func newTestTower(t *testing.T, w, h int) (*Tower, *fakeBackend) {
 
 func key(m *Tower, code rune)  { run(m, tea.KeyPressMsg{Code: code}) }
 func ctrl(m *Tower, code rune) { run(m, tea.KeyPressMsg{Code: code, Mod: tea.ModCtrl}) }
+
+func TestTowerLetterShortcutsAndInvitePreserveTheDraft(t *testing.T) {
+	m, f := newTestTower(t, 80, 24)
+	typeText(m, "초안 i")
+	key(m, tea.KeyLeft)
+	draftCursor := m.cursorOffset()
+	ctrl(m, 'g')
+	key(m, tea.KeyEscape)
+	if m.prefix || m.input.Value() != "초안 i" || len(f.called("session.candidates")) != 0 {
+		t.Fatal("cancelling the prefix changed the draft or opened the invite")
+	}
+	ctrl(m, 'g')
+	letter(m, '?')
+	if m.overlay != overlayHelp || !strings.Contains(ansi.Strip(m.Render()), "세션 초대") {
+		t.Fatal("the letter shortcut did not open help")
+	}
+	key(m, tea.KeyEscape)
+	ctrl(m, 'g')
+	letter(m, 't')
+	if m.timing != "after_response" {
+		t.Fatalf("timing %s", m.timing)
+	}
+	ctrl(m, 'g')
+	letter(m, 'i')
+	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "%8  Antigravity") || strings.Contains(screen, "%5") || strings.Contains(screen, "%1") {
+		t.Fatalf("invite candidates:\n%s", screen)
+	}
+	key(m, tea.KeyEnter)
+	key(m, tea.KeyEnter)
+	if len(f.called("session.invite")) != 0 {
+		t.Fatal("invited without an alias")
+	}
+	run(m, tea.PasteMsg{Content: "  G  "})
+	f.fail["session.invite"] = fmt.Errorf("binding changed")
+	key(m, tea.KeyEnter)
+	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "binding changed") || !strings.Contains(screen, "별칭    G") {
+		t.Fatalf("invite error lost the alias:\n%s", screen)
+	}
+	delete(f.fail, "session.invite")
+	key(m, tea.KeyEnter)
+	calls := f.called("session.invite")
+	if len(calls) != 2 || calls[1].params["controller_id"] != "c1" || calls[1].params["pane_id"] != "%8" ||
+		calls[1].params["alias"] != "G" || calls[1].params["expected_binding"].(map[string]any)["agent_pid"] != float64(123) {
+		t.Fatalf("invite requests %+v", calls)
+	}
+	if m.invite != nil || m.input.Value() != "초안 i" || m.cursorOffset() != draftCursor || len(f.called("instruction.direct")) != 0 {
+		t.Fatal("Antigravity invite left a pairing dialog or changed the existing draft")
+	}
+	ctrl(m, 'g')
+	letter(m, 'i')
+	letter(m, 'j')
+	key(m, tea.KeyEnter)
+	letter(m, 'C')
+	key(m, tea.KeyEnter)
+	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "%9의 Codex") || !strings.Contains(screen, "!wmux join --code ABCD-EFGH") {
+		t.Fatalf("Codex pairing instructions:\n%s", screen)
+	}
+	key(m, tea.KeyEscape)
+	if m.invite != nil || m.input.Value() != "초안 i" {
+		t.Fatal("closing the pairing code changed the draft")
+	}
+}
+
 func typeText(m *Tower, text string) {
 	for _, r := range text {
 		run(m, tea.KeyPressMsg{Code: r, Text: string(r)})
@@ -178,6 +266,8 @@ func TestTowerShowsSessionsStateAndTarget(t *testing.T) {
 
 func TestSubmitGoesOnlyToTheNamedOrChosenMembership(t *testing.T) {
 	m, f := newTestTower(t, 130, 34)
+	f.snap.Towers[0].Sessions[1].PairingPending = true
+	run(m, loadSnapshot(f)())
 	typeText(m, "!B 테스트를 작성해줘")
 	key(m, tea.KeyF5)
 	calls := f.called("instruction.direct")
@@ -186,6 +276,10 @@ func TestSubmitGoesOnlyToTheNamedOrChosenMembership(t *testing.T) {
 	}
 	if m.input.Value() != "" || len(f.called("draft.delete")) == 0 {
 		t.Fatalf("input not cleared after submit: %q", m.input.Value())
+	}
+	if !strings.Contains(m.notice, "지시를 등록했습니다") || !strings.Contains(m.notice, controller.PairingWaitReason) ||
+		!strings.Contains(ansi.Strip(m.sessionList(24)), controller.PairingWaitReason) {
+		t.Fatalf("registered instruction with unpaired target: %q", m.notice)
 	}
 	typeText(m, "!Z 없는 대상")
 	key(m, tea.KeyF5)
@@ -361,14 +455,25 @@ func TestRealCursorFollowsKoreanWrappedAndScrolledInput(t *testing.T) {
 func TestPasteAndKoreanKeysNeverSubmit(t *testing.T) {
 	m, f := newTestTower(t, 110, 30)
 	run(m, tea.PasteMsg{Content: "!A 첫 줄\n둘째 줄\n"})
-	key(m, tea.KeyEnter)
+	run(m, tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift})
+	run(m, tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt})
+	ctrl(m, 'j')
 	typeText(m, "ㄴㄴ")
 	if len(f.called("instruction.direct")) != 0 {
-		t.Fatal("paste, Enter or Korean typing submitted")
+		t.Fatal("paste, newline keys or Korean typing submitted")
+	}
+	if !strings.Contains(m.input.Value(), "둘째 줄\n\n\n\nㄴㄴ") {
+		t.Fatalf("newline keys did not insert newlines: %q", m.input.Value())
 	}
 	ctrl(m, 'ㄴ') // Ctrl+S on a Korean layout
 	if len(f.called("instruction.direct")) != 1 {
 		t.Fatal("Ctrl+S on a Korean layout did not submit")
+	}
+	// Plain Enter submits from the input editor (DC-50).
+	typeText(m, "!A 엔터 전송")
+	key(m, tea.KeyEnter)
+	if calls := f.called("instruction.direct"); len(calls) != 2 || calls[1].params["body"] != "엔터 전송" {
+		t.Fatalf("plain Enter did not submit: %+v", calls)
 	}
 }
 
@@ -577,19 +682,19 @@ func TestTheQueueShowsWhyAnInstructionIsHeldBack(t *testing.T) {
 	}
 }
 
-// DC-48: a target nothing can be delivered to offers "copy and go" instead of failing; Enter copies the text and
-// opens the list on this screen's client with the session selected (the real key press is replaced here).
+// DC-48 / DC-50: a target nothing can be delivered to offers "copy and jump" instead of failing; Enter copies the
+// text and jumps directly to that session's pane in 1 step (the real key press is replaced here).
 func TestAnUndeliverableTargetOffersToCopyAndGo(t *testing.T) {
 	m, f := newTestTower(t, 130, 34)
 	m.Home = t.TempDir()
 	f.fail["instruction.direct"] = &transport.Error{Code: "delivery_unavailable", Message: "B (antigravity): no verified local delivery"}
 	var copied string
-	var went struct{ socket, pane, home, session string }
-	oldCopier, oldGoTo := Copier, goTo
-	t.Cleanup(func() { Copier, goTo = oldCopier, oldGoTo })
+	var went struct{ socket, pane, home, target string }
+	oldCopier, oldJumpTo := Copier, jumpTo
+	t.Cleanup(func() { Copier, jumpTo = oldCopier, oldJumpTo })
 	Copier = func(_ context.Context, text string) (string, error) { copied = text; return "테스트", nil }
-	goTo = func(_ context.Context, socket, pane, home, session string) error {
-		went.socket, went.pane, went.home, went.session = socket, pane, home, session
+	jumpTo = func(_ context.Context, socket, pane, home, target string) error {
+		went.socket, went.pane, went.home, went.target = socket, pane, home, target
 		return nil
 	}
 	t.Setenv("TMUX", "/tmp/fake-tmux-socket,1,0")
@@ -597,27 +702,389 @@ func TestAnUndeliverableTargetOffersToCopyAndGo(t *testing.T) {
 	typeText(m, "!B 이 글을 넘겨 줘")
 	ctrl(m, 's')
 	screen := ansi.Strip(m.Render())
-	if m.overlay != overlayOffer || !strings.Contains(screen, "관제탑에서 보낼 수 없습니다") || !strings.Contains(screen, "no verified local delivery") {
+	if m.overlay != overlayOffer || !strings.Contains(screen, "직접 보낼 수 없습니다") || !strings.Contains(screen, "no verified local delivery") {
 		t.Fatalf("no offer:\n%s", screen)
 	}
 	key(m, tea.KeyEnter)
-	if copied != "이 글을 넘겨 줘" || went.session != "sb" || went.pane != "%9" || went.socket != "/tmp/fake-tmux-socket" || went.home != m.Home {
+	if copied != "이 글을 넘겨 줘" || went.target != "session:sb" || went.pane != "%9" || went.socket != "/tmp/fake-tmux-socket" || went.home != m.Home {
 		t.Fatalf("copied %q went %+v", copied, went)
 	}
-	if m.overlay != overlayNone || !strings.Contains(m.notice, "열린 목록에서 Enter로 B에 이동") || m.input.Value() != "" {
+	if m.overlay != overlayNone || !strings.Contains(m.notice, "B의 원래 pane으로 바로 이동합니다") || m.input.Value() != "" {
 		t.Fatalf("after copy and go: overlay %v notice %q input %q", m.overlay, m.notice, m.input.Value())
 	}
-	// Esc keeps the text and sends nothing; c copies without opening the list.
+	// Esc keeps the text and sends nothing; c copies without moving.
 	typeText(m, "!B 두 번째")
 	ctrl(m, 's')
 	key(m, tea.KeyEscape)
 	if m.overlay != overlayNone || m.input.Value() != "!B 두 번째" {
 		t.Fatalf("esc: %v %q", m.overlay, m.input.Value())
 	}
-	went.session = ""
+	went.target = ""
 	ctrl(m, 's')
 	letter(m, 'c')
-	if copied != "두 번째" || went.session != "" {
+	if copied != "두 번째" || went.target != "" {
 		t.Fatalf("copy only: %q %+v", copied, went)
+	}
+}
+
+func TestDirectJumpExcludeInvitePolishAndTimelineResolution(t *testing.T) {
+	m, f := newTestTower(t, 130, 34)
+	m.Home = t.TempDir()
+	var jumped []string
+	var copied string
+	oldJump, oldCopy := jumpTo, Copier
+	t.Cleanup(func() { jumpTo, Copier = oldJump, oldCopy })
+	jumpTo = func(_ context.Context, socket, pane, home, target string) error {
+		jumped = append(jumped, target)
+		return nil
+	}
+	Copier = func(_ context.Context, text string) (string, error) { copied = text; return "테스트", nil }
+	t.Setenv("TMUX", "/tmp/fake-tmux-socket,1,0")
+	t.Setenv("TMUX_PANE", "%9")
+
+	// 1) Ctrl+G, g jumps straight to the currently selected session (sa).
+	ctrl(m, 'g')
+	letter(m, 'g')
+	if len(jumped) != 1 || jumped[0] != "session:sa" {
+		t.Fatalf("Ctrl+G g jump: %v", jumped)
+	}
+
+	// 2) Focus sessions: '2' selects B, Enter jumps straight to B without submitting the input.
+	typeText(m, "초안 유지")
+	key(m, tea.KeyTab) // focusSessions
+	letter(m, '2')
+	if m.selected != "sb" {
+		t.Fatalf("number shortcut did not select B: %s", m.selected)
+	}
+	key(m, tea.KeyEnter)
+	if len(jumped) != 2 || jumped[1] != "session:sb" || len(f.called("instruction.direct")) != 0 || m.input.Value() != "초안 유지" {
+		t.Fatalf("session Enter jump: jumped=%v directs=%d draft=%q", jumped, len(f.called("instruction.direct")), m.input.Value())
+	}
+
+	// 3) Exclude confirmation in sessions focus: Esc cancels, Enter calls session.exclude.
+	letter(m, 'x')
+	if m.overlay != overlayExclude || !strings.Contains(ansi.Strip(m.Render()), "제외할까요") {
+		t.Fatalf("exclude confirmation not shown: %v", m.overlay)
+	}
+	key(m, tea.KeyEscape)
+	if m.overlay != overlayNone || len(f.called("session.exclude")) != 0 {
+		t.Fatal("cancelled exclude called session.exclude")
+	}
+	letter(m, 'x')
+	key(m, tea.KeyEnter)
+	if calls := f.called("session.exclude"); len(calls) != 1 {
+		t.Fatalf("exclude calls: %+v", calls)
+	}
+
+	// 4) Detail focus direct tab keys (1/2/3) and g jump, Esc back to input.
+	key(m, tea.KeyTab) // focusDetail
+	letter(m, '2')
+	if m.detail != detailQueue {
+		t.Fatalf("detail 2: %v", m.detail)
+	}
+	letter(m, '3')
+	if m.detail != detailPreview {
+		t.Fatalf("detail 3: %v", m.detail)
+	}
+	letter(m, '1')
+	if m.detail != detailReplies {
+		t.Fatalf("detail 1: %v", m.detail)
+	}
+	letter(m, 'g')
+	if len(jumped) != 3 || jumped[2] != "session:sb" {
+		t.Fatalf("detail g jump: %v", jumped)
+	}
+	key(m, tea.KeyEscape)
+	if m.focus != focusInput {
+		t.Fatalf("Esc from detail did not return to input: %v", m.focus)
+	}
+
+	// 5) List overlay (Ctrl+G, w): g on session row jumps directly.
+	ctrl(m, 'g')
+	letter(m, 'w')
+	letter(m, 'g')
+	if m.overlay != overlayNone || len(jumped) != 4 || jumped[3] != "session:sb" {
+		t.Fatalf("list overlay g jump: overlay=%v jumped=%v", m.overlay, jumped)
+	}
+
+	// 6) Invite: Tab fills suggested alias; Codex pairing screen supports c (copy) and g (copy+jump).
+	ctrl(m, 'g')
+	letter(m, 'i')
+	letter(m, 'j') // %9 codex (/tmp/codex)
+	key(m, tea.KeyEnter)
+	key(m, tea.KeyTab) // fill suggested alias "codex"
+	key(m, tea.KeyEnter)
+	if m.invite == nil || m.invite.pairingCode != "ABCD-EFGH" {
+		t.Fatalf("codex pairing not opened: %+v", m.invite)
+	}
+	letter(m, 'c')
+	if copied != "!wmux join --code ABCD-EFGH" {
+		t.Fatalf("pairing copy: %q", copied)
+	}
+	letter(m, 'g')
+	if m.invite != nil || len(jumped) != 5 || jumped[4] != "session:new-session" {
+		t.Fatalf("pairing g jump: invite=%v jumped=%v", m.invite, jumped)
+	}
+}
+
+func TestTimelineShowsSentBodyReplyPreviewAndResolvesLateSnapshot(t *testing.T) {
+	f := &fakeBackend{snap: towerSnapshot(1), replies: map[string][]controller.ReplyRecord{
+		"sa": {{ReplyID: "rep-1", TaskRunID: "run-1", Epoch: 1, TaskState: controller.TaskCompletionPending,
+			Content: "네, 잘 들립니다!\n두 번째 줄 답변입니다.", CapturedAt: time.Now().Format(time.RFC3339Nano)}},
+	}, fail: map[string]error{}}
+	f.snap.Instructions = append(f.snap.Instructions, controller.Instruction{
+		ID: "ins-hi", ControllerID: "c1", Origin: controller.OriginUserDirect,
+		Target: controller.SessionRef{SessionID: "sa", Epoch: 1}, Condition: controller.Immediate, Body: "내말 들려?", State: "accepted",
+	})
+	m := NewTower(f, "c1", 130, 34)
+	now := time.Now().Format(time.RFC3339Nano)
+	// Deliver history BEFORE snapshot (reproduces the startup race condition).
+	run(m, historyMsg{events: []controller.Event{
+		{Seq: 1, ControllerID: "c1", Kind: "instruction.registered", Subject: "ins-hi", CreatedAt: now,
+			Body: json.RawMessage(`{"instruction_id":"ins-hi","target":{"session_id":"sa","epoch":1},"condition":"immediate"}`)},
+		{Seq: 2, ControllerID: "c1", Kind: "task.started", Subject: "run-1", CreatedAt: now,
+			Body: json.RawMessage(`{"task_run_id":"run-1","session":{"session_id":"sa","epoch":1}}`)},
+		{Seq: 3, ControllerID: "c1", Kind: "task.response_ready", Subject: "run-1", CreatedAt: now,
+			Body: json.RawMessage(`{"task_run_id":"run-1","reply_id":"rep-1"}`)},
+	}})
+	// Now snapshot arrives (and triggers loading replies for sessions).
+	run(m, loadSnapshot(f)())
+	screen := ansi.Strip(m.Render())
+	for _, want := range []string{"→ A에게 지시 (지금): \"내말 들려?\"", "A 응답 종료 · 답변 저장", "│ 네, 잘 들립니다!", "│ 두 번째 줄 답변입니다."} {
+		if !strings.Contains(screen, want) {
+			t.Fatalf("timeline lacks %q:\n%s", want, screen)
+		}
+	}
+}
+
+func TestSimplifiedShortcutsPaletteSlashCommandsAndEscToggle(t *testing.T) {
+	origJump := jumpTo
+	t.Cleanup(func() { jumpTo = origJump })
+	t.Setenv("TMUX", "/tmp/tmux-1000/default,1,0")
+	t.Setenv("TMUX_PANE", "%1")
+	var jumped []string
+	jumpTo = func(_ context.Context, _, _, _, target string) error {
+		jumped = append(jumped, target)
+		return nil
+	}
+
+	m, f := newTestTower(t, 130, 34)
+	m.Home = t.TempDir()
+
+	// Keep a draft while using single-stroke Ctrl shortcuts.
+	typeText(m, "작성 중인 초안")
+	ctrl(m, 'o')
+	if len(jumped) != 1 || jumped[0] != "session:sa" || m.input.Value() != "작성 중인 초안" {
+		t.Fatalf("Ctrl+O jump=%v draft=%q", jumped, m.input.Value())
+	}
+
+	ctrl(m, 'l')
+	if m.overlay != overlayList {
+		t.Fatalf("Ctrl+L did not open list: %v", m.overlay)
+	}
+	ctrl(m, 'l')
+	if m.overlay != overlayNone {
+		t.Fatalf("second Ctrl+L did not close list: %v", m.overlay)
+	}
+
+	ctrl(m, 'n')
+	if m.invite == nil {
+		t.Fatal("Ctrl+N did not open invite")
+	}
+	key(m, tea.KeyEscape)
+	if m.invite != nil || m.input.Value() != "작성 중인 초안" {
+		t.Fatalf("invite close lost draft: %q", m.input.Value())
+	}
+
+	// Command palette (Ctrl+K): filter and execute sharing toggle while preserving draft.
+	ctrl(m, 'k')
+	if m.overlay != overlayPalette || !strings.Contains(ansi.Strip(m.Render()), "명령 팔레트") {
+		t.Fatalf("Ctrl+K did not open palette: %v", m.overlay)
+	}
+	typeText(m, "공유")
+	if items := m.filteredPalette(); len(items) != 1 || items[0].action != "sharing" {
+		t.Fatalf("palette filter '공유': %+v", items)
+	}
+	key(m, tea.KeyEnter)
+	if m.overlay != overlayNone || len(f.called("sharing.set")) != 1 || m.input.Value() != "작성 중인 초안" {
+		t.Fatalf("palette execute failed: overlay=%v calls=%d draft=%q", m.overlay, len(f.called("sharing.set")), m.input.Value())
+	}
+
+	// Esc toggles input <-> sessions while preserving draft.
+	key(m, tea.KeyEscape)
+	if m.focus != focusSessions || m.input.Value() != "작성 중인 초안" {
+		t.Fatalf("Esc from input did not enter focusSessions: focus=%v draft=%q", m.focus, m.input.Value())
+	}
+	key(m, tea.KeyEscape)
+	if m.focus != focusInput || m.input.Value() != "작성 중인 초안" {
+		t.Fatalf("Esc from sessions did not return to input: focus=%v draft=%q", m.focus, m.input.Value())
+	}
+
+	// Slash commands: /go B jumps straight to B; /pause toggles automation; unknown shows error; !A /compact goes to session.
+	m.input.Reset()
+	typeText(m, "/go B")
+	if !strings.Contains(ansi.Strip(m.Render()), "/go pane이동") {
+		t.Fatalf("live slash hint missing:\n%s", ansi.Strip(m.Render()))
+	}
+	key(m, tea.KeyEnter)
+	if len(jumped) != 2 || jumped[1] != "session:sb" || m.input.Value() != "" {
+		t.Fatalf("/go B jump=%v input=%q", jumped, m.input.Value())
+	}
+
+	typeText(m, "/pause")
+	key(m, tea.KeyEnter)
+	if len(f.called("automation.pause")) != 1 || m.input.Value() != "" {
+		t.Fatalf("/pause calls=%d input=%q", len(f.called("automation.pause")), m.input.Value())
+	}
+
+	typeText(m, "/unknowncmd")
+	key(m, tea.KeyEnter)
+	if !m.noticeErr || len(f.called("instruction.direct")) != 0 {
+		t.Fatalf("unknown slash command sent or did not warn: err=%v calls=%d", m.noticeErr, len(f.called("instruction.direct")))
+	}
+
+	m.input.Reset()
+	typeText(m, "!A /compact")
+	key(m, tea.KeyEnter)
+	if calls := f.called("instruction.direct"); len(calls) != 1 || calls[0].params["body"] != "/compact" {
+		t.Fatalf("!A /compact should pass through to session A: %+v", calls)
+	}
+}
+
+func TestKoreanShortcutsWorkAcrossTowerWithoutBreakingTextInput(t *testing.T) {
+	origJump := jumpTo
+	t.Cleanup(func() { jumpTo = origJump })
+	t.Setenv("TMUX", "/tmp/tmux-1000/default,1,0")
+	t.Setenv("TMUX_PANE", "%1")
+	var jumped []string
+	jumpTo = func(_ context.Context, _, _, _, target string) error {
+		jumped = append(jumped, target)
+		return nil
+	}
+
+	m, _ := newTestTower(t, 130, 34)
+	m.Home = t.TempDir()
+
+	// Korean typing in input box works normally and is not intercepted as shortcuts.
+	typeText(m, "한글 초안")
+	if m.input.Value() != "한글 초안" {
+		t.Fatalf("Korean input broken: %q", m.input.Value())
+	}
+
+	// Single-stroke Ctrl keys on Korean keyboard layout (Ctrl+ㅏ=K, Ctrl+ㅐ=O, Ctrl+ㅜ=N, Ctrl+ㅣ=L).
+	ctrl(m, 'ㅏ')
+	if m.overlay != overlayPalette {
+		t.Fatalf("Ctrl+ㅏ (Ctrl+K) did not open palette: %v", m.overlay)
+	}
+	ctrl(m, 'ㅏ')
+	if m.overlay != overlayNone {
+		t.Fatalf("second Ctrl+ㅏ did not close palette: %v", m.overlay)
+	}
+	ctrl(m, 'ㅐ')
+	if len(jumped) != 1 || jumped[0] != "session:sa" {
+		t.Fatalf("Ctrl+ㅐ (Ctrl+O) jump=%v", jumped)
+	}
+	ctrl(m, 'ㅜ')
+	if m.invite == nil {
+		t.Fatal("Ctrl+ㅜ (Ctrl+N) did not open invite")
+	}
+	letter(m, 'ㅂ') // Korean 'q' closes invite
+	if m.invite != nil {
+		t.Fatal("Korean 'ㅂ' (q) did not close invite")
+	}
+	ctrl(m, 'ㅣ')
+	if m.overlay != overlayList {
+		t.Fatalf("Ctrl+ㅣ (Ctrl+L) did not open list: %v", m.overlay)
+	}
+	letter(m, 'ㅂ') // Korean 'q' closes list
+	if m.overlay != overlayNone {
+		t.Fatalf("Korean 'ㅂ' (q) did not close list: %v", m.overlay)
+	}
+
+	// Esc -> focusSessions: Korean single-letter keys (ㅓ=j, ㅎ=g, ㅌ=x, ㅜ=n, ㅑ=i).
+	key(m, tea.KeyEscape)
+	if m.focus != focusSessions {
+		t.Fatalf("Esc focus=%v", m.focus)
+	}
+	letter(m, 'ㅓ') // j -> B
+	if m.selected != "sb" {
+		t.Fatalf("Korean 'ㅓ' (j) did not select B: %s", m.selected)
+	}
+	letter(m, 'ㅎ') // g -> jump to B
+	if len(jumped) != 2 || jumped[1] != "session:sb" {
+		t.Fatalf("Korean 'ㅎ' (g) jump=%v", jumped)
+	}
+	letter(m, 'ㅌ') // x -> exclude confirm
+	if m.overlay != overlayExclude {
+		t.Fatalf("Korean 'ㅌ' (x) did not open exclude: %v", m.overlay)
+	}
+	letter(m, 'ㅜ') // n -> cancel exclude
+	if m.overlay != overlayNone {
+		t.Fatalf("Korean 'ㅜ' (n) did not cancel exclude: %v", m.overlay)
+	}
+	if m.input.Value() != "한글 초안" {
+		t.Fatalf("Korean shortcuts modified draft: %q", m.input.Value())
+	}
+
+	// Return to input and verify Korean jamo slash command (/ㅎ A).
+	key(m, tea.KeyEscape)
+	m.input.Reset()
+	typeText(m, "/ㅎ A")
+	key(m, tea.KeyEnter)
+	if len(jumped) != 3 || jumped[2] != "session:sa" || m.input.Value() != "" {
+		t.Fatalf("Korean slash /ㅎ A failed: jumped=%v input=%q", jumped, m.input.Value())
+	}
+}
+
+func TestTowerRemovesExcludedSessionAndDeletesTower(t *testing.T) {
+	m, f := newTestTower(t, 130, 34)
+	m.Home = t.TempDir()
+	os.Chmod(m.Home, 0o700)
+	f.snap.Towers = append(f.snap.Towers, controller.TowerSummary{
+		Controller: controller.Controller{ID: "c2", Name: "남은 탑"},
+		Sessions:   []controller.SessionSummary{{SessionID: "sc", Alias: "C", Provider: "codex", Epoch: 1}},
+	})
+	run(m, loadSnapshot(f)())
+	SaveLastTower(m.Home, "c1")
+
+	// 1) Active session A: Esc -> x opens exclude confirm; pressing 'd' excludes & removes in 1 step.
+	key(m, tea.KeyEscape) // focusSessions
+	letter(m, 'x')
+	if m.overlay != overlayExclude || !strings.Contains(ansi.Strip(m.Render()), "d 제외 후 삭제") {
+		t.Fatalf("exclude overlay missing 1-step delete hint:\n%s", ansi.Strip(m.Render()))
+	}
+	letter(m, 'd')
+	if calls := f.called("session.remove"); len(calls) != 1 || calls[0].params["exclude_first"] != true || calls[0].params["session_id"] != "sa" {
+		t.Fatalf("1-step exclude+remove calls: %+v", calls)
+	}
+
+	// 2) Already-excluded session B (Epoch=0): x -> Enter removes from list.
+	f.snap.Towers[0].Sessions[1].Epoch = 0
+	run(m, loadSnapshot(f)())
+	letter(m, 'j') // select B
+	letter(m, 'x')
+	if m.overlay != overlayExclude || !strings.Contains(ansi.Strip(m.Render()), "완전히 삭제할까요") {
+		t.Fatalf("excluded session remove confirm not shown:\n%s", ansi.Strip(m.Render()))
+	}
+	key(m, tea.KeyEnter)
+	if calls := f.called("session.remove"); len(calls) != 2 || calls[1].params["session_id"] != "sb" {
+		t.Fatalf("excluded session remove calls: %+v", calls)
+	}
+
+	// 3) Slash command /delete-tower deletes current tower c1 and switches smoothly to remaining tower c2.
+	key(m, tea.KeyEscape) // back to focusInput
+	typeText(m, "/delete-tower")
+	key(m, tea.KeyEnter)
+	if m.overlay != overlayDeleteTower || !strings.Contains(ansi.Strip(m.Render()), "관제탑 삭제 확인") {
+		t.Fatalf("delete tower overlay not opened: %v", m.overlay)
+	}
+	// Remove c1 from fake snapshot before confirming so follow-up snapshot load reflects deletion.
+	f.snap.Towers = f.snap.Towers[1:]
+	key(m, tea.KeyEnter)
+	if calls := f.called("tower.delete"); len(calls) != 1 || calls[0].params["controller_id"] != "c1" {
+		t.Fatalf("tower.delete calls: %+v", calls)
+	}
+	if m.towerID != "c2" || LoadLastTower(m.Home) != "c2" {
+		t.Fatalf("did not switch to remaining tower c2: tower=%q last=%q", m.towerID, LoadLastTower(m.Home))
 	}
 }

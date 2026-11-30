@@ -6,8 +6,8 @@ tmux 안에서 돌아가는 여러 AI 에이전트 CLI 세션(Codex CLI, Claude 
 
 ## 할 수 있는 일
 
-- **관제탑 화면** (`wmux ui`): 세션 목록과 상태, 기록, 최근 답변, 대기열, 미리보기. `!A 내용`으로 세션 A에 바로 지시하고, 지금·응답 후·완료 후 같은 시점을 고릅니다.
-- **원래 pane으로 이동**: tmux 키(기본 `prefix + F12`)로 목록을 열고 Enter. 키를 누른 화면만 움직이고 같은 window를 보는 다른 화면은 그대로 둡니다.
+- **관제탑 화면** (`wmux ui`): 세션 목록·타임라인(보낸 지시와 답변 미리보기)·상세 탭(`[답변] [대기열] [미리보기]`). `Enter`로 바로 지시하고(`Shift+Enter`·`Alt+Enter`·`Ctrl+J` 줄바꿈), `!A 내용`으로 세션 A에 직접 지시합니다.
+- **원래 pane 1-step 이동**: 관제 화면에서 `Ctrl+O`(`/go`) 또는 세션 목록의 `Enter`/`g`를 누르면 팝업을 거치지 않고 선택한 세션의 원래 pane으로 바로 이동합니다. 원래 pane에서 돌아올 때는 `prefix + v` 뒤 `t`로 소속 관제탑을 바로 엽니다. 키를 누른 화면만 움직이고 같은 window를 보는 다른 화면은 그대로 둡니다.
 - **답변 중계와 완료 확인**: 한 세션의 답변을 골라 다른 세션에 추가 지시와 함께 넘기고, 응답이 끝난 작업을 그 답변으로 완료 확인합니다.
 - **메인 에이전트**: 관제탑마다 고른 서비스·모델에 자연어로 맡기면 계획을 **제안**만 합니다. 사용자가 확인해야 등록됩니다.
 - **공유(선택)**: 켜면 같은 관제탑의 에이전트가 `wmux peers`·`tell`·`inbox`로 서로의 상태를 보고 메시지를 주고받습니다. 왕복 한도와 일시정지로 멈출 수 있습니다.
@@ -32,7 +32,7 @@ macOS와 tmux 3.4 이상이 필요합니다.
 brew install superlucky84/tap/wmux
 brew services start wmux     # 관제 데몬(launchd). 직접 띄우려면 wmux daemon run
 wmux setup                   # tmux·CLI 버전과 로그인 확인 (설정은 바꾸지 않음)
-wmux keys install            # tmux 목록 키 (prefix + F12, 다른 키는 --key)
+wmux keys install            # tmux 목록 키 (prefix + v, 다른 키는 --key)
 ```
 
 tmux를 이미 brew로 쓰고 있고 버전이 최신이 아니면 `brew install`이 tmux도 함께 올립니다. 지금 버전을 그대로 두려면 `brew install --ignore-dependencies superlucky84/tap/wmux`로 설치하세요(tmux 3.4 이상이면 됩니다).
@@ -40,6 +40,16 @@ tmux를 이미 brew로 쓰고 있고 버전이 최신이 아니면 `brew install
 업데이트는 `brew upgrade wmux` 뒤 `brew services restart wmux`입니다. DB는 바뀌기 전에 상태 폴더의 `backups/`에 복사됩니다.
 
 ## 빠르게 써 보기
+
+1. tmux에서 `prefix`와 `v`를 차례로 눌러 목록을 엽니다. `n`을 누르고 관제탑 이름을 입력한 뒤 `Tab`/`↓`로 메인 에이전트(`없음`·`Claude`·`Codex`·`Antigravity`)와 모델을 고르고 `Enter`로 만듭니다.
+2. 새 관제탑이 선택되면 `Enter`로 엽니다. 한 번 들어간 관제탑은 기억되므로 닫거나 다른 pane으로 이동했다가 `prefix + v`(또는 `wmux ui`)를 누르면 목록 팝업을 거치지 않고 마지막 관제탑으로 바로 복귀합니다. 다른 탑으로 바꾸거나 새 탑을 만들려면 관제 화면 안에서 `prefix + v` 또는 `Ctrl+L`을 누르세요.
+3. 관제 화면에서 `Ctrl+N`(또는 `/invite`)을 눌러 실행 중인 pane을 고르고 별칭(`Tab`으로 추천 별칭 자동입력)을 입력해 초대합니다. Codex는 코드 화면에서 `c` 복사 또는 `g` 복사 후 바로 이동으로 `!wmux join --code …`를 해당 CLI에서 실행합니다.
+4. 입력창에 지시를 쓰고 `Enter`로 보냅니다(`Shift+Enter`·`Alt+Enter`·`Ctrl+J` 줄바꿈). 메인 에이전트가 있는 관제탑에서는 `!` 없이 자연어로 말하면 메인 에이전트에게, `!별칭 내용`은 해당 세션에 직접 전달됩니다.
+5. 관제 화면의 모든 기능은 `Ctrl+K` 명령 팔레트나 `/go`·`/invite`·`/list`·`/pause`·`/share` 슬래시 명령으로 바로 실행할 수 있습니다. 자주 쓰는 키는 한 번에 누릅니다(`Ctrl+O` 원래 pane 이동, `Ctrl+N` 초대, `Ctrl+L` 목록, `Esc` 세션 목록 1키 모드 전환). 관제 화면과 팝업의 모든 단축키는 한국어 자판 상태에서도 그대로 동작합니다.
+
+도움말은 `/help` 또는 `Ctrl+K`에서 볼 수 있습니다(이전 `Ctrl+G` 조합과 `F1–F9`도 호환 유지). 기존 F12 바인딩이 있다면 업데이트 후에도 사용할 수 있고, `wmux keys install`을 실행하면 새 기본 키를 추가합니다.
+
+셸에서 설정하거나 생성할 때 메인 서비스·모델을 고르려면 아래 명령을 사용하세요.
 
 ```sh
 wmux tower create 로그인기능 --main-provider claude      # 관제탑 (메인은 선택)
@@ -50,7 +60,7 @@ wmux ui --tower <ID>                                     # 관제탑 화면
 wmux send --tower <ID> --to A "테스트를 작성해 줘"        # 화면 없이 보내기
 ```
 
-Codex는 `!` 명령이 공유 daemon에서 돌아 pane을 증명할 수 없어서, 초대가 주는 코드로 `!wmux join --code 코드`를 한 번 실행해 연결합니다. 전체 명령은 `wmux help`에 있습니다.
+Codex는 초대가 주는 코드로 `!wmux join --code 코드`를 해당 CLI에서 한 번 실행해 대화를 연결합니다. 코드 화면을 닫았거나 15분이 지났으면 같은 pane과 별칭으로 `wmux session invite`를 다시 실행해 코드를 발급받으세요. 연결이 끝나기 전에 등록한 지시는 대기열에 표시됩니다. 전체 명령은 `wmux help`에 있습니다.
 
 > **Codex에서 대화를 바꾸면 다시 참여하세요.** 참여한 pane에서 `/new`나 `/resume`으로 다른 대화를 열면, wmux는 보내기 직전에 화면에서 참여한 대화가 보이지 않는 것을 확인하고 보내지 않습니다(`wmux queue`와 관제탑 대기열에 이유가 나옵니다). `wmux session exclude` 뒤 다시 초대하세요. (Claude Code의 `/clear`도 wmux가 알아채고 보내지 않습니다.)
 

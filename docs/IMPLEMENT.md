@@ -688,6 +688,109 @@ Refs: RQ-01, RQ-02, RQ-03, RQ-04, RQ-05, RQ-06, RQ-07, RQ-08, RQ-09, RQ-10, RQ-1
 
 종료 조건: 첫 버전 요구사항과 QG의 판정 근거가 있고 필수 미지원·실패가 해소되었다. 결과가 불충분하면 ccmux를 완전히 대체할 수 있다고 표시하지 않는다. 다음 단계 기능을 첫 버전 합격에 필요한 것처럼 섞지 않는다.
 
+## Phase 8A — 관제탑 생성·초대와 문자 단축키: 개발 검증 완료(2026-11-30)
+
+Refs: RQ-02, RQ-23, RQ-31, RQ-44, RQ-45, DC-49, IC-18, M-34, M-35
+
+진입 조건. v0.1.1 사용 중 요청한 관제탑 생성·기존 pane 초대와 macOS의 F키 사용 불편을 반영한다.
+
+- [x] 기본 tmux 호출을 `prefix + v`로 바꾸고 기존 F키와 사용자 지정 키를 지원한다.
+- [x] 팝업의 `n`으로 생성하고, 관제 화면의 `Ctrl+G` 뒤 `i`로 기존 pane을 초대한다.
+- [x] 후보 식별값을 데몬에서 대조하고 Codex 코드를 초대 화면에 표시한다.
+- [x] Test Hardening. 폼 취소·빈 입력·중복 제출 방지·초안 보존과 Codex 코드 표시를 TUI에서 확인했다. 기존 F키 회귀 검사도 통과했다.
+- [x] Integration Test. 격리 tmux 3.8과 실제 PTY에서 기본 호출과 F12 바인딩 공존, 관제탑 생성, 합성 `agy`의 대상 교체 거절, 후보 재조회·초대·원래 pane 이동을 확인했다.
+- [x] Homebrew 데몬 초대 조회 회귀. 사용 중인 tmux 3.5a 서버에서 로캘 없는 프로세스의 조회가 탭 대신 `_`를 반환하는 것을 재현했다. `tmux -u` 적용 뒤 임시 데몬이 같은 서버의 실제 `agy`를 초대 후보로 찾았다. 사용자 데몬과 관제 데이터는 검증에 사용하지 않았다.
+- [x] Codex 연결 대기 표시. 실제로 시도 0회인 지시에 「보냈습니다」가 표시된 사례를 확인했다. 등록 안내를 바꾸고, 대화가 연결되기 전에는 세션 행과 대기열에 대기 이유를 표시한다. 테스트에서 코드 신청만 한 상태는 대기를 유지했고, 연결 확정과 대기 관측 뒤 기존 등록 지시를 처리했다.
+
+기준 검증 `make test vet`를 통과했다. 제품·TUI 실증·저장소 실증의 race 검사와 `go vet`를 실행했다. 로컬 `bin/wmux`를 빌드했고, 변경 파일 목록과 네 문서의 단축키를 작업 트리와 대조했다. 사용자 Ghostty와 평소 tmux 설정의 확인은 M-35에 남긴다.
+
+Files:
+- `README.md` (modified)
+- `cmd/wmux/keys.go` (modified)
+- `cmd/wmux/popup_test.go` (modified)
+- `cmd/wmux/ui.go` (modified)
+- `docs/DESIGN.md` (modified)
+- `docs/IMPLEMENT.md` (modified)
+- `docs/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/REQUIREMENTS.md` (modified)
+- `internal/controller/dispatch.go` (modified)
+- `internal/controller/dispatch_test.go` (modified)
+- `internal/controller/pairing.go` (modified)
+- `internal/controller/snapshot.go` (modified)
+- `internal/daemon/sessions.go` (modified)
+- `internal/tmux/popupkey.go` (modified)
+- `internal/tmux/tmux.go` (modified)
+- `internal/tmux/tmux_test.go` (modified)
+- `internal/tui/format.go` (modified)
+- `internal/tui/input.go` (modified)
+- `internal/tui/invite.go` (added)
+- `internal/tui/picker.go` (modified)
+- `internal/tui/picker_test.go` (modified)
+- `internal/tui/prompt.go` (added)
+- `internal/tui/render.go` (modified)
+- `internal/tui/tower.go` (modified)
+- `internal/tui/tower_test.go` (modified)
+- `scripts/release.sh` (modified)
+
+## Phase 8B — 메시지 발신·회신 맥락과 관제 UX 개편: 개발 검증 완료(2026-11-30)
+
+Refs: RQ-04, RQ-06, RQ-09, RQ-18, RQ-26, RQ-46, UC-27, DC-50, IC-19, M-36
+
+진입 조건: Phase 8A 개발 검증 완료, 2026-11-30 실사용 테스트에서 보고된 Claude 피어 오인 결함과 이동·입력·단축키·가독성 개선 방향(DC-50)을 확정했다.
+
+- [x] `providers.SubmitRequest`에 발신·출처 메타데이터(`DeliveryMeta`)를 추가하고, `dispatch.go`·`autonomy.go`·`claude/adapter.go`·`codex/adapter.go`에 출처·회신 방법 봉투를 적용했다(Claude peer 소켓 오인 방지, 중계·예약 `--- <출처>의 답변 ---` 표기, `wmux tell` 회신 안내 보강).
+- [x] `observeClaude`에서 Claude registry `waiting` 상태를 권한/질문 대기(`ActivityWaitingInput`·`ActivityWaitingPermission`)로 관측하고, 분할된 assistant 레코드의 텍스트 유실을 방지했다.
+- [x] `SessionSummary`에 `project_root`를 포함하고, `session.candidates`에 tmux `세션:창` 이름을 함께 제공했다.
+- [x] 기존 tmux 키 큐 안전 경로를 유지한 1-step 직접 이동(`JumpTo`, `routes/jump-<pid>`, 보류 시 팝업 폴백)을 구현하고 관제 화면(`Ctrl+O`, `/go [별칭]`, 세션 `Enter`/`g`, 상세 `g`, 목록 `g`), Antigravity 복사 후 이동, Codex 코드 화면 `g`, `wmux goto` 기본 동작에 연결했다.
+- [x] 관제 화면 입력창(`Enter` 전송, `Shift+Enter`·`Alt+Enter`·`Ctrl+J` 줄바꿈, 붙여넣기 비제출), 단순화된 단일 단축키(`Ctrl+K` 검색형 명령 팔레트, `Ctrl+O` pane 이동, `Ctrl+N` 초대, `Ctrl+L` 목록, `/명령` 슬래시 명령과 실시간 힌트, `Esc` 입력↔세션 1키 모드 전환, 기존 `Ctrl+G`·`F1–F9`·`Ctrl+S` 호환 유지), 두벌식 한글 자판 단축키 호환(`commandKey` + `Picker` `ReportAlternateKeys`), 팝업 `n` 관제탑 생성 시 메인 에이전트·모델 선택, 마지막 관제탑 기억·복원(`last-tower.json` 0600, `wmux ui`·`wmux sidebar`·`prefix + v`·`@wmux_tower` 동기화), 세션 제외 확인 오버레이, 초대 추천 별칭·Codex 코드 복사/이동, 타임라인 지시·답변 미리보기 및 경합 수정, 상세 탭 바·반응형 탭 스트립·상태 배지·팝업 UI를 개편했다.
+- [x] 제외된 세션 완전 삭제(`RetireSession` / `session.remove` / `wmux session remove`, 활성 세션 제외 창 `d` 1-step 삭제 포함)와 관제탑 삭제·정리(`DeleteController` / `tower.delete` / `wmux tower delete`, 팝업 `d`·`Ctrl+L` `d`·`/delete-tower`, 초안 및 `last-tower.json` 정리, 원래 CLI 유지)를 구현했다.
+- [x] Test Hardening: Claude 봉투별 형식·waiting 분류, 분할 assistant 관측, 중계/자율 출처 표기, `JumpTo` 직접 이동·보류 폴백·만료, Enter/줄바꿈/붙여넣기·한글 제출, `Ctrl+K` 팔레트·`Ctrl+O/N/L`·`/` 슬래시 명령·`Esc` 전환, 한글 자판 단축키(팝업·관제 화면), 팝업 메인 에이전트·모델 선택 생성, 마지막 관제탑 기억·복원(`Picker`·`wmux ui`·`prefix + v`), 제외 세션 삭제·관제탑 삭제(`controller`·`Picker`·`Tower`·CLI), 타임라인 경합·답변 미리보기, 세션 제외·초대 편의성 단위 검사를 추가하고 통과했다.
+- [x] Integration Test: 격리 tmux 서버와 실제 PTY 클라이언트(`TestDirectJumpMovesWithoutPopupAndTowerShortcutReturns` 등)에서 관제 화면 → 1-step 원래 pane 즉시 이동(팝업 생략)과 팝업 `t` 탑 복귀를 검증했다.
+
+기준 검증: `go test -race ./...`(전체 14개 패키지 통과), `go vet ./...`, `go -C spikes/tui test -race ./...`, `go -C spikes/tui vet ./...`, `go -C spikes/store test -race ./...`, `go -C spikes/store vet ./...`, `make build`(`bin/wmux`, `bin/wmux-tui`)를 모두 통과했다. 실제 Claude 다중 세션 환경과 Ghostty 확인은 M-36에 남긴다.
+
+종료 조건: 메시지 발신·회신 오인 결함과 Claude `waiting` 누락이 해소되고, 1-step 이동·단순화 단축키·Enter 전송·타임라인·상세 탭·팝업 UX가 자동·통합 검사로 검증되며 문서 4종과 `Files:`·인계 상태가 동기화되었다.
+
+Files: Git 기준 미커밋 Phase 8A 작업 트리(`78e15cf` 위)에서 Phase 8B가 수정·추가한 파일 38개(추가 1, 수정 37; Phase 8A 전용 미커밋 6개 제외).
+- `README.md` (modified)
+- `cmd/wmux/control.go` (modified)
+- `cmd/wmux/launch_test.go` (modified)
+- `cmd/wmux/popup_test.go` (modified)
+- `cmd/wmux/send.go` (modified)
+- `cmd/wmux/ui.go` (modified)
+- `docs/DESIGN.md` (modified)
+- `docs/IMPLEMENT.md` (modified)
+- `docs/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/REQUIREMENTS.md` (modified)
+- `internal/controller/autonomy.go` (modified)
+- `internal/controller/confirm_test.go` (modified)
+- `internal/controller/controller.go` (modified)
+- `internal/controller/dispatch.go` (modified)
+- `internal/controller/dispatch_test.go` (modified)
+- `internal/controller/replies.go` (modified)
+- `internal/controller/snapshot.go` (modified)
+- `internal/daemon/daemon_test.go` (modified)
+- `internal/daemon/handler.go` (modified)
+- `internal/daemon/observe.go` (modified)
+- `internal/daemon/observe_test.go` (modified)
+- `internal/daemon/sessions.go` (modified)
+- `internal/providers/claude/adapter.go` (modified)
+- `internal/providers/claude/claude_test.go` (modified)
+- `internal/providers/codex/adapter.go` (modified)
+- `internal/providers/providers.go` (modified)
+- `internal/tmux/tmux.go` (modified)
+- `internal/tui/format.go` (modified)
+- `internal/tui/goto.go` (modified)
+- `internal/tui/history.go` (modified)
+- `internal/tui/input.go` (modified)
+- `internal/tui/invite.go` (modified)
+- `internal/tui/palette.go` (added)
+- `internal/tui/picker.go` (modified)
+- `internal/tui/picker_test.go` (modified)
+- `internal/tui/render.go` (modified)
+- `internal/tui/tower.go` (modified)
+- `internal/tui/tower_test.go` (modified)
+
 ## Phase 9 — 다음 단계: worktree와 인계 묶음: 미착수
 
 Refs: RQ-16, RQ-17, RQ-18, RQ-20, RQ-30, RQ-33, RQ-39, DC-14, DC-40, M-03, M-05, M-25, M-26
@@ -719,6 +822,8 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- Phase 8B 개발 검증(2026-11-30). 실사용 테스트에서 보고된 Claude 피어 메시지 오인(발신자 불명으로 답장 거부), 2단계 팝업 이동 불편, `Ctrl+G` 2단계 단축키 복잡성, 한글 자판 단축키 미작동, 팝업 생성 시 메인 에이전트 부재, 마지막 관제탑 미기억, 입력·타임라인·상세 UI 가독성을 일괄 개편했다(DC-50, RQ-46, IC-19). (1) Claude peer 소켓 봉투(`FormatPeerMessage`)·중계/예약 출처(`PayloadWithSource`)·`wmux tell` 회신 안내 보강 및 `observeClaude` `waiting` 관측·분할 assistant 보완, (2) 기존 tmux 키 큐 안전 계약을 유지한 팝업 없는 1-step 원래 pane 이동(`JumpTo`) 및 팝업 `t` 관제탑 바로 복귀, (3) `Enter` 전송(`Shift+Enter`·`Alt+Enter`·`Ctrl+J` 줄바꿈), 단일 키(`Ctrl+K` 검색형 명령 팔레트, `Ctrl+O` pane 이동, `Ctrl+N` 초대, `Ctrl+L` 목록), 슬래시 명령(`/go [별칭]`·`/invite`·`/list`·`/pause`·`/share`·`/exclude`·`/help`), `Esc` 입력↔세션 1키 모드 전환, 두벌식 한글 자판 단축키 호환(`commandKey` + `ReportAlternateKeys`, 기존 `Ctrl+G`·`F1–F9`·`Ctrl+S` 호환 유지), (4) 팝업 `n` 관제탑 생성 시 메인 에이전트(`없음`·`Claude`·`Codex`·`Antigravity`)·모델 선택 및 `last-tower.json`(0600) 기반 마지막 관제탑 자동 복원·`(최근)` 기본 선택, (5) 타임라인 보낸 지시·답변 미리보기(`│ `), `[답변] 대기열(N) 미리보기` 탭 바, 세션 제외 확인, 초대 `세션:창`·추천 별칭·Codex `c`/`g`를 구현했다. 전체 `go test -race ./...`, `spikes/tui`·`spikes/store` race/vet, `go vet ./...`, `make build`를 모두 통과했다. 실사용 확인은 [M-36](MANUAL_TEST_CHECKLIST.md#m-36-메시지-발신회신-맥락-1-step-pane-이동-및-관제-ux)에 있으며, Phase 8A·8B 변경이 모두 미커밋 작업 트리에 있고 최신 커밋은 `78e15cfaf0611a4c315fab6c9fde5068625f29c1`이다.
+- Phase 8A 개발 검증(2026-11-30). 기본 호출 `prefix + v`, 팝업 `n` 생성, 관제 화면 `Ctrl+G` 뒤 `i` 초대를 구현했다. Homebrew 데몬에서 보고된 tmux 3.5a 조회 실패를 수정하고 로캘 없는 임시 데몬에서 실제 `agy` 후보를 확인했다. Codex 연결 대기와 지시 등록 안내를 보강했다. 사용자 Ghostty의 확인 절차는 [M-35](MANUAL_TEST_CHECKLIST.md#m-35-macos에서-문자-키로-관제탑-만들기와-pane-초대)에 있다. 이 변경은 작업 트리에 있고 최신 커밋은 `78e15cfaf0611a4c315fab6c9fde5068625f29c1`이다.
 - v0.1.1 공개(2026-11-29, 사용자 요청). 사용자가 `TAP_TOKEN`을 등록한 뒤 태그 `v0.1.1`(`0c52bdd`)을 올렸고, Release 워크플로가 처음으로 끝까지 자동으로 돌았다([실행](https://github.com/superlucky84/wmux/actions/runs/46210335876)): 검사, go1.27.4 빌드, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.1)(사전 공개), tap 커밋 `7988ab9` `wmux 0.1.1`(github-actions[bot]). tap formula의 주소에서 받은 두 묶음의 SHA-256이 formula와 같고, 풀어 낸 실행 파일이 `wmux 0.1.1 · go1.27.4`를 보였다.
 - 0.1.1 작업(2026-11-29, 사용자 결정 DC-48). Claude 같은 `limited` 대상의 조건부 지시는 조건이 맞으면 한 번 "확인 필요"(사건·알림·주의 수)로 멈추고, 사용자가 "지금 보내기"(관제탑 대기열 `s`, `wmux queue --now`)로 확인하면 보낸다(migration 0009 `confirmed_at`·`confirm_requested_at`, 수정하면 다시 확인). Antigravity 같은 `unknown` 대상에는 사용자 지시·중계·규칙·메인 단계를 등록하지 않고(`delivery_unavailable`), 관제탑 화면은 "복사하고 이동"(복사 → 사용자의 wmux 키를 `send-keys -K`로 대신 눌러 그 세션을 미리 고른 목록)을, CLI는 `wmux goto`를 안내한다. tmux 3.8에서 `send-keys -K`가 팝업이 닫힐 때까지 돌아오지 않아 기다리지 않게 했다. 검사: 컨트롤러 5개, 관제탑 화면 1개, 실제 tmux(3.5a·3.8)의 GoTo 1개, CLI 거절 1개, 세 서비스 시나리오(모델 6회, [근거](evidence/phase8/first-version-scenario-0.1.1-current.json)).
 - tap 이전과 배포 자동화(2026-11-29, 사용자 요청). 짧은 이름을 쓰려고 formula를 사용자의 기존 tap `superlucky84/homebrew-tap`의 `Formula/wmux.rb`로 옮겼다(tap 커밋 `c834dd2` `wmux 0.1.0`, README 항목). wmux 저장소의 `Formula/`는 지웠다. `.github/workflows/release.yml`: `v*` 태그 → 검사·go1.27.4 빌드·Release·tap 갱신(`TAP_TOKEN`), 수동 실행은 리허설. 설치는 `brew install superlucky84/tap/wmux`. 절차는 [RELEASING](RELEASING.md). 리허설 실행 2회(공개 없음): 첫 번째는 CI 실행기에 `TERM`이 없어 tmux 클라이언트를 붙이는 검사 2개가 실패했고(tmux 3.8), 검사가 붙이는 터미널에 `TERM`을 정해 고쳤다(`2ac19c0`). 두 번째는 검사·빌드·배포물 확인·artifact가 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/46207079617)). 공개 단계에 필요한 `TAP_TOKEN` 시크릿은 사용자가 wmux 저장소에 등록한다.
@@ -742,7 +847,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 - 사용자 직접 확인은 Phase 8로(2026-11-28 사용자 결정). 2026-11-26에 최종 확인으로 미룬 개발자 환경 키 변경과 M-13·M-15 확인을 포함해, 사용자가 직접 해야 하는 확인은 모두 Phase 8의 "사용자 직접 확인" 목록에서 한다. 그 전에는 사용자 설정 파일을 바꾸지 않는다.
 - view와 `detach-on-destroy`(2026-11-26). 다른 사용자 session이 없어질 때 `off`, `no-detached`, `next`에서는 그 client가 wmux view로 옮겨졌다. 후보는 그동안 호출자의 이동을 보류하고 view를 보존했으며, 그 client가 떠난 뒤 정리했다. 현재 사용자 환경은 기본값 `on`이라 해당이 없다. 후보 코드는 바꾸지 않았다. [검증 결과](evidence/phase0/tmux-view-detach-on-destroy-current.json), [첫 fixture 기록](evidence/phase0/tmux-view-detach-on-destroy-initial-current.json).
 - DC-46 초안 수명 결정(2026-11-26). 관제탑 입력창의 초안 글과 커서를 관제탑별 0600 파일에 저장해 재시작 뒤 복원 표시와 함께 보여 준다. 자동 제출은 없고, 제출·비움·관제탑 삭제 때 지운다. 구현과 검증은 제품 단계에서 한다.
-- DC-46 호출 키 결정(2026-11-26). 제품 기본 키는 `prefix + F12`이고, 사용자가 이미 쓰이는 키도 확인을 받아 고를 수 있다. 설정 파일에 적힌 키는 교체할 줄을 안내만 하고, 빈 키는 실행 중 등록한 뒤 다시 읽어 확인한다. 개발자 환경에서는 ccmux를 `prefix + F12`로 옮기고 wmux가 `prefix + C-p`를 쓴다. 실제 사용자 설정 파일은 바꾸지 않았고, 사용자 요청에 따라 최종 확인 때 바꾼다. 설치 화면과 등록·해제 구현은 제품 단계에서 한다.
+- DC-46 호출 키 결정(2026-11-26). 당시 제품 기본 키를 `prefix + F12`로 정했고(현재는 DC-49), 사용자가 이미 쓰이는 키도 확인을 받아 고를 수 있다. 설정 파일에 적힌 키는 교체할 줄을 안내만 하고, 빈 키는 실행 중 등록한 뒤 다시 읽어 확인한다. 개발자 환경에서는 ccmux를 `prefix + F12`로 옮기고 wmux가 `prefix + C-p`를 쓴다. 실제 사용자 설정 파일은 바꾸지 않았고, 사용자 요청에 따라 최종 확인 때 바꾼다. 설치 화면과 등록·해제 구현은 제품 단계에서 한다.
 - 기존 group 허용 설정과 일회 허용(2026-11-26). 설정 없이 기존 group으로 이동하면 group 구성원 수와 허용되지 않은 hook을 한 보류 결과로 돌려준다. `이번만 허용`으로 view가 합류했고, 사용 중 재사용 뒤 원본 복귀 때 정리되면서 허용도 끝나 다음 이동은 다시 보류됐다. 허용 뒤 구성원이 늘어난 group에는 적용되지 않았다. 설정을 켜면 묻지 않고 합류하고 정리됐다. 보류·허용 화면 자체는 제품 구현 전이다. [검증 결과](evidence/phase0/tmux-existing-group-join-current.json).
 - view와 `destroy-unattached`(2026-11-26). 현재 서버는 `off`라 영향이 없지만 `on`·`keep-last`·`keep-group`에서는 client 없이 만든 view가 즉시 없어졌다. 같은 명령 목록에서 자체 view에만 `off`를 설정해 네 값 모두 유지·정리됐고 전역 설정은 그대로였다. 경로를 정한 뒤 원본의 다른 client가 떠나면 callback이 이동을 보류했다. 확인 없이 옮긴 비교에서는 세 값에서 원본 session이 없어졌다. 첫 실행은 `-t =이름` 지정이 tmux에서 거절돼 멈췄고, 그 기록을 보존했다. [검증 결과](evidence/phase0/tmux-view-destroy-unattached-current.json), [초기 실패](evidence/phase0/tmux-view-destroy-unattached-initial-current.json).
 - 기존 그룹 합류와 hook 허용(2026-11-26). 원본에 다른 client가 있는 window 이동에서 호출자 전용 view를 기존 group의 세 번째 구성원으로 만들었다. 호출자만 view로 옮겨졌고 다른 두 client의 session·pane·window 크기와 기존 구성원의 선택은 유지됐다. 사용 중 재사용과 원본 복귀 뒤 정리로 원래 두 구성원으로 돌아왔다. 허용되지 않은 hook은 생성 전에 보류했고, 허용한 hook은 실행됐으며, 명령이 바뀌면 다시 보류했다. 허용한 hook이 window를 만든 경우 자체 view만 제거하고 허용을 철회해 다음 시도는 생성 전에 보류했다. group이 없는 원본에도 같은 규칙을 확인했다. 사용자 결정: 기존 group은 기본 보류·전역 설정 또는 일회 허용, view hook은 명령 단위 허용. 첫 실행들은 시험용 입력 프로그램(libedit)의 크기 변경 뒤 커서 표시 문제로 후보 코드 전에 멈췄고 첫 실패 기록을 보존했다. [검증 결과](evidence/phase0/tmux-existing-group-join-current.json), [초기 실패](evidence/phase0/tmux-existing-group-join-initial-current.json).
