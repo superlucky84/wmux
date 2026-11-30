@@ -116,7 +116,7 @@ func TestPickerCreatesAndSelectsATowerInItsTmuxServer(t *testing.T) {
 func TestPickerListsTowersThenSessionsAndSearchesWithSlash(t *testing.T) {
 	p, _, _, _ := newTestPicker(t)
 	screen := ansi.Strip(p.Render())
-	for _, want := range []string{"▾ 로그인 기능", "메인 없음", "2 세션 · 주의 1", "A  Claude  준비", "B  Codex  권한 대기", "▾ 기술 조사"} {
+	for _, want := range []string{"▾ 로그인 기능", "메인 없음", "2 세션 · 주의 1", "A  Claude  대기", "B  Codex  권한 대기", "▾ 기술 조사"} {
 		if !strings.Contains(screen, want) {
 			t.Fatalf("list lacks %q:\n%s", want, screen)
 		}
@@ -153,6 +153,28 @@ func TestEnterOnASessionWritesTheRouteForTheCaller(t *testing.T) {
 	data, err := os.ReadFile(route)
 	if err != nil || !strings.Contains(string(data), "select-pane") || !p.done || p.Result != "moved:single_window" {
 		t.Fatalf("route %q %v %s", data, err, p.Result)
+	}
+}
+
+func TestPickerRefreshesTaskStatusAndKeepsTheSelectedSession(t *testing.T) {
+	p, f, _, _ := newTestPicker(t)
+	pkey(p, tea.KeyDown)
+	for _, step := range []struct {
+		activity controller.Activity
+		task     controller.TaskState
+		label    string
+	}{
+		{controller.ActivityWorking, controller.TaskActive, "작업 중"},
+		{controller.ActivityIdle, controller.TaskCompletionPending, "응답 완료"},
+		{controller.ActivityIdle, controller.TaskCompleted, "작업 완료"},
+		{controller.ActivityWaitingPermission, controller.TaskCompleted, "권한 대기"},
+	} {
+		s := &f.snap.Towers[0].Sessions[0]
+		s.Activity, s.TaskState = step.activity, step.task
+		ptext(p, "r")
+		if screen := ansi.Strip(p.Render()); p.cursor != "session:sa" || !strings.Contains(screen, "A  Claude  "+step.label) {
+			t.Fatalf("missing refreshed status %q or selection moved:\n%s", step.label, screen)
+		}
 	}
 }
 
@@ -299,7 +321,7 @@ func TestPickerCreatesTowerWithMainAgentAndModel(t *testing.T) {
 	}
 	runPicker(p, tea.PasteMsg{Content: "에이전트 탑"})
 	pkey(p, tea.KeyTab) // focus -> main provider
-	ptext(p, "ㅣ")      // Korean 'l' -> right -> Claude
+	ptext(p, "ㅣ")       // Korean 'l' -> right -> Claude
 	if p.create.selectedProvider() != "claude" {
 		t.Fatalf("selected provider: %q", p.create.selectedProvider())
 	}

@@ -22,6 +22,22 @@ type Location struct {
 	TmuxSess   string `json:"tmux_session_id"`
 }
 
+// locateAgent checks that the discovered CLI still runs in the same pane before allowing navigation.
+func locateAgent(ctx context.Context, socket string, provider tmux.Provider, expected controller.Binding) (Location, error) {
+	if socket == "" || provider == "" || expected.PaneID == "" {
+		return Location{}, fmt.Errorf("%w: tmux socket, provider and pane binding are required", controller.ErrInvalid)
+	}
+	bound, err := bindPane(ctx, socket, expected.PaneID)
+	if err != nil {
+		return Location{}, codedError{code: "binding_changed", err: err}
+	}
+	if bound.binding != expected || bound.agent.Provider != provider {
+		return Location{}, codedError{code: "binding_changed", err: controller.ErrBindingChanged}
+	}
+	return Location{TmuxSocket: socket, ServerKey: bound.binding.TmuxServer,
+		PaneID: bound.pane.ID, PanePID: bound.pane.PID, WindowID: bound.pane.WindowID, TmuxSess: bound.pane.SessionID}, nil
+}
+
 // locate checks the membership and its recorded binding against the pane as it is now. A pane reused by another
 // process, a restarted server or another CLI is refused, never re-bound.
 func (h *handler) locate(ctx context.Context, controllerID string, ref controller.SessionRef) (Location, error) {

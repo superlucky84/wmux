@@ -241,6 +241,20 @@ func TestInviteReadsClaudeRegistryAndLeavesOtherIDsUnknown(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	time.Sleep(200 * time.Millisecond)
+	client, err := connect(w.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	var discovered []daemon.Candidate
+	err = callDaemon(client, "sessions.discover", map[string]string{"tmux_socket": w.socket}, &discovered)
+	status := make(map[string]string, len(discovered))
+	for _, agent := range discovered {
+		status[agent.ID] = agent.Status
+	}
+	if codexStatus, found := status[codexPane]; err != nil || status[claudePane] != "idle" || !found || codexStatus != "" {
+		t.Fatalf("discovered agent status: %+v (%v)", status, err)
+	}
 	if out, err := w.cli("session", "invite", "--tower", w.tower, "--pane", claudePane, "--alias", "B"); err != nil {
 		t.Fatalf("invite claude: %v %s", err, out)
 	}

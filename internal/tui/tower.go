@@ -38,9 +38,9 @@ const (
 	overlayNone overlayKind = iota
 	overlayHelp
 	overlayDiagnostics
-	overlayRelay    // confirm a relay: source, full content, note
-	overlayList     // towers and their sessions, to switch the tower or the chosen session
-	overlayProposal // a main plan waiting for the user's confirmation
+	overlayRelay       // confirm a relay: source, full content, note
+	overlayList        // towers and running agents
+	overlayProposal    // a main plan waiting for the user's confirmation
 	overlayOffer       // a target nothing can be delivered to: copy the text and go to its pane (DC-48)
 	overlayExclude     // confirm excluding an active session or removing an excluded session (DESIGN 11.4)
 	overlayDeleteTower // confirm deleting a tower (original CLIs stay untouched)
@@ -183,11 +183,14 @@ type Tower struct {
 	noticeErr   bool
 	tab         int // narrow screens: 0 기록, 1 세션, 2 상세
 	quitting    bool
-	listCursor    int
+
+	listCursor    string // row id, stable when the agents or towers change
+	listAgents    *agentList
 	paletteQuery  string
 	paletteCursor int
 	deleteTower   *controller.TowerSummary
 	proposal      *controller.Proposal // the latest proposal still waiting
+
 	mainBusy    bool
 	editing     *controller.Instruction // the queue item whose body is in the input
 	attempts    []controller.AttemptRecord
@@ -196,24 +199,22 @@ type Tower struct {
 
 func (t *Tower) hasMain() bool { return t.tower.MainProvider != "" }
 
-type listRow struct {
-	towerID, sessionID, label string
-}
-
-func (t *Tower) listRows() []listRow {
-	var rows []listRow
+func (t *Tower) listRows() []pickerRow {
+	var rows []pickerRow
 	for _, tw := range t.snap.Towers {
 		mark := "  "
 		if tw.ID == t.towerID {
 			mark = "· "
 		}
-		rows = append(rows, listRow{towerID: tw.ID, label: mark + "▾ " + tw.Name + "  " + itoa(len(tw.Sessions)) + " 세션 · 주의 " + itoa(tw.Attention)})
+		rows = append(rows, pickerRow{id: "tower:" + tw.ID, towerID: tw.ID,
+			label: mark + "▾ " + tw.Name + "  " + itoa(len(tw.Sessions)) + " 세션 · 주의 " + itoa(tw.Attention)})
 		for _, s := range tw.Sessions {
 			state := sessionActivityLabel(s)
-			rows = append(rows, listRow{towerID: tw.ID, sessionID: s.SessionID, label: "      " + s.Alias + "  " + providerLabel(s.Provider) + "  " + state})
+			rows = append(rows, pickerRow{id: "session:" + s.SessionID, towerID: tw.ID, sessionID: s.SessionID,
+				session: &s, label: "      " + s.Alias + "  " + providerLabel(s.Provider) + "  " + state})
 		}
 	}
-	return rows
+	return append(rows, t.listAgents.rows("")...)
 }
 
 // switchTower keeps the current draft under its own tower and opens the other tower's state (DESIGN 11.1).
@@ -378,10 +379,18 @@ func (t *Tower) jumpToSession(sessionID string) tea.Cmd {
 		t.setNotice("이동할 세션을 먼저 고르세요.", true)
 		return nil
 	}
+	return t.jumpToMember(s)
+}
+
+func (t *Tower) jumpToMember(s controller.SessionSummary) tea.Cmd {
 	if s.Epoch == 0 {
 		t.setNotice(s.Alias+"는 지금 관제 대상이 아닙니다(제외됨). 이동하지 않았습니다.", true)
 		return nil
 	}
+	return t.jumpToTarget("session:"+s.SessionID, s.Alias)
+}
+
+func (t *Tower) jumpToTarget(target, label string) tea.Cmd {
 	home := t.Home
 	return func() tea.Msg {
 		socket, pane := CurrentPane()
@@ -390,10 +399,10 @@ func (t *Tower) jumpToSession(sessionID string) tea.Cmd {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := jumpTo(ctx, socket, pane, home, "session:"+s.SessionID); err != nil {
-			return doneMsg{notice: s.Alias + " pane 이동", err: err}
+		if err := jumpTo(ctx, socket, pane, home, target); err != nil {
+			return doneMsg{notice: label + " pane 이동", err: err}
 		}
-		return doneMsg{notice: s.Alias + "의 원래 pane으로 이동합니다"}
+		return doneMsg{notice: label + "의 원래 pane으로 이동합니다"}
 	}
 }
 
@@ -542,6 +551,11 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if candidate.Provider != "" && candidate.JoinedSessionID == "" {
 				f.candidates = append(f.candidates, candidate)
 			}
+		}
+		return t, nil
+	case agentsLoadedMsg:
+		if t.overlay == overlayList && t.listAgents != nil && t.listAgents == msg.request {
+			*t.listAgents = msg.list
 		}
 		return t, nil
 	case invitedMsg:
@@ -760,6 +774,7 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		return nil, true
 	case overlayList:
 		rows := t.listRows()
+		i := rowIndex(rows, t.listCursor)
 		if action == "list" {
 			t.overlay = overlayNone
 			return nil, true
@@ -768,33 +783,55 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		case "esc", "q":
 			t.overlay = overlayNone
 		case "up", "k":
-			t.listCursor = max(0, t.listCursor-1)
+			if len(rows) > 0 {
+				t.listCursor = rows[max(0, i-1)].id
+			}
 		case "down", "j":
-			t.listCursor = min(max(0, len(rows)-1), t.listCursor+1)
-		case "g":
-			if t.listCursor < len(rows) && rows[t.listCursor].sessionID != "" {
-				r := rows[t.listCursor]
+			if len(rows) > 0 {
+				t.listCursor = rows[min(len(rows)-1, i+1)].id
+			}
+		case "r":
+			return tea.Batch(loadSnapshot(t.backend), t.refreshListAgents()), true
+		case "u":
+			for _, r := range rows {
+				if r.agent != nil {
+					t.listCursor = r.id
+					break
+				}
+			}
+		case "g", "enter":
+			if len(rows) > 0 {
+				r := rows[i]
+				if r.agent != nil {
+					t.overlay = overlayNone
+					return t.jumpToTarget(r.id, providerLabel(r.agent.Provider)), true
+				}
+				if s == "g" {
+					if r.session != nil {
+						t.overlay = overlayNone
+						return t.jumpToMember(*r.session), true
+					}
+					break
+				}
 				t.overlay = overlayNone
-				return t.jumpToSession(r.sessionID), true
+				return t.switchTower(r.towerID, r.sessionID), true
+			}
+			if s == "enter" {
+				t.overlay = overlayNone
 			}
 		case "d", "x", "backspace", "delete":
-			if t.listCursor < len(rows) {
-				r := rows[t.listCursor]
-				if r.sessionID == "" {
+			if len(rows) > 0 {
+				r := rows[i]
+				if r.agent != nil {
+					return nil, true
+				}
+				if r.session == nil {
 					return t.openDeleteTower(r.towerID), true
 				}
 				if r.towerID == t.towerID {
-					if sess, ok := t.session(r.sessionID); ok {
-						t.selected, t.selEpoch = sess.SessionID, sess.Epoch
-						return t.openExclude(), true
-					}
+					t.selected, t.selEpoch = r.session.SessionID, r.session.Epoch
+					return t.openExclude(), true
 				}
-			}
-		case "enter":
-			t.overlay = overlayNone
-			if t.listCursor < len(rows) {
-				r := rows[t.listCursor]
-				return t.switchTower(r.towerID, r.sessionID), true
 			}
 		}
 		return nil, true
@@ -959,6 +996,7 @@ func (t *Tower) execAction(action string) tea.Cmd {
 	case "timing":
 		t.timing = map[controller.ConditionKind]controller.ConditionKind{controller.Immediate: "after_response",
 			"after_response": "after_task_completion", "after_task_completion": controller.Immediate}[t.timing]
+		t.setNotice("전달 시점 "+conditionLabel(t.timing), false)
 		return nil
 	case "send":
 		return t.submit()
@@ -998,13 +1036,28 @@ func (t *Tower) openDeleteTower(towerID string) tea.Cmd {
 }
 
 func (t *Tower) openList() tea.Cmd {
-	t.overlay, t.listCursor = overlayList, 0
-	for i, r := range t.listRows() {
-		if r.towerID == t.towerID && (r.sessionID == t.selected || (r.sessionID == "" && t.selected == "")) {
-			t.listCursor = i
-		}
+	t.overlay, t.listCursor = overlayList, "tower:"+t.towerID
+	t.listAgents = nil
+	if t.selected != "" {
+		t.listCursor = "session:" + t.selected
 	}
-	return nil
+	return t.refreshListAgents()
+}
+
+func (t *Tower) refreshListAgents() tea.Cmd {
+	socket, _ := CurrentPane()
+	if socket == "" {
+		socket = t.tower.TmuxServer
+	}
+	if socket == "" {
+		return nil
+	}
+	request := &agentList{}
+	if t.listAgents != nil {
+		request.items = t.listAgents.items
+	}
+	t.listAgents = request
+	return loadAgents(t.backend, socket, request)
 }
 
 func (t *Tower) togglePause() tea.Cmd {

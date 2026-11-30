@@ -208,10 +208,11 @@ func (t *Tower) heading() string {
 		target = "대상 !" + alias
 		projHint = ""
 	}
-	line2Plain := target + projHint + "  ·  시점 " + conditionLabel(t.timing)
-	line2 := lipgloss.NewStyle().Foreground(accent).Render(target) + dim(projHint+"  ·  시점 "+conditionLabel(t.timing))
+	timing := "시점 " + conditionLabel(t.timing)
+	line2Plain := target + "  ·  " + timing + projHint
+	line2 := lipgloss.NewStyle().Foreground(accent).Render(target) + dim("  ·  "+timing+projHint)
 	if t.hasMain() && !strings.HasPrefix(typed, "!") {
-		line2Plain = "메인에게 (자연어 · !별칭은 직접 지시)  ·  고른 세션 " + strings.TrimPrefix(target, "대상 ")
+		line2Plain = "메인에게  ·  !지시 " + timing + "  ·  고른 세션 " + strings.TrimPrefix(target, "대상 ") + projHint
 		if t.mainBusy {
 			line2Plain += "  ·  메인이 답하는 중…"
 		}
@@ -250,7 +251,7 @@ func (t *Tower) heading() string {
 	case t.tower.AutomationPaused:
 		line3 = lipgloss.NewStyle().Foreground(gold).Render(ansi.Truncate("일시정지 중 · /pause 또는 Ctrl+K로 재개 (직접 지시는 나감)", w, "…"))
 	case len(t.sessions()) == 0:
-		line3 = dim(ansi.Truncate("세션이 없습니다 · Ctrl+N 또는 /invite로 실행 중인 pane을 초대하세요", w, "…"))
+		line3 = dim(ansi.Truncate("Ctrl+L 실행 중인 에이전트 · Ctrl+N 관제탑에 초대", w, "…"))
 	default:
 		line3 = dim(ansi.Truncate("Ctrl+O 선택한 세션 pane 바로 이동  ·  Ctrl+K 모든 명령  ·  Ctrl+N 초대  ·  Esc 세션 목록", w, "…"))
 	}
@@ -372,16 +373,24 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 		}
 	case overlayList:
 		var lines []string
-		for i, row := range t.listRows() {
-			line := ansi.Truncate(row.label, t.width-10, "…")
-			if i == t.listCursor {
+		rows := t.listRows()
+		visible := max(1, t.height-9)
+		cursor := rowIndex(rows, t.listCursor)
+		start := listStart(len(rows), cursor, visible)
+		for i, row := range rows[start:min(len(rows), start+visible)] {
+			line := ansi.Truncate(row.label, max(1, t.width-10), "…")
+			if start+i == cursor {
 				line = lipgloss.NewStyle().Foreground(accent).Bold(true).Render("› " + line)
 			} else {
 				line = "  " + line
 			}
 			lines = append(lines, line)
 		}
-		lines = append(lines, "", dim("Enter 탑 전환·대상 선택  ·  g 세션 pane 이동  ·  d 탑/세션 삭제  ·  Esc 닫기"))
+		lines = append(lines, "", dim("Enter 전환/선택  ·  g pane 이동  ·  d 탑/세션 삭제"),
+			dim("u 미참여  ·  r 에이전트 새로 고침"))
+		if t.listAgents != nil && t.listAgents.err != nil {
+			lines = append(lines, dim("실행 중인 에이전트 목록을 읽지 못했습니다."))
+		}
 		return t.overlayBox("관제탑 · 세션", strings.Join(lines, "\n")), nil
 	}
 	w := t.width - 4
@@ -465,7 +474,7 @@ func (t *Tower) sessionList(width int) string {
 		return dim("불러오는 중…")
 	}
 	if len(t.sessions()) == 0 {
-		return dim("세션이 없습니다.\nCtrl+N 또는 /invite로 초대")
+		return dim("Ctrl+L 실행 중인 에이전트\nCtrl+N 관제탑에 초대")
 	}
 	var rows []string
 	for i, s := range t.sessions() {
@@ -768,7 +777,7 @@ const helpText = `보내기       Enter (줄바꿈: Shift+Enter · Alt+Enter · 
   Ctrl+K     명령 팔레트 (모든 기능을 검색하고 Enter로 실행)
   Ctrl+O     선택한 세션의 원래 pane으로 바로 이동 (팝업 없이 1-step 이동)
   Ctrl+N     세션 초대 (실행 중인 pane 선택 → 별칭 입력, Tab 추천 별칭 · Codex c 복사 / g 이동)
-  Ctrl+L     관제탑 · 세션 목록 (Enter 전환 · g 해당 세션 pane 바로 이동)
+  Ctrl+L     관제탑 · 실행 중인 에이전트 목록 (u 미참여 · g pane 이동)
   Esc        입력창 ↔ 세션 목록 전환 (세션 목록에서는 아래 한 글자 키를 바로 누름)
 슬래시 명령  입력창에 /명령 + Enter (세션에 /명령을 그대로 보내려면 !별칭 /명령)
   /go [별칭] 원래 pane 바로 이동 · /invite 초대 · /list 목록 · /exclude [별칭] 제외 · /remove 삭제

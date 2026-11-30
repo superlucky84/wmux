@@ -87,11 +87,13 @@ type Picker struct {
 	width, height int
 	snap          controller.Snapshot
 	loaded        bool
+	refreshing    bool
 	panes         map[string]string // session_id -> "server|pane"
-	server        string            // key of this popup's tmux server
-	currentRow    string            // row id of the calling pane, if any
-	lastTower     string            // tower_id last entered by the user (restored on reopen)
-	cursor        string            // row id
+	agents        *agentList
+	server        string // key of this popup's tmux server
+	currentRow    string // row id of the calling pane, if any
+	lastTower     string // tower_id last entered by the user (restored on reopen)
+	cursor        string // row id
 	query         string
 	searching     bool
 	attentionOnly bool // the attention list (DC-37): sessions waiting for a question, permission or an error
@@ -126,6 +128,7 @@ type pickerRow struct {
 	label                  string
 	header, foreign        bool
 	session                *controller.SessionSummary
+	agent                  *agentTarget
 	attention              int
 }
 
@@ -268,8 +271,7 @@ func (p *Picker) towerOnThisServer(t controller.TowerSummary) bool {
 	return true // no member to tell; moving to its screen is checked when chosen
 }
 
-// rows are the visible rows: towers in creation order with their sessions; search shows matching sessions inside
-// folded towers without changing the folds.
+// rows lists tower sessions and any additional running agents. Search includes folded tower sessions.
 func (p *Picker) rows() []pickerRow {
 	var rows []pickerRow
 	query := strings.ToLower(strings.TrimSpace(p.query))
@@ -329,6 +331,9 @@ func (p *Picker) rows() []pickerRow {
 			rows = append(rows, children...)
 		}
 	}
+	if !p.attentionOnly {
+		rows = append(rows, p.agents.rows(query)...)
+	}
 	return rows
 }
 
@@ -341,30 +346,31 @@ func (p *Picker) allRows() []pickerRow {
 	return rows
 }
 
-// PlanDirectJump plans a 1-step guarded move for targetID ("session:<id>" or "tower:<id>") without opening a
+// PlanDirectJump plans a 1-step guarded move for a picker row without opening a
 // popup. When no hold is needed it updates tmux-views.json and writes cfg.RoutePath directly so the caller's
 // tmux key binding can source it immediately (DESIGN 11.4, DC-50).
 func PlanDirectJump(ctx context.Context, b Backend, m Mover, cfg PickerConfig, targetID string) (tmux.Plan, *tmux.Hold, error) {
-	if targetID != "" && !strings.HasPrefix(targetID, "session:") && !strings.HasPrefix(targetID, "tower:") {
-		targetID = "session:" + targetID
-	}
+	targetID = jumpRowID(targetID)
 	p := NewPicker(b, m, cfg, 100, 30)
-	if err := call(b, 10*time.Second, "snapshot", struct{}{}, &p.snap); err != nil {
-		return tmux.Plan{}, nil, err
-	}
-	call(b, 10*time.Second, "sessions.panes", struct{}{}, &p.panes)
-	if server, err := m.Server(ctx); err == nil {
-		p.server = server.Key()
-	}
 	var row pickerRow
-	found := false
-	for _, r := range p.allRows() {
-		if r.id == targetID {
-			row, found = r, true
-			break
+	if strings.HasPrefix(targetID, agentRowPrefix) {
+		row = agentRow(targetID)
+	} else {
+		if err := call(b, 10*time.Second, "snapshot", struct{}{}, &p.snap); err != nil {
+			return tmux.Plan{}, nil, err
+		}
+		call(b, 10*time.Second, "sessions.panes", struct{}{}, &p.panes)
+		if server, err := m.Server(ctx); err == nil {
+			p.server = server.Key()
+		}
+		for _, r := range p.allRows() {
+			if r.id == targetID {
+				row = r
+				break
+			}
 		}
 	}
-	if !found {
+	if row.id == "" {
 		return tmux.Plan{}, &tmux.Hold{Code: "not_found", Message: "이동할 대상을 찾지 못했습니다."}, nil
 	}
 	if row.foreign {
@@ -418,9 +424,9 @@ func PlanDirectJump(ctx context.Context, b Backend, m Mover, cfg PickerConfig, t
 	return plan, nil, nil
 }
 
-func (p *Picker) index(rows []pickerRow) int {
+func rowIndex(rows []pickerRow, id string) int {
 	for i, r := range rows {
-		if r.id == p.cursor {
+		if r.id == id {
 			return i
 		}
 	}
@@ -457,10 +463,7 @@ func (p *Picker) firstRow() {
 		p.cursor = "session:" + p.cfg.Select
 	}
 	if p.cfg.AutoJump != "" {
-		target := p.cfg.AutoJump
-		if !strings.HasPrefix(target, "session:") && !strings.HasPrefix(target, "tower:") {
-			target = "session:" + target
-		}
+		target := jumpRowID(p.cfg.AutoJump)
 		if slices.ContainsFunc(rows, func(r pickerRow) bool { return r.id == target }) {
 			p.cursor = target
 		}
@@ -478,23 +481,39 @@ func (p *Picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			p.create.name.SetWidth(max(1, p.width-14))
 		}
 	case pickerLoadedMsg:
+		p.refreshing = false
 		if msg.err != nil {
 			p.notice = "데몬에서 목록을 읽지 못했습니다: " + msg.err.Error() + " (wmux daemon run)"
 			return p, nil
 		}
+		firstLoad := !p.loaded
 		p.snap, p.panes, p.server, p.loaded = msg.snap, msg.panes, msg.server, true
-		p.firstRow()
+		if firstLoad {
+			p.firstRow()
+		} else {
+			p.ensureSelection()
+		}
+		discover := p.refreshAgents()
 		if p.cfg.AutoJump != "" {
-			target := p.cfg.AutoJump
-			if !strings.HasPrefix(target, "session:") && !strings.HasPrefix(target, "tower:") {
-				target = "session:" + target
+			target := jumpRowID(p.cfg.AutoJump)
+			p.cfg.AutoJump = ""
+			if strings.HasPrefix(target, agentRowPrefix) {
+				if r := agentRow(target); r.agent != nil {
+					return p, tea.Batch(discover, p.choose(r, tmux.MoveRequest{}))
+				}
 			}
 			for _, r := range p.allRows() {
 				if r.id == target {
-					return p, p.choose(r, tmux.MoveRequest{})
+					return p, tea.Batch(discover, p.choose(r, tmux.MoveRequest{}))
 				}
 			}
 			p.notice = "이동할 대상을 찾지 못했습니다."
+		}
+		return p, discover
+	case agentsLoadedMsg:
+		if p.agents != nil && p.agents == msg.request {
+			*p.agents = msg.list
+			p.ensureSelection()
 		}
 	case planMsg:
 		return p, p.planned(msg)
@@ -580,6 +599,27 @@ func (p *Picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return p, nil
 }
 
+func (p *Picker) ensureSelection() {
+	rows := p.rows()
+	if len(rows) == 0 {
+		p.cursor = ""
+	} else if !slices.ContainsFunc(rows, func(r pickerRow) bool { return r.id == p.cursor }) {
+		p.cursor = rows[0].id
+	}
+}
+
+func (p *Picker) refreshAgents() tea.Cmd {
+	if p.cfg.Socket == "" {
+		return nil
+	}
+	request := &agentList{}
+	if p.agents != nil {
+		request.items = p.agents.items
+	}
+	p.agents = request
+	return loadAgents(p.backend, p.cfg.Socket, p.agents)
+}
+
 func (p *Picker) finish(result string) tea.Cmd {
 	p.done, p.Result = true, result
 	return tea.Quit
@@ -621,7 +661,7 @@ func (p *Picker) key(k tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 	rows := p.rows()
-	i := p.index(rows)
+	i := rowIndex(rows, p.cursor)
 	switch s {
 	case "/":
 		p.searching = true
@@ -658,6 +698,19 @@ func (p *Picker) key(k tea.KeyPressMsg) tea.Cmd {
 	case "a":
 		p.attentionOnly = !p.attentionOnly
 		p.firstRow()
+	case "r":
+		if p.loaded && !p.refreshing {
+			p.refreshing = true
+			p.notice = ""
+			return p.Init()
+		}
+	case "u":
+		for _, r := range rows {
+			if r.agent != nil {
+				p.cursor = r.id
+				break
+			}
+		}
 	case "t":
 		towerID := ""
 		if len(rows) > 0 {
@@ -683,7 +736,7 @@ func (p *Picker) key(k tea.KeyPressMsg) tea.Cmd {
 			p.cursor = rows[(i+1)%len(rows)].id
 		}
 	case "left", "right", "h", "l":
-		if len(rows) == 0 {
+		if len(rows) == 0 || rows[i].towerID == "" {
 			return nil
 		}
 		r := rows[i]
@@ -873,8 +926,31 @@ func (p *Picker) viewKey(original string) string {
 	return p.cfg.CallerName + "|" + fmt.Sprint(p.cfg.CallerPID) + "|" + original
 }
 
-// targetOf is the pane a row stands for: a member's verified pane, or the tower's screen (started when missing).
+type paneLocation struct {
+	ServerKey string `json:"server_key"`
+	PaneID    string `json:"pane_id"`
+	PanePID   int    `json:"pane_pid"`
+	WindowID  string `json:"window_id"`
+	TmuxSess  string `json:"tmux_session_id"`
+}
+
+func (l paneLocation) target() tmux.Target {
+	return tmux.Target{SessionID: l.TmuxSess, WindowID: l.WindowID, PaneID: l.PaneID, PanePID: l.PanePID}
+}
+
+// targetOf checks the pane the row represents, starting its tower screen when needed.
 func (p *Picker) targetOf(ctx context.Context, r pickerRow) (tmux.Target, error) {
+	if r.agent != nil {
+		var loc paneLocation
+		params := struct {
+			Socket string `json:"tmux_socket"`
+			agentTarget
+		}{p.cfg.Socket, *r.agent}
+		if err := call(p.backend, 10*time.Second, "pane.locate", params, &loc); err != nil {
+			return tmux.Target{}, &tmux.Hold{Code: "binding_changed", Message: "실행 중인 에이전트를 다시 확인하지 못했습니다. 목록을 새로 고쳐 주세요. " + err.Error()}
+		}
+		return loc.target(), nil
+	}
 	if r.header {
 		out, err := p.mover.Run(ctx, "list-panes", "-a", "-F", "#{pane_id}\t#{@wmux_tower}")
 		if err != nil {
@@ -921,20 +997,14 @@ func (p *Picker) targetOf(ctx context.Context, r pickerRow) (tmux.Target, error)
 	if ref.Epoch == 0 {
 		return tmux.Target{}, &tmux.Hold{Code: "not_member", Message: "이 세션은 지금 관제 대상이 아닙니다(제외됨). 이동하지 않았습니다."}
 	}
-	var loc struct {
-		ServerKey string `json:"server_key"`
-		PaneID    string `json:"pane_id"`
-		PanePID   int    `json:"pane_pid"`
-		WindowID  string `json:"window_id"`
-		TmuxSess  string `json:"tmux_session_id"`
-	}
+	var loc paneLocation
 	if err := call(p.backend, 10*time.Second, "session.locate", map[string]any{"controller_id": r.towerID, "session": ref}, &loc); err != nil {
 		return tmux.Target{}, &tmux.Hold{Code: "binding_changed", Message: "이 세션의 pane을 다시 확인하지 못해 이동하지 않았습니다: " + err.Error()}
 	}
 	if p.server != "" && loc.ServerKey != p.server {
 		return tmux.Target{}, &tmux.Hold{Code: "other_server", Message: "이 세션은 다른 tmux 서버에 있어 이 화면에서 옮길 수 없습니다."}
 	}
-	return tmux.Target{SessionID: loc.TmuxSess, WindowID: loc.WindowID, PaneID: loc.PaneID, PanePID: loc.PanePID}, nil
+	return loc.target(), nil
 }
 
 func (p *Picker) planned(msg planMsg) tea.Cmd {
@@ -980,6 +1050,9 @@ func (p *Picker) holdOptions() []string {
 	case "group_join", "group_and_hooks", "view_hooks":
 		return []string{"이번만 허용", "항상 허용(설정 켜기)", "취소"}
 	case "shared_pane":
+		if p.holdFor.agent != nil {
+			return []string{"닫기"}
+		}
 		return []string{"미리보기", "닫기"}
 	case "active_pane_missing":
 		return []string{"이 화면에 켜고 이동", "닫기"}
@@ -1212,13 +1285,13 @@ func (p *Picker) Render() string {
 		switch {
 		case !p.loaded && p.notice == "":
 			lines = append(lines, dim("불러오는 중…"))
-		case p.loaded && len(p.snap.Towers) == 0:
+		case p.loaded && len(rows) == 0 && len(p.snap.Towers) == 0 && p.query == "" && !p.attentionOnly:
 			lines = append(lines, dim("관제탑이 없습니다. n을 눌러 만드세요."))
 		case p.loaded && len(rows) == 0:
 			lines = append(lines, dim("일치하는 항목이 없습니다."))
 		}
 		visible := max(1, p.height-10)
-		start := max(0, p.index(rows)-visible+1)
+		start := listStart(len(rows), rowIndex(rows, p.cursor), visible)
 		for _, r := range rows[start:min(len(rows), start+visible)] {
 			selected := r.id == p.cursor
 			marker := "  "
@@ -1226,7 +1299,7 @@ func (p *Picker) Render() string {
 				marker = "› "
 			}
 			label := r.label
-			if r.id == p.currentRow {
+			if r.id == p.currentRow || (r.agent != nil && r.agent.Binding.PaneID == p.cfg.CallerPane) {
 				label += "  (현재)"
 			} else if r.header && r.towerID == p.lastTower {
 				label += "  (최근)"
@@ -1247,7 +1320,10 @@ func (p *Picker) Render() string {
 			lines = append(lines, style.Render(truncated))
 		}
 		lines = append(lines, "", dim("Enter 열기/이동  ·  t 소속 관제탑  ·  n 새 관제탑  ·  d 삭제  ·  Esc 닫기"),
-			dim("j/k 선택  ·  h/l 접기/펼치기  ·  / 검색  ·  a 주의 목록"))
+			dim("j/k 선택  ·  / 검색  ·  u 미참여  ·  r 새로 고침  ·  a 주의 목록  ·  h/l 접기/펼치기"))
+		if p.agents != nil && p.agents.err != nil {
+			lines = append(lines, dim("실행 중인 에이전트 목록을 읽지 못했습니다."))
+		}
 	}
 	if p.notice != "" {
 		lines = append(lines, "", lipgloss.NewStyle().Foreground(red).Render(ansi.Truncate(p.notice, w, "…")))

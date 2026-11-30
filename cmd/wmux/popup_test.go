@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/daemon"
 	"github.com/superlucky84/wmux/internal/tmux"
 	"github.com/superlucky84/wmux/internal/tui"
 )
@@ -102,6 +103,14 @@ func TestLetterShortcutsCreateTowerAndInvitePane(t *testing.T) {
 	}
 	agyPane := w.agent("agy", "WMUX_FAKE_AGENT=idle")
 	caller := w.attachClient("base")
+	clientPane := func() string {
+		for _, line := range strings.Split(w.tmux("list-clients", "-F", "#{client_pid} #{pane_id}"), "\n") {
+			if pid, pane, ok := strings.Cut(line, " "); ok && pid == strconv.Itoa(caller.pid) {
+				return pane
+			}
+		}
+		return ""
+	}
 	caller.keys("\x02v")
 	time.Sleep(1500 * time.Millisecond) // let the popup attach before sending its own keys
 	caller.keys("n")
@@ -114,20 +123,69 @@ func TestLetterShortcutsCreateTowerAndInvitePane(t *testing.T) {
 	})
 	caller.keys("\r")
 	var towerPane string
-	wait("the selected tower's screen", func() bool {
-		towerPane = w.tmux("display-message", "-p", "-c", caller.name, "#{pane_id}")
-		return w.tmux("display-message", "-p", "-t", towerPane, "#{@wmux_tower}") == towerID &&
-			strings.Contains(w.tmux("capture-pane", "-p", "-t", towerPane), "Ctrl+K")
-	})
 	t.Cleanup(func() {
 		if t.Failed() {
-			t.Logf("tower screen:\n%s", w.tmux("capture-pane", "-p", "-t", towerPane))
+			t.Logf("client at %s", clientPane())
+			if towerPane != "" {
+				t.Logf("tower screen (%s):\n%s", towerPane, w.tmux("capture-pane", "-p", "-t", towerPane))
+			}
+			route, _ := os.ReadFile(routePath(w.home, caller.pid))
+			t.Logf("caller route:\n%s", route)
+			t.Logf("panes:\n%s", w.tmux("list-panes", "-a", "-F", "#{session_name}:#{window_name} #{pane_id} #{pane_current_command} #{@wmux_tower}"))
 		}
+	})
+	wait("the selected tower's screen", func() bool {
+		towerPane = clientPane()
+		return towerPane != "" && w.tmux("display-message", "-p", "-t", towerPane, "#{@wmux_tower}") == towerID &&
+			strings.Contains(w.tmux("capture-pane", "-p", "-t", towerPane), "Ctrl+K")
 	})
 	capture := func(want string) {
 		t.Helper()
 		wait(want, func() bool { return strings.Contains(w.tmux("capture-pane", "-p", "-t", towerPane), want) })
 	}
+	agyWindow := w.tmux("display-message", "-p", "-t", agyPane, "#{window_id}")
+	w.tmux("new-session", "-d", "-s", "agents", "/bin/sleep", "120")
+	w.tmux("move-window", "-s", agyWindow, "-t", "agents:")
+	clientRPC, err := connect(w.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { clientRPC.Close() })
+	var original daemon.Candidate
+	wait("the discovered agent in another tmux session", func() bool {
+		var agents []daemon.Candidate
+		if err := callDaemon(clientRPC, "sessions.discover", map[string]string{"tmux_socket": w.socket}, &agents); err != nil {
+			t.Fatal(err)
+		}
+		if len(agents) == 1 && agents[0].ID == agyPane && agents[0].SessionName == "agents" && agents[0].JoinedSessionID == "" {
+			original = agents[0]
+			return true
+		}
+		return false
+	})
+	caller.keys("\x0c")
+	capture("Antigravity  " + agyPane + "  상태 미확인  미참여  agents:")
+	caller.keys("u\r")
+	wait("the uninvited agent's pane", func() bool {
+		return clientPane() == agyPane
+	})
+	if tower := findTower("Shortcut tower"); len(tower.Sessions) != 0 {
+		t.Fatalf("navigating to the agent created a membership: %+v", tower.Sessions)
+	}
+	returnToTower := func() {
+		caller.keys("\x02v")
+		wait("the return to the tower", func() bool {
+			return clientPane() == towerPane
+		})
+	}
+	returnToTower()
+	caller.keys("\x02v")
+	time.Sleep(1500 * time.Millisecond)
+	caller.keys("u\r")
+	wait("the uninvited agent's pane from the popup", func() bool {
+		return clientPane() == agyPane
+	})
+	returnToTower()
 	caller.keys("\x07i")
 	capture(agyPane + "  Antigravity")
 	caller.keys("\r")
@@ -142,6 +200,12 @@ func TestLetterShortcutsCreateTowerAndInvitePane(t *testing.T) {
 		out, err := w.cli("session", "candidates", "--tower", towerID)
 		return err == nil && strings.Contains(out, "antigravity")
 	})
+	err = callDaemon(clientRPC, "pane.locate", map[string]any{
+		"tmux_socket": w.socket, "provider": original.Provider, "binding": original.Binding,
+	}, nil)
+	if err == nil || !strings.Contains(err.Error(), "binding_changed") {
+		t.Fatalf("the old discovery binding located a replacement agent: %v", err)
+	}
 	caller.keys("\r")
 	capture("binding_changed")
 	if tower := findTower("Shortcut tower"); len(tower.Sessions) != 0 {
@@ -157,28 +221,33 @@ func TestLetterShortcutsCreateTowerAndInvitePane(t *testing.T) {
 		sessions := findTower("Shortcut tower").Sessions
 		return len(sessions) == 1 && sessions[0].Alias == "A" && sessions[0].Provider == "antigravity"
 	})
+	var agents []daemon.Candidate
+	if err := callDaemon(clientRPC, "sessions.discover", map[string]string{"tmux_socket": w.socket}, &agents); err != nil ||
+		len(agents) != 1 || agents[0].JoinedSessionID == "" {
+		t.Fatalf("joined agent discovery: %+v, %v", agents, err)
+	}
 	caller.keys("\x02v")
 	time.Sleep(1500 * time.Millisecond)
 	caller.keys("j") // from this tower's header to the newly invited session
 	caller.keys("\r")
 	wait("the original agy pane", func() bool {
-		return w.tmux("display-message", "-p", "-c", caller.name, "#{pane_id}") == agyPane
+		return clientPane() == agyPane
 	})
 	// Outside the tower (on agyPane), pressing prefix+v returns straight to the last entered tower without a popup.
 	caller.keys("\x02v")
 	wait("1-step return to the last tower", func() bool {
-		got := strings.TrimSpace(w.tmux("display-message", "-p", "-c", caller.name, "#{pane_id}"))
+		got := clientPane()
 		return strings.TrimSpace(w.tmux("display-message", "-p", "-t", got, "#{@wmux_tower}")) == towerID
 	})
 	// Close the tower with Ctrl+C, then press prefix+v again -> reopens and returns directly to that same tower.
 	caller.keys("\x03")
 	wait("tower pane closed", func() bool {
-		got := strings.TrimSpace(w.tmux("display-message", "-p", "-c", caller.name, "#{pane_id}"))
+		got := clientPane()
 		return strings.TrimSpace(w.tmux("display-message", "-p", "-t", got, "#{@wmux_tower}")) == ""
 	})
 	caller.keys("\x02v")
 	wait("reopened last tower directly", func() bool {
-		got := strings.TrimSpace(w.tmux("display-message", "-p", "-c", caller.name, "#{pane_id}"))
+		got := clientPane()
 		return strings.TrimSpace(w.tmux("display-message", "-p", "-t", got, "#{@wmux_tower}")) == towerID
 	})
 }
