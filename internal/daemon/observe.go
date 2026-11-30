@@ -295,7 +295,8 @@ func (d *Daemon) observeClaude(ctx context.Context, a *claude.Adapter, m control
 				activity = controller.ActivityWaitingPermission
 			}
 		}
-		if err := record(fmt.Sprintf("claude-status:%s:%d", status, at), activity, "", false); err != nil {
+		// The new source ID also refreshes sessions whose old observer recorded a dismissal as work.
+		if err := record(fmt.Sprintf("claude-registry:%s:%d", status, at), activity, "", false); err != nil {
 			return changed, err
 		}
 	}
