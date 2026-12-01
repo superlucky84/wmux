@@ -6,7 +6,7 @@ import (
 
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/daemon"
-	"github.com/superlucky84/wmux/internal/providers/antigravity"
+	"github.com/superlucky84/wmux/internal/providers"
 	"github.com/superlucky84/wmux/internal/providers/fake"
 )
 
@@ -14,7 +14,9 @@ import (
 // nothing waits in its queue; an instruction to a deliverable session is still registered.
 func TestSendToAnUndeliverableSessionIsRefusedWithTheWayThere(t *testing.T) {
 	w := newJoinWorldWith(t, func(d *daemon.Daemon) {
-		d.Adapters = map[string]controller.Adapter{"antigravity": antigravity.New(), "codex": fake.New()}
+		undeliverable := fake.New()
+		undeliverable.SubmitLevel = providers.Unknown
+		d.Adapters = map[string]controller.Adapter{"antigravity": undeliverable, "codex": fake.New()}
 	})
 	paneG := w.agent("agy", "WMUX_FAKE_AGENT=idle")
 	if out, err := w.cli("session", "invite", "--tower", w.tower, "--pane", paneG, "--alias", "G"); err != nil {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/providers"
+	"github.com/superlucky84/wmux/internal/providers/antigravity"
 	"github.com/superlucky84/wmux/internal/providers/claude"
 	"github.com/superlucky84/wmux/internal/providers/codex"
 	"github.com/superlucky84/wmux/internal/store"
@@ -56,6 +57,61 @@ type Daemon struct {
 
 	waitMu  sync.Mutex
 	waiting map[string]string // instruction ID -> why the last pass did not send it (memory only)
+
+	agyMu          sync.Mutex
+	agyEndpoints   map[controller.SessionRef]antigravity.LiveEndpoint // memory-only ConversationService endpoints
+	agyReceiveWait map[controller.SessionRef]time.Time                // last empty receive poll per membership
+	agyScreenAct   map[controller.SessionRef]controller.Activity      // debounce repeated screen-based busy ticks
+}
+
+func (d *Daemon) agyScreenChanged(ref controller.SessionRef, act controller.Activity) bool {
+	d.agyMu.Lock()
+	defer d.agyMu.Unlock()
+	if d.agyScreenAct == nil {
+		d.agyScreenAct = map[controller.SessionRef]controller.Activity{}
+	}
+	prev, ok := d.agyScreenAct[ref]
+	d.agyScreenAct[ref] = act
+	return !ok || prev != act
+}
+
+func (d *Daemon) setAgyEndpoint(ref controller.SessionRef, ep antigravity.LiveEndpoint) {
+	if !ep.Valid() {
+		return
+	}
+	d.agyMu.Lock()
+	defer d.agyMu.Unlock()
+	if d.agyEndpoints == nil {
+		d.agyEndpoints = map[controller.SessionRef]antigravity.LiveEndpoint{}
+	}
+	d.agyEndpoints[ref] = ep
+}
+
+func (d *Daemon) agyEndpoint(ref controller.SessionRef) (antigravity.LiveEndpoint, bool) {
+	d.agyMu.Lock()
+	defer d.agyMu.Unlock()
+	ep, ok := d.agyEndpoints[ref]
+	return ep, ok
+}
+
+func (d *Daemon) markAgyReceiveWaiting(ref controller.SessionRef, waiting bool) {
+	d.agyMu.Lock()
+	defer d.agyMu.Unlock()
+	if d.agyReceiveWait == nil {
+		d.agyReceiveWait = map[controller.SessionRef]time.Time{}
+	}
+	if waiting {
+		d.agyReceiveWait[ref] = time.Now()
+	} else {
+		delete(d.agyReceiveWait, ref)
+	}
+}
+
+func (d *Daemon) isAgyReceiveWaiting(ref controller.SessionRef) bool {
+	d.agyMu.Lock()
+	defer d.agyMu.Unlock()
+	at, ok := d.agyReceiveWait[ref]
+	return ok && time.Since(at) < 35*time.Second
 }
 
 func (d *Daemon) launchWait() time.Duration {
@@ -114,6 +170,16 @@ func (d *Daemon) Run(ctx context.Context) error {
 		a.Screen = d.memberScreen         // DC-47
 		defer func() { a.Screen = nil }() // a later Run with the same adapter must not read through this one
 	}
+	if a, ok := d.Adapters["antigravity"].(*antigravity.Adapter); ok {
+		if a.ReadyCheck == nil {
+			a.ReadyCheck = d.antigravityReady
+			defer func() { a.ReadyCheck = nil }()
+		}
+		if a.Deliver == nil {
+			a.Deliver = d.antigravityDeliver
+			defer func() { a.Deliver = nil }()
+		}
+	}
 	// Recovery runs before the socket opens, so no client can trigger a dispatch first.
 	if d.recovery, err = d.svc.Recover(ctx, d.Adapters); err != nil {
 		return fmt.Errorf("recover: %w", err)
@@ -133,6 +199,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	go func() { serveErr <- server.Serve(ctx) }()
 	close(ready)
 	dispatcher := d.svc.NewDispatcher(d.Adapters)
+	dispatcher.ReceiveWaiting = d.isAgyReceiveWaiting
 	if snap, err := d.svc.Snapshot(ctx); err == nil {
 		d.notified = snap.Seq // only what happens from now on is notified
 	}

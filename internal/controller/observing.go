@@ -9,18 +9,19 @@ import (
 
 // Member is one active membership with what an observer needs.
 type Member struct {
-	ControllerID string     `json:"controller_id"`
-	Ref          SessionRef `json:"session"`
-	Provider     string     `json:"provider"`
-	Binding      Binding    `json:"binding"`
-	Cursor       string     `json:"cursor,omitempty"`
+	ControllerID          string     `json:"controller_id"`
+	Ref                   SessionRef `json:"session"`
+	Provider              string     `json:"provider"`
+	Binding               Binding    `json:"binding"`
+	Cursor                string     `json:"cursor,omitempty"`
+	ReceiveConversationID string     `json:"receive_conversation_id,omitempty"`
 }
 
 // ActiveMembers lists every active membership of towers that are not deleted.
 func (s *Service) ActiveMembers(ctx context.Context) ([]Member, error) {
 	var list []Member
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT s.controller_id, m.session_id, m.epoch, s.provider, coalesce(m.observe_cursor, '')
+		rows, err := tx.Query(`SELECT s.controller_id, m.session_id, m.epoch, s.provider, coalesce(m.observe_cursor, ''), coalesce(m.receive_conversation_id, '')
 FROM memberships m JOIN sessions s ON s.session_id = m.session_id JOIN controllers c ON c.controller_id = s.controller_id
 WHERE m.state = 'active' AND c.deleted_at IS NULL ORDER BY s.created_at, m.session_id`)
 		if err != nil {
@@ -28,7 +29,7 @@ WHERE m.state = 'active' AND c.deleted_at IS NULL ORDER BY s.created_at, m.sessi
 		}
 		for rows.Next() {
 			var m Member
-			if err := rows.Scan(&m.ControllerID, &m.Ref.SessionID, &m.Ref.Epoch, &m.Provider, &m.Cursor); err != nil {
+			if err := rows.Scan(&m.ControllerID, &m.Ref.SessionID, &m.Ref.Epoch, &m.Provider, &m.Cursor, &m.ReceiveConversationID); err != nil {
 				rows.Close()
 				return err
 			}
@@ -52,6 +53,22 @@ func (s *Service) SetObserveCursor(ctx context.Context, controllerID string, ref
 			return err
 		}
 		_, err := tx.Exec("UPDATE memberships SET observe_cursor = ? WHERE session_id = ? AND epoch = ?", cursor, ref.SessionID, ref.Epoch)
+		return err
+	})
+}
+
+// BindNativeConversation attaches a verified native conversation ID to an active membership when it is
+// currently unset (used when Antigravity's transcript is uniquely matched after invite).
+func (s *Service) BindNativeConversation(ctx context.Context, controllerID string, ref SessionRef, nativeID string) error {
+	if nativeID == "" {
+		return fmt.Errorf("%w: native conversation ID is required", ErrInvalid)
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if err := requireActive(tx, controllerID, ref); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`UPDATE memberships SET native_conversation_id = ?
+WHERE session_id = ? AND epoch = ? AND coalesce(native_conversation_id, '') = ''`, nativeID, ref.SessionID, ref.Epoch)
 		return err
 	})
 }

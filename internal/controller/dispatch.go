@@ -22,6 +22,10 @@ type Dispatcher struct {
 	adapters map[string]Adapter
 	// Timeout bounds one Submit call. A timeout leaves the outcome unknown.
 	Timeout time.Duration
+	// ReceiveWaiting reports whether a membership is actively waiting inside `wmux receive` right now.
+	// When nil, any opted-in receiver yields to `wmux receive`; when set, only actively-waiting receivers
+	// yield so idle Antigravity sessions can fall back to guarded direct delivery.
+	ReceiveWaiting func(SessionRef) bool
 }
 
 // NewDispatcher binds adapters by provider name (sessions.provider).
@@ -160,7 +164,7 @@ WHERE m.state = 'active' AND c.deleted_at IS NULL ORDER BY s.created_at, m.sessi
 			if !found {
 				continue
 			}
-			if t.receives {
+			if t.receives && (d.ReceiveWaiting == nil || d.ReceiveWaiting(ref)) {
 				waiting[first.instructionID] = "Antigravity 대화에서 wmux receive 수신 대기"
 				continue
 			}

@@ -28,10 +28,18 @@ type inviteCandidate struct {
 	Status          string              `json:"status"`
 }
 
+type pairingItem struct {
+	paneID    string
+	alias     string
+	sessionID string
+	code      string
+}
+
 type inviteForm struct {
 	tower, socket string
 	candidates    []inviteCandidate
 	index         int
+	selected      map[string]bool
 	alias         *textinput.Model
 	suggested     string
 	loading       bool
@@ -39,8 +47,23 @@ type inviteForm struct {
 	pairingCode   string
 	invitedID     string
 	invitedAlias  string
+	pairings      []pairingItem
+	pairingIdx    int
 	copiedNote    string
 	err           string
+}
+
+func (f *inviteForm) selectedCount() int {
+	if f == nil || len(f.selected) == 0 {
+		return 0
+	}
+	n := 0
+	for _, c := range f.candidates {
+		if f.selected[c.PaneID] {
+			n++
+		}
+	}
+	return n
 }
 
 type inviteCandidatesMsg struct {
@@ -54,11 +77,20 @@ type invitedMsg struct {
 	err                    error
 }
 
+type batchInviteResult struct {
+	paneID, provider, alias, sessionID, code string
+	err                                      error
+}
+
+type batchInvitedMsg struct {
+	results []batchInviteResult
+}
+
 func (t *Tower) openInvite() tea.Cmd {
 	if !t.loaded || t.fatal != "" {
 		return nil
 	}
-	t.invite = &inviteForm{tower: t.towerID}
+	t.invite = &inviteForm{tower: t.towerID, selected: map[string]bool{}}
 	if t.tower.TmuxServer == "" {
 		t.invite.socket, _ = CurrentPane()
 	}
@@ -115,6 +147,55 @@ func sanitizeAlias(raw string) string {
 	return b.String()
 }
 
+func (t *Tower) submitBatchInvite() tea.Cmd {
+	f := t.invite
+	existing := append([]controller.SessionSummary(nil), t.sessions()...)
+	type item struct {
+		candidate inviteCandidate
+		alias     string
+	}
+	var batch []item
+	for _, c := range f.candidates {
+		if !f.selected[c.PaneID] {
+			continue
+		}
+		alias := suggestAlias(c, existing)
+		existing = append(existing, controller.SessionSummary{Alias: alias})
+		batch = append(batch, item{candidate: c, alias: alias})
+	}
+	if len(batch) == 0 {
+		return nil
+	}
+	f.submitting, f.err = true, ""
+	tower, socket := f.tower, f.socket
+	return func() tea.Msg {
+		results := make([]batchInviteResult, 0, len(batch))
+		for _, it := range batch {
+			params := map[string]any{
+				"controller_id":    tower,
+				"tmux_socket":      socket,
+				"pane_id":          it.candidate.PaneID,
+				"alias":            it.alias,
+				"expected_binding": it.candidate.Binding,
+			}
+			var res struct {
+				SessionID   string `json:"session_id"`
+				PairingCode string `json:"pairing_code"`
+			}
+			err := call(t.backend, 10*time.Second, "session.invite", params, &res)
+			results = append(results, batchInviteResult{
+				paneID:    it.candidate.PaneID,
+				provider:  it.candidate.Provider,
+				alias:     it.alias,
+				sessionID: res.SessionID,
+				code:      res.PairingCode,
+				err:       err,
+			})
+		}
+		return batchInvitedMsg{results: results}
+	}
+}
+
 func (t *Tower) inviteKey(msg tea.Msg) tea.Cmd {
 	f := t.invite
 	if f.submitting {
@@ -123,6 +204,30 @@ func (t *Tower) inviteKey(msg tea.Msg) tea.Cmd {
 	key, _ := msg.(tea.KeyPressMsg)
 	s := commandKey(key)
 	switch {
+	case len(f.pairings) > 0:
+		cur := f.pairings[min(max(0, f.pairingIdx), len(f.pairings)-1)]
+		joinCmd := "!wmux join --code " + cur.code
+		switch s {
+		case "enter", "esc", "q":
+			t.invite = nil
+		case "up", "k":
+			f.pairingIdx = max(0, f.pairingIdx-1)
+		case "down", "j":
+			f.pairingIdx = min(len(f.pairings)-1, f.pairingIdx+1)
+		case "c":
+			return func() tea.Msg {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				where, err := Copier(ctx, joinCmd)
+				if err != nil {
+					return doneMsg{notice: "코드를 복사하지 못했습니다", err: err}
+				}
+				return doneMsg{notice: cur.alias + " 연결 명령을 복사했습니다(" + where + "): " + joinCmd}
+			}
+		case "g":
+			t.invite = nil
+			return copyAndJump(joinCmd, cur.alias, cur.sessionID, t.Home)
+		}
 	case f.pairingCode != "":
 		joinCmd := "!wmux join --code " + f.pairingCode
 		switch s {
@@ -186,10 +291,41 @@ func (t *Tower) inviteKey(msg tea.Msg) tea.Cmd {
 			f.index = max(0, f.index-1)
 		case "down", "j":
 			f.index = max(0, min(len(f.candidates)-1, f.index+1))
+		case "space":
+			if len(f.candidates) > 0 {
+				if f.selected == nil {
+					f.selected = map[string]bool{}
+				}
+				paneID := f.candidates[f.index].PaneID
+				if f.selected[paneID] {
+					delete(f.selected, paneID)
+				} else {
+					f.selected[paneID] = true
+				}
+				if f.index+1 < len(f.candidates) {
+					f.index++
+				}
+			}
+		case "a":
+			if len(f.candidates) > 0 {
+				if f.selected == nil {
+					f.selected = map[string]bool{}
+				}
+				if f.selectedCount() == len(f.candidates) {
+					f.selected = map[string]bool{}
+				} else {
+					for _, c := range f.candidates {
+						f.selected[c.PaneID] = true
+					}
+				}
+			}
 		case "r":
 			return t.loadInviteCandidates()
 		case "enter":
 			if len(f.candidates) > 0 {
+				if f.selectedCount() > 0 {
+					return t.submitBatchInvite()
+				}
 				suggested := suggestAlias(f.candidates[f.index], t.sessions())
 				placeholder := "예: " + suggested + " (Tab 자동입력)"
 				alias := promptInput(max(1, t.width-20), "별칭  ", placeholder)
@@ -216,20 +352,40 @@ func candidateLocation(c inviteCandidate) string {
 func (t *Tower) inviteText() string {
 	f := t.invite
 	switch {
+	case len(f.pairings) > 0:
+		var lines []string
+		lines = append(lines, "일괄 초대 중 일부 Codex 세션은 15분 안에 연결 명령 실행이 필요합니다.", "")
+		for i, item := range f.pairings {
+			selected := i == f.pairingIdx
+			marker := "  "
+			if selected {
+				marker = "› "
+			}
+			cmd := "!wmux join --code " + item.code
+			line := fmt.Sprintf("%s%s (%s)  %s", marker, item.alias, item.paneID, cmd)
+			rowW := max(10, t.width-8)
+			line = ansi.Truncate(line, rowW, "…")
+			if selected {
+				line = lipgloss.NewStyle().Foreground(accent).Background(surface).Bold(true).Width(rowW).Render(line)
+			}
+			lines = append(lines, line)
+		}
+		lines = append(lines, "",
+			keyHint("j/k", "항목 선택", "c", "명령 복사", "g", "복사 후 pane 바로 이동", "Enter/Esc", "닫기"))
+		return strings.Join(lines, "\n")
 	case f.pairingCode != "":
 		pane := f.candidates[f.index].PaneID
 		cmd := "!wmux join --code " + f.pairingCode
 		return "초대했습니다. " + pane + "의 Codex에서\n15분 안에 아래 명령을 실행하세요.\n\n" +
 			lipgloss.NewStyle().Foreground(accent).Bold(true).Render(cmd) + "\n\n" +
-			dim("c 명령 복사  ·  g 복사 후 해당 pane 바로 이동  ·  Enter/Esc 닫기")
+			keyHint("c", "명령 복사", "g", "복사 후 해당 pane 바로 이동", "Enter/Esc", "닫기")
 	case f.loading:
 		return dim("초대할 pane을 불러오는 중…  Esc 닫기")
+	case f.submitting:
+		return dim("선택한 세션을 초대하는 중…")
 	case f.alias != nil:
 		candidate := f.candidates[f.index]
 		status := "Enter 초대  ·  Tab 추천 별칭 입력  ·  Esc 후보 목록"
-		if f.submitting {
-			status = "초대하는 중…"
-		}
 		loc := candidateLocation(candidate)
 		meta := candidate.PaneID + "  " + providerLabel(candidate.Provider)
 		if loc != "" {
@@ -248,26 +404,41 @@ func (t *Tower) inviteText() string {
 	case len(f.candidates) == 0:
 		return "초대할 pane이 없습니다.\n\n" + dim("지원 CLI(Claude·Codex·Antigravity)가 실행 중인 미참가 pane만 표시됩니다.") + "\n\n" + dim("r 새로 고침  Esc 닫기")
 	}
-	visible := max(1, t.height-10)
+	visible := max(1, t.height-11)
 	start := max(0, f.index-visible+1)
-	lines := []string{dim("j/k 선택  ·  Enter 별칭 입력  ·  r 새로 고침  ·  Esc 닫기"), ""}
+	selCount := f.selectedCount()
+	headerHint := keyHint("Space", "선택", "a", "전체 선택", "Enter", "별칭 입력", "r", "새로 고침", "Esc", "닫기")
+	if selCount > 0 {
+		headerHint = pill(fmt.Sprintf("%d개 선택됨", selCount), accent, surfaceActive, true) + "  " +
+			keyHint("Enter", "일괄 초대(자동 별칭)", "Space", "해제", "a", "전체 토글")
+	}
+	lines := []string{ansi.Truncate(headerHint, max(10, t.width-8), "…"), ""}
+	rowW := max(10, t.width-8)
 	for i, candidate := range f.candidates[start:min(len(f.candidates), start+visible)] {
 		selected := start+i == f.index
+		checked := f.selected[candidate.PaneID]
 		marker := "  "
 		if selected {
 			marker = "› "
+		}
+		box := "[ ] "
+		if checked {
+			box = "[x] "
 		}
 		loc := candidateLocation(candidate)
 		path := tildePath(candidate.CWD)
 		var line string
 		if loc != "" {
-			line = fmt.Sprintf("%s%s  %s  [%s]  %s", marker, candidate.PaneID, providerLabel(candidate.Provider), loc, path)
+			line = fmt.Sprintf("%s%s%s  %s  [%s]  %s", marker, box, candidate.PaneID, providerLabel(candidate.Provider), loc, path)
 		} else {
-			line = fmt.Sprintf("%s%s  %s  %s", marker, candidate.PaneID, providerLabel(candidate.Provider), path)
+			line = fmt.Sprintf("%s%s%s  %s  %s", marker, box, candidate.PaneID, providerLabel(candidate.Provider), path)
 		}
-		line = ansi.Truncate(line, max(10, t.width-8), "…")
-		if selected {
-			line = lipgloss.NewStyle().Foreground(accent).Bold(true).Render(line)
+		line = ansi.Truncate(line, rowW, "…")
+		switch {
+		case selected:
+			line = lipgloss.NewStyle().Foreground(accent).Background(surface).Bold(true).Width(rowW).Render(line)
+		case checked:
+			line = lipgloss.NewStyle().Foreground(green).Render(line)
 		}
 		lines = append(lines, line)
 	}

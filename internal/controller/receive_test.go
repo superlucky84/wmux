@@ -3,6 +3,9 @@ package controller
 import (
 	"errors"
 	"testing"
+
+	"github.com/superlucky84/wmux/internal/providers"
+	"github.com/superlucky84/wmux/internal/providers/fake"
 )
 
 func TestAntigravityReceivesOnlyInTheOptedInConversation(t *testing.T) {
@@ -118,5 +121,50 @@ func TestAntigravityReceiveRespectsAutomationPause(t *testing.T) {
 	}
 	if item := receive(""); item.Payload != "before pause" {
 		t.Fatalf("resume: %+v", item)
+	}
+}
+
+func TestDispatcherYieldsWhenReceiveWaitingAndFallsBackWhenIdle(t *testing.T) {
+	f := newFixture(t)
+	tower := f.tower("hybrid")
+	target, err := f.svc.Invite(f.ctx, tower, "G", "antigravity", Binding{PaneID: "%2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Opt in via wmux receive once so m.receive_conversation_id is set.
+	if _, err := f.svc.Receive(f.ctx, tower, target, "conv-1", ""); err != nil {
+		t.Fatal(err)
+	}
+	f.observe(tower, target, "idle-1", ActivityIdle, "", false)
+	adapter := fake.New()
+	adapter.SubmitLevel = providers.Limited
+	waiting := true
+	disp := f.svc.NewDispatcher(map[string]Adapter{"antigravity": adapter})
+	disp.ReceiveWaiting = func(ref SessionRef) bool { return ref == target && waiting }
+
+	insID := f.register(tower, InstructionRequest{
+		Target:    target,
+		Origin:    OriginUserDirect,
+		Condition: Immediate,
+		Body:      "하이브리드 지시",
+	})
+
+	// 1) While actively waiting in wmux receive, dispatcher yields and does NOT push.
+	rep, err := disp.RunOnce(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Attempts) != 0 || rep.Waiting[insID] == "" {
+		t.Fatalf("expected dispatcher to yield while receive-waiting: %+v", rep)
+	}
+
+	// 2) Once wmux receive is no longer waiting, dispatcher delivers via the adapter (guarded tmux fallback).
+	waiting = false
+	rep, err = disp.RunOnce(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Attempts) != 1 || rep.Attempts[0].State != "accepted" {
+		t.Fatalf("expected direct fallback delivery when not receive-waiting: %+v", rep)
 	}
 }

@@ -331,9 +331,6 @@ func (p *Picker) rows() []pickerRow {
 			rows = append(rows, children...)
 		}
 	}
-	if !p.attentionOnly {
-		rows = append(rows, p.agents.rows(query)...)
-	}
 	return rows
 }
 
@@ -493,23 +490,22 @@ func (p *Picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			p.ensureSelection()
 		}
-		discover := p.refreshAgents()
 		if p.cfg.AutoJump != "" {
 			target := jumpRowID(p.cfg.AutoJump)
 			p.cfg.AutoJump = ""
 			if strings.HasPrefix(target, agentRowPrefix) {
 				if r := agentRow(target); r.agent != nil {
-					return p, tea.Batch(discover, p.choose(r, tmux.MoveRequest{}))
+					return p, p.choose(r, tmux.MoveRequest{})
 				}
 			}
 			for _, r := range p.allRows() {
 				if r.id == target {
-					return p, tea.Batch(discover, p.choose(r, tmux.MoveRequest{}))
+					return p, p.choose(r, tmux.MoveRequest{})
 				}
 			}
 			p.notice = "이동할 대상을 찾지 못했습니다."
 		}
-		return p, discover
+		return p, nil
 	case agentsLoadedMsg:
 		if p.agents != nil && p.agents == msg.request {
 			*p.agents = msg.list
@@ -952,14 +948,19 @@ func (p *Picker) targetOf(ctx context.Context, r pickerRow) (tmux.Target, error)
 		return loc.target(), nil
 	}
 	if r.header {
-		out, err := p.mover.Run(ctx, "list-panes", "-a", "-F", "#{pane_id}\t#{@wmux_tower}")
+		out, err := p.mover.Run(ctx, "list-panes", "-a", "-F", "#{pane_id}\t#{@wmux_tower}\t#{pane_current_command}")
 		if err != nil {
 			return tmux.Target{}, err
 		}
 		pane := ""
 		for _, line := range strings.Split(out, "\n") {
-			if id, tower, ok := strings.Cut(line, "\t"); ok && tower == r.towerID {
-				pane = id
+			parts := strings.SplitN(line, "\t", 3)
+			if len(parts) >= 2 && parts[1] == r.towerID {
+				// Ignore stale @wmux_tower tags on panes that are no longer running wmux.
+				if len(parts) == 3 && parts[2] != "" && !strings.HasPrefix(strings.TrimSpace(parts[2]), "wmux") {
+					continue
+				}
+				pane = parts[0]
 			}
 		}
 		if pane == "" {
@@ -1131,10 +1132,12 @@ func (p *Picker) Render() string {
 	w := max(20, p.width-8)
 	page := lipgloss.NewStyle().Padding(1, 2).MaxWidth(p.width).MaxHeight(p.height)
 	box := func(title, body string) string {
-		return page.Render(panel(max(24, p.width-4), max(8, p.height-2), title, body, true))
+		bw := max(24, p.width-4)
+		inner := hairline(max(1, bw-4)) + "\n" + body
+		return page.Render(panel(bw, max(8, p.height-2), title, inner, true))
 	}
 	if f := p.create; f != nil {
-		title := lipgloss.NewStyle().Foreground(accent).Bold(true).Render("새 관제탑")
+		title := lipgloss.NewStyle().Foreground(accent).Bold(true).Render("◆ 새 관제탑")
 		namePrefix := "  "
 		if f.focus == 0 {
 			namePrefix = lipgloss.NewStyle().Foreground(accent).Bold(true).Render("› ")
@@ -1243,18 +1246,20 @@ func (p *Picker) Render() string {
 		}
 		return box(title, strings.Join(lines, "\n"))
 	}
-	title := lipgloss.NewStyle().Foreground(accent).Bold(true).Render("wmux  관제탑 · 세션 선택")
+	title := lipgloss.NewStyle().Foreground(accent).Bold(true).Render("◆ wmux") + "  " +
+		lipgloss.NewStyle().Foreground(text).Bold(true).Render("관제탑 · 세션 선택")
 	search := ""
 	if p.attentionOnly {
-		search += "   [주의 목록]"
+		search += "   " + pill("[주의 목록]", gold, surface, true)
 	}
 	if p.searching || p.query != "" {
-		search = "   검색: " + p.query
+		q := "검색: " + p.query
 		if p.searching {
-			search += "▏"
+			q += "▏"
 		}
+		search += "   " + lipgloss.NewStyle().Foreground(cyan).Render(q)
 	}
-	headerTitle := title + dim(search)
+	headerTitle := title + search
 	var lines []string
 	if p.hold != nil {
 		lines = append(lines, lipgloss.NewStyle().Foreground(gold).Bold(true).Render("이동하지 않았습니다"), "")
@@ -1290,7 +1295,7 @@ func (p *Picker) Render() string {
 		case p.loaded && len(rows) == 0:
 			lines = append(lines, dim("일치하는 항목이 없습니다."))
 		}
-		visible := max(1, p.height-10)
+		visible := max(1, p.height-11)
 		start := listStart(len(rows), rowIndex(rows, p.cursor), visible)
 		for _, r := range rows[start:min(len(rows), start+visible)] {
 			selected := r.id == p.cursor
@@ -1310,7 +1315,7 @@ func (p *Picker) Render() string {
 			case r.foreign:
 				style = style.Foreground(muted)
 			case selected:
-				style = style.Foreground(accent).Bold(true)
+				style = style.Foreground(accent).Background(surface).Bold(true).Width(w)
 			case r.header:
 				style = style.Foreground(text).Bold(true)
 			case r.session != nil:
@@ -1319,11 +1324,9 @@ func (p *Picker) Render() string {
 			}
 			lines = append(lines, style.Render(truncated))
 		}
-		lines = append(lines, "", dim("Enter 열기/이동  ·  t 소속 관제탑  ·  n 새 관제탑  ·  d 삭제  ·  Esc 닫기"),
-			dim("j/k 선택  ·  / 검색  ·  u 미참여  ·  r 새로 고침  ·  a 주의 목록  ·  h/l 접기/펼치기"))
-		if p.agents != nil && p.agents.err != nil {
-			lines = append(lines, dim("실행 중인 에이전트 목록을 읽지 못했습니다."))
-		}
+		lines = append(lines, "", hairline(w),
+			ansi.Truncate(keyHint("Enter", "열기/이동", "t", "소속 관제탑", "n", "새 관제탑", "d", "삭제", "Esc", "닫기"), w, "…"),
+			ansi.Truncate(keyHint("j/k", "선택", "/", "검색", "r", "새로 고침", "a", "주의 목록", "h/l", "접기/펼치기"), w, "…"))
 	}
 	if p.notice != "" {
 		lines = append(lines, "", lipgloss.NewStyle().Foreground(red).Render(ansi.Truncate(p.notice, w, "…")))

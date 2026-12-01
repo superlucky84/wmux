@@ -50,3 +50,47 @@ func TestPairingIsConfirmedOnlyByACommandRunInThePanesThread(t *testing.T) {
 
 // errAny stands for any error that is not ErrNotYet.
 var errAny = errors.New("any error")
+
+func TestMatchScreenThreadUniquelyMatchesAndFallsBackWhenAmbiguous(t *testing.T) {
+	home, paneA, paneOther := t.TempDir(), t.TempDir(), t.TempDir()
+	thread1 := "019ab000-0000-7000-8000-000000000001"
+	thread2 := "019ab000-0000-7000-8000-000000000002"
+	thread3 := "019ab000-0000-7000-8000-000000000003"
+	dir := filepath.Join(home, "sessions", "2026", "12", "01")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeRollout := func(id, cwd, userMsg, reply string) {
+		p := filepath.Join(dir, "rollout-2026-12-01T10-00-00-"+id+".jsonl")
+		meta, _ := json.Marshal(map[string]any{"type": "session_meta", "payload": map[string]string{"id": id, "cwd": cwd}})
+		u, _ := json.Marshal(map[string]any{"type": "event_msg", "payload": map[string]string{"type": "user_message", "message": userMsg}})
+		r, _ := json.Marshal(map[string]any{"type": "event_msg", "payload": map[string]any{"type": "task_complete", "turn_id": "t1", "last_agent_message": reply}})
+		if err := os.WriteFile(p, []byte(string(meta)+"\n"+string(u)+"\n"+string(r)+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeRollout(thread1, paneA, "로그인 API 리팩토링 해줘", "AuthHandler와 테스트를 모두 수정했습니다.")
+	writeRollout(thread2, paneA, "결제 모듈 검증해줘", "PaymentService 테스트 12개 통과했습니다.")
+	writeRollout(thread3, paneOther, "로그인 API 리팩토링 해줘", "AuthHandler와 테스트를 모두 수정했습니다.")
+
+	// 1) Unique match in paneA (thread3 has same text but different CWD -> ignored).
+	got, ok := MatchScreenThread(home, paneA, "› 로그인 API 리팩토링 해줘\nAuthHandler와 테스트를 모두 수정했습니다.\n› ", nil)
+	if !ok || got != thread1 {
+		t.Fatalf("expected unique match %s, got %q ok=%v", thread1, got, ok)
+	}
+
+	// 2) Already-bound thread is excluded.
+	if got, ok := MatchScreenThread(home, paneA, "AuthHandler와 테스트를 모두 수정했습니다.", map[string]bool{thread1: true}); ok {
+		t.Fatalf("excluded thread should not match: %q", got)
+	}
+
+	// 3) Ambiguous screen showing text from two rollouts in same CWD -> refuses to guess.
+	if got, ok := MatchScreenThread(home, paneA, "AuthHandler와 테스트를 모두 수정했습니다.\nPaymentService 테스트 12개 통과했습니다.", nil); ok {
+		t.Fatalf("ambiguous screen matched %q", got)
+	}
+
+	// 4) Empty / brand-new Codex welcome screen -> no match (falls back to pairing code).
+	if got, ok := MatchScreenThread(home, paneA, "OpenAI Codex\n› ", nil); ok {
+		t.Fatalf("empty screen matched %q", got)
+	}
+}

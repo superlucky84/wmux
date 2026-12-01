@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"time"
 
 	"github.com/superlucky84/wmux/internal/controller"
@@ -26,6 +27,12 @@ func runReceive(args []string, out io.Writer) error {
 	}
 	defer client.Close()
 	params := map[string]any{"native_env": agentEnv()}
+	if addr := os.Getenv("ANTIGRAVITY_LS_ADDRESS"); addr != "" {
+		params["ls_address"] = addr
+	}
+	if tok := os.Getenv("ANTIGRAVITY_CSRF_TOKEN"); tok != "" {
+		params["csrf_token"] = tok
+	}
 	timeout := time.NewTimer(*wait)
 	defer timeout.Stop()
 	poll := time.NewTicker(30 * time.Second)

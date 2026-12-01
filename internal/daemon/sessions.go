@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/superlucky84/wmux/internal/controller"
@@ -129,7 +130,7 @@ func (h *handler) nativeID(ctx context.Context, b boundPane, env map[string]stri
 		return identity.SessionID, nil
 	case tmux.Codex:
 		if !joining {
-			return "", nil
+			return h.autoMatchCodex(ctx, b), nil
 		}
 		id, err := codex.ThreadFromEnv(env)
 		if err != nil {
@@ -137,13 +138,68 @@ func (h *handler) nativeID(ctx context.Context, b boundPane, env map[string]stri
 		}
 		return id, nil
 	case tmux.Antigravity:
-		// The conversation ID is taken only when the CLI gave it; 1.5.19 does not, so it stays unknown.
 		if id, err := antigravity.ConversationFromEnv(env); joining && err == nil {
 			return id, nil
+		}
+		if !joining {
+			return h.autoMatchAntigravity(ctx, b), nil
 		}
 		return "", nil
 	}
 	return "", errNoAgent
+}
+
+// autoMatchAntigravity attempts to bind an existing Antigravity pane to its local transcript.jsonl
+// by matching visible screen text against unbound recent conversations. Returns "" when zero or
+// multiple conversations match.
+func (h *handler) autoMatchAntigravity(ctx context.Context, b boundPane) string {
+	adapter, ok := h.d.Adapters["antigravity"].(*antigravity.Adapter)
+	if !ok {
+		return ""
+	}
+	socket := strings.SplitN(b.binding.TmuxServer, "|", 2)[0]
+	if socket == "" {
+		return ""
+	}
+	screen, err := tmux.Client{Socket: socket}.Run(ctx, "capture-pane", "-p", "-J", "-t", b.pane.ID)
+	if err != nil || strings.TrimSpace(screen) == "" {
+		return ""
+	}
+	exclude := h.d.boundAntigravityConversations(ctx, controller.SessionRef{})
+	if id, matched := adapter.MatchScreen(screen, exclude); matched {
+		return id
+	}
+	return ""
+}
+
+// autoMatchCodex attempts to bind an existing Codex pane without a manual pairing code by matching its CWD and
+// visible screen text against unbound recent rollouts. Returns "" whenever there is no unique match, falling back
+// cleanly to the one-time pairing code.
+func (h *handler) autoMatchCodex(ctx context.Context, b boundPane) string {
+	adapter, ok := h.d.Adapters["codex"].(*codex.Adapter)
+	if !ok || adapter.Home == "" || b.pane.CWD == "" {
+		return ""
+	}
+	socket := strings.SplitN(b.binding.TmuxServer, "|", 2)[0]
+	if socket == "" {
+		return ""
+	}
+	screen, err := tmux.Client{Socket: socket}.Run(ctx, "capture-pane", "-p", "-J", "-t", b.pane.ID)
+	if err != nil || strings.TrimSpace(screen) == "" {
+		return ""
+	}
+	exclude := map[string]bool{}
+	if members, err := h.d.svc.ActiveMembers(ctx); err == nil {
+		for _, m := range members {
+			if m.Provider == string(tmux.Codex) && m.Binding.NativeConversationID != "" {
+				exclude[m.Binding.NativeConversationID] = true
+			}
+		}
+	}
+	if id, matched := codex.MatchScreenThread(adapter.Home, b.pane.CWD, screen, exclude); matched {
+		return id
+	}
+	return ""
 }
 
 func (h *handler) candidates(ctx context.Context, p sessionParams) ([]Candidate, error) {

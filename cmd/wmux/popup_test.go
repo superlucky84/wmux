@@ -164,28 +164,12 @@ func TestLetterShortcutsCreateTowerAndInvitePane(t *testing.T) {
 		return false
 	})
 	caller.keys("\x0c")
-	capture("Antigravity  " + agyPane + "  상태 미확인  미참여  agents:")
-	caller.keys("u\r")
-	wait("the uninvited agent's pane", func() bool {
-		return clientPane() == agyPane
-	})
-	if tower := findTower("Shortcut tower"); len(tower.Sessions) != 0 {
-		t.Fatalf("navigating to the agent created a membership: %+v", tower.Sessions)
+	capture("Shortcut tower")
+	if strings.Contains(w.tmux("capture-pane", "-p", "-t", towerPane), "미참여") {
+		t.Fatalf("tower list overlay should not clutter with unjoined agents")
 	}
-	returnToTower := func() {
-		caller.keys("\x02v")
-		wait("the return to the tower", func() bool {
-			return clientPane() == towerPane
-		})
-	}
-	returnToTower()
-	caller.keys("\x02v")
-	time.Sleep(1500 * time.Millisecond)
-	caller.keys("u\r")
-	wait("the uninvited agent's pane from the popup", func() bool {
-		return clientPane() == agyPane
-	})
-	returnToTower()
+	caller.keys("q") // close list overlay
+	capture("대상 없음")
 	caller.keys("\x07i")
 	capture(agyPane + "  Antigravity")
 	caller.keys("\r")
