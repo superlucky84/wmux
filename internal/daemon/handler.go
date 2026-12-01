@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/providers"
@@ -397,6 +398,24 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 			return nil, err
 		}
 		return svc.TowerEvents(ctx, p.ControllerID, p.Limit)
+	case "session.rename":
+		var p struct {
+			towerParams
+			SessionID string `json:"session_id"`
+			Alias     string `json:"alias"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		oldAlias, err := svc.RenameSession(ctx, p.ControllerID, p.SessionID, p.Alias)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]string{
+			"session_id": p.SessionID,
+			"old_alias":  oldAlias,
+			"alias":      strings.TrimSpace(p.Alias),
+		}, nil
 	case "session.exclude":
 		var p struct {
 			towerParams

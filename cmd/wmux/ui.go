@@ -179,7 +179,7 @@ func runPopup(args []string, out io.Writer) error {
 				cctx, ccancel := context.WithTimeout(context.Background(), 3*time.Second)
 				client := tmux.Client{Socket: *a.socket}
 				out, _ := client.Run(cctx, "display-message", "-p", "-t", *a.pane, "#{@wmux_tower}\t#{pane_current_command}")
-				towerTag, cmd, _ := strings.Cut(strings.TrimSpace(out), "\t")
+				towerTag, cmd, _ := strings.Cut(strings.TrimRight(out, "\r\n"), "\t")
 				towerTag = strings.TrimSpace(towerTag)
 				cmd = strings.TrimSpace(cmd)
 				// Clear stale @wmux_tower left on a non-wmux pane (e.g. crashed UI or tmux-resurrect).

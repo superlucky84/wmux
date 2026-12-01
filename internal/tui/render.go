@@ -439,6 +439,9 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 	if t.invite != nil {
 		return t.overlayPanel("세션 초대", t.inviteText()), nil
 	}
+	if t.rename != nil {
+		return t.overlayPanel("세션 이름 변경", t.renameText()), nil
+	}
 	switch t.overlay {
 	case overlayPalette:
 		return t.overlayBox("명령 팔레트", t.paletteText()), nil
@@ -554,7 +557,7 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 	case t.prefix:
 		footStr = keyHint("Ctrl+G", "대기", "g", "pane이동", "i", "초대", "x", "제외", "w", "목록", "d", "상세", "t", "시점", "p", "정지", "a", "공유", "?", "도움말", "Esc", "취소")
 	case t.focus == focusSessions:
-		footStr = keyHint("↑↓/1-9", "선택", "Enter/g", "pane이동", "Space/Esc", "입력", "i", "초대", "w", "목록", "x", "제외", "Ctrl+K", "명령", "Ctrl+C", "종료")
+		footStr = keyHint("↑↓/1-9", "선택", "Enter/g", "pane이동", "Space/Esc", "입력", "i", "초대", "r", "이름변경", "w", "목록", "x", "제외", "Ctrl+K", "명령", "Ctrl+C", "종료")
 	case t.focus == focusDetail:
 		footStr = keyHint("1", "답변", "2", "대기열", "3", "미리보기", "g", "pane이동", "Esc", "입력", "Tab", "포커스", "Ctrl+K", "명령", "Ctrl+C", "종료")
 	default:
@@ -956,11 +959,11 @@ const helpText = `보내기       Enter (줄바꿈: Shift+Enter · Alt+Enter · 
   Ctrl+L     관제탑 · 소속 세션 목록 (Enter 전환 · g pane 이동 · d 삭제)
   Esc        입력창 ↔ 세션 목록 전환 (세션 목록에서는 아래 한 글자 키를 바로 누름)
 슬래시 명령  입력창에 /명령 + Enter (세션에 /명령을 그대로 보내려면 !별칭 /명령)
-  /go [별칭] 원래 pane 바로 이동 · /invite 초대 · /list 목록 · /exclude [별칭] 제외 · /remove 삭제
+  /go [별칭] 원래 pane 바로 이동 · /invite 초대 · /rename [기존] [새별칭] 이름 변경 · /list 목록 · /exclude [별칭] 제외
   /pause     자동 전달 일시정지·재개 · /share 공유 켜기·끄기 · /timing 전달 시점 전환
   /detail    상세 탭 전환 · /diag 진단 · /proposal 메인 제안 · /delete-tower 탑 삭제 · /help 도움말
 세션 목록    ↑↓ / j·k / 1-9 선택 · Enter / g pane 이동 · Space / Esc 입력창
-             i 초대 · w 목록 · x 제외/삭제 · p 일시정지 · a 공유 · t 시점 · v 진단 · ? 도움말
+             i 초대 · r 이름 변경 · w 목록 · x 제외/삭제 · p 일시정지 · a 공유 · t 시점 · v 진단 · ? 도움말
 상세 패널    Tab 전환 · 1 답변 · 2 대기열 · 3 미리보기 · [ / ] 탭 순환 · g pane 이동 · Esc 입력
   답변       ↑↓ 고르기, c 복사, m 중계, y 작업 완료 확인, r 새로 고침
   대기열     s 지금 보내기(확인 필요), e 고치기, x 취소, t 다시 보내기, a 받음 / n 안 받음, K/J 순서

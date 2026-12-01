@@ -59,6 +59,10 @@ func (t *Tower) paletteItems() []paletteItem {
 			shortcut: "Ctrl+N", slash: "/invite", keywords: "invite new add session pane 초대 추가 새세션",
 		},
 		{
+			action: "rename", title: "세션 별칭(이름) 변경", detail: "대상: " + selAlias + " (CLI·대화·대기열 유지)",
+			slash: "/rename", keywords: "rename alias name session 이름 별칭 변경 바꾸기",
+		},
+		{
 			action: "list", title: "관제탑 · 세션 목록", detail: "실행 중인 에이전트 확인·이동, 관제탑 전환·삭제",
 			shortcut: "Ctrl+L", slash: "/list", keywords: "list tower switch window 목록 전환 관제탑",
 		},
@@ -277,6 +281,41 @@ func (t *Tower) trySlashCommand(text string) (tea.Cmd, bool) {
 		action = "goto"
 	case "i", "invite", "초대", "ㅑ":
 		action = "invite"
+	case "r", "rename", "이름", "별칭", "이름변경", "ㄱ":
+		switch len(fields) {
+		case 1:
+			action = "rename"
+		case 2:
+			s, ok := t.session(t.selected)
+			if !ok {
+				t.setNotice("이름을 바꿀 세션을 먼저 고르세요.", true)
+				return nil, true
+			}
+			newAlias := strings.TrimSpace(strings.TrimPrefix(fields[1], "!"))
+			if newAlias == "" {
+				t.setNotice("새 별칭을 입력하세요. (예: /rename 새이름)", true)
+				return nil, true
+			}
+			clearCmd := t.clearInput()
+			return tea.Batch(clearCmd, t.renameSessionCmd(s.SessionID, s.Alias, newAlias)), true
+		case 3:
+			oldArg := strings.TrimSpace(strings.TrimPrefix(fields[1], "!"))
+			newAlias := strings.TrimSpace(strings.TrimPrefix(fields[2], "!"))
+			s, ok := t.byAlias(oldArg)
+			if !ok {
+				t.setNotice("별칭 "+oldArg+"인 세션이 없습니다.", true)
+				return nil, true
+			}
+			if newAlias == "" {
+				t.setNotice("새 별칭을 입력하세요. (예: /rename 기존 새이름)", true)
+				return nil, true
+			}
+			clearCmd := t.clearInput()
+			return tea.Batch(clearCmd, t.renameSessionCmd(s.SessionID, s.Alias, newAlias)), true
+		default:
+			t.setNotice("사용법: /rename [기존별칭] 새별칭 (공백 없이)", true)
+			return nil, true
+		}
 	case "w", "list", "towers", "목록", "ㅈ":
 		action = "list"
 	case "x", "exclude", "remove", "rm", "제외", "삭제", "정리", "ㅌ":
@@ -328,6 +367,7 @@ func (t *Tower) slashHint() string {
 	all := []struct{ cmd, label string }{
 		{"/go", "pane이동"},
 		{"/invite", "초대"},
+		{"/rename", "이름변경"},
 		{"/list", "목록"},
 		{"/pause", "정지/재개"},
 		{"/share", "공유"},

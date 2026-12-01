@@ -256,3 +256,54 @@ func TestEveryChangeAppendsOneOrderedEvent(t *testing.T) {
 		t.Fatalf("events %v", kinds)
 	}
 }
+
+func TestRenameSessionChecksUniquenessAndScope(t *testing.T) {
+	f := newFixture(t)
+	auth := f.tower("auth")
+	other := f.tower("other")
+	a := f.invite(auth, "A")
+	b := f.invite(auth, "B")
+
+	// Duplicate alias within the same tower is refused.
+	if _, err := f.svc.RenameSession(f.ctx, auth, a.SessionID, "B"); !errors.Is(err, ErrAliasInUse) {
+		t.Fatalf("duplicate rename err = %v, want ErrAliasInUse", err)
+	}
+	// Empty or whitespace alias is refused.
+	for _, bad := range []string{"", "   ", "bad name"} {
+		if _, err := f.svc.RenameSession(f.ctx, auth, a.SessionID, bad); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("invalid alias %q err = %v, want ErrInvalid", bad, err)
+		}
+	}
+	// Cross-tower rename is refused.
+	if _, err := f.svc.RenameSession(f.ctx, other, a.SessionID, "alpha"); !errors.Is(err, ErrOutOfScope) {
+		t.Fatalf("cross-tower rename err = %v, want ErrOutOfScope", err)
+	}
+
+	// Valid rename updates alias, emits session.renamed, and frees the old alias immediately.
+	old, err := f.svc.RenameSession(f.ctx, auth, a.SessionID, "백엔드")
+	if err != nil || old != "A" {
+		t.Fatalf("rename: old=%q err=%v", old, err)
+	}
+	got, err := f.svc.Alias(f.ctx, a.SessionID)
+	if err != nil || got != "백엔드" {
+		t.Fatalf("alias after rename = %q, err=%v", got, err)
+	}
+	// Renaming to the same alias is a harmless no-op.
+	if old2, err := f.svc.RenameSession(f.ctx, auth, a.SessionID, "백엔드"); err != nil || old2 != "백엔드" {
+		t.Fatalf("noop rename: old=%q err=%v", old2, err)
+	}
+	// Another session can now reuse the freed alias "A".
+	if oldB, err := f.svc.RenameSession(f.ctx, auth, b.SessionID, "A"); err != nil || oldB != "B" {
+		t.Fatalf("reuse freed alias: old=%q err=%v", oldB, err)
+	}
+	// Retired session cannot be renamed.
+	if _, err := f.svc.Exclude(f.ctx, auth, a, "done"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.RetireSession(f.ctx, auth, a.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.RenameSession(f.ctx, auth, a.SessionID, "ghost"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("retired rename err = %v, want ErrNotFound", err)
+	}
+}

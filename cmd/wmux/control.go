@@ -280,6 +280,8 @@ const sessionHelp = `  join --tower ID --alias A [--session S] | join --code COD
                        관제에서만 제외 (CLI와 작업은 그대로)
   session remove --tower ID --session S
                        제외된 세션을 목록에서 완전히 삭제 (별칭 재사용 가능, CLI는 유지)
+  session rename --tower ID --session S --alias A
+                       초대된 세션의 별칭(이름) 변경
   providers [--json]   서비스별 기능 수준(전달·중단·재개·재시작)과 로그인 상태`
 
 // nativeEnvKeys are the only environment values a join passes on: the conversation IDs agent CLIs give their
@@ -461,6 +463,24 @@ func runSession(args []string, out io.Writer) error {
 			return err
 		}
 		fmt.Fprintln(out, "제외된 세션을 목록에서 삭제했습니다. 원래 CLI와 대화는 그대로입니다.")
+		return nil
+	case "rename":
+		if *sessionID == "" {
+			return fmt.Errorf("--session ID를 지정해 주세요")
+		}
+		if strings.TrimSpace(*alias) == "" {
+			return fmt.Errorf("--alias 새 별칭을 지정해 주세요")
+		}
+		var result struct {
+			OldAlias string `json:"old_alias"`
+			Alias    string `json:"alias"`
+		}
+		if err := callDaemon(client, "session.rename", map[string]any{
+			"controller_id": *tower, "session_id": *sessionID, "alias": *alias,
+		}, &result); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "세션 이름을 바꿨습니다: %s → %s\n", result.OldAlias, result.Alias)
 		return nil
 	case "invite":
 		var result daemon.AttachResult

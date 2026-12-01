@@ -37,9 +37,10 @@ worktree와 인계 묶음은 다음 단계, 합류 조건·템플릿·메인 교
 | [x] IC-14 | 재시작 시 자동화는 일시정지 상태로 복구하고, 연결·전송 결과를 확인한 뒤 사용자가 재개한다. | 결과 불명 작업과 오래된 관측값이 즉시 실행되는 일을 막는다. DC-29, DC-38, M-09, M-10, M-21. |
 | [x] IC-15 | 실제 터미널·CLI 버전별 지원표와 운영 기본값을 Phase 0 결과로 확정한다. 2026-11-28 사용자 결정: 5.8절의 운영 기본값(세 서비스 기존 TUI 자동 전달 보류)을 Phase 0 판정으로 확정한다. 지원 환경은 macOS와 로컬 tmux 3.4 이상이다(DC-13). | 서비스별 자동 전달 자격은 Phase 2에서 각 서비스 연결을 구현할 때 그 시점의 CLI 버전으로 다시 판정하고, 통과 전까지 자동 전달은 꺼 둔다. Phase 1은 가짜 provider로 검증하므로 이 판정에 묶이지 않는다. 실제 터미널 통합의 사용자 확인은 Phase 8에서 한다. DC-35, DC-37, M-04, M-13, M-31. |
 | [x] IC-16 | 목록 레이어를 관제탑 → 소속 세션의 두 단계로 구성한다. 탑 선택은 관제 화면, 세션 선택은 원래 CLI 이동으로 구분한다. | 사용자 확정 그룹 단위(DC-45)를 보존한다. 동일 프로젝트·별칭을 가진 탑을 합치지 않고 선택을 공유 권한 변경으로 해석하지 않는다. 세부 키맵·실제 tmux 동작은 DC-46, M-34에서 실증한다. |
-| [x] IC-17 | 서비스의 전달 능력이 `limited`이면 사용자가 지금 보낸 지시(조건이 맞은 뒤 사용자가 "지금 보내기"로 확인한 지시 포함, DC-48)만 전달하고, 자동 전달은 `verified`에서만 한다(2026-11-29 Phase 5 재판정: Codex `verified`, Claude `limited`, Antigravity `unknown`). `unknown`·`unsupported`에는 사용자 지시를 등록하지 않는다. Codex는 일회용 짝 맞추기 코드로 pane과 대화를 묶는다. | 2026-11-28 Phase 2 판정(5.10절)의 권장안으로 적용했다. 사용자가 바꿀 수 있다(12.4절). 세 서비스 모두 `verified`가 아니어서 조건부 전달·자동 중계는 비활성이다. RQ-14, RQ-29, RQ-43, M-04, M-10. |
+| [x] IC-17 | 서비스의 전달 능력이 `limited`이면 사용자가 지금 보낸 지시(조건이 맞은 뒤 사용자가 "지금 보내기"로 확인한 지시 포함, DC-48)만 전달하고, 자동 전달은 `verified`에서만 한다(2026-11-29 Phase 5: Codex `verified`, Claude `limited`; 2026-12-01 DC-51: Antigravity `limited`). `unknown`·`unsupported`에는 사용자 지시를 등록하지 않는다. Codex는 초대 시 CWD·화면 흔적 유일 일치로 자동 결합하고 미일치·중복 시 일회용 짝 맞추기 코드로 폴백한다. | 2026-11-28 Phase 2 판정(5.10절)에서 출발해 Phase 5·DC-51 재판정을 반영했다. 자동 전달은 `verified`(Codex)에서만 수행하고 `limited`(Claude·Antigravity)는 사용자 직접 지시와 확인된 조건부 지시만 보낸다. RQ-14, RQ-29, RQ-43, RQ-47, M-04, M-10, M-37. |
 | [x] IC-18 | 팝업 생성과 관제 화면 초대는 CLI와 같은 데몬 요청을 사용한다. 기본 호출은 `prefix + v`, 관제 화면의 명령은 `Ctrl+G` 뒤 한 문자다. | macOS에서 F키 없이 조작하고 입력창의 텍스트와 명령 키를 구별한다. RQ-45, DC-49, M-35. |
 | [x] IC-19 | 모든 전달 경로에 발신자·출처·회신 방법 맥락을 싣고(Claude peer 소켓 오인 방지), 관제 화면의 1-step pane 이동은 기존 tmux 키 큐 안전 경로의 팝업 생략 분기로 처리한다. 입력창은 `Enter` 제출·`Shift/Alt+Enter`·`Ctrl+J` 줄바꿈을 기본으로 두고, 타임라인·상세 탭·세션 카드의 정보 계층을 정비한다. | 실제 Claude Code 다중 세션 환경에서 peer 소켓 메시지가 발신자 불명으로 오인되는 결함을 없애고, 안전 계약(11.1절)을 유지하면서 이동 단계를 1-step으로 줄인다. RQ-46, DC-50, M-36. |
+| [x] IC-20 | Antigravity는 로컬 `transcript.jsonl` 스트리밍 관측과 하이브리드 전달(`wmux receive` 우선, 없으면 가드된 bracketed paste 폴백, `observe`/`submit` 모두 `limited`)을 사용하고, Codex 초대는 `CWD`+화면 흔적 단일 일치 자동 매칭 후 코드 폴백한다. 세션 별칭 변경(`session.rename`)은 불변 `session_id`를 유지한 채 별칭만 교체하며, tmux 이동 경로 검증은 한글 등 유니코드 세션명을 허용한다. | Antigravity 실사용 마찰(수동 복사·답변 미관측)과 Codex 반복 코드 입력, 한글 tmux 세션명 이동 차단 결함을 해소하되 안전 경계(자동 전달 금지, 유일 일치 검증, 포맷 메타문자 차단)를 유지한다. RQ-47, DC-51, M-37. |
 
 ## 3. 구성과 책임
 
@@ -427,7 +428,14 @@ Phase 5 재판정(2026-11-28, 같은 버전). [Codex 승인 대기](evidence/pha
 
 2026-11-30 Antigravity 1.5.20에서 수신 명령을 추가했다. 초대된 대화의 에이전트가 셸 도구로 `wmux receive`를 실행하면 데몬은 호출 프로세스가 초대된 CLI의 자손인지 확인하고 tmux 서버·pane·프로세스 시작 시각을 다시 검사한다. 처음 실행한 대화의 ID를 해당 가입 세대에 기록한다. 이후 그 대화는 직접 지시, 답변 중계, 조건을 충족한 지시를 기존 대기열에서 한 건씩 받는다. 대화가 바뀌었거나 가입 세대가 끝나면 수신을 거절한다. 수신 시간 만료 후에도 지시는 다음 호출까지 대기한다.
 
-수신 명령은 내용을 표준 출력으로 쓴 뒤 시도 ID를 확인한다. 확인이 유실되면 전달 상태를 `delivery_unknown`으로 보존한다. 격리된 Claude 1번과 Antigravity 2번에서 두 규칙을 실측했다. `응답 후`는 1번이 답변을 끝내자, `완료 후`는 1번 답변의 완료를 확인하자 2번이 원문과 추가 지시를 받았다. 두 실행 모두 2번이 원래 pane에서 요청대로 답했고, 접수 기록은 각 한 건이었으며 작성 중인 한글 초안도 보존됐다. 사용법은 [README](../README.md#antigravity를-2번으로-초대했을-때)에 있다.
+수신 명령은 내용을 표준 출력으로 쓴 뒤 시도 ID를 확인한다. 확인이 유실되면 전달 상태를 `delivery_unknown`으로 보존한다. 격리된 Claude 1번과 Antigravity 2번에서 두 규칙을 실측했다. `응답 후`는 1번이 답변을 끝내자, `완료 후`는 1번 답변의 완료를 확인하자 2번이 원문과 추가 지시를 받았다. 두 실행 모두 2번이 원래 pane에서 요청대로 답했고, 접수 기록은 각 한 건이었으며 작성 중인 한글 초안도 보존됐다. 사용법은 [README](../README.md#antigravity-세션-사용-팁)에 있다.
+
+2026-12-01 DC-51 재판정(Antigravity 1.5.20 및 Codex 초대 자동 매칭):
+- **Antigravity 1.5.20 (`observe: limited`, `submit: limited`)**:
+  - 관측(`internal/providers/antigravity/transcript.go`, `internal/daemon/observe.go`): `~/.gemini/antigravity-cli/brain/<cid>/.system_generated/logs/transcript.jsonl`을 오프셋 기반으로 스트리밍해 `working`/`idle`/답변 스냅샷/`completion_pending`을 기록한다. `wmux receive`를 먼저 실행하지 않은 pane도 보이는 화면 텍스트와 미결합 최근 대화의 흔적(`MatchScreenConversation`, 동점 시 거절)을 대조해 유일 일치 시 `native_conversation_id`를 자동 결합한다. 화면 기반 `working` 판정은 디바운스해 불필요한 깜빡임을 막고, `wmux receive` 호출이 전달한 메모리 전용 loopback 주소/CSRF(디스크 미저장)가 있으면 `ConversationService/GetConversation`의 `runState`로 보조 확인한다.
+  - 하이브리드 전달(`internal/daemon/antigravity_deliver.go`): 해당 세션이 `wmux receive`로 대기 중(`ReceiveWaiting`)이면 기존 수신 명령 경로에 양보한다. 수신 대기 중이 아니면 pane 프로세스(실제 `agy` 계보)·유휴 상태·화면 안전성(`ScreenBusyReason`)을 재확인한 뒤 명명된 tmux 버퍼로 bracketed paste(`paste-buffer -p -d`) + 120ms 대기 + `Enter`를 보낸다. `limited` 등급이므로 사용자가 지금 보낸 지시·수동 중계·대기열에서 `s`로 확인한 조건부 지시만 전달하며, 자동·자율 전달은 하지 않는다.
+- **Codex 0.172.0 초대 자동 매칭(`internal/providers/codex/pairing.go`)**: 기존 Codex pane 초대 시 `CWD`와 화면 흔적(DC-47)을 미결합 최근 rollout과 대조(`MatchScreenThread`)해 유일하게 일치하면 일회용 코드 없이 바로 결합한다. 미일치·복수 일치·빈 대화는 기존 `!wmux join --code` 절차로 폴백한다.
+- **Claude 2.1.326 대기 상태 갱신**: 권한·질문 프롬프트가 해제되거나 새 입력을 읽은 뒤 `waiting` 상태를 즉시 갱신해 보류된 대기열이 멈추지 않게 한다.
 - 관측의 한계: Codex의 승인 대기는 rollout에 남지 않아 wmux가 "권한 대기"로 알리지 못한다(알림은 Claude만).
 - 결함(2026-11-29 Phase 7 실측, DC-47, 같은 날 아래 대응으로 막음): 참여한 pane의 Codex TUI가 `/new`로 새 대화를 열어도 wmux는 옛 thread를 그대로 대상으로 본다. 공유 daemon이 옛 thread를 메모리에 열어 둔 채라 그 thread로 넣은 지시는 화면에 보이지 않는 turn으로 실행됐다(모델 호출 1회). app-server의 `thread/loaded/list`(20초 동안 그대로), rollout의 기록 항목, pane 제목 어느 것도 TUI가 지금 보는 대화를 알려 주지 않는다. Claude의 `/clear`는 registry의 세션 ID가 바뀌어 옛 세션으로 쓰지 않는다(검사로 고정). 대응 전에는 Codex의 `verified` 판정이 "대화를 바꾸지 않은 pane"에 한했다.
 - DC-47 대응(2026-11-29 사용자 결정, 권장안 1): Codex 준비 검사의 마지막 단계로, 데몬이 그 pane이 기록한 프로세스 그대로인지 확인한 뒤 화면의 보이는 영역만 읽는다(스크롤백 제외, 저장하지 않음). 어댑터는 rollout을 읽으며 그 대화가 화면에 남겼을 텍스트를 기억한다: 마지막 답변(`agent_message`, `task_complete`)과 마지막 사용자 입력(`user_message`) 또는 `!` 명령(`<user_shell_command>`). 각 텍스트의 끝에서 네 줄까지, 글자와 숫자만 남긴 뒤 끝 24자를 흔적으로 쓰고(6자 미만인 줄은 쓰지 않음), 화면도 글자와 숫자만 남겨 비교한다. 렌더링이 지우는 마크다운 기호와 줄바꿈은 비교에 영향을 주지 않는다. 흔적이 하나도 보이지 않거나 흔적이 없으면 보내지 않고 "Codex 화면에 이 대화가 보이지 않습니다"와 다시 참여 방법을 이유로 남긴다. 그 지시는 대기열에 그대로 있고, 화면이 다시 그 대화를 보이면(예: `/resume`으로 돌아옴) 보낸다. 한계: 화면을 가리는 창(도움말 등)이 떠 있거나 마지막 답변이 아주 짧고 사용자 입력도 화면 밖이면 보내지 않는다(보내지 않는 쪽으로만 틀린다). 실측(자체 tmux, Codex 0.172.0, 모델 2회): `/new` 뒤의 지시는 이유와 함께 보류됐고 옛 thread의 기록은 늘지 않았다. 새 대화에서 다시 참여한 뒤의 지시와, 답변을 받은 뒤의 두 번째 지시는 화면에 답이 나왔다. [근거](evidence/phase7/codex-new-conversation-held-current.json).
@@ -895,6 +903,22 @@ DC-49에 따라 현재 기본 호출은 tmux의 `prefix + v`다. 11.1절의 2026
   - 세션 요약(`SessionSummary`)에 `project_root`를 포함해 세션 카드와 팝업 목록에 프로젝트 폴더명과 상태별 색상을 표시한다. 활동 상태 `idle`은 `준비`로 표기해 큐의 `예약 N`과 단어를 분리한다.
   - 초대 후보에는 tmux `세션:창` 이름·pane ID·서비스·짧은 경로를 함께 보여 주고, 별칭 입력에는 추천 별칭을 미리 제안한다. Codex 코드 화면에서는 `c` 복사·`g` 복사 후 해당 pane 이동을 제공한다.
 
+### 11.5. 워크스페이스 중심 UI, 다중 초대, 세션 이름 변경과 유니코드 tmux 세션
+
+2026-12-01 DC-51에 따라 관제 화면·초대·팝업·이동 경로를 아래 계약으로 보완한다.
+
+- **워크스페이스 중심 3열 헤어라인 레이아웃(`internal/tui/render.go`)**: 120열 이상 넓은 화면에서 왼쪽 세션 레일(25~30열), 가운데 상세 주 영역(`[답변] [대기열] [미리보기]`, 남은 폭 전체 확장), 오른쪽 컴팩트 활동 로그 레일(최대 48열) 순으로 배치한다. 무거운 중첩 테두리 대신 헤어라인 구분선과 선택 하이라이트로 가독성을 높인다.
+- **다중 선택 일괄 초대(`internal/tui/invite.go`)**: 초대 후보 목록에서 `Space`로 개별 토글, `a`로 전체 선택/해제 후 `Enter`를 누르면 선택된 pane들을 중복 없는 추천 별칭으로 한 번에 초대한다. 선택이 비어 있는 상태에서 `Enter`를 누르면 기존 단일 별칭 입력 화면으로 진입한다. 일괄 초대 중 자동 매칭되지 않은 Codex가 있으면 마지막 요약 화면에 `!wmux join --code …` 목록을 모아 표시한다.
+- **세션 제외 즉시 삭제 기본(`internal/tui/tower.go`, `internal/tui/render.go`)**: 활성 세션 제외 확인 창에서 `Enter`/`y`/`d`는 제외와 동시에 목록에서 삭제(`session.remove`, `exclude_first: true`)해 별칭을 즉시 재사용할 수 있게 한다. 목록에 제외 상태로 남겨 두려면 `e`를 누른다.
+- **세션 별칭 변경(`internal/controller/controller.go`, `internal/daemon/handler.go`, `internal/tui/rename.go`, `cmd/wmux/control.go`)**:
+  - `Service.RenameSession(ctx, controllerID, sessionID, newAlias)`는 `sessions.alias`만 갱신하고 불변 `session_id`·멤버십·대기열·기록을 유지한다. 공백·빈 별칭·소속 외 관제탑·퇴역 세션·같은 관제탑 내 중복 별칭(`ErrAliasInUse`)을 거절하며, `session.renamed` 이벤트를 기록하고 이전 별칭을 즉시 재사용 가능하게 한다.
+  - 관제 화면 세션 목록 `r`, 입력창 `/rename`(모달)·`/rename 새별칭`·`/rename 기존별칭 새별칭`, 명령 팔레트(`Ctrl+K`), CLI `wmux session rename --tower ID --session S --alias A`를 제공한다.
+- **팝업·목록 정돈과 tmux 3.8+·유니코드 세션명 대응(`cmd/wmux/ui.go`, `internal/tui/picker.go`, `internal/tmux/tmux.go`, `internal/tmux/move.go`)**:
+  - `prefix + v` 팝업과 `Ctrl+L` 목록은 관제탑과 소속 세션만 표시하고 미참여 일반 에이전트 나열을 제거한다.
+  - `display-popup`에 `-s default -S fg=#2D3548,bg=default`를 명시해 tmux 3.8+의 밝은 테마 회색 팝업 배경을 방지하고, 비-`wmux` pane에 남은 오래된 `@wmux_tower` 태그를 자동 정리한다(`strings.TrimRight(out, "\r\n")`로 선행 탭 보존).
+  - `tmux.Detect`는 `wmux`/`wmux-tui` 서브트리(`nonWmuxSubtree`)를 제외해 `wmux daemon run`이 띄운 `codex app-server`를 Codex pane으로 오탐하지 않는다.
+  - `internal/tmux/move.go`의 `sessionNamePattern`을 `^[\p{L}\p{M}\p{N}_./+-]+$`로 확장해 한글 등 유니코드 문자가 포함된 tmux 세션명(예: `joongangscript-2-분야별홈`)에서도 `directRoute`·`viewRoute`·`PlanDirectJump`가 정상 동작하면서 공백·`;`·`,`·`#`·`}`·따옴표 등 포맷/명령 메타문자는 계속 차단한다.
+
 ## 12. 데이터와 복구
 
 2026-11-18 Phase 0 복구 계약 실증 계획: `spikes/store/dispatch_recovery_test.go`의 일회성 sender/receiver DB와 자체 loopback HTTP만 사용한다. sender는 claim/attempt를 commit한 뒤 최대 한 번 POST하고, receiver의 DB commit과 sender의 접수 commit을 각각 관측한다. 종료 주입 뒤 새 recovery child는 pause를 먼저 저장하고 미확인 dispatching을 delivery_unknown으로 둔다. 조회 capability가 있는 자체 receiver의 정확한 dispatch/attempt/native/epoch/payload hash receipt만 accepted로 대조하며, capability 부재·잘못된/불완전한 응답·재연결 대상 변경은 보류한다. recovery 경로는 GET만 허용하고 queued/unknown/accepted를 자동 재전송하지 않는다. 별도 두 sender의 경합에서도 실제 POST가 하나인지 검사한다. 이 schema/receipt는 제품 또는 서비스별 native 프로토콜이 아닌 disposable fixture다. native 멱등성/조회 capability·논리적 완료·전원 장애/제품 구현은 미검증으로 유지한다. M-09, M-10, M-31.
@@ -1053,6 +1077,16 @@ Phase 8의 자체 통합 시나리오에서 찾은 결함을 고치며 정한 �
 | 2 | 확인 요청: `limited` 대상의 맨 앞 지시가 사용자 규칙·메인 계획이고 그 경로 때문에 보류되면, 처음 한 번 `confirm_requested_at`과 사건 `instruction.confirm_needed`를 남긴다. 그 세션의 주의 수에 더하고 tmux 알림을 보낸다. | 조건이 맞은 순간을 사용자가 알아야 확인할 수 있다. 같은 지시로 알림을 되풀이하지 않는다. |
 | 3 | `unknown`·`unsupported` 대상(Antigravity)에는 사용자 출처의 지시를 등록하지 않는다(`delivery_unavailable`). 메인 제안도 그런 대상의 단계를 담으면 통째로 거절한다. | 등록만 되고 나가지 않는 지시가 남지 않게 한다. |
 | 4 | 관제탑 화면에서 그런 대상에 보내면 "복사하고 이동"을 묻는다. 승인하면 보낼 글(중계면 답변을 붙인 글)을 tmux 버퍼와 macOS 클립보드에 넣고, 이 화면을 보는 tmux 클라이언트에 사용자가 설치한 wmux 키(`prefix` + 키)를 `send-keys -K`로 눌러 목록을 연다. 목록은 그 세션을 미리 고른다(힌트 파일 `routes/select-<client_pid>`, 0600, 한 번 쓰면 지움). 이동은 사용자가 Enter를 눌러 지금과 같은 경로로 한다. 키가 없거나 tmux가 `-K`를 받지 않으면 복사만 하고 직접 이동하라고 안내한다. `wmux goto --tower ID --to 별칭`도 같은 일을 한다. | 이동을 키 큐 밖에서 실행하면 경로의 안전 검사(11.1절)가 성립하지 않는다. 사용자가 누를 키를 대신 눌러 같은 안전 경로를 쓴다. 입력은 사용자가 붙여 넣으므로 사용자 입력과 섞이지 않는다. |
+
+### 12.11. 0.1.2 기본 동작 (DC-51)
+
+| # | 기본 동작 | 이유 |
+| --- | --- | --- |
+| 1 | Antigravity는 `transcript.jsonl` 스트리밍·화면 흔적 유일 일치 자동 결합으로 관측(`limited`)하고, `wmux receive` 수신 대기가 있으면 양보하고 없으면 가드된 tmux bracketed paste + Enter로 사용자 직접 지시와 확인된 조건부 지시를 전달한다(`limited`). | 매번 `wmux receive`나 수동 복사 없이도 관제탑에서 바로 지시·답변 확인을 쓸 수 있게 하되, 자동 전달은 여전히 `verified`에만 한정한다. |
+| 2 | Codex 초대는 `CWD`와 DC-47 화면 흔적이 미결합 rollout 하나와 유일하게 일치하면 자동 결합하고, 0개 또는 복수 일치 시 일회용 짝 맞추기 코드로 폴백한다. | 이미 대화 중인 Codex pane 초대 마찰을 줄이면서 다른 대화 오결합 위험을 막는다. |
+| 3 | 초대된 세션의 별칭 변경(`session.rename`)은 불변 `session_id`를 유지한 채 `sessions.alias`만 갱신하고 이전 별칭을 즉시 해제한다. | 대기열·답변·멤버십을 끊지 않고 별칭을 정리할 수 있게 한다. |
+| 4 | 활성 세션 제외 확인 창의 기본 동작(`Enter`/`y`/`d`)은 제외 후 목록 삭제이며, `e`로 제외 상태만 유지할 수 있다. | 실사용에서 제외된 잔여 항목을 두 번 지워야 하던 불편을 없앤다. |
+| 5 | `tmux.Client.Plan`의 세션명 검증은 유니코드 문자·숫자·`_./+-`(`^[\p{L}\p{M}\p{N}_./+-]+$`)를 허용하고 공백·tmux 포맷/명령 메타문자는 거절한다. | 한글 tmux 세션명에서 `prefix + v` 자동 복귀와 이동이 막히던 결함을 해소하면서 네이티브 `if-shell -F` 안전성을 유지한다. |
 
 ## 13. 후속 기능의 경계
 
