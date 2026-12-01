@@ -63,6 +63,10 @@ func (t *Tower) paletteItems() []paletteItem {
 			slash: "/rename", keywords: "rename alias name session 이름 별칭 변경 바꾸기",
 		},
 		{
+			action: "refresh_sessions", title: "세션 상태 강제 갱신", detail: "실행 중인 CLI의 현재 상태(준비·작업 중·대기)를 즉시 다시 확인",
+			slash: "/refresh", keywords: "refresh resync sync status state 갱신 새로고침 재동기화 상태",
+		},
+		{
 			action: "list", title: "관제탑 · 세션 목록", detail: "실행 중인 에이전트 확인·이동, 관제탑 전환·삭제",
 			shortcut: "Ctrl+L", slash: "/list", keywords: "list tower switch window 목록 전환 관제탑",
 		},
@@ -316,6 +320,8 @@ func (t *Tower) trySlashCommand(text string) (tea.Cmd, bool) {
 			t.setNotice("사용법: /rename [기존별칭] 새별칭 (공백 없이)", true)
 			return nil, true
 		}
+	case "refresh", "resync", "sync", "갱신", "새로고침", "상태갱신":
+		action = "refresh_sessions"
 	case "w", "list", "towers", "목록", "ㅈ":
 		action = "list"
 	case "x", "exclude", "remove", "rm", "제외", "삭제", "정리", "ㅌ":
@@ -368,6 +374,7 @@ func (t *Tower) slashHint() string {
 		{"/go", "pane이동"},
 		{"/invite", "초대"},
 		{"/rename", "이름변경"},
+		{"/refresh", "상태갱신"},
 		{"/list", "목록"},
 		{"/pause", "정지/재개"},
 		{"/share", "공유"},

@@ -288,27 +288,37 @@ func (d *Daemon) observeClaude(ctx context.Context, a *claude.Adapter, m control
 		changed = changed || applied
 		return err
 	}
-	if status, at, err := a.Status(session); err == nil {
+	recordRegistry := func(cursorOffset int64, sawPrompt bool) error {
+		status, at, regErr := a.Status(session)
+		if regErr != nil {
+			return nil
+		}
 		source := fmt.Sprintf("claude-registry:%s:%d", status, at)
 		activity := controller.ActivityUnknown
 		switch status {
 		case "idle":
 			activity = controller.ActivityIdle
+			// Reconcile stale working states after transcript lines have been consumed without flashing idle
+			// on the same pass a fresh user prompt was just written before the registry flips to busy.
+			if !sawPrompt && cursorOffset >= 0 {
+				source += fmt.Sprintf(":%d", cursorOffset)
+			}
 		case "busy":
 			activity = controller.ActivityWorking
 		case "waiting":
 			activity = controller.Activity(a.WaitingKind(session))
 			// A prompt read later in this pass can supersede this observation. Recheck the
 			// same wait after consuming it, even when the registry timestamp hasn't changed.
-			_, offset, _ := codex.ParseCursor(m.Cursor)
-			source += fmt.Sprintf(":%d:%s", offset, activity)
+			if cursorOffset >= 0 {
+				source += fmt.Sprintf(":%d:%s", cursorOffset, activity)
+			}
 		}
-		// The new source ID also refreshes sessions whose old observer recorded a dismissal as work.
-		if err := record(source, activity, "", false); err != nil {
-			return changed, err
-		}
+		return record(source, activity, "", false)
 	}
 	if err != nil {
+		if regErr := recordRegistry(-1, false); regErr != nil {
+			return changed, regErr
+		}
 		// No transcript yet (a new session writes it with its first message): everything it later holds is new.
 		did, err := d.noRecordYet(ctx, m)
 		return changed || did, err
@@ -324,7 +334,11 @@ func (d *Daemon) observeClaude(ctx context.Context, a *claude.Adapter, m control
 		// After the join: history is not new work.
 		end, err := a.End(session)
 		if err != nil {
+			_ = recordRegistry(-1, false)
 			return changed, nil
+		}
+		if err := recordRegistry(end, false); err != nil {
+			return changed, err
 		}
 		return true, svc.SetObserveCursor(ctx, cid, ref, codex.Cursor(path, end))
 	}
@@ -338,9 +352,11 @@ func (d *Daemon) observeClaude(ctx context.Context, a *claude.Adapter, m control
 		return changed || did, err
 	}
 	if err != nil {
+		_ = recordRegistry(offset, false)
 		return changed, nil
 	}
 	textByMsg := map[string]string{}
+	sawPrompt := false
 	for _, rec := range records {
 		source := fmt.Sprintf("claude:%d", rec.Offset)
 		if rec.Type == "assistant" && rec.Text != "" && rec.MessageID != "" {
@@ -352,6 +368,7 @@ func (d *Daemon) observeClaude(ctx context.Context, a *claude.Adapter, m control
 		}
 		switch {
 		case rec.Type == "user" && (rec.Prompt || rec.PeerMessageID != ""):
+			sawPrompt = true
 			task, found, err := svc.TaskByNativeTurn(ctx, ref, rec.UUID)
 			if err != nil {
 				return changed, err
@@ -380,6 +397,7 @@ func (d *Daemon) observeClaude(ctx context.Context, a *claude.Adapter, m control
 				return changed, err
 			}
 		case rec.Type == "assistant" && rec.StopReason == "end_turn":
+			sawPrompt = false
 			task, err := svc.LatestTask(ctx, ref)
 			if err != nil {
 				return changed, err
@@ -403,6 +421,9 @@ func (d *Daemon) observeClaude(ctx context.Context, a *claude.Adapter, m control
 		if err := svc.SetObserveCursor(ctx, cid, ref, next); err != nil {
 			return changed, err
 		}
+	}
+	if err := recordRegistry(end, sawPrompt); err != nil {
+		return changed, err
 	}
 	return changed, nil
 }
@@ -673,4 +694,166 @@ func (d *Daemon) noRecordYet(ctx context.Context, m controller.Member) (bool, er
 		return false, nil
 	}
 	return true, d.svc.SetObserveCursor(ctx, m.ControllerID, m.Ref, noRecordCursor)
+}
+
+// RefreshSessions immediately re-reads live provider state for active members of controllerID
+// (or one session when sessionID != "") and records fresh observations so any stale activity reconciles.
+func (d *Daemon) RefreshSessions(ctx context.Context, controllerID, sessionID string) (int, error) {
+	members, err := d.svc.ActiveMembers(ctx)
+	if err != nil {
+		return 0, err
+	}
+	var targets []controller.Member
+	for _, m := range members {
+		if controllerID != "" && m.ControllerID != controllerID {
+			continue
+		}
+		if sessionID != "" && m.Ref.SessionID != sessionID {
+			continue
+		}
+		targets = append(targets, m)
+	}
+	refreshed := 0
+	for _, m := range targets {
+		if _, err := d.observeMember(ctx, m); errors.Is(err, controller.ErrStaleMembership) {
+			continue
+		}
+		latest := m
+		if updated, err := d.svc.ActiveMembers(ctx); err == nil {
+			found := false
+			for _, u := range updated {
+				if u.Ref == m.Ref {
+					latest = u
+					found = true
+					break
+				}
+			}
+			if !found {
+				continue
+			}
+		}
+		activity, ok := d.probeLiveActivity(ctx, latest)
+		if !ok {
+			continue
+		}
+		source := fmt.Sprintf("manual-refresh:%d:%s", time.Now().UnixNano(), activity)
+		applied, err := d.svc.RecordObservation(ctx, latest.ControllerID, controller.Observation{
+			Ref: latest.Ref, SourceEventID: source, Activity: activity,
+			Body: []byte(source),
+		})
+		if err != nil {
+			if errors.Is(err, controller.ErrStaleMembership) {
+				continue
+			}
+			return refreshed, err
+		}
+		if applied {
+			refreshed++
+		}
+	}
+	if refreshed > 0 {
+		d.Notify()
+	}
+	return refreshed, nil
+}
+
+func (d *Daemon) probeLiveActivity(ctx context.Context, m controller.Member) (controller.Activity, bool) {
+	if m.Binding.AgentPID > 0 {
+		started, found, err := proc.StartTime(ctx, m.Binding.AgentPID)
+		if err == nil && (!found || started != m.Binding.AgentStarted) {
+			return controller.ActivityExited, true
+		}
+	}
+	switch m.Provider {
+	case "claude":
+		adapter, ok := d.Adapters["claude"].(*claude.Adapter)
+		if !ok || m.Binding.NativeConversationID == "" {
+			return "", false
+		}
+		status, _, err := adapter.Status(m.Binding.NativeConversationID)
+		if err != nil {
+			return "", false
+		}
+		switch status {
+		case "idle":
+			return controller.ActivityIdle, true
+		case "busy":
+			return controller.ActivityWorking, true
+		case "waiting":
+			return controller.Activity(adapter.WaitingKind(m.Binding.NativeConversationID)), true
+		default:
+			return controller.ActivityUnknown, true
+		}
+	case "codex":
+		adapter, ok := d.Adapters["codex"].(*codex.Adapter)
+		if !ok || m.Binding.NativeConversationID == "" {
+			return "", false
+		}
+		st, err := adapter.State(m.Binding.NativeConversationID)
+		if err != nil {
+			return "", false
+		}
+		switch {
+		case st.Waiting && st.Input:
+			return controller.ActivityWaitingInput, true
+		case st.Waiting:
+			return controller.ActivityWaitingPermission, true
+		case st.Working:
+			return controller.ActivityWorking, true
+		case st.Seen:
+			return controller.ActivityIdle, true
+		default:
+			return controller.ActivityUnknown, true
+		}
+	case "antigravity":
+		if d.isAgyReceiveWaiting(m.Ref) {
+			return controller.ActivityIdle, true
+		}
+		convID := m.ReceiveConversationID
+		if convID == "" {
+			convID = m.Binding.NativeConversationID
+		}
+		if convID != "" {
+			if ep, ok := d.agyEndpoint(m.Ref); ok {
+				if runState, err := antigravity.QueryRunState(ctx, ep, convID); err == nil {
+					switch runState {
+					case "RUN_STATE_IDLE":
+						return controller.ActivityIdle, true
+					case "RUN_STATE_RUNNING":
+						return controller.ActivityWorking, true
+					}
+				}
+			}
+			if adapter, ok := d.Adapters["antigravity"].(*antigravity.Adapter); ok {
+				if st, _, err := adapter.CurrentState(convID); err == nil {
+					switch {
+					case st.ReceiveWait:
+						return controller.ActivityIdle, true
+					case st.WaitingInput:
+						return controller.ActivityWaitingInput, true
+					case st.Working:
+						return controller.ActivityWorking, true
+					case st.Seen:
+						return controller.ActivityIdle, true
+					}
+				}
+			}
+		}
+		if m.Binding.PaneID != "" && m.Binding.TmuxServer != "" {
+			if socket, bound, _, err := d.verifyAntigravityPane(ctx, m.Ref); err == nil {
+				if screen, err := (tmux.Client{Socket: socket}).Run(ctx, "capture-pane", "-p", "-J", "-t", bound.pane.ID); err == nil {
+					reason := antigravity.ScreenBusyReason(screen)
+					switch {
+					case strings.Contains(reason, "권한"):
+						return controller.ActivityWaitingPermission, true
+					case reason != "":
+						return controller.ActivityWorking, true
+					default:
+						return controller.ActivityIdle, true
+					}
+				}
+			}
+		}
+	}
+	return "", false
 }

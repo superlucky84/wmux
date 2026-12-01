@@ -326,12 +326,14 @@ func (a *Adapter) End(sessionID string) (int64, error) {
 
 func parseRecord(offset int64, line []byte) (Record, bool) {
 	var raw struct {
-		Type         string          `json:"type"`
-		UUID         string          `json:"uuid"`
-		ParentUUID   string          `json:"parentUuid"`
-		IsMeta       bool            `json:"isMeta"`
-		PromptSource json.RawMessage `json:"promptSource"`
-		Origin       *struct {
+		Type                      string          `json:"type"`
+		UUID                      string          `json:"uuid"`
+		ParentUUID                string          `json:"parentUuid"`
+		IsMeta                    bool            `json:"isMeta"`
+		IsCompactSummary          bool            `json:"isCompactSummary"`
+		IsVisibleInTranscriptOnly bool            `json:"isVisibleInTranscriptOnly"`
+		PromptSource              json.RawMessage `json:"promptSource"`
+		Origin                    *struct {
 			MsgID string `json:"msg_id"`
 		} `json:"origin"`
 		Message *struct {
@@ -344,6 +346,7 @@ func parseRecord(offset int64, line []byte) (Record, bool) {
 	if json.Unmarshal(line, &raw) != nil || (raw.Type != "user" && raw.Type != "assistant") || raw.Message == nil {
 		return Record{}, false
 	}
+	nonPrompt := raw.IsMeta || raw.IsCompactSummary || raw.IsVisibleInTranscriptOnly
 	rec := Record{Offset: offset, Type: raw.Type, UUID: raw.UUID, ParentUUID: raw.ParentUUID,
 		MessageID: raw.Message.ID, StopReason: raw.Message.StopReason}
 	if raw.Origin != nil {
@@ -351,7 +354,7 @@ func parseRecord(offset int64, line []byte) (Record, bool) {
 	}
 	var text string
 	if json.Unmarshal(raw.Message.Content, &text) == nil {
-		rec.Prompt = raw.Type == "user" && !raw.IsMeta
+		rec.Prompt = raw.Type == "user" && !nonPrompt
 	} else {
 		var parts []struct {
 			Type string `json:"type"`
@@ -363,7 +366,7 @@ func parseRecord(offset int64, line []byte) (Record, bool) {
 			switch p.Type {
 			case "text":
 				text += p.Text
-				if raw.Type == "user" && !raw.IsMeta {
+				if raw.Type == "user" && !nonPrompt {
 					rec.Prompt = true
 				}
 			case "tool_use":
@@ -375,8 +378,9 @@ func parseRecord(offset int64, line []byte) (Record, bool) {
 			}
 		}
 	}
-	// Claude logs a dismissed tool or question as untagged user text in the original turn.
-	if rec.Prompt && raw.Origin == nil && len(raw.PromptSource) == 0 && text == "[Request interrupted by user for tool use]" {
+	// Claude logs a dismissed tool, cancelled turn, or question as untagged user text in the original turn.
+	if rec.Prompt && raw.Origin == nil && len(raw.PromptSource) == 0 &&
+		(text == "[Request interrupted by user for tool use]" || text == "[Request interrupted by user]") {
 		rec.Prompt = false
 	}
 	if raw.Type == "assistant" {
