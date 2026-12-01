@@ -41,8 +41,8 @@ func (t *Tower) paletteItems() []paletteItem {
 		shareTitle, shareDetail = "에이전트 공유 끄기", "넘기지 않은 자율 메시지를 취소하고 공유 해제"
 	}
 	detailName := map[detailMode]string{detailReplies: "답변", detailQueue: "대기열", detailPreview: "미리보기"}[t.detail]
-	excludeTitle := "선택한 세션 관제에서 제외"
-	excludeDetail := "대상: " + selAlias + " (원래 CLI는 유지 · 확인 창에서 d로 바로 삭제)"
+	excludeTitle := "선택한 세션 제외 및 목록에서 삭제"
+	excludeDetail := "대상: " + selAlias + " (원래 CLI는 유지 · 별칭 즉시 재사용)"
 	excludeSlash := "/exclude"
 	if s, ok := t.session(t.selected); ok && s.Epoch == 0 {
 		excludeTitle = "제외된 세션 목록에서 삭제"

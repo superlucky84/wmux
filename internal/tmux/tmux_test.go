@@ -187,3 +187,21 @@ func TestDetectFindsTheAgentCLIInAPane(t *testing.T) {
 		t.Fatalf("pane without a process: %v", err)
 	}
 }
+
+func TestDetectIgnoresAgentsSpawnedByWmuxDaemon(t *testing.T) {
+	// Simulate a shell pane running `wmux daemon run`, which spawns `codex app-server` underneath itself.
+	table := proc.Table{
+		100: {PID: 100, PPID: 1, Started: "t0", Exe: "-zsh"},
+		200: {PID: 200, PPID: 100, Started: "t1", Exe: "/Users/me/project/wmux/bin/wmux"},
+		300: {PID: 300, PPID: 200, Started: "t2", Exe: "/opt/homebrew/bin/codex"},
+		// Also verify a direct codex pane is still detected.
+		400: {PID: 400, PPID: 1, Started: "t0", Exe: "-zsh"},
+		500: {PID: 500, PPID: 400, Started: "t3", Exe: "/opt/homebrew/bin/codex"},
+	}
+	if agent, ok, err := Detect(table, Pane{ID: "%87", PID: 100}); err != nil || ok {
+		t.Fatalf("wmux daemon pane misdetected as agent: agent=%+v ok=%v err=%v", agent, ok, err)
+	}
+	if agent, ok, err := Detect(table, Pane{ID: "%88", PID: 400}); err != nil || !ok || agent.Provider != Codex || agent.Process.PID != 500 {
+		t.Fatalf("real codex pane not detected: agent=%+v ok=%v err=%v", agent, ok, err)
+	}
+}

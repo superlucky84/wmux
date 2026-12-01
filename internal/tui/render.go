@@ -13,17 +13,65 @@ import (
 )
 
 var (
-	accent = lipgloss.Color("#A6A0FF")
-	cyan   = lipgloss.Color("#7DCFFF")
-	muted  = lipgloss.Color("#8994A7")
-	text   = lipgloss.Color("#E4E9F2")
-	green  = lipgloss.Color("#8BD5B0")
-	gold   = lipgloss.Color("#EBCB8B")
-	red    = lipgloss.Color("#F28B82")
-	border = lipgloss.Color("#384355")
+	accent        = lipgloss.Color("#8B8DFF")
+	cyan          = lipgloss.Color("#79D4FF")
+	muted         = lipgloss.Color("#7B8499")
+	subtle        = lipgloss.Color("#4B5569")
+	text          = lipgloss.Color("#E6ECF8")
+	green         = lipgloss.Color("#7AD9A8")
+	gold          = lipgloss.Color("#F0C674")
+	red           = lipgloss.Color("#F48787")
+	border        = lipgloss.Color("#2D3548")
+	surface       = lipgloss.Color("#1A1F2C")
+	surfaceActive = lipgloss.Color("#232B3E")
+	keyText       = lipgloss.Color("#BAC4DB")
 )
 
 func dim(s string) string { return lipgloss.NewStyle().Foreground(muted).Render(s) }
+
+func hairline(width int) string {
+	return lipgloss.NewStyle().Foreground(border).Render(strings.Repeat("─", max(1, width)))
+}
+
+func vDivider(height int) string {
+	if height <= 0 {
+		return ""
+	}
+	st := lipgloss.NewStyle().Foreground(border)
+	bar := st.Render("│")
+	cross := st.Render("┼")
+	lines := make([]string, height)
+	for i := range lines {
+		if i == 1 {
+			lines[i] = cross
+		} else {
+			lines[i] = bar
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func keyHint(pairs ...string) string {
+	if len(pairs) == 0 {
+		return ""
+	}
+	sep := lipgloss.NewStyle().Foreground(subtle).Render("  ·  ")
+	kStyle := lipgloss.NewStyle().Foreground(keyText)
+	dStyle := lipgloss.NewStyle().Foreground(muted)
+	var parts []string
+	for i := 0; i+1 < len(pairs); i += 2 {
+		parts = append(parts, kStyle.Render(pairs[i])+" "+dStyle.Render(pairs[i+1]))
+	}
+	return strings.Join(parts, sep)
+}
+
+func pill(label string, fg, bg color.Color, bold bool) string {
+	st := lipgloss.NewStyle().Foreground(fg).Background(bg).Padding(0, 1)
+	if bold {
+		st = st.Bold(true)
+	}
+	return st.Render(label)
+}
 
 func activityStyle(s controller.SessionSummary) (icon string, c color.Color) {
 	switch {
@@ -45,11 +93,11 @@ func activityStyle(s controller.SessionSummary) (icon string, c color.Color) {
 }
 
 func panelStyle(width, height int, focused bool) lipgloss.Style {
-	color := border
+	c := border
 	if focused {
-		color = accent
+		c = accent
 	}
-	return lipgloss.NewStyle().Width(width).Height(height).Border(lipgloss.RoundedBorder()).BorderForeground(color).Padding(0, 1)
+	return lipgloss.NewStyle().Width(width).Height(height).Border(lipgloss.RoundedBorder()).BorderForeground(c).Padding(0, 1)
 }
 
 func panel(width, height int, title, content string, focused bool) string {
@@ -64,23 +112,60 @@ func panel(width, height int, title, content string, focused bool) string {
 	return panelStyle(width, height, focused).Render(label)
 }
 
+// columnView renders one borderless workspace column with a subtle accent header and hairline rule.
+func columnView(width, height int, title, content string, focused bool) string {
+	innerW := max(1, width-2)
+	prefix := "  "
+	if focused {
+		prefix = lipgloss.NewStyle().Foreground(accent).Bold(true).Render("▎") + " "
+	}
+	header := ansi.Truncate(title, max(1, innerW-2), "…")
+	if !strings.Contains(title, "\x1b[") {
+		if focused {
+			header = lipgloss.NewStyle().Foreground(text).Bold(true).Render(header)
+		} else {
+			header = lipgloss.NewStyle().Foreground(muted).Render(header)
+		}
+	}
+	topLine := lipgloss.NewStyle().Width(width).Render(prefix + header)
+	if height <= 1 {
+		return topLine
+	}
+	ruleColor := border
+	if focused {
+		ruleColor = accent
+	}
+	rule := lipgloss.NewStyle().Foreground(ruleColor).Render(strings.Repeat("─", max(1, width)))
+	if height == 2 {
+		return lipgloss.JoinVertical(lipgloss.Left, topLine, rule)
+	}
+	bodyH := height - 2
+	body := lipgloss.NewStyle().
+		Padding(0, 1).
+		Width(width).
+		Height(bodyH).
+		MaxWidth(width).
+		MaxHeight(bodyH).
+		Render(content)
+	return lipgloss.NewStyle().Width(width).Height(height).MaxWidth(width).MaxHeight(height).
+		Render(lipgloss.JoinVertical(lipgloss.Left, topLine, rule, body))
+}
+
 // resize applies a new terminal size without touching the draft, the cursor or the reading position.
 func (t *Tower) resize(width, height int) {
 	t.width, t.height = max(1, width), max(1, height)
 	if t.width >= 36 {
-		t.history.reflow(t.historyWidth()-4, t.entries)
+		t.history.reflow(t.historyContentWidth(), t.entries)
 	}
 	focused := t.input.Focused()
 	t.input.Focus()
-	t.input.SetWidth(max(8, t.width-10))
+	t.input.SetWidth(max(8, t.width-6))
 	t.input.SetHeight(max(2, min(4, t.height-18)))
 	t.input, _ = t.input.Update(nil)
 	if !focused {
 		t.input.Blur()
 	}
 }
-
-const sessionsWidth, detailWidth = 28, 38
 
 func (t *Tower) columns() (sessions, history, detail bool) {
 	switch {
@@ -92,15 +177,39 @@ func (t *Tower) columns() (sessions, history, detail bool) {
 	return t.focus == focusSessions, t.focus == focusInput, t.focus == focusDetail
 }
 
+// columnWidths allocates workspace-first column widths:
+// - Wide (>=120): Left Sessions (25..30), Center Detail Main Stage (expands to fill!), Right Compact Log (capped at 46..48).
+// - Medium (96..119): Left Sessions (26) + Main Stage (Detail or History).
+// - Narrow (<96): Full-width active column.
+func (t *Tower) columnWidths() (sessW, detailW, histW int) {
+	w := max(10, t.width-2)
+	switch {
+	case t.width >= 120:
+		sessW = min(30, max(25, w*19/100))
+		histW = min(48, max(46, w*25/100))
+		detailW = max(36, w-sessW-histW-2) // 2 vertical hairline dividers
+		// If terminal is right around 120, keep all three cleanly within w.
+		if overflow := sessW + detailW + histW + 2 - w; overflow > 0 {
+			histW = max(36, histW-overflow)
+			detailW = max(30, w-sessW-histW-2)
+		}
+		return sessW, detailW, histW
+	case t.width >= 96:
+		sessW = 26
+		mainW := max(20, w-sessW-1)
+		return sessW, mainW, mainW
+	default:
+		return w, w, w
+	}
+}
+
 func (t *Tower) historyWidth() int {
-	w := t.width - 4
-	if t.width >= 96 {
-		w -= sessionsWidth + 2
-	}
-	if t.width >= 120 {
-		w -= detailWidth + 2
-	}
-	return max(10, w)
+	_, _, histW := t.columnWidths()
+	return histW
+}
+
+func (t *Tower) historyContentWidth() int {
+	return max(10, t.historyWidth()-2)
 }
 
 type frameLayout struct {
@@ -110,8 +219,8 @@ type frameLayout struct {
 }
 
 func (t *Tower) heading() string {
-	w := t.width - 4
-	title := lipgloss.NewStyle().Foreground(accent).Bold(true).Render("wmux")
+	w := max(10, t.width-2)
+	brand := lipgloss.NewStyle().Foreground(accent).Bold(true).Render("◆ wmux")
 	name := t.tower.Name
 	if name == "" {
 		name = t.towerID
@@ -168,30 +277,40 @@ func (t *Tower) heading() string {
 		shortShare + " · " + shortAuto + " · " + name}
 	for i, candidate := range candidates {
 		status, chosen = candidate, i
-		if lipgloss.Width(candidate) <= w-6 {
+		if lipgloss.Width(candidate) <= w-8 {
 			break
 		}
 	}
-	shareStyle := lipgloss.NewStyle().Foreground(muted)
+	shareStyled := lipgloss.NewStyle().Foreground(muted).Render(share)
 	if t.tower.SharingEnabled {
-		shareStyle = lipgloss.NewStyle().Foreground(green).Bold(true)
+		shareStyled = pill(share, green, surface, true)
 	}
-	autoStyle := lipgloss.NewStyle().Foreground(green)
+	autoStyled := lipgloss.NewStyle().Foreground(green).Render(auto)
 	if t.tower.AutomationPaused {
-		autoStyle = lipgloss.NewStyle().Foreground(gold).Bold(true)
+		autoStyled = pill(auto, gold, surface, true)
+	}
+	shortShareStyled := lipgloss.NewStyle().Foreground(muted).Render(shortShare)
+	if t.tower.SharingEnabled {
+		shortShareStyled = lipgloss.NewStyle().Foreground(green).Bold(true).Render(shortShare)
+	}
+	shortAutoStyled := lipgloss.NewStyle().Foreground(green).Render(shortAuto)
+	if t.tower.AutomationPaused {
+		shortAutoStyled = lipgloss.NewStyle().Foreground(gold).Bold(true).Render(shortAuto)
 	}
 	nameStyled := lipgloss.NewStyle().Foreground(text).Bold(true).Render(name)
+	sep := lipgloss.NewStyle().Foreground(subtle).Render("  ·  ")
+	tightSep := lipgloss.NewStyle().Foreground(subtle).Render(" · ")
 	var styledStatus string
 	switch chosen {
 	case 0:
-		styledStatus = nameStyled + dim("  ·  "+main+"  ·  ") + shareStyle.Render(share) + dim("  ·  ") + autoStyle.Render(auto)
+		styledStatus = nameStyled + sep + dim(main) + sep + shareStyled + sep + autoStyled
 	case 1:
-		styledStatus = nameStyled + dim(" · "+shortMain+" · ") + shareStyle.Render(share) + dim(" · ") + autoStyle.Render(auto)
+		styledStatus = nameStyled + tightSep + dim(shortMain) + tightSep + shareStyled + tightSep + autoStyled
 	default:
-		styledStatus = shareStyle.Render(shortShare) + dim(" · ") + autoStyle.Render(shortAuto) + dim(" · ") + nameStyled
+		styledStatus = shortShareStyled + tightSep + shortAutoStyled + tightSep + nameStyled
 	}
-	if lipgloss.Width(ansi.Strip(styledStatus)) > max(1, w-6) {
-		styledStatus = ansi.Truncate(styledStatus, max(1, w-6), "…")
+	if lipgloss.Width(ansi.Strip(styledStatus)) > max(1, w-8) {
+		styledStatus = ansi.Truncate(styledStatus, max(1, w-8), "…")
 	}
 
 	target := "대상 없음"
@@ -210,7 +329,8 @@ func (t *Tower) heading() string {
 	}
 	timing := "시점 " + conditionLabel(t.timing)
 	line2Plain := target + "  ·  " + timing + projHint
-	line2 := lipgloss.NewStyle().Foreground(accent).Render(target) + dim("  ·  "+timing+projHint)
+	line2 := lipgloss.NewStyle().Foreground(accent).Bold(true).Render(target) + sep +
+		lipgloss.NewStyle().Foreground(keyText).Render(timing) + dim(projHint)
 	if t.hasMain() && !strings.HasPrefix(typed, "!") {
 		line2Plain = "메인에게  ·  !지시 " + timing + "  ·  고른 세션 " + strings.TrimPrefix(target, "대상 ") + projHint
 		if t.mainBusy {
@@ -223,7 +343,7 @@ func (t *Tower) heading() string {
 	}
 	if t.editing != nil {
 		line2Plain = "지시 " + t.editing.ID + " 고치는 중 · Enter 저장 · Esc 취소"
-		line2 = lipgloss.NewStyle().Foreground(gold).Render(line2Plain)
+		line2 = lipgloss.NewStyle().Foreground(gold).Bold(true).Render(line2Plain)
 	}
 	if t.relay != nil {
 		line2Plain = "중계 중: " + t.relay.from + "의 답변"
@@ -232,7 +352,7 @@ func (t *Tower) heading() string {
 		} else {
 			line2Plain += " → (대상 고르는 중)"
 		}
-		line2 = lipgloss.NewStyle().Foreground(gold).Render(line2Plain)
+		line2 = lipgloss.NewStyle().Foreground(gold).Bold(true).Render(line2Plain)
 	}
 	if lipgloss.Width(line2Plain) > w {
 		line2 = ansi.Truncate(line2, w, "…")
@@ -241,29 +361,31 @@ func (t *Tower) heading() string {
 	line3 := ""
 	switch {
 	case t.notice != "":
-		color := green
+		c := green
+		dot := "● "
 		if t.noticeErr {
-			color = red
+			c = red
+			dot = "✕ "
 		}
-		line3 = lipgloss.NewStyle().Foreground(color).Render(ansi.Truncate(t.notice, w, "…"))
+		line3 = lipgloss.NewStyle().Foreground(c).Render(ansi.Truncate(dot+t.notice, w, "…"))
 	case t.width < 120:
 		line3 = ansi.Truncate(t.tabStrip(), w, "…")
 	case t.tower.AutomationPaused:
-		line3 = lipgloss.NewStyle().Foreground(gold).Render(ansi.Truncate("일시정지 중 · /pause 또는 Ctrl+K로 재개 (직접 지시는 나감)", w, "…"))
+		line3 = lipgloss.NewStyle().Foreground(gold).Render(ansi.Truncate("▲ 일시정지 중 · /pause 또는 Ctrl+K로 재개 (직접 지시는 나감)", w, "…"))
 	case len(t.sessions()) == 0:
-		line3 = dim(ansi.Truncate("Ctrl+L 실행 중인 에이전트 · Ctrl+N 관제탑에 초대", w, "…"))
-	default:
-		line3 = dim(ansi.Truncate("Ctrl+O 선택한 세션 pane 바로 이동  ·  Ctrl+K 모든 명령  ·  Ctrl+N 초대  ·  Esc 세션 목록", w, "…"))
+		line3 = ansi.Truncate(keyHint("Ctrl+L", "실행 중인 에이전트", "Ctrl+N", "관제탑에 초대"), w, "…")
 	}
-	head := title + "  " + styledStatus
-	return lipgloss.JoinVertical(lipgloss.Left, head, line2, line3)
+	head := brand + "  " + styledStatus
+	if line3 != "" {
+		return lipgloss.JoinVertical(lipgloss.Left, head, line2, line3, hairline(w))
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, head, line2, hairline(w))
 }
 
 func (t *Tower) tabStrip() string {
-	active := lipgloss.NewStyle().Foreground(accent).Bold(true)
 	tab := func(label string, on bool) string {
 		if on {
-			return active.Render("[" + label + "]")
+			return pill("["+label+"]", accent, surfaceActive, true)
 		}
 		return dim(" " + label + " ")
 	}
@@ -279,16 +401,16 @@ func (t *Tower) tabStrip() string {
 }
 
 func (t *Tower) layout() frameLayout {
-	page := lipgloss.NewStyle().Padding(1, 2).MaxWidth(t.width).MaxHeight(t.height)
+	page := lipgloss.NewStyle().Padding(0, 1).MaxWidth(t.width).MaxHeight(t.height)
 	heading := t.heading()
 	inputHeight := t.input.Height() + 3
-	body := max(3, t.height-page.GetVerticalFrameSize()-lipgloss.Height(heading)-inputHeight-1)
+	body := max(4, t.height-page.GetVerticalFrameSize()-lipgloss.Height(heading)-inputHeight-1)
 	return frameLayout{heading: heading, page: page, bodyHeight: body, inputHeight: inputHeight}
 }
 
 func (t *Tower) scrollHistory(direction int) {
 	if t.width >= 36 && t.height >= 17 {
-		t.history.scroll(max(1, t.layout().bodyHeight-3), direction)
+		t.history.scroll(max(1, t.layout().bodyHeight-2), direction)
 	}
 }
 
@@ -343,11 +465,11 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 					held++
 				}
 			}
-			body := fmt.Sprintf("%s (%s) 세션을 이 관제탑에서 제외할까요?\n\n"+
+			body := fmt.Sprintf("%s (%s) 세션을 이 관제탑에서 제외하고 목록에서 삭제할까요?\n\n"+
 				"• 원래 실행 중인 CLI와 대화는 종료되지 않고 그대로 유지됩니다.\n"+
 				"• 전송 대기 중인 사용자 지시 %d개는 보류(waiting_target)로 바뀝니다.\n"+
-				"• d를 누르면 제외와 동시에 목록에서 바로 삭제합니다(별칭 재사용 가능).\n\n"+
-				"%s", s.Alias, providerLabel(s.Provider), held, dim("Enter/y 제외  ·  d 제외 후 삭제  ·  Esc/n 취소"))
+				"• 별칭 %s은(는) 바로 다시 사용할 수 있습니다.\n\n"+
+				"%s", s.Alias, providerLabel(s.Provider), held, s.Alias, dim("Enter/y 제외 후 삭제  ·  e 목록에 남기고 제외만  ·  Esc/n 취소"))
 			return t.overlayBox("세션 제외 확인", body), nil
 		}
 	case overlayDeleteTower:
@@ -377,74 +499,68 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 		visible := max(1, t.height-9)
 		cursor := rowIndex(rows, t.listCursor)
 		start := listStart(len(rows), cursor, visible)
+		innerW := max(10, t.width-10)
 		for i, row := range rows[start:min(len(rows), start+visible)] {
-			line := ansi.Truncate(row.label, max(1, t.width-10), "…")
+			line := ansi.Truncate(row.label, max(1, innerW-2), "…")
 			if start+i == cursor {
-				line = lipgloss.NewStyle().Foreground(accent).Bold(true).Render("› " + line)
+				lines = append(lines, lipgloss.NewStyle().Foreground(accent).Background(surface).Bold(true).Width(innerW).Render("› "+line))
 			} else {
-				line = "  " + line
+				lines = append(lines, "  "+line)
 			}
-			lines = append(lines, line)
 		}
-		lines = append(lines, "", dim("Enter 전환/선택  ·  g pane 이동  ·  d 탑/세션 삭제"),
-			dim("u 미참여  ·  r 에이전트 새로 고침"))
-		if t.listAgents != nil && t.listAgents.err != nil {
-			lines = append(lines, dim("실행 중인 에이전트 목록을 읽지 못했습니다."))
-		}
+		lines = append(lines, "",
+			keyHint("Enter", "전환/선택", "g", "pane 이동", "d", "탑/세션 삭제"))
 		return t.overlayBox("관제탑 · 세션", strings.Join(lines, "\n")), nil
 	}
-	w := t.width - 4
+	w := t.width - 2
 	l := t.layout()
 	showSessions, showHistory, showDetail := t.columns()
+	sessW, detailW, histW := t.columnWidths()
 	var parts []string
 	if showSessions {
-		width := sessionsWidth
-		if t.width < 96 {
-			width = w
-		}
-		parts = append(parts, panel(width, l.bodyHeight, fmt.Sprintf("세션  %d", len(t.sessions())), t.sessionList(width-4), t.focus == focusSessions))
+		parts = append(parts, columnView(sessW, l.bodyHeight, fmt.Sprintf("세션  %d", len(t.sessions())), t.sessionList(max(1, sessW-2)), t.focus == focusSessions))
+	}
+	// Workspace-first order: Detail (Replies / Queue / Preview) takes center stage; compact Activity Log sits on the right.
+	if showDetail {
+		parts = append(parts, columnView(detailW, l.bodyHeight, t.detailTitle(), t.detailText(max(1, detailW-2), max(1, l.bodyHeight-2)), t.focus == focusDetail))
 	}
 	if showHistory {
-		parts = append(parts, panel(t.historyWidth(), l.bodyHeight, "기록 · 타임라인", t.historyText(max(1, l.bodyHeight-3)), false))
-	}
-	if showDetail {
-		width := detailWidth
-		if t.width < 120 {
-			width = w
-			if t.width >= 96 {
-				width = w - sessionsWidth - 2
-			}
+		histTitle := "활동 로그"
+		if t.history.top != nil {
+			histTitle += "  ↑"
 		}
-		parts = append(parts, panel(width, l.bodyHeight, t.detailTitle(), t.detailText(width-4, l.bodyHeight-3), t.focus == focusDetail))
+		parts = append(parts, columnView(histW, l.bodyHeight, histTitle, t.historyText(max(1, l.bodyHeight-2)), false))
 	}
+	div := vDivider(l.bodyHeight)
 	var body string
 	for i, p := range parts {
 		if i > 0 {
-			body = lipgloss.JoinHorizontal(lipgloss.Top, body, "  ", p)
+			body = lipgloss.JoinHorizontal(lipgloss.Top, body, div, p)
 		} else {
 			body = p
 		}
 	}
 	before := lipgloss.JoinVertical(lipgloss.Left, l.heading, body)
-	title := "메시지  ·  Enter 보내기 · Shift+Enter/Ctrl+J 줄바꿈 · /명령"
+	title := lipgloss.NewStyle().Foreground(keyText).Bold(true).Render("메시지") + "  " +
+		dim("!별칭 직접 지시 · /명령 · Shift+Enter 줄바꿈")
 	if hint := t.slashHint(); hint != "" && t.editing == nil && t.relay == nil {
 		title = lipgloss.NewStyle().Foreground(cyan).Render(hint)
 	} else if t.restored {
-		title = "메시지 (저장된 초안을 복원했습니다. 자동으로 보내지 않습니다)"
+		title = lipgloss.NewStyle().Foreground(gold).Render("메시지 (저장된 초안을 복원했습니다 · 자동 전송 안 함)")
 	}
 	input := panel(w, l.inputHeight, title, t.input.View(), t.focus == focusInput)
-	var keys string
+	var footStr string
 	switch {
 	case t.prefix:
-		keys = "Ctrl+G 대기  g pane이동  i 초대  x 제외  w 목록  d 상세  t 시점  p 정지  a 공유  ? 도움말  Esc 취소"
+		footStr = keyHint("Ctrl+G", "대기", "g", "pane이동", "i", "초대", "x", "제외", "w", "목록", "d", "상세", "t", "시점", "p", "정지", "a", "공유", "?", "도움말", "Esc", "취소")
 	case t.focus == focusSessions:
-		keys = "↑↓/1-9 선택 · Enter/g pane이동 · Space/Esc 입력 · i 초대 · w 목록 · x 제외 · Ctrl+K 명령 · Ctrl+C 종료"
+		footStr = keyHint("↑↓/1-9", "선택", "Enter/g", "pane이동", "Space/Esc", "입력", "i", "초대", "w", "목록", "x", "제외", "Ctrl+K", "명령", "Ctrl+C", "종료")
 	case t.focus == focusDetail:
-		keys = "1 답변 · 2 대기열 · 3 미리보기 · g pane이동 · Esc 입력 · Tab 포커스 · Ctrl+K 명령 · Ctrl+C 종료"
+		footStr = keyHint("1", "답변", "2", "대기열", "3", "미리보기", "g", "pane이동", "Esc", "입력", "Tab", "포커스", "Ctrl+K", "명령", "Ctrl+C", "종료")
 	default:
-		keys = "Ctrl+K 명령 · Ctrl+O pane이동 · Ctrl+N 초대 · Ctrl+L 목록 · Esc 세션 · Tab 포커스 · Ctrl+C 종료"
+		footStr = keyHint("Ctrl+K", "명령", "Ctrl+O", "pane이동", "Ctrl+N", "초대", "Ctrl+L", "목록", "Esc", "세션", "Tab", "포커스", "Ctrl+C", "종료")
 	}
-	foot := dim(ansi.Truncate(keys, w, "…"))
+	foot := ansi.Truncate(footStr, w, "…")
 	page := lipgloss.JoinVertical(lipgloss.Left, before, input, foot)
 	var cursor *tea.Cursor
 	if t.focus == focusInput {
@@ -465,8 +581,15 @@ func (t *Tower) overlayBox(title, body string) string {
 }
 
 func (t *Tower) overlayPanel(title, body string) string {
-	w, h := t.width-4, t.height-2
-	return lipgloss.NewStyle().Padding(1, 2).Render(panel(w, h, title, body, true))
+	w, h := max(24, t.width-4), max(8, t.height-2)
+	header := lipgloss.NewStyle().Foreground(accent).Bold(true).Render("◆ ") +
+		lipgloss.NewStyle().Foreground(text).Bold(true).Render(title)
+	if strings.Contains(title, "\x1b[") {
+		header = title
+	}
+	innerW := max(1, w-4)
+	content := hairline(innerW) + "\n" + body
+	return lipgloss.NewStyle().Padding(1, 2).Render(panel(w, h, header, content, true))
 }
 
 func (t *Tower) sessionList(width int) string {
@@ -474,16 +597,19 @@ func (t *Tower) sessionList(width int) string {
 		return dim("불러오는 중…")
 	}
 	if len(t.sessions()) == 0 {
-		return dim("Ctrl+L 실행 중인 에이전트\nCtrl+N 관제탑에 초대")
+		return dim("참여한 세션이 없습니다.\n\n") +
+			keyHint("Ctrl+L", "에이전트 목록") + "\n" +
+			keyHint("Ctrl+N", "세션 초대")
 	}
 	var rows []string
 	for i, s := range t.sessions() {
-		marker, color := "  ", text
-		if s.SessionID == t.selected {
-			marker, color = "› ", accent
+		selected := s.SessionID == t.selected
+		marker, fg := "  ", text
+		if selected {
+			marker, fg = "› ", accent
 		}
 		if s.Epoch == 0 {
-			color = muted
+			fg = muted
 		}
 		icon, stateColor := activityStyle(s)
 		state := sessionActivityLabel(s)
@@ -491,23 +617,33 @@ func (t *Tower) sessionList(width int) string {
 		if i < 9 {
 			num = itoa(i+1) + " "
 		}
-		label := lipgloss.NewStyle().Foreground(color).Bold(s.SessionID == t.selected).Render(
-			ansi.Truncate(marker+num+s.Alias+"  "+providerLabel(s.Provider), width, "…"))
+		titleText := ansi.Truncate(marker+num+s.Alias+"  "+providerLabel(s.Provider), width, "…")
+		labelSt := lipgloss.NewStyle().Foreground(fg).Bold(selected)
+		if selected {
+			labelSt = labelSt.Background(surface).Width(width)
+		}
+		label := labelSt.Render(titleText)
+
 		statusStyle := lipgloss.NewStyle().Foreground(stateColor)
 		if needsAttention(s.Activity) {
 			statusStyle = statusStyle.Bold(true)
 		}
-		line := statusStyle.Render("   " + icon + " " + state)
+		statusLine := statusStyle.Render("   " + icon + " " + state)
 		if s.Attention > 0 {
-			line += lipgloss.NewStyle().Foreground(gold).Bold(true).Render(fmt.Sprintf("  주의 %d", s.Attention))
+			statusLine += lipgloss.NewStyle().Foreground(gold).Bold(true).Render(fmt.Sprintf("  주의 %d", s.Attention))
 		}
+		statusLine = ansi.Truncate(statusLine, width, "…")
+		if selected {
+			statusLine = lipgloss.NewStyle().Background(surface).Width(width).Render(statusLine)
+		}
+
 		waiting := 0
 		for _, in := range t.snap.Instructions {
 			if in.Target.SessionID == s.SessionID && (in.State == "registered" || in.State == "waiting_condition" || in.State == "waiting_target") {
 				waiting++
 			}
 		}
-		card := label + "\n" + ansi.Truncate(line, width, "…")
+		card := label + "\n" + statusLine
 		var meta []string
 		if waiting > 0 {
 			meta = append(meta, fmt.Sprintf("예약 %d", waiting))
@@ -516,11 +652,16 @@ func (t *Tower) sessionList(width int) string {
 			meta = append(meta, proj)
 		}
 		if len(meta) > 0 {
-			card += "\n" + dim(ansi.Truncate("   "+strings.Join(meta, " · "), width, "…"))
+			metaLine := ansi.Truncate("   "+strings.Join(meta, " · "), width, "…")
+			metaSt := lipgloss.NewStyle().Foreground(muted)
+			if selected {
+				metaSt = metaSt.Background(surface).Width(width)
+			}
+			card += "\n" + metaSt.Render(metaLine)
 		}
 		rows = append(rows, card)
 	}
-	return strings.Join(rows, "\n")
+	return strings.Join(rows, "\n\n")
 }
 
 func styleTimelineRow(row string) string {
@@ -544,7 +685,7 @@ func styleTimelineRow(row string) string {
 		case strings.HasSuffix(body, " 준비") || strings.HasSuffix(body, " 작업 중"):
 			bodyStyle = lipgloss.NewStyle().Foreground(muted)
 		}
-		return dim(stamp) + "  " + bodyStyle.Render(body)
+		return lipgloss.NewStyle().Foreground(subtle).Render(stamp) + "  " + bodyStyle.Render(body)
 	}
 	return lipgloss.NewStyle().Foreground(text).Render(row)
 }
@@ -563,34 +704,38 @@ func (t *Tower) historyText(height int) string {
 
 func (t *Tower) detailTitle() string {
 	alias := t.names.alias(t.selected)
-	active := lipgloss.NewStyle().Foreground(accent).Bold(true)
 	tab := func(label string, on bool) string {
 		if on {
-			return active.Render("[" + label + "]")
+			return pill("["+label+"]", accent, surfaceActive, true)
 		}
-		return dim(label)
+		return dim(" " + label + " ")
 	}
 	qLabel := "대기열"
 	if n := len(t.instructions()); n > 0 {
 		qLabel += "(" + itoa(n) + ")"
 	}
+	statusBadge := ""
+	if s, ok := t.session(t.selected); ok {
+		icon, c := activityStyle(s)
+		statusBadge = "   " + lipgloss.NewStyle().Foreground(c).Render(icon+" "+sessionActivityLabel(s))
+	}
 	return lipgloss.NewStyle().Foreground(text).Bold(true).Render(alias) + "  " +
 		tab("답변", t.detail == detailReplies) + " " +
 		tab(qLabel, t.detail == detailQueue) + " " +
-		tab("미리보기", t.detail == detailPreview)
+		tab("미리보기", t.detail == detailPreview) + statusBadge
 }
 
 func (t *Tower) detailFooter(width int) string {
-	var keys string
+	var foot string
 	switch t.detail {
 	case detailQueue:
-		keys = "s 지금 · e 고침 · x 취소 · t 다시 · a/n 정리 · K/J 순서"
+		foot = keyHint("s", "지금", "e", "고침", "x", "취소", "t", "다시", "a/n", "정리", "K/J", "순서")
 	case detailPreview:
-		keys = "r 새로 고침 · g 원래 pane 이동 (읽기 전용)"
+		foot = keyHint("r", "새로 고침", "g", "원래 pane 이동") + dim(" (읽기 전용)")
 	default:
-		keys = "c 복사 · m 중계 · y 완료 확인 · r 갱신 · g pane이동"
+		foot = keyHint("c", "복사", "m", "중계", "y", "완료 확인", "r", "갱신", "g", "pane이동")
 	}
-	return dim(ansi.Truncate(keys, width, "…"))
+	return ansi.Truncate(foot, width, "…")
 }
 
 func (t *Tower) detailText(width, height int) string {
@@ -603,7 +748,15 @@ func (t *Tower) detailText(width, height int) string {
 	if !showFoot {
 		return body
 	}
-	return body + "\n\n" + t.detailFooter(width)
+	// Pad body to push the subtle hairline + action bar cleanly to the bottom of the detail workspace.
+	bodyLines := strings.Split(body, "\n")
+	if len(bodyLines) > bodyHeight {
+		bodyLines = bodyLines[:bodyHeight]
+	}
+	for len(bodyLines) < bodyHeight {
+		bodyLines = append(bodyLines, "")
+	}
+	return strings.Join(bodyLines, "\n") + "\n" + hairline(width) + "\n" + t.detailFooter(width)
 }
 
 func (t *Tower) detailBody(width, height int) string {
@@ -615,8 +768,9 @@ func (t *Tower) detailBody(width, height int) string {
 		}
 		var lines []string
 		for i, in := range list {
+			selected := i == t.queueCursor && t.focus == focusDetail
 			marker := "  "
-			if i == t.queueCursor && t.focus == focusDetail {
+			if selected {
 				marker = "› "
 			}
 			state := instructionStateLabel(in.State)
@@ -625,22 +779,27 @@ func (t *Tower) detailBody(width, height int) string {
 			} else if in.State == "registered" && in.ConfirmedAt != "" {
 				state = "보내기 확인됨"
 			}
-			label := fmt.Sprintf("%s%s · %s · %s · %s", marker, originLabel(in.Origin), state, conditionLabel(in.Condition), clip(in.Body, 40))
-			color := text
+			clipW := max(24, width-28)
+			label := fmt.Sprintf("%s%s · %s · %s · %s", marker, originLabel(in.Origin), state, conditionLabel(in.Condition), clip(in.Body, clipW))
+			c := text
 			if in.State == "delivery_unknown" || in.State == "not_sent" || in.State == "waiting_target" || (in.ConfirmRequested && in.ConfirmedAt == "") {
-				color = gold
+				c = gold
 			}
-			lines = append(lines, lipgloss.NewStyle().Foreground(color).Render(ansi.Truncate(label, width, "…")))
+			st := lipgloss.NewStyle().Foreground(c)
+			if selected {
+				st = st.Background(surface).Bold(true).Width(width)
+			}
+			lines = append(lines, st.Render(ansi.Truncate(label, width, "…")))
 			reason := t.waiting[in.ID]
 			if reason == "" {
 				reason = in.WaitReason
 			}
 			if reason != "" {
-				lines = append(lines, dim(ansi.Truncate("    보내지 않은 이유: "+reason, width, "…")))
+				lines = append(lines, lipgloss.NewStyle().Foreground(gold).Render(ansi.Truncate("    보내지 않은 이유: "+reason, width, "…")))
 			}
 		}
 		if t.queueCursor < len(list) && t.attemptsFor == list[t.queueCursor].ID {
-			lines = append(lines, "", dim("전달 내역"))
+			lines = append(lines, "", hairline(width), lipgloss.NewStyle().Foreground(keyText).Bold(true).Render("전달 내역"))
 			if len(t.attempts) == 0 {
 				lines = append(lines, dim("  아직 보낸 적이 없습니다."))
 			}
@@ -650,7 +809,7 @@ func (t *Tower) detailBody(width, height int) string {
 					line += " · " + a.Receipt
 				}
 				if a.Reason != "" {
-					line += " · " + clip(a.Reason, 40)
+					line += " · " + clip(a.Reason, max(30, width-24))
 				}
 				lines = append(lines, ansi.Truncate(line, width, "…"))
 			}
@@ -676,27 +835,44 @@ func (t *Tower) detailBody(width, height int) string {
 		return dim("불러오는 중…")
 	}
 	if len(t.replies) == 0 {
-		return dim("저장된 답변이 없습니다.")
+		return dim("저장된 답변이 없습니다.\n\n") +
+			dim("세션이 응답을 마치면 답변이 여기에 표시됩니다.")
 	}
 	var lines []string
+	listCap := min(5, max(2, height/4))
 	for i, r := range t.replies {
-		marker := "  "
-		if i == t.replyCursor {
-			marker = "› "
-		}
-		lines = append(lines, ansi.Truncate(fmt.Sprintf("%s%s  %s  %s", marker, clock(r.CapturedAt), taskStateLabel(r.TaskState), clip(r.Content, 60)), width, "…"))
-		if len(lines) >= max(3, height/2) {
+		if i >= listCap {
 			break
 		}
+		selected := i == t.replyCursor
+		marker := "  "
+		if selected {
+			marker = "› "
+		}
+		summary := ansi.Truncate(fmt.Sprintf("%s%s  %s  %s", marker, clock(r.CapturedAt), taskStateLabel(r.TaskState), clip(r.Content, max(30, width-22))), width, "…")
+		st := lipgloss.NewStyle().Foreground(muted)
+		if selected {
+			st = lipgloss.NewStyle().Foreground(text).Background(surface).Bold(true).Width(width)
+		}
+		lines = append(lines, st.Render(summary))
 	}
 	if r, ok := t.currentReply(); ok {
-		lines = append(lines, "", dim("선택한 답변"))
+		stateColor := green
+		if r.TaskState == controller.TaskCompletionPending {
+			stateColor = cyan
+		}
+		metaHeader := lipgloss.NewStyle().Foreground(keyText).Bold(true).Render("선택한 답변") +
+			"  " + lipgloss.NewStyle().Foreground(stateColor).Render(taskStateLabel(r.TaskState)) +
+			"  " + dim(clock(r.CapturedAt))
+		lines = append(lines, hairline(width), metaHeader, "")
 		wrapped := strings.Split(ansi.Hardwrap(r.Content, width, true), "\n")
 		room := max(1, height-len(lines))
 		if len(wrapped) > room {
 			wrapped = append(wrapped[:room-1], dim("…"))
 		}
-		lines = append(lines, wrapped...)
+		for _, wl := range wrapped {
+			lines = append(lines, lipgloss.NewStyle().Foreground(text).Render(wl))
+		}
 	}
 	return strings.Join(lines, "\n")
 }
@@ -716,7 +892,7 @@ func (t *Tower) proposalText() string {
 				when = a.SourceAlias + "의 현재 작업 " + map[controller.ConditionKind]string{"after_response": "응답 후",
 					"after_task_completion": "완료 후(그 작업의 마지막 답변을 함께 보냄)"}[a.Condition]
 			}
-			lines = append(lines, fmt.Sprintf("%d. %s에 보내기 · %s", i+1, a.TargetAlias, when))
+			lines = append(lines, lipgloss.NewStyle().Foreground(accent).Bold(true).Render(fmt.Sprintf("%d. %s에 보내기", i+1, a.TargetAlias))+" "+dim("· "+when))
 			for _, l := range strings.Split(ansi.Hardwrap(a.Body, width, true), "\n") {
 				lines = append(lines, "     "+l)
 			}
@@ -757,7 +933,7 @@ func (t *Tower) diagnosticsText() string {
 	}
 	var b strings.Builder
 	for _, p := range t.diag {
-		fmt.Fprintf(&b, "%s  로그인 %s  %s\n", providerLabel(p.Provider), p.Login, dim(p.LoginDetail))
+		fmt.Fprintf(&b, "%s  로그인 %s  %s\n", lipgloss.NewStyle().Foreground(text).Bold(true).Render(providerLabel(p.Provider)), p.Login, dim(p.LoginDetail))
 		for _, c := range []string{"bind", "observe", "submit", "receiptLookup", "interrupt", "resume", "restart", "mainPlan"} {
 			s := p.Capabilities[c]
 			if s.Level == "" {
@@ -776,8 +952,8 @@ const helpText = `보내기       Enter (줄바꿈: Shift+Enter · Alt+Enter · 
 한 번에 실행 (입력창에서도 바로 동작 · 초안 유지)
   Ctrl+K     명령 팔레트 (모든 기능을 검색하고 Enter로 실행)
   Ctrl+O     선택한 세션의 원래 pane으로 바로 이동 (팝업 없이 1-step 이동)
-  Ctrl+N     세션 초대 (실행 중인 pane 선택 → 별칭 입력, Tab 추천 별칭 · Codex c 복사 / g 이동)
-  Ctrl+L     관제탑 · 실행 중인 에이전트 목록 (u 미참여 · g pane 이동)
+  Ctrl+N     세션 초대 (Space/a 다중 선택 일괄 초대 · Enter 개별 별칭 초대 · Codex c 복사 / g 이동)
+  Ctrl+L     관제탑 · 소속 세션 목록 (Enter 전환 · g pane 이동 · d 삭제)
   Esc        입력창 ↔ 세션 목록 전환 (세션 목록에서는 아래 한 글자 키를 바로 누름)
 슬래시 명령  입력창에 /명령 + Enter (세션에 /명령을 그대로 보내려면 !별칭 /명령)
   /go [별칭] 원래 pane 바로 이동 · /invite 초대 · /list 목록 · /exclude [별칭] 제외 · /remove 삭제
@@ -789,7 +965,7 @@ const helpText = `보내기       Enter (줄바꿈: Shift+Enter · Alt+Enter · 
   답변       ↑↓ 고르기, c 복사, m 중계, y 작업 완료 확인, r 새로 고침
   대기열     s 지금 보내기(확인 필요), e 고치기, x 취소, t 다시 보내기, a 받음 / n 안 받음, K/J 순서
   미리보기   r 새로 고침 (읽기 전용, 키를 보내지 않음)
-기록         PgUp / PgDn (끝에 닿으면 최신을 따라감)
+활동 로그    PgUp / PgDn (끝에 닿으면 최신을 따라감)
 tmux 팝업    어디서나 prefix+v (목록에서 t: 소속 관제탑으로 바로 이동, n: 새 관제탑)
 종료         Ctrl+C (초안은 저장되고 다음에 복원)
 이전 키 호환 Ctrl+G 뒤 g/i/x/w/d/t/m/p/a/v/?/k/j, F1–F9, Ctrl+S, Ctrl+Enter 도 계속 동작합니다.`

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -214,7 +215,7 @@ func (t *Tower) listRows() []pickerRow {
 				session: &s, label: "      " + s.Alias + "  " + providerLabel(s.Provider) + "  " + state})
 		}
 	}
-	return append(rows, t.listAgents.rows("")...)
+	return rows
 }
 
 // switchTower keeps the current draft under its own tower and opens the other tower's state (DESIGN 11.1).
@@ -243,7 +244,7 @@ func (t *Tower) switchTower(id, session string) tea.Cmd {
 	SaveLastTower(t.Home, id)
 	retag := func() tea.Msg {
 		if t.Home != "" {
-			tagCurrentPaneTower(id)
+			tagPaneTower(id)
 		}
 		return nil
 	}
@@ -543,13 +544,23 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		f := t.invite
 		f.loading, f.candidates, f.index = false, nil, 0
+		if f.selected == nil {
+			f.selected = map[string]bool{}
+		}
 		if msg.err != nil {
 			f.err = "초대 후보를 읽지 못했습니다. " + msg.err.Error()
 			return t, nil
 		}
+		valid := map[string]bool{}
 		for _, candidate := range msg.list {
 			if candidate.Provider != "" && candidate.JoinedSessionID == "" {
 				f.candidates = append(f.candidates, candidate)
+				valid[candidate.PaneID] = true
+			}
+		}
+		for paneID := range f.selected {
+			if !valid[paneID] {
+				delete(f.selected, paneID)
 			}
 		}
 		return t, nil
@@ -573,6 +584,53 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		f.invitedID, f.invitedAlias = msg.sessionID, msg.alias
 		if msg.code != "" && f.candidates[f.index].Provider == "codex" {
 			f.pairingCode = msg.code
+		} else {
+			t.invite = nil
+		}
+		return t, loadSnapshot(t.backend)
+	case batchInvitedMsg:
+		f := t.invite
+		if f == nil {
+			return t, loadSnapshot(t.backend)
+		}
+		f.submitting = false
+		var invitedAliases []string
+		var pairings []pairingItem
+		var failed []string
+		hasAgy := false
+		for _, r := range msg.results {
+			if r.err != nil {
+				failed = append(failed, r.paneID+": "+r.err.Error())
+				continue
+			}
+			invitedAliases = append(invitedAliases, r.alias)
+			if r.provider == "antigravity" {
+				hasAgy = true
+			}
+			if r.code != "" && r.provider == "codex" {
+				pairings = append(pairings, pairingItem{
+					paneID:    r.paneID,
+					alias:     r.alias,
+					sessionID: r.sessionID,
+					code:      r.code,
+				})
+			}
+		}
+		switch {
+		case len(invitedAliases) == 0 && len(failed) > 0:
+			f.err = "일괄 초대 실패: " + strings.Join(failed, "; ")
+			return t, nil
+		case len(failed) > 0:
+			t.setNotice(fmt.Sprintf("%d개 초대(%s), %d개 실패: %s", len(invitedAliases), strings.Join(invitedAliases, ", "), len(failed), failed[0]), true)
+		default:
+			notice := fmt.Sprintf("%d개 세션을 초대했습니다 (%s).", len(invitedAliases), strings.Join(invitedAliases, ", "))
+			if hasAgy {
+				notice += " Antigravity 대화에서는 wmux receive를 실행해 달라고 해 주세요."
+			}
+			t.setNotice(notice, false)
+		}
+		if len(pairings) > 0 {
+			f.pairings, f.pairingIdx = pairings, 0
 		} else {
 			t.invite = nil
 		}
@@ -722,7 +780,7 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	case overlayExclude:
 		sess, ok := t.session(t.selected)
 		switch s {
-		case "enter", "y":
+		case "enter", "y", "d":
 			t.overlay = overlayNone
 			if !ok {
 				t.setNotice("대상 세션이 없습니다.", true)
@@ -738,19 +796,19 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 			}
 			ref := controller.SessionRef{SessionID: sess.SessionID, Epoch: sess.Epoch}
 			return func() tea.Msg {
-				var out map[string]int
-				err := call(t.backend, 10*time.Second, "session.exclude", map[string]any{"controller_id": t.towerID, "session": ref, "reason": "user"}, &out)
-				return doneMsg{notice: sess.Alias + " 세션을 관제에서 제외했습니다(보류 지시 " + itoa(out["held_instructions"]) + "개)", err: err}
+				err := call(t.backend, 10*time.Second, "session.remove", map[string]any{
+					"controller_id": t.towerID, "session_id": sess.SessionID, "session": ref, "exclude_first": true,
+				}, nil)
+				return doneMsg{notice: sess.Alias + " 세션을 제외하고 목록에서 삭제했습니다", err: err}
 			}, true
-		case "d":
+		case "e":
 			if ok && sess.Epoch > 0 {
 				t.overlay = overlayNone
 				ref := controller.SessionRef{SessionID: sess.SessionID, Epoch: sess.Epoch}
 				return func() tea.Msg {
-					err := call(t.backend, 10*time.Second, "session.remove", map[string]any{
-						"controller_id": t.towerID, "session_id": sess.SessionID, "session": ref, "exclude_first": true,
-					}, nil)
-					return doneMsg{notice: sess.Alias + " 세션을 제외하고 목록에서 삭제했습니다", err: err}
+					var out map[string]int
+					err := call(t.backend, 10*time.Second, "session.exclude", map[string]any{"controller_id": t.towerID, "session": ref, "reason": "user"}, &out)
+					return doneMsg{notice: sess.Alias + " 세션을 관제에서 제외했습니다(보류 지시 " + itoa(out["held_instructions"]) + "개)", err: err}
 				}, true
 			}
 		case "esc", "q", "n":
@@ -1045,7 +1103,7 @@ func (t *Tower) openList() tea.Cmd {
 	if t.selected != "" {
 		t.listCursor = "session:" + t.selected
 	}
-	return t.refreshListAgents()
+	return nil
 }
 
 func (t *Tower) refreshListAgents() tea.Cmd {

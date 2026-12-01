@@ -2,6 +2,8 @@ package daemon
 
 import (
 	"context"
+	"crypto/sha1"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -9,6 +11,7 @@ import (
 
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/proc"
+	"github.com/superlucky84/wmux/internal/providers/antigravity"
 	"github.com/superlucky84/wmux/internal/providers/claude"
 	"github.com/superlucky84/wmux/internal/providers/codex"
 	"github.com/superlucky84/wmux/internal/providers/lines"
@@ -62,6 +65,10 @@ func (d *Daemon) observeMember(ctx context.Context, m controller.Member) (bool, 
 	case "codex":
 		if adapter, ok := d.Adapters["codex"].(*codex.Adapter); ok {
 			return d.observeCodex(ctx, adapter, m)
+		}
+	case "antigravity":
+		if adapter, ok := d.Adapters["antigravity"].(*antigravity.Adapter); ok {
+			return d.observeAntigravity(ctx, adapter, m)
 		}
 	}
 	return false, nil
@@ -395,6 +402,250 @@ func (d *Daemon) observeClaude(ctx context.Context, a *claude.Adapter, m control
 	if next := codex.Cursor(path, end); next != m.Cursor {
 		if err := svc.SetObserveCursor(ctx, cid, ref, next); err != nil {
 			return changed, err
+		}
+	}
+	return changed, nil
+}
+
+// observeAntigravity applies new transcript.jsonl records (and optional in-memory ConversationService
+// runState checks) once `wmux receive` or join has bound the conversation ID.
+func (d *Daemon) observeAntigravity(ctx context.Context, a *antigravity.Adapter, m controller.Member) (bool, error) {
+	svc, cid, ref := d.svc, m.ControllerID, m.Ref
+	changed := false
+	record := func(source string, activity controller.Activity, task string, newInput bool) error {
+		applied, err := svc.RecordObservation(ctx, cid, controller.Observation{
+			Ref: ref, SourceEventID: source, Activity: activity,
+			TaskRunID: task, Body: []byte(source + "|" + string(activity)), NewInput: newInput,
+		})
+		changed = changed || applied
+		return err
+	}
+	convID := m.ReceiveConversationID
+	if convID == "" {
+		convID = m.Binding.NativeConversationID
+	}
+	if convID == "" {
+		// Before `wmux receive` binds the conversation ID, inspect the verified Antigravity pane's visible screen:
+		// if a single local transcript uniquely matches the screen, bind it automatically so full reply capture
+		// and task-completion tracking work immediately; otherwise report coarse screen activity.
+		if m.Binding.PaneID == "" || m.Binding.TmuxServer == "" {
+			return false, nil
+		}
+		socket, bound, _, err := d.verifyAntigravityPane(ctx, ref)
+		if err != nil {
+			return false, nil
+		}
+		screen, err := tmux.Client{Socket: socket}.Run(ctx, "capture-pane", "-p", "-J", "-t", bound.pane.ID)
+		if err != nil {
+			return false, nil
+		}
+		if matched, ok := a.MatchScreen(screen, d.boundAntigravityConversations(ctx, ref)); ok {
+			if err := svc.BindNativeConversation(ctx, cid, ref, matched); err == nil {
+				convID = matched
+				changed = true
+			}
+		}
+		if convID == "" {
+			sum := sha1.Sum([]byte(strings.TrimSpace(screen)))
+			tag := hex.EncodeToString(sum[:6])
+			reason := antigravity.ScreenBusyReason(screen)
+			activity := controller.ActivityIdle
+			switch {
+			case strings.Contains(reason, "권한"):
+				activity = controller.ActivityWaitingPermission
+			case reason != "":
+				activity = controller.ActivityWorking
+			}
+			// Always record transitions (and fresh idle screens so targetReady advances),
+			// but avoid spamming a new working row on every 500ms spinner tick.
+			if activity == controller.ActivityIdle || d.agyScreenChanged(ref, activity) {
+				if activity == controller.ActivityIdle {
+					d.agyScreenChanged(ref, activity)
+				}
+				if err := record(fmt.Sprintf("antigravity-screen:%s:%s", activity, tag), activity, "", false); err != nil {
+					return changed, err
+				}
+			}
+			return changed, nil
+		}
+	}
+	path, err := a.TranscriptPath(convID)
+	if err != nil {
+		did, err := d.noRecordYet(ctx, m)
+		return changed || did, err
+	}
+	offset := int64(-1)
+	if stored, at, ok := codex.ParseCursor(m.Cursor); ok && stored == path {
+		offset = at
+	}
+	if m.Cursor == noRecordCursor {
+		offset = 0
+	}
+	if offset < 0 {
+		st, end, err := a.CurrentState(convID)
+		if err != nil {
+			return changed, nil
+		}
+		activity := controller.ActivityUnknown
+		switch {
+		case d.isAgyReceiveWaiting(ref) || st.ReceiveWait:
+			activity = controller.ActivityIdle
+		case st.WaitingInput:
+			activity = controller.ActivityWaitingInput
+		case st.Working:
+			activity = controller.ActivityWorking
+		case st.Seen:
+			activity = controller.ActivityIdle
+		}
+		if !d.isAgyReceiveWaiting(ref) && !st.WaitingInput {
+			if ep, ok := d.agyEndpoint(ref); ok {
+				if runState, err := antigravity.QueryRunState(ctx, ep, convID); err == nil {
+					switch runState {
+					case "RUN_STATE_IDLE":
+						activity = controller.ActivityIdle
+					case "RUN_STATE_RUNNING":
+						activity = controller.ActivityWorking
+					}
+				}
+			}
+		}
+		next := codex.Cursor(path, end)
+		// If a tmux-delivered instruction was already accepted while convID was unknown, link it to a task now
+		// (and capture its reply if it already finished before this pass).
+		if attempts, err := svc.AcceptedAttempts(ctx, ref); err == nil && len(attempts) > 0 {
+			stepTurn := fmt.Sprintf("step:%d", st.LastStep)
+			task, found, err := svc.TaskByNativeTurn(ctx, ref, stepTurn)
+			if err == nil && !found {
+				task, err = svc.StartTask(ctx, cid, ref, stepTurn)
+			}
+			if err == nil && task != "" {
+				for _, at := range attempts {
+					_ = svc.MarkStarted(ctx, cid, at.InstructionID, task)
+				}
+				if !st.Working && strings.TrimSpace(st.LastReply) != "" {
+					replyText := st.LastReply
+					if st.LastReplyTrun {
+						replyText = antigravity.FullContent(path, st.LastReplyStep, replyText)
+					}
+					_, _ = svc.CaptureReply(ctx, cid, task, controller.Reply{
+						ID:           fmt.Sprintf("antigravity:%s:%d", convID, st.LastReplyStep),
+						NativeTurnID: fmt.Sprintf("step:%d", st.LastReplyStep),
+						Content:      replyText,
+					})
+				}
+			}
+		}
+		if err := record("antigravity:join:"+next, activity, "", false); err != nil {
+			return changed, err
+		}
+		return true, svc.SetObserveCursor(ctx, cid, ref, next)
+	}
+	recs, end, err := a.Records(convID, offset)
+	if errors.Is(err, lines.ErrRewound) {
+		at, endErr := a.End(convID)
+		if endErr != nil {
+			return changed, nil
+		}
+		did, err := d.rewound(ctx, m, "antigravity", codex.Cursor(path, at), record)
+		return changed || did, err
+	}
+	if err != nil {
+		return changed, nil
+	}
+	ensureTask := func(turn string) (string, error) {
+		id, found, err := svc.TaskByNativeTurn(ctx, ref, turn)
+		if err != nil || found {
+			return id, err
+		}
+		return svc.StartTask(ctx, cid, ref, turn)
+	}
+	sawWaitingInput := false
+	for _, rec := range recs {
+		source := fmt.Sprintf("antigravity:%d", rec.Offset)
+		stepTurn := fmt.Sprintf("step:%d", rec.StepIndex)
+		switch {
+		case rec.Type == "USER_INPUT":
+			d.markAgyReceiveWaiting(ref, false)
+			task, err := ensureTask(stepTurn)
+			if err != nil {
+				return changed, err
+			}
+			ours := false
+			if attempts, err := svc.AcceptedAttempts(ctx, ref); err == nil && len(attempts) > 0 {
+				ours = true
+				for _, at := range attempts {
+					_ = svc.MarkStarted(ctx, cid, at.InstructionID, task)
+				}
+			}
+			if err := record(source, controller.ActivityWorking, task, !ours); err != nil {
+				return changed, err
+			}
+		case rec.Type == "PLANNER_RESPONSE" && rec.HasToolCalls:
+			switch {
+			case rec.AskQuestion:
+				sawWaitingInput = true
+				if err := record(source, controller.ActivityWaitingInput, "", false); err != nil {
+					return changed, err
+				}
+			case rec.ReceiveTool && d.isAgyReceiveWaiting(ref):
+				if err := record(source, controller.ActivityIdle, "", false); err != nil {
+					return changed, err
+				}
+			case !rec.ReceiveTool:
+				task, err := svc.LatestTask(ctx, ref)
+				if err != nil {
+					return changed, err
+				}
+				if task == "" {
+					if task, err = ensureTask(stepTurn); err != nil {
+						return changed, err
+					}
+				}
+				if err := record(source, controller.ActivityWorking, task, false); err != nil {
+					return changed, err
+				}
+			}
+		case rec.IsFinalReply():
+			d.markAgyReceiveWaiting(ref, false)
+			replyText := rec.Content
+			if rec.TruncatedContent {
+				replyText = antigravity.FullContent(path, rec.StepIndex, replyText)
+			}
+			task, err := svc.LatestTask(ctx, ref)
+			if err != nil {
+				return changed, err
+			}
+			if task != "" && strings.TrimSpace(replyText) != "" {
+				_, err := svc.CaptureReply(ctx, cid, task, controller.Reply{
+					ID:           fmt.Sprintf("antigravity:%s:%d", convID, rec.StepIndex),
+					NativeTurnID: stepTurn,
+					Content:      replyText,
+				})
+				if err != nil && !errors.Is(err, controller.ErrTransition) {
+					return changed, err
+				}
+			}
+			if err := record(source, controller.ActivityIdle, "", false); err != nil {
+				return changed, err
+			}
+		}
+	}
+	if next := codex.Cursor(path, end); next != m.Cursor {
+		if err := svc.SetObserveCursor(ctx, cid, ref, next); err != nil {
+			return changed, err
+		}
+	}
+	if d.isAgyReceiveWaiting(ref) {
+		if err := record(fmt.Sprintf("antigravity:receive-wait:%d", end), controller.ActivityIdle, "", false); err != nil {
+			return changed, err
+		}
+	} else if !sawWaitingInput {
+		if ep, ok := d.agyEndpoint(ref); ok {
+			if runState, err := antigravity.QueryRunState(ctx, ep, convID); err == nil && runState == "RUN_STATE_IDLE" {
+				if err := record(fmt.Sprintf("antigravity-ls:idle:%d", end), controller.ActivityIdle, "", false); err != nil {
+					return changed, err
+				}
+			}
 		}
 	}
 	return changed, nil

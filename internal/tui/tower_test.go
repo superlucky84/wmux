@@ -18,6 +18,11 @@ import (
 	"github.com/superlucky84/wmux/internal/transport"
 )
 
+func init() {
+	// Never mutate @wmux_tower on the developer's live tmux pane during unit tests.
+	tagPaneTower = func(string) {}
+}
+
 type fakeCall struct {
 	method string
 	params map[string]any
@@ -787,19 +792,24 @@ func TestDirectJumpExcludeInvitePolishAndTimelineResolution(t *testing.T) {
 		t.Fatalf("session Enter jump: jumped=%v directs=%d draft=%q", jumped, len(f.called("instruction.direct")), m.input.Value())
 	}
 
-	// 3) Exclude confirmation in sessions focus: Esc cancels, Enter calls session.exclude.
+	// 3) Exclude confirmation in sessions focus: Esc cancels, Enter removes immediately (exclude_first), e excludes only.
 	letter(m, 'x')
-	if m.overlay != overlayExclude || !strings.Contains(ansi.Strip(m.Render()), "제외할까요") {
+	if m.overlay != overlayExclude || !strings.Contains(ansi.Strip(m.Render()), "삭제할까요") {
 		t.Fatalf("exclude confirmation not shown: %v", m.overlay)
 	}
 	key(m, tea.KeyEscape)
-	if m.overlay != overlayNone || len(f.called("session.exclude")) != 0 {
-		t.Fatal("cancelled exclude called session.exclude")
+	if m.overlay != overlayNone || len(f.called("session.remove")) != 0 || len(f.called("session.exclude")) != 0 {
+		t.Fatal("cancelled exclude called session.remove or session.exclude")
 	}
 	letter(m, 'x')
 	key(m, tea.KeyEnter)
+	if calls := f.called("session.remove"); len(calls) != 1 || calls[0].params["exclude_first"] != true {
+		t.Fatalf("exclude Enter should remove immediately: %+v", calls)
+	}
+	letter(m, 'x')
+	letter(m, 'e')
 	if calls := f.called("session.exclude"); len(calls) != 1 {
-		t.Fatalf("exclude calls: %+v", calls)
+		t.Fatalf("exclude 'e' should keep excluded in list: %+v", calls)
 	}
 
 	// 4) Detail focus direct tab keys (1/2/3) and g jump, Esc back to input.
@@ -1073,10 +1083,10 @@ func TestTowerRemovesExcludedSessionAndDeletesTower(t *testing.T) {
 	run(m, loadSnapshot(f)())
 	SaveLastTower(m.Home, "c1")
 
-	// 1) Active session A: Esc -> x opens exclude confirm; pressing 'd' excludes & removes in 1 step.
+	// 1) Active session A: Esc -> x opens exclude confirm; Enter (or d) excludes & removes in 1 step.
 	key(m, tea.KeyEscape) // focusSessions
 	letter(m, 'x')
-	if m.overlay != overlayExclude || !strings.Contains(ansi.Strip(m.Render()), "d 제외 후 삭제") {
+	if m.overlay != overlayExclude || !strings.Contains(ansi.Strip(m.Render()), "Enter/y 제외 후 삭제") {
 		t.Fatalf("exclude overlay missing 1-step delete hint:\n%s", ansi.Strip(m.Render()))
 	}
 	letter(m, 'd')
@@ -1112,5 +1122,82 @@ func TestTowerRemovesExcludedSessionAndDeletesTower(t *testing.T) {
 	}
 	if m.towerID != "c2" || LoadLastTower(m.Home) != "c2" {
 		t.Fatalf("did not switch to remaining tower c2: tower=%q last=%q", m.towerID, LoadLastTower(m.Home))
+	}
+}
+
+func TestWorkspaceFirstLayoutGivesDetailCenterStageAndCapsLogWidth(t *testing.T) {
+	m, f := newTestTower(t, 160, 34)
+	f.replies["sa"] = []controller.ReplyRecord{{
+		ReplyID:    "r1",
+		TaskRunID:  "task-1",
+		Epoch:      1,
+		TaskState:  controller.TaskCompletionPending,
+		Content:    "Antigravity 상태 추적과 Codex 자동 매칭 구현을 완료했습니다.\n모든 단위 테스트가 통과했습니다.",
+		CapturedAt: time.Now().Format(time.RFC3339Nano),
+	}}
+	run(m, loadReplies(f, "c1", "sa")())
+
+	sessW, detailW, histW := m.columnWidths()
+	if detailW <= histW {
+		t.Fatalf("expected detail center stage (%d) wider than log rail (%d) at 160 cols (sess=%d)", detailW, histW, sessW)
+	}
+	if histW > 48 {
+		t.Fatalf("expected log rail width to stay compact (<=48), got %d", histW)
+	}
+
+	// Verify Detail appears to the LEFT of Activity Log in the rendered frame.
+	screen := ansi.Strip(m.Render())
+	for _, line := range strings.Split(screen, "\n") {
+		if strings.Contains(line, "활동 로그") && strings.Contains(line, "[답변]") {
+			if strings.Index(line, "[답변]") > strings.Index(line, "활동 로그") {
+				t.Fatalf("expected detail tab before activity log in header row:\n%s", line)
+			}
+			return
+		}
+	}
+	t.Fatalf("did not find column header row with both detail and activity log:\n%s", screen)
+}
+
+func TestBatchInviteSelectsMultipleAndHandlesFallbackPairing(t *testing.T) {
+	m, f := newTestTower(t, 130, 34)
+	ctrl(m, 'n')
+	if m.invite == nil || len(m.invite.candidates) != 2 {
+		t.Fatalf("expected 2 invite candidates, got %+v", m.invite)
+	}
+	// Press 'a' to select all candidates (%8 Antigravity and %9 Codex).
+	letter(m, 'a')
+	if m.invite.selectedCount() != 2 {
+		t.Fatalf("expected 2 selected after 'a', got %d", m.invite.selectedCount())
+	}
+	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "2개 선택됨") || !strings.Contains(screen, "[x] %8") || !strings.Contains(screen, "[x] %9") {
+		t.Fatalf("batch invite UI missing checkboxes:\n%s", screen)
+	}
+	// Press Enter to batch-invite both with auto-generated unique aliases.
+	key(m, tea.KeyEnter)
+	calls := f.called("session.invite")
+	if len(calls) != 2 {
+		t.Fatalf("expected 2 session.invite calls, got %d: %+v", len(calls), calls)
+	}
+	if calls[0].params["pane_id"] != "%8" || calls[0].params["alias"] != "agy" ||
+		calls[1].params["pane_id"] != "%9" || calls[1].params["alias"] != "codex" {
+		t.Fatalf("unexpected batch invite params: %+v", calls)
+	}
+	// fakeBackend returns pairing_code "ABCD-EFGH", so Codex shows in pairings summary while Antigravity succeeded directly.
+	if m.invite == nil || len(m.invite.pairings) != 1 || m.invite.pairings[0].paneID != "%9" {
+		t.Fatalf("expected 1 codex fallback pairing, got %+v", m.invite)
+	}
+	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "!wmux join --code ABCD-EFGH") {
+		t.Fatalf("batch pairing fallback screen:\n%s", screen)
+	}
+	key(m, tea.KeyEscape)
+	if m.invite != nil {
+		t.Fatal("Esc did not close batch pairing summary")
+	}
+
+	// Also verify Space toggles a single item and advances cursor.
+	ctrl(m, 'n')
+	run(m, tea.KeyPressMsg{Code: tea.KeySpace})
+	if m.invite.selectedCount() != 1 || !m.invite.selected["%8"] || m.invite.index != 1 {
+		t.Fatalf("Space toggle failed: count=%d selected=%v index=%d", m.invite.selectedCount(), m.invite.selected, m.invite.index)
 	}
 }

@@ -58,6 +58,8 @@ func (h *handler) receive(ctx context.Context, params json.RawMessage) (controll
 		NativeEnv map[string]string     `json:"native_env"`
 		Target    controller.SessionRef `json:"target"`
 		Ack       string                `json:"ack"`
+		LSAddress string                `json:"ls_address"`
+		CSRFToken string                `json:"csrf_token"`
 	}
 	var empty controller.Received
 	if err := decode(params, &p); err != nil {
@@ -77,5 +79,50 @@ func (h *handler) receive(ctx context.Context, params json.RawMessage) (controll
 	if _, err := h.locate(ctx, tower, ref); err != nil {
 		return empty, err
 	}
-	return h.d.svc.Receive(ctx, tower, ref, cid, p.Ack)
+	res, err := h.d.svc.Receive(ctx, tower, ref, cid, p.Ack)
+	if err != nil {
+		return empty, err
+	}
+	if p.LSAddress != "" && p.CSRFToken != "" {
+		h.d.setAgyEndpoint(ref, antigravity.LiveEndpoint{Address: p.LSAddress, CSRFToken: p.CSRFToken})
+	}
+	switch {
+	case p.Ack != "":
+		h.d.markAgyReceiveWaiting(ref, false)
+		h.d.startReceivedAntigravityTask(ctx, tower, ref, p.Ack)
+	case res.AttemptID == "":
+		h.d.markAgyReceiveWaiting(ref, true)
+	default:
+		h.d.markAgyReceiveWaiting(ref, false)
+	}
+	return res, nil
+}
+
+// startReceivedAntigravityTask marks the session working as soon as `wmux receive` acknowledges delivery
+// and links the accepted instruction to a task run so the reply captured from transcript.jsonl attaches to it.
+func (d *Daemon) startReceivedAntigravityTask(ctx context.Context, tower string, ref controller.SessionRef, attemptID string) {
+	turn := "receive:" + attemptID
+	task, found, err := d.svc.TaskByNativeTurn(ctx, ref, turn)
+	if err != nil {
+		return
+	}
+	if !found {
+		if task, err = d.svc.StartTask(ctx, tower, ref, turn); err != nil {
+			return
+		}
+	}
+	if attempts, err := d.svc.AcceptedAttempts(ctx, ref); err == nil {
+		for _, a := range attempts {
+			if a.AttemptID == attemptID {
+				_ = d.svc.MarkStarted(ctx, tower, a.InstructionID, task)
+			}
+		}
+	}
+	_, _ = d.svc.RecordObservation(ctx, tower, controller.Observation{
+		Ref:           ref,
+		SourceEventID: "antigravity:receive:" + attemptID,
+		Activity:      controller.ActivityWorking,
+		TaskRunID:     task,
+		Body:          []byte("antigravity receive acked " + attemptID),
+	})
 }

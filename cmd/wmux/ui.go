@@ -177,9 +177,18 @@ func runPopup(args []string, out io.Writer) error {
 		if hasSelectHint != nil {
 			if last := tui.LoadLastTower(home); last != "" {
 				cctx, ccancel := context.WithTimeout(context.Background(), 3*time.Second)
-				out, _ := (tmux.Client{Socket: *a.socket}).Run(cctx, "display-message", "-p", "-t", *a.pane, "#{@wmux_tower}")
+				client := tmux.Client{Socket: *a.socket}
+				out, _ := client.Run(cctx, "display-message", "-p", "-t", *a.pane, "#{@wmux_tower}\t#{pane_current_command}")
+				towerTag, cmd, _ := strings.Cut(strings.TrimSpace(out), "\t")
+				towerTag = strings.TrimSpace(towerTag)
+				cmd = strings.TrimSpace(cmd)
+				// Clear stale @wmux_tower left on a non-wmux pane (e.g. crashed UI or tmux-resurrect).
+				if towerTag != "" && !strings.HasPrefix(cmd, "wmux") {
+					client.Run(cctx, "set-option", "-p", "-u", "-t", *a.pane, "@wmux_tower")
+					towerTag = ""
+				}
 				ccancel()
-				if strings.TrimSpace(out) == "" {
+				if towerTag == "" {
 					jump = "tower:" + last
 					autoLastTower = true
 				}
@@ -212,7 +221,8 @@ func runPopup(args []string, out io.Writer) error {
 		pickCmd = append(pickCmd, "--jump", jump)
 	}
 	command := shellJoin(pickCmd...)
-	popup := []string{"-S", *a.socket, "display-popup", "-E", "-c", *a.client, "-w", "90%", "-h", "85%"}
+	popup := []string{"-S", *a.socket, "display-popup", "-E", "-c", *a.client, "-w", "90%", "-h", "85%",
+		"-s", "default", "-S", "fg=#2D3548,bg=default"}
 	if env := os.Getenv(store.HomeEnv); env != "" {
 		popup = append(popup, "-e", store.HomeEnv+"="+env)
 	}

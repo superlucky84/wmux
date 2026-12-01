@@ -214,13 +214,15 @@ type AgentProcess struct {
 }
 
 // Detect finds the agent CLI in a pane: the pane process itself or the shallowest descendant whose executable is
-// a known CLI. Two different CLIs in one pane are reported as ambiguous, never guessed.
+// a known CLI. Helper processes spawned beneath wmux (such as `codex app-server` under `wmux daemon run`) are
+// ignored so wmux's own panes are never misidentified as agent sessions. Two different CLIs in one pane are
+// reported as ambiguous, never guessed.
 func Detect(table proc.Table, pane Pane) (AgentProcess, bool, error) {
 	root, ok := table[pane.PID]
 	if pane.PID <= 1 || !ok {
 		return AgentProcess{}, false, fmt.Errorf("%w: pane %s process %d", ErrPaneGone, pane.ID, pane.PID)
 	}
-	candidates := append([]proc.Process{root}, table.Descendants(pane.PID)...)
+	candidates := nonWmuxSubtree(table, root)
 	var found []AgentProcess
 	for _, p := range candidates {
 		if provider, ok := executables[p.Name()]; ok {
@@ -237,6 +239,39 @@ func Detect(table proc.Table, pane Pane) (AgentProcess, bool, error) {
 		}
 	}
 	return found[0], true, nil
+}
+
+// nonWmuxSubtree walks root and its descendants breadth-first without descending into wmux processes.
+func nonWmuxSubtree(table proc.Table, root proc.Process) []proc.Process {
+	children := map[int][]proc.Process{}
+	for _, p := range table {
+		children[p.PPID] = append(children[p.PPID], p)
+	}
+	isWmux := func(name string) bool {
+		return name == "wmux" || name == "wmux-tui"
+	}
+	if isWmux(root.Name()) {
+		return nil
+	}
+	out := []proc.Process{root}
+	queue := []int{root.PID}
+	seen := map[int]bool{root.PID: true}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		for _, ch := range children[cur] {
+			if seen[ch.PID] {
+				continue
+			}
+			seen[ch.PID] = true
+			if isWmux(ch.Name()) {
+				continue
+			}
+			out = append(out, ch)
+			queue = append(queue, ch.PID)
+		}
+	}
+	return out
 }
 
 // Run runs a tmux command on this server (for creating panes wmux owns and setting their options).

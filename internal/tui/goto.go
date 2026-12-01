@@ -163,6 +163,9 @@ func ClearLastTower(home, towerID string) {
 	}
 }
 
+// tagPaneTower updates @wmux_tower on the current tmux pane; tests replace it so unit tests never mutate a user's tmux pane.
+var tagPaneTower = tagCurrentPaneTower
+
 // tagCurrentPaneTower updates @wmux_tower on the current tmux pane when switching towers inside wmux ui
 // so prefix+v and 1-step jump always know which tower this pane is currently showing.
 func tagCurrentPaneTower(towerID string) {

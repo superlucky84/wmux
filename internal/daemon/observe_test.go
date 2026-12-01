@@ -14,6 +14,7 @@ import (
 
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/proc"
+	"github.com/superlucky84/wmux/internal/providers/antigravity"
 	"github.com/superlucky84/wmux/internal/providers/claude"
 	"github.com/superlucky84/wmux/internal/providers/codex"
 	"github.com/superlucky84/wmux/internal/providers/fake"
@@ -343,4 +344,125 @@ func TestClaudeWaitingStatusAndSplitAssistantReplyAreObserved(t *testing.T) {
 	if _, found, err := svc.TaskByNativeTurn(ctx, ref, "cancel"); err != nil || found {
 		t.Fatalf("dismissal created a task: found=%v error=%v", found, err)
 	}
+}
+
+func TestAntigravityObservationTracksWorkingRepliesAndReceiveWait(t *testing.T) {
+	home := shortHome(t)
+	appDir := t.TempDir()
+	convID := "680be2c9-2311-4ea8-a3cc-f75d605540a7"
+	logDir := filepath.Join(appDir, "brain", convID, ".system_generated", "logs")
+	if err := os.MkdirAll(logDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	transcript := filepath.Join(logDir, "transcript.jsonl")
+	initial := strings.Join([]string{
+		`{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"wait for instructions"}`,
+		`{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"run_command","args":{"CommandLine":"\"wmux receive --wait 5m\""}}]}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(transcript, []byte(initial), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	r := start(t, home, fake.New(), func(d *Daemon) {
+		d.Adapters["antigravity"] = &antigravity.Adapter{AppDataDir: appDir}
+	})
+	c, _ := dial(t, home)
+	var tower controller.Controller
+	if err := call(t, c, "tower.create", map[string]string{"name": "agy-obs", "main_provider": "fake"}, &tower); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	svc := r.d.Service()
+	ref, err := svc.Invite(ctx, tower.ID, "G", "antigravity", controller.Binding{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate wmux receive opting in with an empty queue (receive waiting).
+	if _, err := svc.Receive(ctx, tower.ID, ref, convID, ""); err != nil {
+		t.Fatal(err)
+	}
+	r.d.markAgyReceiveWaiting(ref, true)
+	r.d.Notify()
+
+	summary := func() controller.SessionSummary {
+		towers, _ := svc.Towers(ctx)
+		for _, tw := range towers {
+			for _, s := range tw.Sessions {
+				if s.SessionID == ref.SessionID {
+					return s
+				}
+			}
+		}
+		return controller.SessionSummary{}
+	}
+
+	eventually(t, "receive-waiting antigravity appears idle", func() bool {
+		return summary().Activity == controller.ActivityIdle
+	})
+
+	// Register a direct instruction and claim/ack it via Receive, then start the received task.
+	insID, err := svc.Register(ctx, tower.ID, controller.InstructionRequest{
+		Origin:    controller.OriginUserDirect,
+		Target:    ref,
+		Condition: controller.Immediate,
+		Body:      "안티그라비티 테스트",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := svc.Receive(ctx, tower.ID, ref, convID, "")
+	if err != nil || rec.AttemptID == "" {
+		t.Fatalf("receive claim: rec=%+v err=%v", rec, err)
+	}
+	if _, err := svc.Receive(ctx, tower.ID, ref, convID, rec.AttemptID); err != nil {
+		t.Fatal(err)
+	}
+	r.d.markAgyReceiveWaiting(ref, false)
+	r.d.startReceivedAntigravityTask(ctx, tower.ID, ref, rec.AttemptID)
+	r.d.Notify()
+
+	eventually(t, "acked receive marks session working", func() bool {
+		return summary().Activity == controller.ActivityWorking
+	})
+	if snap, err := svc.Snapshot(ctx); err == nil {
+		foundStarted := false
+		for _, in := range snap.Instructions {
+			if in.ID == insID && in.State == "started" {
+				foundStarted = true
+			}
+		}
+		if !foundStarted {
+			t.Fatalf("expected instruction %s to be marked started", insID)
+		}
+	}
+
+	appendLine := func(line string) {
+		f, _ := os.OpenFile(transcript, os.O_APPEND|os.O_WRONLY, 0)
+		f.WriteString(line + "\n")
+		f.Close()
+		r.d.Notify()
+	}
+
+	// Final reply in transcript.jsonl -> captures reply, completion_pending, and idle.
+	appendLine(`{"step_index":2,"source":"MODEL","type":"GENERIC","status":"DONE","content":"안티그라비티 테스트"}`)
+	appendLine(`{"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"완료했습니다!"}`)
+
+	eventually(t, "final reply captured and completion_pending shown", func() bool {
+		s := summary()
+		replies, _ := svc.RecentReplies(ctx, tower.ID, ref.SessionID, 5)
+		return s.Activity == controller.ActivityIdle && s.TaskState == controller.TaskCompletionPending &&
+			len(replies) == 1 && replies[0].Content == "완료했습니다!"
+	})
+
+	// Direct user input + ask_question -> working then waiting_input.
+	appendLine(`{"step_index":4,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"다음 작업"}`)
+	eventually(t, "direct user input marks working", func() bool {
+		return summary().Activity == controller.ActivityWorking
+	})
+	appendLine(`{"step_index":5,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"ask_question","args":{}}]}`)
+	eventually(t, "ask_question marks waiting_input", func() bool {
+		s := summary()
+		return s.Activity == controller.ActivityWaitingInput && s.Attention == 1
+	})
 }
