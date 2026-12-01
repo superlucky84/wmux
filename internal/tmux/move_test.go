@@ -339,8 +339,21 @@ func TestRoutesCheckTheCallerAndThePaneNatively(t *testing.T) {
 			t.Errorf("route lacks %q: %s", want, route)
 		}
 	}
-	if _, err := directRoute(ClientInfo{PID: 4242, Created: "1", SessionName: "bad name;"}, "$1", target, "same_window", "client"); err == nil {
-		t.Error("session name that cannot be checked was accepted")
+	for _, okName := range []string{"joongangscript-2-분야별홈", "feat/login+v2"} {
+		c := caller
+		c.SessionName = okName
+		got, err := directRoute(c, "$1", target, "same_window", "client")
+		if err != nil {
+			t.Errorf("valid session name %q rejected: %v", okName, err)
+		}
+		if !strings.Contains(got, "#{client_session},"+okName+"}") {
+			t.Errorf("route lacks session check for %q: %s", okName, got)
+		}
+	}
+	for _, bad := range []string{"bad name;", "a,b", "#{foo}", "a}b", "a'b"} {
+		if _, err := directRoute(ClientInfo{PID: 4242, Created: "1", SessionName: bad}, "$1", target, "same_window", "client"); err == nil {
+			t.Errorf("unsafe session name %q was accepted", bad)
+		}
 	}
 	shared, _ := directRoute(caller, "$1", target, "single_window", "shared")
 	if !strings.Contains(shared, "#{pane_active},1") || !strings.Contains(shared, "#{session_attached},1") {
@@ -414,4 +427,36 @@ func TestWithoutActivePaneTheCallerMovesWhereNobodyElseLooks(t *testing.T) {
 	}
 	plain.at(t, split, split.SessionID)
 	watcher.at(t, first, first.SessionID)
+}
+
+func TestMoveWorksFromUnicodeSessionName(t *testing.T) {
+	w := newMoveWorld(t)
+	name := "joongangscript-2-분야별홈"
+	w.run("new-session", "-d", "-s", name, "-x", "120", "-y", "40", "/bin/sleep", "600")
+	w.run("new-window", "-d", "-t", name, "/bin/sleep", "600")
+	first, second, other := w.pane(name+":0.0"), w.pane(name+":1.0"), w.pane("A:0.0")
+
+	caller := w.attach(name)
+	// Same-session window move from a Korean-named session.
+	plan, err := caller.move(MoveRequest{Target: second})
+	if err != nil || plan.Kind != "single_window" {
+		t.Fatalf("unicode single_window: %+v %v", plan, err)
+	}
+	caller.at(t, second, second.SessionID)
+
+	// Grouped view creation when another client is attached to the Korean-named session.
+	watcher := w.attach(name)
+	plan, err = caller.move(MoveRequest{Target: first})
+	if err != nil || plan.Kind != "create_view" || plan.View == nil {
+		t.Fatalf("unicode create_view: %+v %v", plan, err)
+	}
+	caller.at(t, first, plan.View.View)
+	watcher.at(t, second, second.SessionID)
+
+	// Switching away to another session also works from the grouped view.
+	plan, err = caller.move(MoveRequest{Target: other})
+	if err != nil || plan.Kind != "switch_session" {
+		t.Fatalf("unicode switch_session: %+v %v", plan, err)
+	}
+	caller.at(t, other, other.SessionID)
 }

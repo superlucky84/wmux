@@ -200,6 +200,7 @@ func (n eventNames) describe(e controller.Event) string {
 	var b struct {
 		Session       controller.SessionRef `json:"session"`
 		Alias         string                `json:"alias"`
+		OldAlias      string                `json:"old_alias"`
 		Provider      string                `json:"provider"`
 		Activity      controller.Activity   `json:"activity"`
 		TaskRunID     string                `json:"task_run_id"`
@@ -285,6 +286,12 @@ func (n eventNames) describe(e controller.Event) string {
 		line = "멈춘 자율 대화를 다시 열었습니다"
 	case "session.invited":
 		line = b.Alias + " 참여 (" + providerLabel(b.Provider) + ")"
+	case "session.renamed":
+		if b.OldAlias != "" && b.Alias != "" {
+			line = b.OldAlias + " → " + b.Alias + " 이름 변경"
+		} else {
+			line = who + " 이름 변경"
+		}
 	case "session.excluded":
 		line = fmt.Sprintf("%s 관제에서 제외 · 보류한 지시 %d", who, b.Held)
 	case "session.retired":

@@ -176,6 +176,7 @@ type Tower struct {
 	relay       *relayState
 	overlay     overlayKind
 	invite      *inviteForm
+	rename      *renameForm
 	prefix      bool
 	offer       *offerState
 	diag        []providerStatus
@@ -673,6 +674,19 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		t.setNotice("관제탑 '"+msg.name+"'을(를) 삭제했습니다.", false)
 		return t, loadSnapshot(t.backend)
+	case sessionRenamedMsg:
+		if msg.err != nil {
+			if t.rename != nil {
+				t.rename.submitting = false
+				t.rename.err = "이름을 바꾸지 못했습니다: " + msg.err.Error()
+			} else {
+				t.setNotice("이름을 바꾸지 못했습니다: "+msg.err.Error(), true)
+			}
+			return t, nil
+		}
+		t.rename = nil
+		t.setNotice(fmt.Sprintf("세션 이름을 바꿨습니다: %s → %s", msg.oldAlias, msg.newAlias), false)
+		return t, tea.Batch(loadSnapshot(t.backend), loadHistory(t.backend, t.towerID))
 	case waitingMsg:
 		t.waiting = msg
 		return t, nil
@@ -697,6 +711,9 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		t.prefix = false
 		if t.invite != nil {
 			return t, t.inviteKey(msg)
+		}
+		if t.rename != nil {
+			return t, t.renameKey(msg)
 		}
 		if t.overlay == overlayPalette {
 			t.paletteQuery += strings.ReplaceAll(msg.Content, "\n", " ")
@@ -752,6 +769,9 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	}
 	if t.invite != nil {
 		return t.inviteKey(k), true
+	}
+	if t.rename != nil {
+		return t.renameKey(k), true
 	}
 	action := legacyTowerKeys[s]
 	if t.prefix {
@@ -1033,6 +1053,8 @@ func (t *Tower) execAction(action string) tea.Cmd {
 		return loadDiagnostics(t.backend)
 	case "invite":
 		return t.openInvite()
+	case "rename":
+		return t.openRename(t.selected)
 	case "goto":
 		return t.jumpToSession(t.selected)
 	case "exclude", "remove_session":
@@ -1195,6 +1217,8 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 		}
 	case "g":
 		return t.jumpToSession(list[index].SessionID)
+	case "r":
+		return t.openRename(list[index].SessionID)
 	case "x", "backspace", "delete":
 		return t.openExclude()
 	case "enter":

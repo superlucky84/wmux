@@ -89,6 +89,8 @@ func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) 
 			{PaneID: "%9", Provider: "codex", CWD: "/tmp/codex"}}
 	case "session.invite":
 		result = map[string]any{"session_id": "new-session", "epoch": 1, "pairing_code": "ABCD-EFGH"}
+	case "session.rename":
+		result = map[string]any{"session_id": fmt.Sprint(p["session_id"]), "old_alias": "A", "alias": fmt.Sprint(p["alias"])}
 	case "instruction.direct", "instruction.rule", "instruction.relay":
 		result = map[string]any{"instruction_id": "ins-9"}
 	case "main.proposal":
@@ -1199,5 +1201,52 @@ func TestBatchInviteSelectsMultipleAndHandlesFallbackPairing(t *testing.T) {
 	run(m, tea.KeyPressMsg{Code: tea.KeySpace})
 	if m.invite.selectedCount() != 1 || !m.invite.selected["%8"] || m.invite.index != 1 {
 		t.Fatalf("Space toggle failed: count=%d selected=%v index=%d", m.invite.selectedCount(), m.invite.selected, m.invite.index)
+	}
+}
+
+func TestSessionRenameViaModalAndSlashCommand(t *testing.T) {
+	m, f := newTestTower(t, 130, 34)
+
+	// Open rename modal from focusSessions using 'r'.
+	key(m, tea.KeyEscape)
+	if m.focus != focusSessions {
+		t.Fatalf("expected focusSessions, got %v", m.focus)
+	}
+	letter(m, 'r')
+	if m.rename == nil || m.rename.sessionID != "sa" || m.rename.input.Value() != "A" {
+		t.Fatalf("r did not open rename modal prefilled with A: %+v", m.rename)
+	}
+	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "세션 이름 변경") {
+		t.Fatalf("rename overlay not rendered:\n%s", screen)
+	}
+	// Whitespace alias is rejected inside the modal without calling the daemon.
+	typeText(m, " bad")
+	key(m, tea.KeyEnter)
+	if m.rename == nil || m.rename.err == "" || len(f.called("session.rename")) != 0 {
+		t.Fatalf("whitespace alias should fail locally: rename=%+v calls=%d", m.rename, len(f.called("session.rename")))
+	}
+	// Replace with valid alias and submit.
+	ctrl(m, 'u')
+	typeText(m, "프론트")
+	key(m, tea.KeyEnter)
+	calls := f.called("session.rename")
+	if len(calls) != 1 || calls[0].params["session_id"] != "sa" || calls[0].params["alias"] != "프론트" || m.rename != nil {
+		t.Fatalf("modal rename failed: calls=%+v rename=%+v", calls, m.rename)
+	}
+
+	// Return to input and rename via slash commands: /rename <new> and /rename <old> <new>.
+	key(m, tea.KeyEscape)
+	typeText(m, "/rename api")
+	key(m, tea.KeyEnter)
+	calls = f.called("session.rename")
+	if len(calls) != 2 || calls[1].params["session_id"] != "sa" || calls[1].params["alias"] != "api" || m.input.Value() != "" {
+		t.Fatalf("/rename api failed: calls=%+v input=%q", calls, m.input.Value())
+	}
+
+	typeText(m, "/rename B worker")
+	key(m, tea.KeyEnter)
+	calls = f.called("session.rename")
+	if len(calls) != 3 || calls[2].params["session_id"] != "sb" || calls[2].params["alias"] != "worker" {
+		t.Fatalf("/rename B worker failed: calls=%+v", calls)
 	}
 }

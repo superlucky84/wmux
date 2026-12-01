@@ -670,7 +670,7 @@ func andFormat(checks []string) string {
 	return condition
 }
 
-var sessionNamePattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+var sessionNamePattern = regexp.MustCompile(`^[\p{L}\p{M}\p{N}_./+-]+$`)
 
 func callerChecks(caller ClientInfo) ([]string, error) {
 	if caller.PID <= 1 || !regexp.MustCompile(`^\d+$`).MatchString(caller.Created) || !sessionNamePattern.MatchString(caller.SessionName) {

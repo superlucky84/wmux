@@ -791,6 +791,82 @@ Files: Git 기준 미커밋 Phase 8A 작업 트리(`78e15cf` 위)에서 Phase 8B
 - `internal/tui/tower.go` (modified)
 - `internal/tui/tower_test.go` (modified)
 
+## Phase 8C — Antigravity 관측·하이브리드 전달, Codex 자동 매칭, 세션 이름 변경 및 UX 정돈: 개발 검증 완료(2026-12-01)
+
+Refs: RQ-47, DC-51, IC-20, M-37
+
+진입 조건: Phase 8B 커밋(`2bc4e01`) 이후 실사용 테스트에서 확인된 Antigravity 관측·전달·수신, Codex 초대 자동 매칭, Claude 대기 상태 갱신, 다중 초대·세션 별칭 변경·UI 레이아웃·한글 tmux 세션명 이동 개선 범위(DC-51)를 확정했다.
+
+- [x] Antigravity `wmux receive` 수신 명령(`0010_receive.sql`, `receive.go`, `cmd/wmux/receive.go`), 로컬 `transcript.jsonl` 스트리밍 관측·화면 흔적 자동 결합(`MatchScreenConversation`, `observeAntigravity`, 디바운스·선택적 loopback `runState` 보조 확인), 하이브리드 전달(`antigravityDeliver`: `wmux receive` 대기 우선 양보, 미대기 시 가드된 bracketed paste + Enter)을 구현했다(`observe: limited`, `submit: limited`).
+- [x] Codex 초대 시 `CWD` + DC-47 화면 흔적 단일 일치 자동 매칭(`MatchScreenThread`) 및 미일치·중복 시 일회용 짝 맞추기 코드 폴백을 구현했다.
+- [x] Claude 권한·질문 프롬프트 해제 후 대기열 해제 및 새 입력 뒤 `waiting` 상태 갱신 결함을 수정했다(`aec9ad5`, `47dcaa9`).
+- [x] 관제탑 워크스페이스 중심 3열 헤어라인 레이아웃(상세 중앙·활동 로그 우측 최대 48열), 초대 다중 선택 일괄 초대(`Space`/`a`), 활성 세션 제외 즉시 삭제 기본(`Enter`/`y`/`d`, `e` 제외만), 팝업·`Ctrl+L` 미참여 목록 제거 및 tmux 3.8+ `-s default` 팝업 스타일, `wmux` 서브트리 프로세스 오탐 제외(`nonWmuxSubtree`), 오래된 `@wmux_tower` 정리와 선행 탭 파싱 버그 수정을 반영했다.
+- [x] 초대된 세션 별칭 변경(`Service.RenameSession`, `session.rename`, 세션 목록 `r`, `/rename [기존] 새별칭`, `Ctrl+K` 팔레트, `wmux session rename`, `session.renamed` 활동 로그)을 구현했다.
+- [x] `internal/tmux/move.go`의 `sessionNamePattern`을 `^[\p{L}\p{M}\p{N}_./+-]+$`로 확장해 한글·유니코드 tmux 세션명에서의 1-step 이동·`prefix + v` 마지막 관제탑 복귀·보조 view 생성을 수정했다.
+- [x] Test Hardening & Integration Test: Antigravity transcript/화면 매칭/하이브리드 수신·전달 단위 검사, Codex 자동 매칭 단위 검사, `tmux.Detect` `wmux` 서브트리 제외 검사, `RenameSession`·TUI 이름 변경 모달·슬래시 명령 검사, 실제 tmux 3.8 한글 세션명(`joongangscript-2-분야별홈`) 이동·view 통합 검사(`TestMoveWorksFromUnicodeSessionName`) 및 팝업 통합 검사(`TestPopup*`)를 통과했다.
+
+기준 검증: 전체 `go vet ./...`, `go test -race ./...`, `git diff --check`, `go build -o bin/wmux ./cmd/wmux` 통과.
+
+종료 조건: Antigravity·Codex·Claude 세 서비스의 초대·관측·전달·별칭 변경·한글 tmux 세션 이동이 자동·통합 검사로 검증되었고, 문서 4종·README·`Files:`·인계 상태가 동기화되었다.
+
+Files:
+- `README.md` (modified)
+- `cmd/wmux/control.go` (modified)
+- `cmd/wmux/join_test.go` (modified)
+- `cmd/wmux/main.go` (modified)
+- `cmd/wmux/popup_test.go` (modified)
+- `cmd/wmux/receive.go` (added)
+- `cmd/wmux/send_test.go` (modified)
+- `cmd/wmux/sharing.go` (modified)
+- `cmd/wmux/ui.go` (modified)
+- `docs/DESIGN.md` (modified)
+- `docs/IMPLEMENT.md` (modified)
+- `docs/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/REQUIREMENTS.md` (modified)
+- `internal/controller/controller.go` (modified)
+- `internal/controller/controller_test.go` (modified)
+- `internal/controller/dispatch.go` (modified)
+- `internal/controller/instructions.go` (modified)
+- `internal/controller/observing.go` (modified)
+- `internal/controller/proposals.go` (modified)
+- `internal/controller/receive.go` (added)
+- `internal/controller/receive_test.go` (added)
+- `internal/controller/snapshot.go` (modified)
+- `internal/controller/tasks_test.go` (modified)
+- `internal/daemon/agents.go` (modified)
+- `internal/daemon/antigravity_deliver.go` (added)
+- `internal/daemon/daemon.go` (modified)
+- `internal/daemon/handler.go` (modified)
+- `internal/daemon/launch.go` (modified)
+- `internal/daemon/observe.go` (modified)
+- `internal/daemon/observe_test.go` (modified)
+- `internal/daemon/sessions.go` (modified)
+- `internal/daemon/view.go` (modified)
+- `internal/providers/antigravity/adapter.go` (modified)
+- `internal/providers/antigravity/transcript.go` (added)
+- `internal/providers/antigravity/transcript_test.go` (added)
+- `internal/providers/claude/adapter.go` (modified)
+- `internal/providers/claude/claude_test.go` (modified)
+- `internal/providers/claude/registry.go` (modified)
+- `internal/providers/codex/pairing.go` (modified)
+- `internal/providers/codex/pairing_test.go` (modified)
+- `internal/store/schema/0010_receive.sql` (added)
+- `internal/tmux/move.go` (modified)
+- `internal/tmux/move_test.go` (modified)
+- `internal/tmux/tmux.go` (modified)
+- `internal/tmux/tmux_test.go` (modified)
+- `internal/tui/agents.go` (added)
+- `internal/tui/format.go` (modified)
+- `internal/tui/goto.go` (modified)
+- `internal/tui/invite.go` (modified)
+- `internal/tui/palette.go` (modified)
+- `internal/tui/picker.go` (modified)
+- `internal/tui/picker_test.go` (modified)
+- `internal/tui/rename.go` (added)
+- `internal/tui/render.go` (modified)
+- `internal/tui/tower.go` (modified)
+- `internal/tui/tower_test.go` (modified)
+
 ## Phase 9 — 다음 단계: worktree와 인계 묶음: 미착수
 
 Refs: RQ-16, RQ-17, RQ-18, RQ-20, RQ-30, RQ-33, RQ-39, DC-14, DC-40, M-03, M-05, M-25, M-26
@@ -822,6 +898,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- Phase 8C 개발 검증 및 v0.1.2 배포 준비(2026-12-01). Antigravity `transcript.jsonl` 스트리밍 관측·화면 흔적 자동 결합과 하이브리드 전달(`wmux receive` 우선·가드된 bracketed paste 폴백, `observe`/`submit` 모두 `limited`), Codex 초대 시 `CWD`+화면 흔적 자동 매칭 및 코드 폴백, Claude 대기 상태 갱신, 워크스페이스 중심 3열 헤어라인 UI(상세 중앙·활동 로그 우측), 다중 선택 일괄 초대(`Space`/`a`), 활성 세션 제외 즉시 삭제 기본(`Enter`/`y`/`d`, `e` 제외만), 초대 세션 별칭 변경(`session.rename`, `r`/`/rename`/`Ctrl+K`/`wmux session rename`), 팝업·`Ctrl+L` 미참여 목록 제거 및 tmux 3.8+ 기본 배경, `wmux` 서브트리 프로세스 오탐 제외, 한글·유니코드 tmux 세션명 이동 지원(`TestMoveWorksFromUnicodeSessionName`)을 완료하고 문서 4종(`REQUIREMENTS.md` RQ-47·DC-51, `DESIGN.md` IC-20·5.10·11.5·12.11, `IMPLEMENT.md` Phase 8C, `MANUAL_TEST_CHECKLIST.md` M-37)과 `README.md`를 동기화했다. 다음 작업: `v0.1.2` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` Homebrew 배포를 진행하고, 실사용 환경에서 M-36·M-37·M-20/M-21 업데이트 확인을 마친다.
 - Phase 8B 개발 검증(2026-11-30). 실사용 테스트에서 보고된 Claude 피어 메시지 오인(발신자 불명으로 답장 거부), 2단계 팝업 이동 불편, `Ctrl+G` 2단계 단축키 복잡성, 한글 자판 단축키 미작동, 팝업 생성 시 메인 에이전트 부재, 마지막 관제탑 미기억, 입력·타임라인·상세 UI 가독성을 일괄 개편했다(DC-50, RQ-46, IC-19). (1) Claude peer 소켓 봉투(`FormatPeerMessage`)·중계/예약 출처(`PayloadWithSource`)·`wmux tell` 회신 안내 보강 및 `observeClaude` `waiting` 관측·분할 assistant 보완, (2) 기존 tmux 키 큐 안전 계약을 유지한 팝업 없는 1-step 원래 pane 이동(`JumpTo`) 및 팝업 `t` 관제탑 바로 복귀, (3) `Enter` 전송(`Shift+Enter`·`Alt+Enter`·`Ctrl+J` 줄바꿈), 단일 키(`Ctrl+K` 검색형 명령 팔레트, `Ctrl+O` pane 이동, `Ctrl+N` 초대, `Ctrl+L` 목록), 슬래시 명령(`/go [별칭]`·`/invite`·`/list`·`/pause`·`/share`·`/exclude`·`/help`), `Esc` 입력↔세션 1키 모드 전환, 두벌식 한글 자판 단축키 호환(`commandKey` + `ReportAlternateKeys`, 기존 `Ctrl+G`·`F1–F9`·`Ctrl+S` 호환 유지), (4) 팝업 `n` 관제탑 생성 시 메인 에이전트(`없음`·`Claude`·`Codex`·`Antigravity`)·모델 선택 및 `last-tower.json`(0600) 기반 마지막 관제탑 자동 복원·`(최근)` 기본 선택, (5) 타임라인 보낸 지시·답변 미리보기(`│ `), `[답변] 대기열(N) 미리보기` 탭 바, 세션 제외 확인, 초대 `세션:창`·추천 별칭·Codex `c`/`g`를 구현했다. 전체 `go test -race ./...`, `spikes/tui`·`spikes/store` race/vet, `go vet ./...`, `make build`를 모두 통과했다. 실사용 확인은 [M-36](MANUAL_TEST_CHECKLIST.md#m-36-메시지-발신회신-맥락-1-step-pane-이동-및-관제-ux)에 있으며, Phase 8A·8B 변경이 모두 미커밋 작업 트리에 있고 최신 커밋은 `78e15cfaf0611a4c315fab6c9fde5068625f29c1`이다.
 - Phase 8A 개발 검증(2026-11-30). 기본 호출 `prefix + v`, 팝업 `n` 생성, 관제 화면 `Ctrl+G` 뒤 `i` 초대를 구현했다. Homebrew 데몬에서 보고된 tmux 3.5a 조회 실패를 수정하고 로캘 없는 임시 데몬에서 실제 `agy` 후보를 확인했다. Codex 연결 대기와 지시 등록 안내를 보강했다. 사용자 Ghostty의 확인 절차는 [M-35](MANUAL_TEST_CHECKLIST.md#m-35-macos에서-문자-키로-관제탑-만들기와-pane-초대)에 있다. 이 변경은 작업 트리에 있고 최신 커밋은 `78e15cfaf0611a4c315fab6c9fde5068625f29c1`이다.
 - v0.1.1 공개(2026-11-29, 사용자 요청). 사용자가 `TAP_TOKEN`을 등록한 뒤 태그 `v0.1.1`(`0c52bdd`)을 올렸고, Release 워크플로가 처음으로 끝까지 자동으로 돌았다([실행](https://github.com/superlucky84/wmux/actions/runs/46210335876)): 검사, go1.27.4 빌드, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.1)(사전 공개), tap 커밋 `7988ab9` `wmux 0.1.1`(github-actions[bot]). tap formula의 주소에서 받은 두 묶음의 SHA-256이 formula와 같고, 풀어 낸 실행 파일이 `wmux 0.1.1 · go1.27.4`를 보였다.

@@ -10,7 +10,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode"
 )
 
 var (
@@ -292,6 +294,52 @@ WHERE target_session_id = ? AND target_epoch = ? AND state = 'registered'`, now,
 			map[string]any{"session": ref, "reason": reason, "held_instructions": held})
 	})
 	return held, err
+}
+
+// RenameSession changes the alias of a live session in a tower without affecting its immutable session_id,
+// membership, or queued instructions. The old alias becomes immediately reusable by other sessions.
+func (s *Service) RenameSession(ctx context.Context, controllerID, sessionID, newAlias string) (oldAlias string, err error) {
+	newAlias = strings.TrimSpace(newAlias)
+	if newAlias == "" || strings.ContainsFunc(newAlias, unicode.IsSpace) {
+		return "", fmt.Errorf("%w: 공백 없는 별칭을 입력하세요", ErrInvalid)
+	}
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		if err := requireController(tx, controllerID); err != nil {
+			return err
+		}
+		var owner string
+		var retired sql.NullString
+		err := tx.QueryRow("SELECT controller_id, alias, retired_at FROM sessions WHERE session_id = ?", sessionID).Scan(&owner, &oldAlias, &retired)
+		if errors.Is(err, sql.ErrNoRows) || retired.Valid {
+			return fmt.Errorf("%w: session %q", ErrNotFound, sessionID)
+		}
+		if err != nil {
+			return err
+		}
+		if owner != controllerID {
+			return ErrOutOfScope
+		}
+		if oldAlias == newAlias {
+			return nil
+		}
+		var conflict int
+		if err := tx.QueryRow("SELECT count(*) FROM sessions WHERE controller_id = ? AND alias = ? AND retired_at IS NULL AND session_id != ?",
+			controllerID, newAlias, sessionID).Scan(&conflict); err != nil {
+			return err
+		}
+		if conflict > 0 {
+			return fmt.Errorf("%w: %q", ErrAliasInUse, newAlias)
+		}
+		if _, err := tx.Exec("UPDATE sessions SET alias = ? WHERE session_id = ?", newAlias, sessionID); err != nil {
+			return err
+		}
+		return s.event(tx, controllerID, "session.renamed", sessionID, map[string]any{
+			"session_id": sessionID,
+			"old_alias":  oldAlias,
+			"alias":      newAlias,
+		})
+	})
+	return oldAlias, err
 }
 
 // RetireSession removes an already-excluded session from the tower's list and frees its alias for reuse.
