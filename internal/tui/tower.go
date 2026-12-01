@@ -1055,6 +1055,8 @@ func (t *Tower) execAction(action string) tea.Cmd {
 		return t.openInvite()
 	case "rename":
 		return t.openRename(t.selected)
+	case "refresh_sessions":
+		return t.refreshSessions()
 	case "goto":
 		return t.jumpToSession(t.selected)
 	case "exclude", "remove_session":
@@ -1166,6 +1168,15 @@ func (t *Tower) toggleSharing() tea.Cmd {
 	}
 }
 
+func (t *Tower) refreshSessions() tea.Cmd {
+	towerID := t.towerID
+	return func() tea.Msg {
+		var out map[string]int
+		err := call(t.backend, 10*time.Second, "session.refresh", map[string]any{"controller_id": towerID}, &out)
+		return doneMsg{notice: "세션 상태 " + itoa(out["refreshed"]) + "개를 다시 확인했습니다", err: err}
+	}
+}
+
 func (t *Tower) sessionKey(s string) tea.Cmd {
 	switch s {
 	case "i":
@@ -1219,6 +1230,8 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 		return t.jumpToSession(list[index].SessionID)
 	case "r":
 		return t.openRename(list[index].SessionID)
+	case "R":
+		return t.refreshSessions()
 	case "x", "backspace", "delete":
 		return t.openExclude()
 	case "enter":

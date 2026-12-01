@@ -867,6 +867,35 @@ Files:
 - `internal/tui/tower.go` (modified)
 - `internal/tui/tower_test.go` (modified)
 
+## Phase 8D — Claude 압축(`isCompactSummary`) 상태 고착 수정 및 수동 강제 갱신(`session.refresh`): 개발 검증 완료(2026-12-01)
+
+Refs: RQ-47, DC-51, IC-20, M-37
+
+진입 조건: `v0.1.2` 실사용 중 Claude 세션에서 `/compact`(자동 압축) 직후 작업이 끝났는데도 관제탑에 `작업 중`으로 영구 고착되는 현상과 수동 상태 강제 갱신 요구가 보고됐다.
+
+- [x] `internal/providers/claude/adapter.go`의 `parseRecord`가 `isCompactSummary`, `isVisibleInTranscriptOnly`, `[Request interrupted by user]`를 새 프롬프트(`Prompt: true`)로 오인하지 않도록 수정했다.
+- [x] `internal/daemon/observe.go`의 `observeClaude` 순서를 transcript 소비 후 PID registry 반영으로 조정하고, 새 프롬프트가 없는 회차에 현재 transcript 오프셋을 포함한 소스 ID로 `idle` 상태를 자동 재동기화하도록 수정했다.
+- [x] `Daemon.RefreshSessions` / `session.refresh` RPC와 관제 화면 강제 갱신(`focusSessions` `Shift+R`, `/refresh`, `Ctrl+K` 명령 팔레트)을 구현해 Claude·Codex·Antigravity의 라이브 상태를 즉시 재조회할 수 있게 했다.
+- [x] 회귀 테스트(`TestClaudeWaitingStatusAndSplitAssistantReplyAreObserved` compaction + `session.refresh`, `TestSessionRenameViaModalAndSlashCommand` `/refresh` + `Shift+R`)를 추가했다.
+
+기준 검증: `go vet ./...`, `go test -race -count=1 ./...`, `git diff --check`, `go build -o bin/wmux ./cmd/wmux` 통과.
+
+종료 조건: Claude 압축·중단 뒤 `작업 중` 고착이 재발하지 않고, 수동 강제 갱신 경로가 자동 검사로 검증되며 문서가 동기화되었다.
+
+Files:
+- `README.md` (modified)
+- `docs/DESIGN.md` (modified)
+- `docs/IMPLEMENT.md` (modified)
+- `docs/MANUAL_TEST_CHECKLIST.md` (modified)
+- `internal/daemon/handler.go` (modified)
+- `internal/daemon/observe.go` (modified)
+- `internal/daemon/observe_test.go` (modified)
+- `internal/providers/claude/adapter.go` (modified)
+- `internal/tui/palette.go` (modified)
+- `internal/tui/render.go` (modified)
+- `internal/tui/tower.go` (modified)
+- `internal/tui/tower_test.go` (modified)
+
 ## Phase 9 — 다음 단계: worktree와 인계 묶음: 미착수
 
 Refs: RQ-16, RQ-17, RQ-18, RQ-20, RQ-30, RQ-33, RQ-39, DC-14, DC-40, M-03, M-05, M-25, M-26
@@ -898,6 +927,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- Phase 8D 개발 검증 및 v0.1.3 배포 준비(2026-12-01). Claude 자동 `/compact`(`isCompactSummary`·`isVisibleInTranscriptOnly`) 및 `Esc` 중단 시 `working` 고착 원인을 수정하고(`parseRecord` 필터링 + `observeClaude` transcript 후 registry 재동기화), 전 서비스 수동 강제 갱신(`session.refresh`, 세션 목록 `Shift+R`·`/refresh`·`Ctrl+K`)을 추가했다. 다음 작업: `v0.1.3` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` 갱신 완료.
 - v0.1.2 공개(2026-12-01, 사용자 요청). 태그 `v0.1.2`(`c28cf17`)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/46597201236), 2m13s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.2)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신 완료. 설치·업데이트는 `brew update && brew upgrade wmux && brew services restart wmux` 또는 `brew install superlucky84/tap/wmux`.
 - Phase 8C 개발 검증 및 v0.1.2 배포 준비(2026-12-01). Antigravity `transcript.jsonl` 스트리밍 관측·화면 흔적 자동 결합과 하이브리드 전달(`wmux receive` 우선·가드된 bracketed paste 폴백, `observe`/`submit` 모두 `limited`), Codex 초대 시 `CWD`+화면 흔적 자동 매칭 및 코드 폴백, Claude 대기 상태 갱신, 워크스페이스 중심 3열 헤어라인 UI(상세 중앙·활동 로그 우측), 다중 선택 일괄 초대(`Space`/`a`), 활성 세션 제외 즉시 삭제 기본(`Enter`/`y`/`d`, `e` 제외만), 초대 세션 별칭 변경(`session.rename`, `r`/`/rename`/`Ctrl+K`/`wmux session rename`), 팝업·`Ctrl+L` 미참여 목록 제거 및 tmux 3.8+ 기본 배경, `wmux` 서브트리 프로세스 오탐 제외, 한글·유니코드 tmux 세션명 이동 지원(`TestMoveWorksFromUnicodeSessionName`)을 완료하고 문서 4종(`REQUIREMENTS.md` RQ-47·DC-51, `DESIGN.md` IC-20·5.10·11.5·12.11, `IMPLEMENT.md` Phase 8C, `MANUAL_TEST_CHECKLIST.md` M-37)과 `README.md`를 동기화했다. 다음 작업: `v0.1.2` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` Homebrew 배포를 진행하고, 실사용 환경에서 M-36·M-37·M-20/M-21 업데이트 확인을 마친다.
 - Phase 8B 개발 검증(2026-11-30). 실사용 테스트에서 보고된 Claude 피어 메시지 오인(발신자 불명으로 답장 거부), 2단계 팝업 이동 불편, `Ctrl+G` 2단계 단축키 복잡성, 한글 자판 단축키 미작동, 팝업 생성 시 메인 에이전트 부재, 마지막 관제탑 미기억, 입력·타임라인·상세 UI 가독성을 일괄 개편했다(DC-50, RQ-46, IC-19). (1) Claude peer 소켓 봉투(`FormatPeerMessage`)·중계/예약 출처(`PayloadWithSource`)·`wmux tell` 회신 안내 보강 및 `observeClaude` `waiting` 관측·분할 assistant 보완, (2) 기존 tmux 키 큐 안전 계약을 유지한 팝업 없는 1-step 원래 pane 이동(`JumpTo`) 및 팝업 `t` 관제탑 바로 복귀, (3) `Enter` 전송(`Shift+Enter`·`Alt+Enter`·`Ctrl+J` 줄바꿈), 단일 키(`Ctrl+K` 검색형 명령 팔레트, `Ctrl+O` pane 이동, `Ctrl+N` 초대, `Ctrl+L` 목록), 슬래시 명령(`/go [별칭]`·`/invite`·`/list`·`/pause`·`/share`·`/exclude`·`/help`), `Esc` 입력↔세션 1키 모드 전환, 두벌식 한글 자판 단축키 호환(`commandKey` + `ReportAlternateKeys`, 기존 `Ctrl+G`·`F1–F9`·`Ctrl+S` 호환 유지), (4) 팝업 `n` 관제탑 생성 시 메인 에이전트(`없음`·`Claude`·`Codex`·`Antigravity`)·모델 선택 및 `last-tower.json`(0600) 기반 마지막 관제탑 자동 복원·`(최근)` 기본 선택, (5) 타임라인 보낸 지시·답변 미리보기(`│ `), `[답변] 대기열(N) 미리보기` 탭 바, 세션 제외 확인, 초대 `세션:창`·추천 별칭·Codex `c`/`g`를 구현했다. 전체 `go test -race ./...`, `spikes/tui`·`spikes/store` race/vet, `go vet ./...`, `make build`를 모두 통과했다. 실사용 확인은 [M-36](MANUAL_TEST_CHECKLIST.md#m-36-메시지-발신회신-맥락-1-step-pane-이동-및-관제-ux)에 있으며, Phase 8A·8B 변경이 모두 미커밋 작업 트리에 있고 최신 커밋은 `78e15cfaf0611a4c315fab6c9fde5068625f29c1`이다.

@@ -344,6 +344,43 @@ func TestClaudeWaitingStatusAndSplitAssistantReplyAreObserved(t *testing.T) {
 	if _, found, err := svc.TaskByNativeTurn(ctx, ref, "cancel"); err != nil || found {
 		t.Fatalf("dismissal created a task: found=%v error=%v", found, err)
 	}
+
+	// Compaction summary (isCompactSummary / isVisibleInTranscriptOnly) and cancelled turn markers must not
+	// leave the session stuck in working when the registry reports idle.
+	writeReg("busy", 7)
+	eventually(t, "busy during compact", func() bool { a, _ := stateOf(); return a == controller.ActivityWorking })
+	appendLine(`{"type":"user","uuid":"compact1","isCompactSummary":true,"isVisibleInTranscriptOnly":true,"message":{"role":"user","content":"This session is being continued from a previous conversation that ran out of context."}}`)
+	writeReg("idle", 8)
+	info, err = os.Stat(transcript)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "Claude returns to idle after compaction", func() bool {
+		members, _ := svc.ActiveMembers(ctx)
+		a, _ := stateOf()
+		return len(members) == 1 && members[0].Cursor == codex.Cursor(transcript, info.Size()) && a == controller.ActivityIdle
+	})
+	if _, found, err := svc.TaskByNativeTurn(ctx, ref, "compact1"); err != nil || found {
+		t.Fatalf("compaction summary created a task: found=%v error=%v", found, err)
+	}
+
+	// Even if an earlier prompt left the session in working while the registry is already idle,
+	// session.refresh reconciles the live state immediately.
+	if _, err := svc.RecordObservation(ctx, tower.ID, controller.Observation{
+		Ref: ref, SourceEventID: "synthetic-stale-working", Activity: controller.ActivityWorking, Body: []byte("stale"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var refreshed map[string]int
+	if err := call(t, c, "session.refresh", map[string]any{"controller_id": tower.ID}, &refreshed); err != nil {
+		t.Fatalf("session.refresh: %v", err)
+	}
+	if refreshed["refreshed"] != 1 {
+		t.Fatalf("expected 1 refreshed session, got %+v", refreshed)
+	}
+	if a, _ := stateOf(); a != controller.ActivityIdle {
+		t.Fatalf("activity after session.refresh = %s, want idle", a)
+	}
 }
 
 func TestAntigravityObservationTracksWorkingRepliesAndReceiveWait(t *testing.T) {

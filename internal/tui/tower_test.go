@@ -91,6 +91,8 @@ func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) 
 		result = map[string]any{"session_id": "new-session", "epoch": 1, "pairing_code": "ABCD-EFGH"}
 	case "session.rename":
 		result = map[string]any{"session_id": fmt.Sprint(p["session_id"]), "old_alias": "A", "alias": fmt.Sprint(p["alias"])}
+	case "session.refresh":
+		result = map[string]int{"refreshed": 2}
 	case "instruction.direct", "instruction.rule", "instruction.relay":
 		result = map[string]any{"instruction_id": "ins-9"}
 	case "main.proposal":
@@ -1248,5 +1250,17 @@ func TestSessionRenameViaModalAndSlashCommand(t *testing.T) {
 	calls = f.called("session.rename")
 	if len(calls) != 3 || calls[2].params["session_id"] != "sb" || calls[2].params["alias"] != "worker" {
 		t.Fatalf("/rename B worker failed: calls=%+v", calls)
+	}
+
+	// Force-refresh via /refresh slash command and Shift+R in focusSessions.
+	typeText(m, "/refresh")
+	key(m, tea.KeyEnter)
+	if len(f.called("session.refresh")) != 1 || m.input.Value() != "" {
+		t.Fatalf("/refresh calls=%d input=%q", len(f.called("session.refresh")), m.input.Value())
+	}
+	key(m, tea.KeyEscape)
+	run(m, tea.KeyPressMsg{Code: 'R', Mod: tea.ModShift, Text: "R"})
+	if len(f.called("session.refresh")) != 2 {
+		t.Fatalf("Shift+R in focusSessions calls=%d, want 2", len(f.called("session.refresh")))
 	}
 }
