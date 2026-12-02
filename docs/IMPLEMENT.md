@@ -954,6 +954,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- v0.1.4 공개(2026-12-02, 사용자 요청). 태그 `v0.1.4`(`5a45d38`)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/46799744464), 2m24s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.4)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신 완료.
 - Phase 8E 개발 검증 및 v0.1.4 배포 준비(2026-12-02). 관제탑 TUI에 `!번호` 직접 지시(`/go 1`·`/exclude 2`·`/rename 1` 연동, 정확한 별칭 일치 우선), `!! 내용` 현재 선택 세션 직접 지시, 상단 실시간 해석 미리보기(`대상 !1 → 실제별칭`), 그리고 메인 에이전트 `SessionView.Number` 기반 번호 지목(`"1번 끝나면 2번에서 처리"`) 지원을 추가했다. 다음 작업: `v0.1.4` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` 갱신 완료.
 - v0.1.3 공개(2026-12-01, 사용자 요청). 태그 `v0.1.3`(`e52daba`)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/46613186626), 2m16s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.3)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신 완료.
 - Phase 8D 개발 검증 및 v0.1.3 배포 준비(2026-12-01). Claude 자동 `/compact`(`isCompactSummary`·`isVisibleInTranscriptOnly`) 및 `Esc` 중단 시 `working` 고착 원인을 수정하고(`parseRecord` 필터링 + `observeClaude` transcript 후 registry 재동기화), 전 서비스 수동 강제 갱신(`session.refresh`, 세션 목록 `Shift+R`·`/refresh`·`Ctrl+K`)을 추가했다. 다음 작업: `v0.1.3` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` 갱신 완료.
