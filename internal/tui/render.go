@@ -323,9 +323,34 @@ func (t *Tower) heading() string {
 	}
 	typed := strings.TrimSpace(t.input.Value())
 	if strings.HasPrefix(typed, "!") {
-		alias, _, _ := strings.Cut(strings.TrimPrefix(typed, "!"), " ")
-		target = "대상 !" + alias
+		token, _ := splitBangTarget(typed)
 		projHint = ""
+		switch {
+		case token == "!":
+			if s, ok := t.session(t.selected); ok {
+				target = "대상 !! → " + s.Alias + " (" + providerLabel(s.Provider) + ")"
+				if p := shortProject(s.ProjectRoot); p != "" {
+					projHint = " · " + p
+				}
+			} else {
+				target = "대상 !! (선택 없음)"
+			}
+		case token == "":
+			target = "대상 ! (별칭·번호 또는 !! 입력)"
+		default:
+			if s, ok := t.byAlias(token); ok {
+				if token != s.Alias {
+					target = "대상 !" + token + " → " + s.Alias + " (" + providerLabel(s.Provider) + ")"
+				} else {
+					target = "대상 !" + s.Alias + " (" + providerLabel(s.Provider) + ")"
+				}
+				if p := shortProject(s.ProjectRoot); p != "" {
+					projHint = " · " + p
+				}
+			} else {
+				target = "대상 !" + token + " (세션 없음)"
+			}
+		}
 	}
 	timing := "시점 " + conditionLabel(t.timing)
 	line2Plain := target + "  ·  " + timing + projHint
@@ -545,7 +570,7 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 	}
 	before := lipgloss.JoinVertical(lipgloss.Left, l.heading, body)
 	title := lipgloss.NewStyle().Foreground(keyText).Bold(true).Render("메시지") + "  " +
-		dim("!별칭 직접 지시 · /명령 · Shift+Enter 줄바꿈")
+		dim("!별칭·!번호·!! 직접 지시 · /명령 · Shift+Enter 줄바꿈")
 	if hint := t.slashHint(); hint != "" && t.editing == nil && t.relay == nil {
 		title = lipgloss.NewStyle().Foreground(cyan).Render(hint)
 	} else if t.restored {
@@ -616,10 +641,7 @@ func (t *Tower) sessionList(width int) string {
 		}
 		icon, stateColor := activityStyle(s)
 		state := sessionActivityLabel(s)
-		num := ""
-		if i < 9 {
-			num = itoa(i+1) + " "
-		}
+		num := itoa(i+1) + " "
 		titleText := ansi.Truncate(marker+num+s.Alias+"  "+providerLabel(s.Provider), width, "…")
 		labelSt := lipgloss.NewStyle().Foreground(fg).Bold(selected)
 		if selected {
@@ -951,7 +973,7 @@ func (t *Tower) diagnosticsText() string {
 }
 
 const helpText = `보내기       Enter (줄바꿈: Shift+Enter · Alt+Enter · Ctrl+J · 붙여넣기는 제출 안 함)
-대상         !별칭 내용 (직접 지시) · 그 밖의 글은 메인 에이전트에게 (메인이 없으면 고른 세션)
+대상         !별칭 / !번호 내용 (직접 지시) · !! 내용 (선택 세션에 직접 지시) · 그 밖의 글은 메인 에이전트에게 (메인이 없으면 고른 세션)
 한 번에 실행 (입력창에서도 바로 동작 · 초안 유지)
   Ctrl+K     명령 팔레트 (모든 기능을 검색하고 Enter로 실행)
   Ctrl+O     선택한 세션의 원래 pane으로 바로 이동 (팝업 없이 1-step 이동)

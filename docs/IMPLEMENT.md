@@ -896,6 +896,33 @@ Files:
 - `internal/tui/tower.go` (modified)
 - `internal/tui/tower_test.go` (modified)
 
+## Phase 8E — 세션 번호(`!1`)·선택 세션(`!!`) 직접 지시 및 메인 번호 인식: 개발 검증 완료(2026-12-02)
+
+Refs: RQ-47, DC-51, IC-20, M-37
+
+진입 조건: 별칭이 긴 세션에 매번 `!별칭`을 입력하는 불편을 줄이기 위해, 목록 번호(`!1`)·선택 세션(`!!`) 직접 지시와 메인 에이전트의 번호(`1번`, `2번`) 인식을 추가한다.
+
+- [x] `internal/tui/tower.go`의 `byAlias`·`target`·`splitBangTarget`을 확장해 정확한 별칭 일치 우선 후 1-based 목록 번호(`!1`, `/go 1`, `/exclude 2`, `/rename 1 새이름`), 현재 선택 세션 직접 지시(`!! 내용`), 줄바꿈 본문(`!1\n…`)을 지원했다.
+- [x] `internal/tui/render.go`에서 입력 중 상단 줄에 `대상 !1 → 실제별칭 (서비스)`·`대상 !! → 실제별칭 (서비스)`·`대상 !9 (세션 없음)`을 실시간 표시하고, 10번 이상 세션에도 목록 번호를 일관되게 표시했다.
+- [x] `internal/planner/planner.go`의 `SessionView`에 1-based `number` 필드를 추가하고 `internal/daemon/main.go`에서 채워 넣어, 메인 에이전트가 `"1번 끝나면 2번에서 처리해 줘"` 같은 자연어 번호 지목을 정확한 `alias`로 해석하도록 했다.
+- [x] 단위 테스트(`TestBangNumberAndDoubleBangDirectTargeting`, `TestSchemaAndPromptCarryOnlyTheStateWeChose`)를 추가했다.
+
+기준 검증: `go vet ./...`, `go test -race -count=1 ./...`, `git diff --check`, `go build -o bin/wmux ./cmd/wmux` 통과.
+
+종료 조건: `!번호`·`!!` 직접 지시, 실시간 상단 미리보기, 메인 번호 인식이 자동 검사로 검증되고 문서가 동기화되었다.
+
+Files:
+- `README.md` (modified)
+- `docs/DESIGN.md` (modified)
+- `docs/IMPLEMENT.md` (modified)
+- `docs/MANUAL_TEST_CHECKLIST.md` (modified)
+- `internal/daemon/main.go` (modified)
+- `internal/planner/planner.go` (modified)
+- `internal/planner/planner_test.go` (modified)
+- `internal/tui/render.go` (modified)
+- `internal/tui/tower.go` (modified)
+- `internal/tui/tower_test.go` (modified)
+
 ## Phase 9 — 다음 단계: worktree와 인계 묶음: 미착수
 
 Refs: RQ-16, RQ-17, RQ-18, RQ-20, RQ-30, RQ-33, RQ-39, DC-14, DC-40, M-03, M-05, M-25, M-26
@@ -927,6 +954,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- Phase 8E 개발 검증 및 v0.1.4 배포 준비(2026-12-02). 관제탑 TUI에 `!번호` 직접 지시(`/go 1`·`/exclude 2`·`/rename 1` 연동, 정확한 별칭 일치 우선), `!! 내용` 현재 선택 세션 직접 지시, 상단 실시간 해석 미리보기(`대상 !1 → 실제별칭`), 그리고 메인 에이전트 `SessionView.Number` 기반 번호 지목(`"1번 끝나면 2번에서 처리"`) 지원을 추가했다. 다음 작업: `v0.1.4` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` 갱신 완료.
 - v0.1.3 공개(2026-12-01, 사용자 요청). 태그 `v0.1.3`(`e52daba`)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/46613186626), 2m16s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.3)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신 완료.
 - Phase 8D 개발 검증 및 v0.1.3 배포 준비(2026-12-01). Claude 자동 `/compact`(`isCompactSummary`·`isVisibleInTranscriptOnly`) 및 `Esc` 중단 시 `working` 고착 원인을 수정하고(`parseRecord` 필터링 + `observeClaude` transcript 후 registry 재동기화), 전 서비스 수동 강제 갱신(`session.refresh`, 세션 목록 `Shift+R`·`/refresh`·`Ctrl+K`)을 추가했다. 다음 작업: `v0.1.3` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` 갱신 완료.
 - v0.1.2 공개(2026-12-01, 사용자 요청). 태그 `v0.1.2`(`c28cf17`)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/46597201236), 2m13s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.2)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신 완료. 설치·업데이트는 `brew update && brew upgrade wmux && brew services restart wmux` 또는 `brew install superlucky84/tap/wmux`.

@@ -1264,3 +1264,71 @@ func TestSessionRenameViaModalAndSlashCommand(t *testing.T) {
 		t.Fatalf("Shift+R in focusSessions calls=%d, want 2", len(f.called("session.refresh")))
 	}
 }
+
+func TestBangNumberAndDoubleBangDirectTargeting(t *testing.T) {
+	m, f := newTestTower(t, 130, 34)
+	// Configure a main agent so plain text goes to main, verifying !N and !! bypass main cleanly.
+	m.tower.MainProvider = "claude"
+	m.tower.MainModel = "sonnet"
+
+	// 1) !2 resolves to 2nd session (B / sb) and shows live resolved preview in heading.
+	typeText(m, "!2 상태 알려줘")
+	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "대상 !2 → B (Codex)") {
+		t.Fatalf("expected live !2 -> B preview in heading:\n%s", screen)
+	}
+	key(m, tea.KeyEnter)
+	calls := f.called("instruction.direct")
+	if len(calls) != 1 || calls[0].params["body"] != "상태 알려줘" || len(f.called("main.ask")) != 0 {
+		t.Fatalf("!2 submit failed: direct=%+v main=%d", calls, len(f.called("main.ask")))
+	}
+	targetMap, _ := calls[0].params["target"].(map[string]any)
+	if targetMap["session_id"] != "sb" {
+		t.Fatalf("!2 targeted %v, want sb", targetMap)
+	}
+
+	// 2) !! sends directly to currently selected session (sa / A) even when main agent is enabled.
+	typeText(m, "!! 바로 확인")
+	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "대상 !! → A (Claude)") {
+		t.Fatalf("expected live !! -> A preview in heading:\n%s", screen)
+	}
+	key(m, tea.KeyEnter)
+	calls = f.called("instruction.direct")
+	if len(calls) != 2 || calls[1].params["body"] != "바로 확인" || len(f.called("main.ask")) != 0 {
+		t.Fatalf("!! submit failed: direct=%+v main=%d", calls, len(f.called("main.ask")))
+	}
+	targetMap, _ = calls[1].params["target"].(map[string]any)
+	if targetMap["session_id"] != "sa" {
+		t.Fatalf("!! targeted %v, want sa", targetMap)
+	}
+
+	// 3) Out-of-range number shows warning preview and refuses to send.
+	typeText(m, "!9 없는 세션")
+	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "대상 !9 (세션 없음)") {
+		t.Fatalf("expected missing target preview for !9:\n%s", screen)
+	}
+	key(m, tea.KeyEnter)
+	if !m.noticeErr || len(f.called("instruction.direct")) != 2 {
+		t.Fatalf("!9 should not send: noticeErr=%v calls=%d", m.noticeErr, len(f.called("instruction.direct")))
+	}
+	m.input.Reset()
+
+	// 4) Slash commands also resolve 1-based numbers (/rename 2 worker).
+	typeText(m, "/rename 2 worker")
+	key(m, tea.KeyEnter)
+	if rcalls := f.called("session.rename"); len(rcalls) != 1 || rcalls[0].params["session_id"] != "sb" || rcalls[0].params["alias"] != "worker" {
+		t.Fatalf("/rename 2 worker failed: %+v", rcalls)
+	}
+
+	// 5) Exact alias match takes priority over 1-based list position (session #1 literally named "2").
+	m.tower.Sessions[0].Alias = "2"
+	got, ok := m.byAlias("2")
+	if !ok || got.SessionID != "sa" {
+		t.Fatalf("exact alias '2' should win over position 2: got=%+v ok=%v", got, ok)
+	}
+
+	// 6) Multiline body after !1 works cleanly.
+	s, body, problem := m.target("!1\n첫째 줄\n둘째 줄")
+	if problem != "" || s.SessionID != "sa" || body != "첫째 줄\n둘째 줄" {
+		t.Fatalf("multiline !1 target: s=%+v body=%q problem=%q", s, body, problem)
+	}
+}

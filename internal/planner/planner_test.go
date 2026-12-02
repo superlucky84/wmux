@@ -26,9 +26,9 @@ func TestSchemaAndPromptCarryOnlyTheStateWeChose(t *testing.T) {
 	if !json.Valid([]byte(Schema)) {
 		t.Fatal("schema is not JSON")
 	}
-	p := Prompt(Request{Tower: "로그인", Sessions: []SessionView{{Alias: "A", Provider: "claude", Member: true, Activity: "idle"}},
+	p := Prompt(Request{Tower: "로그인", Sessions: []SessionView{{Number: 1, Alias: "A", Provider: "claude", Member: true, Activity: "idle"}},
 		Text: "A가 끝나면 B에게 테스트를 써 달라고 해", History: []controller.MainMessage{{Role: "user", Text: "안녕"}}})
-	for _, want := range []string{`"alias": "A"`, "A가 끝나면", "user: 안녕", "Never claim that something was sent"} {
+	for _, want := range []string{`"number": 1`, `"alias": "A"`, "1-based \"number\"", "A가 끝나면", "user: 안녕", "Never claim that something was sent"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("prompt lacks %q", want)
 		}

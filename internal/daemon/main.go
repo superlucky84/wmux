@@ -193,9 +193,9 @@ func (h *handler) mainRequest(ctx context.Context, tower controller.TowerSummary
 	r := planner.Request{Provider: tower.MainProvider, Model: tower.MainModel, Tower: tower.Name, Text: text,
 		Dir: filepath.Join(h.d.Home, "main", tower.ID)}
 	aliases := map[string]string{}
-	for _, s := range tower.Sessions {
+	for i, s := range tower.Sessions {
 		aliases[s.SessionID] = s.Alias
-		view := planner.SessionView{Alias: s.Alias, Provider: s.Provider, Member: s.Epoch > 0, Activity: string(s.Activity)}
+		view := planner.SessionView{Number: i + 1, Alias: s.Alias, Provider: s.Provider, Member: s.Epoch > 0, Activity: string(s.Activity)}
 		if s.Epoch > 0 {
 			if _, state, err := h.d.svc.CurrentTaskState(ctx, controller.SessionRef{SessionID: s.SessionID, Epoch: s.Epoch}); err == nil {
 				view.TaskState = state

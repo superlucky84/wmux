@@ -296,13 +296,24 @@ func (t *Tower) session(id string) (controller.SessionSummary, bool) {
 	return controller.SessionSummary{}, false
 }
 
-func (t *Tower) byAlias(alias string) (controller.SessionSummary, bool) {
+func (t *Tower) byAlias(ref string) (controller.SessionSummary, bool) {
 	for _, s := range t.tower.Sessions {
-		if s.Alias == alias {
+		if s.Alias == ref {
 			return s, true
 		}
 	}
+	if n, err := strconv.Atoi(ref); err == nil && n >= 1 && n <= len(t.tower.Sessions) && strconv.Itoa(n) == ref {
+		return t.tower.Sessions[n-1], true
+	}
 	return controller.SessionSummary{}, false
+}
+
+func splitBangTarget(text string) (token, body string) {
+	rest := strings.TrimPrefix(text, "!")
+	if i := strings.IndexAny(rest, " \t\n\r"); i >= 0 {
+		return rest[:i], strings.TrimSpace(rest[i:])
+	}
+	return rest, ""
 }
 
 func (t *Tower) instructions() []controller.Instruction {
@@ -1401,33 +1412,41 @@ func (t *Tower) refreshDetail(user bool) tea.Cmd {
 	return nil
 }
 
-// target resolves where the input goes: `!A text` names A; otherwise the selected session. The membership epoch is
-// checked against what the user chose, so a restarted or rejoined session is never written to by surprise.
+// target resolves where the input goes: `!A text` or `!1 text` names a session by alias or 1-based list number,
+// `!! text` explicitly targets the currently selected session (even when a main agent is configured), and plain text
+// targets the selected session. The membership epoch is checked against what the user chose, so a restarted or
+// rejoined session is never written to by surprise.
 func (t *Tower) target(text string) (controller.SessionSummary, string, string) {
+	selectedTarget := func(body string) (controller.SessionSummary, string, string) {
+		s, ok := t.session(t.selected)
+		switch {
+		case !ok:
+			return s, "", "대상을 목록에서 고르거나 !별칭·!번호로 지정하세요."
+		case s.Epoch == 0:
+			return s, "", s.Alias + "는 지금 관제 대상이 아닙니다(제외됨)."
+		case s.Epoch != t.selEpoch:
+			was := t.selEpoch
+			t.selEpoch = s.Epoch
+			return s, "", s.Alias + "가 다시 시작되거나 다시 참여해 가입 세대가 바뀌었습니다(" + itoa(was) + "→" + itoa(s.Epoch) +
+				"). 보내지 않았습니다. 확인한 뒤 다시 보내세요."
+		}
+		return s, body, ""
+	}
 	if strings.HasPrefix(text, "!") {
-		alias, body, _ := strings.Cut(strings.TrimPrefix(text, "!"), " ")
-		s, ok := t.byAlias(alias)
+		token, body := splitBangTarget(text)
+		if token == "!" {
+			return selectedTarget(body)
+		}
+		s, ok := t.byAlias(token)
 		if !ok {
-			return s, "", "관제탑에 별칭 " + alias + "인 세션이 없습니다."
+			return s, "", "관제탑에 별칭 또는 번호 " + token + "인 세션이 없습니다."
 		}
 		if s.Epoch == 0 {
-			return s, "", alias + "는 지금 관제 대상이 아닙니다(제외됨)."
+			return s, "", s.Alias + "는 지금 관제 대상이 아닙니다(제외됨)."
 		}
-		return s, strings.TrimSpace(body), ""
+		return s, body, ""
 	}
-	s, ok := t.session(t.selected)
-	switch {
-	case !ok:
-		return s, "", "대상을 목록에서 고르거나 !별칭으로 지정하세요. 이 관제탑에는 메인 에이전트가 없습니다."
-	case s.Epoch == 0:
-		return s, "", s.Alias + "는 지금 관제 대상이 아닙니다(제외됨)."
-	case s.Epoch != t.selEpoch:
-		was := t.selEpoch
-		t.selEpoch = s.Epoch
-		return s, "", s.Alias + "가 다시 시작되거나 다시 참여해 가입 세대가 바뀌었습니다(" + itoa(was) + "→" + itoa(s.Epoch) +
-			"). 보내지 않았습니다. 확인한 뒤 다시 보내세요."
-	}
-	return s, text, ""
+	return selectedTarget(text)
 }
 
 func (t *Tower) submit() tea.Cmd {

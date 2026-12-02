@@ -915,6 +915,10 @@ DC-49에 따라 현재 기본 호출은 tmux의 `prefix + v`다. 11.1절의 2026
   - 관제 화면 세션 목록 `r`, 입력창 `/rename`(모달)·`/rename 새별칭`·`/rename 기존별칭 새별칭`, 명령 팔레트(`Ctrl+K`), CLI `wmux session rename --tower ID --session S --alias A`를 제공한다.
 - **세션 상태 강제 갱신(`session.refresh`, `internal/daemon/observe.go`, `internal/daemon/handler.go`)**:
   - 세션 목록 `R`(`Shift+R`), 입력창 `/refresh`(·`/갱신`·`/새로고침`), 명령 팔레트(`Ctrl+K`)로 관제탑의 활성 세션 상태를 즉시 재조회한다. 데몬은 미읽은 기록을 먼저 반영한 뒤 Claude PID registry, Codex rollout `State`, Antigravity `wmux receive`/LS/`transcript.jsonl`/화면에서 현재 라이브 상태를 다시 읽어 `manual-refresh:<ns>` 관측으로 기록한다.
+- **세션 번호(`!번호`)·선택 세션(`!!`) 직접 지시 및 메인 번호 인식(`internal/tui/tower.go`, `internal/tui/render.go`, `internal/planner/planner.go`, `internal/daemon/main.go`)**:
+  - 관제탑 TUI(`wmux ui`)에서 `!1 내용`, `!2 내용` 및 `/go 1`·`/exclude 2`·`/rename 1 새이름`은 정확한 별칭 일치를 우선하되, 일치하는 별칭이 없으면 생성 순 1-based 목록 번호로 해석한다. 10번 이상도 목록에 번호를 일관되게 표시하며, CLI(`wmux send`)·자율 대화(`wmux tell`)·DB는 기존처럼 `session_id`/실제 별칭만 사용한다.
+  - `!! 내용`은 메인 에이전트가 설정된 관제탑에서도 현재 선택된 세션(`t.selected`)에 바로 지시한다(가입 세대 확인 유지). `!1`·`!!` 입력 중 상단 줄에 `대상 !1 → 실제별칭 (서비스)`·`대상 !! → 실제별칭 (서비스)`를 실시간 표시해 오발송을 방지한다.
+  - 메인 에이전트 입력(`planner.SessionView`)에 화면 목록과 같은 1-based `number`를 포함해, 자연어 요청에서 `"1번 끝나면 2번에서 처리해 줘"`처럼 번호로 지목해도 정확한 `alias`로 해석해 제안하도록 한다.
 - **팝업·목록 정돈과 tmux 3.8+·유니코드 세션명 대응(`cmd/wmux/ui.go`, `internal/tui/picker.go`, `internal/tmux/tmux.go`, `internal/tmux/move.go`)**:
   - `prefix + v` 팝업과 `Ctrl+L` 목록은 관제탑과 소속 세션만 표시하고 미참여 일반 에이전트 나열을 제거한다.
   - `display-popup`에 `-s default -S fg=#2D3548,bg=default`를 명시해 tmux 3.8+의 밝은 테마 회색 팝업 배경을 방지하고, 비-`wmux` pane에 남은 오래된 `@wmux_tower` 태그를 자동 정리한다(`strings.TrimRight(out, "\r\n")`로 선행 탭 보존).
