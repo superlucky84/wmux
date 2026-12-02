@@ -342,6 +342,108 @@ func (s *Service) RenameSession(ctx context.Context, controllerID, sessionID, ne
 	return oldAlias, err
 }
 
+// TransferSession atomically excludes and retires an active session from fromControllerID and invites the
+// same live pane into toControllerID as a new session. If any precondition fails (dispatching instruction in
+// flight, target alias already in use, stale membership), the transaction rolls back and the source tower is untouched.
+func (s *Service) TransferSession(ctx context.Context, fromControllerID string, fromRef SessionRef,
+	toControllerID, alias, provider string, binding Binding) (SessionRef, error) {
+	alias = strings.TrimSpace(alias)
+	if alias == "" || strings.ContainsFunc(alias, unicode.IsSpace) {
+		return SessionRef{}, fmt.Errorf("%w: 공백 없는 별칭을 입력하세요", ErrInvalid)
+	}
+	if fromControllerID == "" || toControllerID == "" || fromControllerID == toControllerID {
+		return SessionRef{}, fmt.Errorf("%w: 같은 관제탑으로는 옮길 수 없습니다", ErrInvalid)
+	}
+	newRef := SessionRef{SessionID: s.newID("ses"), Epoch: 1}
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if err := requireController(tx, fromControllerID); err != nil {
+			return err
+		}
+		if err := requireController(tx, toControllerID); err != nil {
+			return err
+		}
+		if err := requireActive(tx, fromControllerID, fromRef); err != nil {
+			return err
+		}
+		var oldAlias string
+		var retired sql.NullString
+		if err := tx.QueryRow("SELECT alias, retired_at FROM sessions WHERE session_id = ?", fromRef.SessionID).Scan(&oldAlias, &retired); err != nil {
+			return err
+		}
+		if retired.Valid {
+			return fmt.Errorf("%w: session %q", ErrNotFound, fromRef.SessionID)
+		}
+		var inFlight int
+		if err := tx.QueryRow("SELECT count(*) FROM instructions WHERE target_session_id = ? AND state = 'dispatching'", fromRef.SessionID).Scan(&inFlight); err != nil {
+			return err
+		}
+		if inFlight > 0 {
+			return fmt.Errorf("%w: 전송 중인 지시가 있어 지금 다른 관제탑으로 옮길 수 없습니다", ErrInvalid)
+		}
+		var live int
+		if err := tx.QueryRow("SELECT count(*) FROM sessions WHERE controller_id = ? AND alias = ? AND retired_at IS NULL",
+			toControllerID, alias).Scan(&live); err != nil {
+			return err
+		}
+		if live > 0 {
+			return fmt.Errorf("%w: %q", ErrAliasInUse, alias)
+		}
+		now := s.stamp()
+		if _, err := tx.Exec("UPDATE memberships SET state = 'excluded', ended_at = ? WHERE session_id = ? AND epoch = ?",
+			now, fromRef.SessionID, fromRef.Epoch); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE instructions SET state = 'cancelled', updated_at = ? WHERE origin = 'autonomous'
+AND state IN ('registered', 'waiting_condition', 'waiting_target', 'not_sent') AND (target_session_id = ? OR sender_session_id = ?)`,
+			now, fromRef.SessionID, fromRef.SessionID); err != nil {
+			return err
+		}
+		cancelledRes, err := tx.Exec(`UPDATE instructions SET state = 'cancelled', updated_at = ?
+WHERE target_session_id = ? AND state IN ('registered', 'waiting_condition', 'waiting_target', 'not_sent')`,
+			now, fromRef.SessionID)
+		if err != nil {
+			return err
+		}
+		cancelled, _ := cancelledRes.RowsAffected()
+		if _, err := tx.Exec("UPDATE sessions SET retired_at = ? WHERE session_id = ?", now, fromRef.SessionID); err != nil {
+			return err
+		}
+		if err := s.event(tx, fromControllerID, "session.excluded", fromRef.SessionID, map[string]any{
+			"session":           fromRef,
+			"reason":            "transferred",
+			"held_instructions": int(cancelled),
+			"transferred_to":    toControllerID,
+		}); err != nil {
+			return err
+		}
+		if err := s.event(tx, fromControllerID, "session.retired", fromRef.SessionID, map[string]any{
+			"session_id":     fromRef.SessionID,
+			"alias":          oldAlias,
+			"transferred_to": toControllerID,
+		}); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("INSERT INTO sessions (session_id, controller_id, alias, provider, created_at) VALUES (?, ?, ?, ?, ?)",
+			newRef.SessionID, toControllerID, alias, provider, now); err != nil {
+			return err
+		}
+		if err := insertMembership(tx, newRef, binding, now); err != nil {
+			return err
+		}
+		return s.event(tx, toControllerID, "session.invited", newRef.SessionID, map[string]any{
+			"session":          newRef,
+			"alias":            alias,
+			"provider":         provider,
+			"binding":          binding,
+			"transferred_from": fromControllerID,
+		})
+	})
+	if err != nil {
+		return SessionRef{}, err
+	}
+	return newRef, nil
+}
+
 // RetireSession removes an already-excluded session from the tower's list and frees its alias for reuse.
 // Historical records remain intact for audit integrity and the underlying CLI process is never touched.
 func (s *Service) RetireSession(ctx context.Context, controllerID, sessionID string) error {
@@ -533,6 +635,35 @@ paused_at = CASE WHEN ? = 0 THEN NULL WHEN automation_paused = 1 AND paused_at I
 		}
 		return s.event(tx, controllerID, "controller.automation", controllerID, map[string]any{"paused": paused, "reason": reason})
 	})
+}
+
+// ActivePaneInfo describes the active membership bound to a tmux pane across towers.
+type ActivePaneInfo struct {
+	ControllerID        string
+	TowerName           string
+	SessionRef          SessionRef
+	Alias               string
+	PendingInstructions int
+}
+
+// ActivePaneDetails returns the tower, alias, and pending instruction count of the active membership bound to a pane.
+func (s *Service) ActivePaneDetails(ctx context.Context, serverKey, paneID string) (info ActivePaneInfo, found bool, err error) {
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		e := tx.QueryRow(`SELECT s.controller_id, c.name, m.session_id, m.epoch, s.alias,
+(SELECT count(*) FROM instructions i WHERE i.target_session_id = s.session_id
+  AND i.state IN ('registered', 'waiting_condition', 'waiting_target', 'not_sent'))
+FROM memberships m
+JOIN sessions s ON s.session_id = m.session_id
+JOIN controllers c ON c.controller_id = s.controller_id
+WHERE m.state = 'active' AND m.tmux_server = ? AND m.pane_id = ? AND c.deleted_at IS NULL AND s.retired_at IS NULL`,
+			serverKey, paneID).Scan(&info.ControllerID, &info.TowerName, &info.SessionRef.SessionID, &info.SessionRef.Epoch, &info.Alias, &info.PendingInstructions)
+		if errors.Is(e, sql.ErrNoRows) {
+			return nil
+		}
+		found = e == nil
+		return e
+	})
+	return info, found, err
 }
 
 // ActiveByPane finds the live membership bound to a pane of a tmux server, if any.

@@ -919,6 +919,10 @@ DC-49에 따라 현재 기본 호출은 tmux의 `prefix + v`다. 11.1절의 2026
   - 관제탑 TUI(`wmux ui`)에서 `!1 내용`, `!2 내용` 및 `/go 1`·`/exclude 2`·`/rename 1 새이름`은 정확한 별칭 일치를 우선하되, 일치하는 별칭이 없으면 생성 순 1-based 목록 번호로 해석한다. 10번 이상도 목록에 번호를 일관되게 표시하며, CLI(`wmux send`)·자율 대화(`wmux tell`)·DB는 기존처럼 `session_id`/실제 별칭만 사용한다.
   - `!! 내용`은 메인 에이전트가 설정된 관제탑에서도 현재 선택된 세션(`t.selected`)에 바로 지시한다(가입 세대 확인 유지). `!1`·`!!` 입력 중 상단 줄에 `대상 !1 → 실제별칭 (서비스)`·`대상 !! → 실제별칭 (서비스)`를 실시간 표시해 오발송을 방지한다.
   - 메인 에이전트 입력(`planner.SessionView`)에 화면 목록과 같은 1-based `number`를 포함해, 자연어 요청에서 `"1번 끝나면 2번에서 처리해 줘"`처럼 번호로 지목해도 정확한 `alias`로 해석해 제안하도록 한다.
+- **다른 관제탑 소속 세션 바로 옮겨 초대(`TransferSession`, `internal/controller/controller.go`, `internal/daemon/sessions.go`, `internal/tui/invite.go`)**:
+  - `session.candidates`는 `ActivePaneDetails`로 기존 소속 관제탑 ID·이름·별칭·대기 지시 수를 함께 반환한다. 초대 화면(`Ctrl+N`)은 현재 관제탑 소속 pane만 숨기고, 미참여 pane 뒤에 다른 탑 소속 pane을 `[다른 탑: <탑이름> · <기존별칭>]` 배지로 표시한다.
+  - `a`(미참여 전체 선택)는 미참여 pane만 토글해 다른 탑 세션을 실수로 뺏어오지 않게 막으며, 사용자가 `Space` 또는 `Enter`로 명시적으로 고른 경우에만 `session.invite`에 `transfer: true`를 전달한다(기존 CLI/API 기본 `transfer: false`는 `pane_taken` 거절 계약 유지).
+  - `Service.TransferSession`은 `Exclude + Retire + Invite`를 단일 SQLite 트랜잭션으로 실행해 전송 중(`dispatching`) 지시가 있거나 새 탑 별칭이 중복(`ErrAliasInUse`)되면 기존 탑을 전혀 건드리지 않고 롤백한다. 같은 `agent_pid`·`agent_started`라면 기존 `native_conversation_id`를 승계해 Codex·Antigravity 재페어링을 생략한다.
 - **팝업·목록 정돈과 tmux 3.8+·유니코드 세션명 대응(`cmd/wmux/ui.go`, `internal/tui/picker.go`, `internal/tmux/tmux.go`, `internal/tmux/move.go`)**:
   - `prefix + v` 팝업과 `Ctrl+L` 목록은 관제탑과 소속 세션만 표시하고 미참여 일반 에이전트 나열을 제거한다.
   - `display-popup`에 `-s default -S fg=#2D3548,bg=default`를 명시해 tmux 3.8+의 밝은 테마 회색 팝업 배경을 방지하고, 비-`wmux` pane에 남은 오래된 `@wmux_tower` 태그를 자동 정리한다(`strings.TrimRight(out, "\r\n")`로 선행 탭 보존).

@@ -307,3 +307,59 @@ func TestRenameSessionChecksUniquenessAndScope(t *testing.T) {
 		t.Fatalf("retired rename err = %v, want ErrNotFound", err)
 	}
 }
+
+func TestTransferSessionIsAtomicAndChecksConstraints(t *testing.T) {
+	f := newFixture(t)
+	from := f.tower("기존탑")
+	to := f.tower("새탑")
+	binding := Binding{TmuxServer: "srv", PaneID: "%15", PanePID: 100, AgentPID: 200, AgentStarted: "t0", NativeConversationID: "conv-1"}
+	src, err := f.svc.Invite(f.ctx, from, "worker", "codex", binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.invite(to, "taken")
+	if _, err := f.svc.Register(f.ctx, from, InstructionRequest{Origin: "user_direct", Target: src, Condition: Immediate, Body: "대기 중 지시"}); err != nil {
+		t.Fatal(err)
+	}
+
+	info, found, err := f.svc.ActivePaneDetails(f.ctx, "srv", "%15")
+	if err != nil || !found || info.ControllerID != from || info.TowerName != "기존탑" || info.Alias != "worker" || info.PendingInstructions != 1 {
+		t.Fatalf("ActivePaneDetails = %+v found=%v err=%v", info, found, err)
+	}
+
+	// Target alias collision must fail atomically without modifying the source tower.
+	if _, err := f.svc.TransferSession(f.ctx, from, src, to, "taken", "codex", binding); !errors.Is(err, ErrAliasInUse) {
+		t.Fatalf("duplicate target alias err = %v, want ErrAliasInUse", err)
+	}
+	if info2, found2, _ := f.svc.ActivePaneDetails(f.ctx, "srv", "%15"); !found2 || info2.ControllerID != from || info2.PendingInstructions != 1 {
+		t.Fatalf("source session mutated after failed transfer: %+v found=%v", info2, found2)
+	}
+
+	// In-flight dispatching instruction must refuse transfer without modifying the source tower.
+	if _, err := f.db.DB().Exec("UPDATE instructions SET state = 'dispatching' WHERE target_session_id = ?", src.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.TransferSession(f.ctx, from, src, to, "worker", "codex", binding); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("dispatching transfer err = %v, want ErrInvalid", err)
+	}
+	if _, err := f.db.DB().Exec("UPDATE instructions SET state = 'registered' WHERE target_session_id = ?", src.SessionID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Valid transfer excludes+retires source, cancels pending instructions, frees old alias, and binds to new tower.
+	dst, err := f.svc.TransferSession(f.ctx, from, src, to, "worker", "codex", binding)
+	if err != nil || dst.SessionID == "" || dst.SessionID == src.SessionID || dst.Epoch != 1 {
+		t.Fatalf("TransferSession = %+v err=%v", dst, err)
+	}
+	info3, found3, err := f.svc.ActivePaneDetails(f.ctx, "srv", "%15")
+	if err != nil || !found3 || info3.ControllerID != to || info3.TowerName != "새탑" || info3.SessionRef != dst {
+		t.Fatalf("ActivePaneDetails after transfer = %+v found=%v err=%v", info3, found3, err)
+	}
+	if f.count("SELECT count(*) FROM instructions WHERE target_session_id = ? AND state = 'cancelled'", src.SessionID) != 1 {
+		t.Fatal("pending instruction on source session was not cancelled")
+	}
+	// Old alias is immediately reusable in the source tower.
+	if _, err := f.svc.Invite(f.ctx, from, "worker", "claude", Binding{TmuxServer: "srv", PaneID: "%99"}); err != nil {
+		t.Fatalf("reusing freed alias in source tower failed: %v", err)
+	}
+}

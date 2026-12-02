@@ -33,6 +33,7 @@ type sessionParams struct {
 	NativeEnv       map[string]string   `json:"native_env"`
 	Code            string              `json:"code"` // pairing code issued by an invite
 	ExpectedBinding *controller.Binding `json:"expected_binding"`
+	Transfer        bool                `json:"transfer,omitempty"` // move pane from another tower atomically
 }
 
 // AttachResult is the answer to an invite or a join. A pairing code means the conversation is still unknown: run
@@ -47,12 +48,16 @@ type AttachResult struct {
 // Candidate describes a tmux pane using metadata only.
 type Candidate struct {
 	tmux.Pane
-	Provider        tmux.Provider       `json:"provider,omitempty"`
-	AgentPID        int                 `json:"agent_pid,omitempty"`
-	Problem         string              `json:"problem,omitempty"`
-	JoinedSessionID string              `json:"joined_session_id,omitempty"`
-	Binding         *controller.Binding `json:"binding,omitempty"`
-	Status          string              `json:"status,omitempty"`
+	Provider           tmux.Provider       `json:"provider,omitempty"`
+	AgentPID           int                 `json:"agent_pid,omitempty"`
+	Problem            string              `json:"problem,omitempty"`
+	JoinedSessionID    string              `json:"joined_session_id,omitempty"`
+	JoinedControllerID string              `json:"joined_controller_id,omitempty"`
+	JoinedTowerName    string              `json:"joined_tower_name,omitempty"`
+	JoinedAlias        string              `json:"joined_alias,omitempty"`
+	JoinedPendingCount int                 `json:"joined_pending_count,omitempty"`
+	Binding            *controller.Binding `json:"binding,omitempty"`
+	Status             string              `json:"status,omitempty"`
 }
 
 // towerSocket returns the tmux server of the tower. A request naming a different server is refused.
@@ -213,8 +218,12 @@ func (h *handler) candidates(ctx context.Context, p sessionParams) ([]Candidate,
 	}
 	for i := range list {
 		c := &list[i]
-		if _, ref, found, err := h.d.svc.ActiveByPane(ctx, serverKey, c.ID); err == nil && found {
-			c.JoinedSessionID = ref.SessionID
+		if info, found, err := h.d.svc.ActivePaneDetails(ctx, serverKey, c.ID); err == nil && found {
+			c.JoinedSessionID = info.SessionRef.SessionID
+			c.JoinedControllerID = info.ControllerID
+			c.JoinedTowerName = info.TowerName
+			c.JoinedAlias = info.Alias
+			c.JoinedPendingCount = info.PendingInstructions
 		}
 	}
 	return list, nil
@@ -338,6 +347,23 @@ func (h *handler) attach(ctx context.Context, p sessionParams, joining bool) (At
 		recorded, err := h.d.svc.RecordedBinding(ctx, existing)
 		if err == nil && owner == p.ControllerID && recorded == bound.binding && h.aliasOf(ctx, owner, existing.SessionID) == p.Alias {
 			return h.attachResult(ctx, p.ControllerID, existing, bound)
+		}
+		if p.Transfer && !joining && owner != p.ControllerID && p.SessionID == "" {
+			// Carry over the verified native conversation ID when the exact same agent process is moving between towers
+			// so Codex/Antigravity sessions do not need to re-pair.
+			if err == nil && bound.binding.NativeConversationID == "" &&
+				recorded.AgentPID > 0 && recorded.AgentPID == bound.binding.AgentPID &&
+				recorded.AgentStarted == bound.binding.AgentStarted && recorded.NativeConversationID != "" {
+				bound.binding.NativeConversationID = recorded.NativeConversationID
+			}
+			ref, err := h.d.svc.TransferSession(ctx, owner, existing, p.ControllerID, p.Alias, string(bound.agent.Provider), bound.binding)
+			if err != nil {
+				return AttachResult{}, err
+			}
+			if err := h.d.svc.SetProjectRoot(ctx, ref.SessionID, bound.pane.CWD); err != nil {
+				return AttachResult{}, err
+			}
+			return h.attachResult(ctx, p.ControllerID, ref, bound)
 		}
 		return AttachResult{}, codedError{code: "pane_taken",
 			err: fmt.Errorf("pane %s is bound to session %s; exclude it first", bound.pane.ID, existing.SessionID)}

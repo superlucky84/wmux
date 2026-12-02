@@ -564,12 +564,21 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return t, nil
 		}
 		valid := map[string]bool{}
+		var unjoined, otherTower []inviteCandidate
 		for _, candidate := range msg.list {
-			if candidate.Provider != "" && candidate.JoinedSessionID == "" {
-				f.candidates = append(f.candidates, candidate)
+			if candidate.Provider == "" {
+				continue
+			}
+			switch {
+			case candidate.JoinedSessionID == "":
+				unjoined = append(unjoined, candidate)
+				valid[candidate.PaneID] = true
+			case candidate.JoinedControllerID != "" && candidate.JoinedControllerID != t.towerID:
+				otherTower = append(otherTower, candidate)
 				valid[candidate.PaneID] = true
 			}
 		}
+		f.candidates = append(unjoined, otherTower...)
 		for paneID := range f.selected {
 			if !valid[paneID] {
 				delete(f.selected, paneID)
@@ -589,6 +598,9 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return t, nil
 		}
 		notice := msg.alias + " 세션을 초대했습니다."
+		if msg.fromTower != "" {
+			notice = fmt.Sprintf("%s 세션을 '%s'에서 옮겨 초대했습니다.", msg.alias, msg.fromTower)
+		}
 		if f.candidates[f.index].Provider == "antigravity" {
 			notice += " 그 대화에서 에이전트에게 wmux receive를 실행해 달라고 해 주세요."
 		}

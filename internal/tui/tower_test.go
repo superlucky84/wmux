@@ -30,11 +30,12 @@ type fakeCall struct {
 
 // fakeBackend answers like the daemon from a snapshot the test controls, and records every request.
 type fakeBackend struct {
-	mu      sync.Mutex
-	snap    controller.Snapshot
-	replies map[string][]controller.ReplyRecord
-	calls   []fakeCall
-	fail    map[string]error
+	mu         sync.Mutex
+	snap       controller.Snapshot
+	replies    map[string][]controller.ReplyRecord
+	candidates []inviteCandidate
+	calls      []fakeCall
+	fail       map[string]error
 }
 
 func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) error {
@@ -45,6 +46,7 @@ func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) 
 	f.calls = append(f.calls, fakeCall{method, p})
 	snap, err := f.snap, f.fail[method]
 	replies := f.replies[fmt.Sprint(p["session_id"])]
+	candidates := f.candidates
 	f.mu.Unlock()
 	if err != nil {
 		return err
@@ -84,9 +86,13 @@ func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) 
 			result = modelListResult{Provider: prov, Login: "unknown"}
 		}
 	case "session.candidates":
-		result = []inviteCandidate{{PaneID: "%1"}, {PaneID: "%5", Provider: "claude", JoinedSessionID: "sa"},
-			{PaneID: "%8", Provider: "antigravity", CWD: "/tmp/agy", Binding: &controller.Binding{PaneID: "%8", AgentPID: 123}},
-			{PaneID: "%9", Provider: "codex", CWD: "/tmp/codex"}}
+		if candidates != nil {
+			result = candidates
+		} else {
+			result = []inviteCandidate{{PaneID: "%1"}, {PaneID: "%5", Provider: "claude", JoinedSessionID: "sa"},
+				{PaneID: "%8", Provider: "antigravity", CWD: "/tmp/agy", Binding: &controller.Binding{PaneID: "%8", AgentPID: 123}},
+				{PaneID: "%9", Provider: "codex", CWD: "/tmp/codex"}}
+		}
 	case "session.invite":
 		result = map[string]any{"session_id": "new-session", "epoch": 1, "pairing_code": "ABCD-EFGH"}
 	case "session.rename":
@@ -1330,5 +1336,52 @@ func TestBangNumberAndDoubleBangDirectTargeting(t *testing.T) {
 	s, body, problem := m.target("!1\n첫째 줄\n둘째 줄")
 	if problem != "" || s.SessionID != "sa" || body != "첫째 줄\n둘째 줄" {
 		t.Fatalf("multiline !1 target: s=%+v body=%q problem=%q", s, body, problem)
+	}
+}
+
+func TestInviteShowsOtherTowerPanesAndTransfersSafely(t *testing.T) {
+	m, f := newTestTower(t, 130, 34)
+	f.candidates = []inviteCandidate{
+		{PaneID: "%5", Provider: "claude", CWD: "/tmp/cur", JoinedSessionID: "sa", JoinedControllerID: "c1", JoinedTowerName: "로그인 기능", JoinedAlias: "A"},
+		{PaneID: "%12", Provider: "codex", CWD: "/tmp/other", JoinedSessionID: "s_other", JoinedControllerID: "c2", JoinedTowerName: "다른탑", JoinedAlias: "worker", JoinedPendingCount: 2},
+		{PaneID: "%8", Provider: "antigravity", CWD: "/tmp/agy"},
+	}
+
+	ctrl(m, 'n')
+	if m.invite == nil || len(m.invite.candidates) != 2 {
+		t.Fatalf("expected 1 unjoined + 1 other-tower candidate (same-tower hidden), got %+v", m.invite)
+	}
+	// Unjoined pane comes first, other-tower pane second.
+	if m.invite.candidates[0].PaneID != "%8" || m.invite.candidates[1].PaneID != "%12" {
+		t.Fatalf("unexpected candidate order: %+v", m.invite.candidates)
+	}
+	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "[다른 탑: 다른탑 · worker]") {
+		t.Fatalf("missing other-tower badge:\n%s", screen)
+	}
+
+	// 'a' (select all) must select ONLY unjoined panes and never auto-grab other-tower panes.
+	letter(m, 'a')
+	if !m.invite.selected["%8"] || m.invite.selected["%12"] {
+		t.Fatalf("'a' should select only unjoined panes: selected=%v", m.invite.selected)
+	}
+	letter(m, 'a') // toggle off
+	if m.invite.selectedCount() != 0 {
+		t.Fatalf("second 'a' should clear unjoined selection: selected=%v", m.invite.selected)
+	}
+
+	// Navigate to other-tower pane (%12) and press Enter -> warning banner + Tab suggests old alias + sends transfer:true.
+	key(m, tea.KeyDown)
+	key(m, tea.KeyEnter)
+	if m.invite.alias == nil || m.invite.suggested != "worker" {
+		t.Fatalf("expected alias prompt suggesting 'worker', got alias=%v suggested=%q", m.invite.alias, m.invite.suggested)
+	}
+	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "'다른탑'에서 자동 제외·삭제 후 이 관제탑으로 옮깁니다") || !strings.Contains(screen, "대기 지시 2개 취소") {
+		t.Fatalf("missing transfer warning on alias screen:\n%s", screen)
+	}
+	key(m, tea.KeyTab)
+	key(m, tea.KeyEnter)
+	calls := f.called("session.invite")
+	if len(calls) != 1 || calls[0].params["pane_id"] != "%12" || calls[0].params["alias"] != "worker" || calls[0].params["transfer"] != true {
+		t.Fatalf("transfer invite call mismatch: %+v", calls)
 	}
 }

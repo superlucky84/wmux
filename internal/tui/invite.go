@@ -18,14 +18,22 @@ import (
 )
 
 type inviteCandidate struct {
-	PaneID          string              `json:"pane_id"`
-	SessionName     string              `json:"session_name,omitempty"`
-	WindowName      string              `json:"window_name,omitempty"`
-	Provider        string              `json:"provider"`
-	CWD             string              `json:"cwd"`
-	JoinedSessionID string              `json:"joined_session_id"`
-	Binding         *controller.Binding `json:"binding"`
-	Status          string              `json:"status"`
+	PaneID             string              `json:"pane_id"`
+	SessionName        string              `json:"session_name,omitempty"`
+	WindowName         string              `json:"window_name,omitempty"`
+	Provider           string              `json:"provider"`
+	CWD                string              `json:"cwd"`
+	JoinedSessionID    string              `json:"joined_session_id"`
+	JoinedControllerID string              `json:"joined_controller_id,omitempty"`
+	JoinedTowerName    string              `json:"joined_tower_name,omitempty"`
+	JoinedAlias        string              `json:"joined_alias,omitempty"`
+	JoinedPendingCount int                 `json:"joined_pending_count,omitempty"`
+	Binding            *controller.Binding `json:"binding"`
+	Status             string              `json:"status"`
+}
+
+func (c inviteCandidate) isOtherTower() bool {
+	return c.JoinedControllerID != ""
 }
 
 type pairingItem struct {
@@ -73,8 +81,8 @@ type inviteCandidatesMsg struct {
 }
 
 type invitedMsg struct {
-	alias, sessionID, code string
-	err                    error
+	alias, sessionID, code, fromTower string
+	err                               error
 }
 
 type batchInviteResult struct {
@@ -112,6 +120,9 @@ func suggestAlias(c inviteCandidate, existing []controller.SessionSummary) strin
 	used := map[string]bool{}
 	for _, s := range existing {
 		used[s.Alias] = true
+	}
+	if prev := strings.TrimSpace(c.JoinedAlias); prev != "" && !strings.ContainsFunc(prev, unicode.IsSpace) && !used[prev] {
+		return prev
 	}
 	base := sanitizeAlias(filepath.Base(strings.TrimSpace(c.CWD)))
 	if base != "" && base != "." && base != "/" && !used[base] {
@@ -177,6 +188,9 @@ func (t *Tower) submitBatchInvite() tea.Cmd {
 				"pane_id":          it.candidate.PaneID,
 				"alias":            it.alias,
 				"expected_binding": it.candidate.Binding,
+			}
+			if it.candidate.isOtherTower() {
+				params["transfer"] = true
 			}
 			var res struct {
 				SessionID   string `json:"session_id"`
@@ -270,13 +284,17 @@ func (t *Tower) inviteKey(msg tea.Msg) tea.Cmd {
 			candidate := f.candidates[f.index]
 			params := map[string]any{"controller_id": f.tower, "tmux_socket": f.socket, "pane_id": candidate.PaneID,
 				"alias": alias, "expected_binding": candidate.Binding}
+			if candidate.isOtherTower() {
+				params["transfer"] = true
+			}
+			fromTower := candidate.JoinedTowerName
 			return func() tea.Msg {
 				var result struct {
 					SessionID   string `json:"session_id"`
 					PairingCode string `json:"pairing_code"`
 				}
 				err := call(t.backend, 10*time.Second, "session.invite", params, &result)
-				return invitedMsg{alias: alias, sessionID: result.SessionID, code: result.PairingCode, err: err}
+				return invitedMsg{alias: alias, sessionID: result.SessionID, code: result.PairingCode, fromTower: fromTower, err: err}
 			}
 		default:
 			var cmd tea.Cmd
@@ -311,11 +329,25 @@ func (t *Tower) inviteKey(msg tea.Msg) tea.Cmd {
 				if f.selected == nil {
 					f.selected = map[string]bool{}
 				}
-				if f.selectedCount() == len(f.candidates) {
-					f.selected = map[string]bool{}
+				// Select-all only targets unjoined panes so other-tower sessions are never moved by accident.
+				var unjoined []string
+				selectedUnjoined := 0
+				for _, c := range f.candidates {
+					if c.isOtherTower() {
+						continue
+					}
+					unjoined = append(unjoined, c.PaneID)
+					if f.selected[c.PaneID] {
+						selectedUnjoined++
+					}
+				}
+				if len(unjoined) > 0 && selectedUnjoined == len(unjoined) {
+					for _, pid := range unjoined {
+						delete(f.selected, pid)
+					}
 				} else {
-					for _, c := range f.candidates {
-						f.selected[c.PaneID] = true
+					for _, pid := range unjoined {
+						f.selected[pid] = true
 					}
 				}
 			}
@@ -394,11 +426,25 @@ func (t *Tower) inviteText() string {
 		if candidate.CWD != "" {
 			meta += "  " + dim(tildePath(candidate.CWD))
 		}
+		transferNote := ""
+		if candidate.isOtherTower() {
+			fromName := candidate.JoinedTowerName
+			if fromName == "" {
+				fromName = candidate.JoinedControllerID
+			}
+			extra := "원래 CLI·대화는 유지"
+			if candidate.JoinedPendingCount > 0 {
+				extra += fmt.Sprintf(" · 대기 지시 %d개 취소", candidate.JoinedPendingCount)
+			}
+			transferNote = "\n\n" + lipgloss.NewStyle().Foreground(gold).Bold(true).Render(
+				fmt.Sprintf("▲ '%s'에서 자동 제외·삭제 후 이 관제탑으로 옮깁니다 (%s)", fromName, extra))
+			status = "Enter 옮겨 초대  ·  Tab 추천 별칭 입력  ·  Esc 후보 목록"
+		}
 		errLine := ""
 		if f.err != "" {
 			errLine = "\n" + lipgloss.NewStyle().Foreground(red).Render(f.err)
 		}
-		return fmt.Sprintf("%s\n\n%s\n\n%s%s", meta, f.alias.View(), dim(status), errLine)
+		return fmt.Sprintf("%s%s\n\n%s\n\n%s%s", meta, transferNote, f.alias.View(), dim(status), errLine)
 	case f.err != "":
 		return lipgloss.NewStyle().Foreground(red).Render(f.err) + "\n\n" + dim("r 새로 고침  Esc 닫기")
 	case len(f.candidates) == 0:
@@ -407,10 +453,20 @@ func (t *Tower) inviteText() string {
 	visible := max(1, t.height-11)
 	start := max(0, f.index-visible+1)
 	selCount := f.selectedCount()
-	headerHint := keyHint("Space", "선택", "a", "전체 선택", "Enter", "별칭 입력", "r", "새로 고침", "Esc", "닫기")
+	transferSel := 0
+	for _, c := range f.candidates {
+		if f.selected[c.PaneID] && c.isOtherTower() {
+			transferSel++
+		}
+	}
+	headerHint := keyHint("Space", "선택", "a", "미참여 전체 선택", "Enter", "별칭 입력", "r", "새로 고침", "Esc", "닫기")
 	if selCount > 0 {
-		headerHint = pill(fmt.Sprintf("%d개 선택됨", selCount), accent, surfaceActive, true) + "  " +
-			keyHint("Enter", "일괄 초대(자동 별칭)", "Space", "해제", "a", "전체 토글")
+		badge := fmt.Sprintf("%d개 선택됨", selCount)
+		if transferSel > 0 {
+			badge += fmt.Sprintf(" (다른 탑 이동 %d)", transferSel)
+		}
+		headerHint = pill(badge, accent, surfaceActive, true) + "  " +
+			keyHint("Enter", "일괄 초대(자동 별칭)", "Space", "해제", "a", "미참여 토글")
 	}
 	lines := []string{ansi.Truncate(headerHint, max(10, t.width-8), "…"), ""}
 	rowW := max(10, t.width-8)
@@ -433,12 +489,25 @@ func (t *Tower) inviteText() string {
 		} else {
 			line = fmt.Sprintf("%s%s%s  %s  %s", marker, box, candidate.PaneID, providerLabel(candidate.Provider), path)
 		}
+		if candidate.isOtherTower() {
+			fromName := candidate.JoinedTowerName
+			if fromName == "" {
+				fromName = candidate.JoinedControllerID
+			}
+			tag := "다른 탑: " + fromName
+			if candidate.JoinedAlias != "" {
+				tag += " · " + candidate.JoinedAlias
+			}
+			line += "  [" + tag + "]"
+		}
 		line = ansi.Truncate(line, rowW, "…")
 		switch {
 		case selected:
 			line = lipgloss.NewStyle().Foreground(accent).Background(surface).Bold(true).Width(rowW).Render(line)
 		case checked:
 			line = lipgloss.NewStyle().Foreground(green).Render(line)
+		case candidate.isOtherTower():
+			line = lipgloss.NewStyle().Foreground(gold).Render(line)
 		}
 		lines = append(lines, line)
 	}

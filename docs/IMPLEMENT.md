@@ -923,6 +923,33 @@ Files:
 - `internal/tui/tower.go` (modified)
 - `internal/tui/tower_test.go` (modified)
 
+## Phase 8F — 다른 관제탑 소속 세션 원자적 이동 초대(`TransferSession`): 개발 검증 완료(2026-12-02)
+
+Refs: RQ-47, DC-51, IC-20, M-37
+
+진입 조건: 다른 관제탑으로 세션을 옮길 때 기존 탑을 찾아 제외·삭제한 뒤 다시 초대해야 하는 번거로움을 없애되, 전송 중 지시·별칭 중복·실수 전체 선택에 의한 사이드 이팩트를 차단한다.
+
+- [x] `internal/controller/controller.go`에 `ActivePaneDetails`와 단일 SQLite 트랜잭션 기반 `TransferSession`(전송 중 `dispatching` 차단, 새 탑 별칭 중복 선검사·롤백, 기존 탑 `Exclude+Retire` 및 대기 지시 취소, 새 탑 `Invite`)을 구현했다.
+- [x] `internal/daemon/sessions.go`의 `session.candidates`가 기존 소속 관제탑 ID·이름·별칭·대기 지시 수를 반환하고, `session.invite`가 `transfer: true`일 때 동일 프로세스의 `native_conversation_id`를 승계하며 원자적으로 이동하도록 확장했다(`transfer: false` 기본값은 기존 `pane_taken` 거절 유지).
+- [x] `internal/tui/invite.go`·`internal/tui/tower.go`에서 미참여 pane 뒤에 다른 탑 소속 pane을 `[다른 탑: <탑이름> · <기존별칭>]` 배지로 표시하고, `a` 전체 선택은 미참여 pane만 대상으로 제한하며, 별칭 입력 화면에 기존 별칭 추천과 자동 제외·삭제 경고 배너를 추가했다.
+- [x] 단위 테스트(`TestTransferSessionIsAtomicAndChecksConstraints`, `TestInviteShowsOtherTowerPanesAndTransfersSafely`)를 추가했다.
+
+기준 검증: `go vet ./...`, `go test -race -count=1 ./...`, `git diff --check`, `go build -o bin/wmux ./cmd/wmux` 통과.
+
+종료 조건: 다른 관제탑 소속 세션의 표시·원자적 이동·대화 ID 승계·실수 방지 가드가 자동 검사로 검증되고 문서가 동기화되었다.
+
+Files:
+- `README.md` (modified)
+- `docs/DESIGN.md` (modified)
+- `docs/IMPLEMENT.md` (modified)
+- `docs/MANUAL_TEST_CHECKLIST.md` (modified)
+- `internal/controller/controller.go` (modified)
+- `internal/controller/controller_test.go` (modified)
+- `internal/daemon/sessions.go` (modified)
+- `internal/tui/invite.go` (modified)
+- `internal/tui/tower.go` (modified)
+- `internal/tui/tower_test.go` (modified)
+
 ## Phase 9 — 다음 단계: worktree와 인계 묶음: 미착수
 
 Refs: RQ-16, RQ-17, RQ-18, RQ-20, RQ-30, RQ-33, RQ-39, DC-14, DC-40, M-03, M-05, M-25, M-26
@@ -954,6 +981,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- Phase 8F 개발 검증 및 v0.1.5 배포 준비(2026-12-02). 초대 화면(`Ctrl+N`)에서 다른 관제탑 소속 pane을 `[다른 탑: <탑이름> · <기존별칭>]`으로 표시하고 직접 선택 시 단일 SQLite 트랜잭션(`TransferSession`)으로 기존 탑 제외·삭제 후 현재 탑으로 원자적 이동(동일 프로세스 `native_conversation_id` 승계, `a` 전체 선택 제외, 전송 중·별칭 중복 시 롤백)하도록 구현했다. 다음 작업: `v0.1.5` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` 갱신 완료.
 - v0.1.4 공개(2026-12-02, 사용자 요청). 태그 `v0.1.4`(`5a45d38`)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/46799744464), 2m24s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.4)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신 완료.
 - Phase 8E 개발 검증 및 v0.1.4 배포 준비(2026-12-02). 관제탑 TUI에 `!번호` 직접 지시(`/go 1`·`/exclude 2`·`/rename 1` 연동, 정확한 별칭 일치 우선), `!! 내용` 현재 선택 세션 직접 지시, 상단 실시간 해석 미리보기(`대상 !1 → 실제별칭`), 그리고 메인 에이전트 `SessionView.Number` 기반 번호 지목(`"1번 끝나면 2번에서 처리"`) 지원을 추가했다. 다음 작업: `v0.1.4` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` 갱신 완료.
 - v0.1.3 공개(2026-12-01, 사용자 요청). 태그 `v0.1.3`(`e52daba`)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/46613186626), 2m16s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.3)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신 완료.
