@@ -981,6 +981,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- v0.1.5 공개(2026-12-02, 사용자 요청). 태그 `v0.1.5`(`12ebe2b`)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/46824532728), 2m27s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.5)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신 완료.
 - Phase 8F 개발 검증 및 v0.1.5 배포 준비(2026-12-02). 초대 화면(`Ctrl+N`)에서 다른 관제탑 소속 pane을 `[다른 탑: <탑이름> · <기존별칭>]`으로 표시하고 직접 선택 시 단일 SQLite 트랜잭션(`TransferSession`)으로 기존 탑 제외·삭제 후 현재 탑으로 원자적 이동(동일 프로세스 `native_conversation_id` 승계, `a` 전체 선택 제외, 전송 중·별칭 중복 시 롤백)하도록 구현했다. 다음 작업: `v0.1.5` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` 갱신 완료.
 - v0.1.4 공개(2026-12-02, 사용자 요청). 태그 `v0.1.4`(`5a45d38`)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/46799744464), 2m24s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.4)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신 완료.
 - Phase 8E 개발 검증 및 v0.1.4 배포 준비(2026-12-02). 관제탑 TUI에 `!번호` 직접 지시(`/go 1`·`/exclude 2`·`/rename 1` 연동, 정확한 별칭 일치 우선), `!! 내용` 현재 선택 세션 직접 지시, 상단 실시간 해석 미리보기(`대상 !1 → 실제별칭`), 그리고 메인 에이전트 `SessionView.Number` 기반 번호 지목(`"1번 끝나면 2번에서 처리"`) 지원을 추가했다. 다음 작업: `v0.1.4` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` 갱신 완료.
