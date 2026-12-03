@@ -41,6 +41,7 @@ type pairingItem struct {
 	alias     string
 	sessionID string
 	code      string
+	copied    bool
 }
 
 type inviteForm struct {
@@ -219,7 +220,8 @@ func (t *Tower) inviteKey(msg tea.Msg) tea.Cmd {
 	s := commandKey(key)
 	switch {
 	case len(f.pairings) > 0:
-		cur := f.pairings[min(max(0, f.pairingIdx), len(f.pairings)-1)]
+		idx := min(max(0, f.pairingIdx), len(f.pairings)-1)
+		cur := f.pairings[idx]
 		joinCmd := "!wmux join --code " + cur.code
 		switch s {
 		case "enter", "esc", "q":
@@ -229,17 +231,12 @@ func (t *Tower) inviteKey(msg tea.Msg) tea.Cmd {
 		case "down", "j":
 			f.pairingIdx = min(len(f.pairings)-1, f.pairingIdx+1)
 		case "c":
-			return func() tea.Msg {
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				defer cancel()
-				where, err := Copier(ctx, joinCmd)
-				if err != nil {
-					return doneMsg{notice: "코드를 복사하지 못했습니다", err: err}
-				}
-				return doneMsg{notice: cur.alias + " 연결 명령을 복사했습니다(" + where + "): " + joinCmd}
-			}
+			f.pairings[idx].copied = true
+			return copyPairingCmd(cur.alias, joinCmd)
 		case "g":
-			t.invite = nil
+			// Keep the batch pairing list open so the user can return and connect remaining Codex sessions.
+			f.pairings[idx].copied = true
+			f.pairingIdx = nextPairingIndex(f.pairings, idx)
 			return copyAndJump(joinCmd, cur.alias, cur.sessionID, t.Home)
 		}
 	case f.pairingCode != "":
@@ -393,16 +390,23 @@ func (t *Tower) inviteText() string {
 			if selected {
 				marker = "› "
 			}
+			status := ""
+			if item.copied {
+				status = "  [복사함]"
+			}
 			cmd := "!wmux join --code " + item.code
-			line := fmt.Sprintf("%s%s (%s)  %s", marker, item.alias, item.paneID, cmd)
+			line := fmt.Sprintf("%s%s (%s)  %s%s", marker, item.alias, item.paneID, cmd, status)
 			rowW := max(10, t.width-8)
 			line = ansi.Truncate(line, rowW, "…")
 			if selected {
 				line = lipgloss.NewStyle().Foreground(accent).Background(surface).Bold(true).Width(rowW).Render(line)
+			} else if item.copied {
+				line = lipgloss.NewStyle().Foreground(muted).Render(line)
 			}
 			lines = append(lines, line)
 		}
 		lines = append(lines, "",
+			dim("g로 이동해도 이 목록은 닫히지 않으며, 연결이 끝난 세션은 자동으로 사라집니다."),
 			keyHint("j/k", "항목 선택", "c", "명령 복사", "g", "복사 후 pane 바로 이동", "Enter/Esc", "닫기"))
 		return strings.Join(lines, "\n")
 	case f.pairingCode != "":
@@ -512,4 +516,92 @@ func (t *Tower) inviteText() string {
 		lines = append(lines, line)
 	}
 	return strings.Join(lines, "\n")
+}
+
+func nextPairingIndex(items []pairingItem, current int) int {
+	n := len(items)
+	if n <= 1 {
+		return 0
+	}
+	for step := 1; step < n; step++ {
+		i := (current + step) % n
+		if !items[i].copied {
+			return i
+		}
+	}
+	return (current + 1) % n
+}
+
+func copyPairingCmd(alias, joinCmd string) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		where, err := Copier(ctx, joinCmd)
+		if err != nil {
+			return doneMsg{notice: "코드를 복사하지 못했습니다", err: err}
+		}
+		prefix := "연결 명령을 복사했습니다"
+		if alias != "" {
+			prefix = alias + " " + prefix
+		}
+		return doneMsg{notice: prefix + "(" + where + "): " + joinCmd}
+	}
+}
+
+func (t *Tower) pruneInvitePairings() {
+	f := t.invite
+	if f == nil {
+		return
+	}
+	if len(f.pairings) > 0 {
+		prevID := ""
+		if f.pairingIdx >= 0 && f.pairingIdx < len(f.pairings) {
+			prevID = f.pairings[f.pairingIdx].sessionID
+		}
+		remaining := make([]pairingItem, 0, len(f.pairings))
+		pruned := 0
+		for _, item := range f.pairings {
+			if s, ok := t.session(item.sessionID); ok && !s.PairingPending {
+				pruned++
+				continue
+			}
+			remaining = append(remaining, item)
+		}
+		if pruned == 0 {
+			return
+		}
+		f.pairings = remaining
+		if len(remaining) == 0 {
+			t.invite = nil
+			t.setNotice("모든 Codex 세션의 대화 연결이 완료됐습니다.", false)
+			return
+		}
+		// Keep focus on the same item if it still needs pairing; otherwise move to the first uncopied item.
+		newIdx := -1
+		for i, item := range remaining {
+			if item.sessionID == prevID {
+				newIdx = i
+				break
+			}
+		}
+		if newIdx < 0 {
+			for i, item := range remaining {
+				if !item.copied {
+					newIdx = i
+					break
+				}
+			}
+		}
+		if newIdx < 0 {
+			newIdx = min(f.pairingIdx, len(remaining)-1)
+		}
+		f.pairingIdx = max(0, newIdx)
+		return
+	}
+	if f.pairingCode != "" && f.invitedID != "" {
+		if s, ok := t.session(f.invitedID); ok && !s.PairingPending {
+			t.invite = nil
+			t.setNotice(s.Alias+" 대화 연결이 완료됐습니다.", false)
+		}
+	}
 }

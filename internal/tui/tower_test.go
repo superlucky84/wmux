@@ -1385,3 +1385,96 @@ func TestInviteShowsOtherTowerPanesAndTransfersSafely(t *testing.T) {
 		t.Fatalf("transfer invite call mismatch: %+v", calls)
 	}
 }
+
+func TestBatchPairingKeepsModalOpenAutoPrunesAndPersistsInDetail(t *testing.T) {
+	m, f := newTestTower(t, 130, 34)
+	m.Home = t.TempDir()
+
+	var copied string
+	var jumped []string
+	origCopier, origJump := Copier, jumpTo
+	t.Cleanup(func() { Copier, jumpTo = origCopier, origJump })
+	Copier = func(_ context.Context, text string) (string, error) { copied = text; return "test", nil }
+	jumpTo = func(_ context.Context, _, _, _, target string) error { jumped = append(jumped, target); return nil }
+	t.Setenv("TMUX", "/tmp/fake-tmux-socket,1,0")
+	t.Setenv("TMUX_PANE", "%1")
+
+	// Seed two pairing-pending Codex sessions into the tower snapshot and open the batch pairing modal.
+	snap := towerSnapshot(2)
+	snap.Towers[0].Sessions = append(snap.Towers[0].Sessions,
+		controller.SessionSummary{SessionID: "sc1", Alias: "codex1", Provider: "codex", Epoch: 1, Activity: controller.ActivityIdle, PairingPending: true, PairingCode: "CODE1111"},
+		controller.SessionSummary{SessionID: "sc2", Alias: "codex2", Provider: "codex", Epoch: 1, Activity: controller.ActivityIdle, PairingPending: true, PairingCode: "CODE2222"},
+	)
+	f.snap = snap
+	m.applySnapshot(snap)
+	m.invite = &inviteForm{
+		tower: "c1",
+		pairings: []pairingItem{
+			{paneID: "%10", alias: "codex1", sessionID: "sc1", code: "CODE1111"},
+			{paneID: "%11", alias: "codex2", sessionID: "sc2", code: "CODE2222"},
+		},
+	}
+
+	// 1) Pressing 'g' on item 0 copies+jumps WITHOUT closing the modal, marks item 0 copied, and advances to item 1.
+	letter(m, 'g')
+	if m.invite == nil || len(m.invite.pairings) != 2 {
+		t.Fatalf("expected batch pairing modal to stay open after g, got %+v", m.invite)
+	}
+	if copied != "!wmux join --code CODE1111" || len(jumped) != 1 || jumped[0] != "session:sc1" {
+		t.Fatalf("first g mismatch: copied=%q jumped=%v", copied, jumped)
+	}
+	if !m.invite.pairings[0].copied || m.invite.pairingIdx != 1 {
+		t.Fatalf("expected item 0 marked copied and cursor moved to 1, got copied=%v idx=%d", m.invite.pairings[0].copied, m.invite.pairingIdx)
+	}
+	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "[복사함]") || !strings.Contains(screen, "CODE2222") {
+		t.Fatalf("expected copied badge and remaining code in modal:\n%s", screen)
+	}
+
+	// 2) When snapshot reports sc1 paired, sc1 is pruned from the modal while sc2 remains focused.
+	snap2 := snap
+	snap2.Towers = append([]controller.TowerSummary{}, snap.Towers...)
+	snap2.Towers[0].Sessions = append([]controller.SessionSummary{}, snap.Towers[0].Sessions...)
+	snap2.Towers[0].Sessions[2].PairingPending = false
+	snap2.Towers[0].Sessions[2].PairingCode = ""
+	m.applySnapshot(snap2)
+	if m.invite == nil || len(m.invite.pairings) != 1 || m.invite.pairings[0].sessionID != "sc2" || m.invite.pairingIdx != 0 {
+		t.Fatalf("expected sc1 pruned and sc2 remaining at idx 0, got %+v", m.invite)
+	}
+
+	// 3) Even if the user closes the modal (Esc), selecting sc2 shows the persistent pairing banner and c/g still copy+jump.
+	key(m, tea.KeyEscape)
+	if m.invite != nil {
+		t.Fatal("Esc should close batch pairing modal")
+	}
+	m.selected, m.selEpoch = "sc2", 1
+	m.repliesFor, m.replies = "sc2", nil
+	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "!wmux join --code CODE2222") {
+		t.Fatalf("expected persistent pairing code banner in detail panel:\n%s", screen)
+	}
+	m.focus = focusSessions
+	copied = ""
+	letter(m, 'c')
+	if copied != "!wmux join --code CODE2222" {
+		t.Fatalf("session list 'c' should copy pairing code, got %q", copied)
+	}
+	copied = ""
+	letter(m, 'g')
+	if copied != "!wmux join --code CODE2222" || len(jumped) != 2 || jumped[1] != "session:sc2" {
+		t.Fatalf("session list 'g' on pending Codex should copy+jump: copied=%q jumped=%v", copied, jumped)
+	}
+
+	// 4) Auto-close when the last remaining item in an open modal completes pairing.
+	m.invite = &inviteForm{
+		tower:    "c1",
+		pairings: []pairingItem{{paneID: "%11", alias: "codex2", sessionID: "sc2", code: "CODE2222", copied: true}},
+	}
+	snap3 := snap2
+	snap3.Towers = append([]controller.TowerSummary{}, snap2.Towers...)
+	snap3.Towers[0].Sessions = append([]controller.SessionSummary{}, snap2.Towers[0].Sessions...)
+	snap3.Towers[0].Sessions[3].PairingPending = false
+	snap3.Towers[0].Sessions[3].PairingCode = ""
+	m.applySnapshot(snap3)
+	if m.invite != nil || !strings.Contains(m.notice, "대화 연결이 완료") {
+		t.Fatalf("expected modal auto-closed when all pairings finish, invite=%+v notice=%q", m.invite, m.notice)
+	}
+}

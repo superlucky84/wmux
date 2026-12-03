@@ -758,7 +758,11 @@ func (t *Tower) detailFooter(width int) string {
 	case detailPreview:
 		foot = keyHint("r", "새로 고침", "g", "원래 pane 이동") + dim(" (읽기 전용)")
 	default:
-		foot = keyHint("c", "복사", "m", "중계", "y", "완료 확인", "r", "갱신", "g", "pane이동")
+		if _, _, ok := t.selectedPairingCmd(); ok {
+			foot = keyHint("c", "연결 명령 복사", "g", "복사 후 pane이동", "r", "갱신")
+		} else {
+			foot = keyHint("c", "복사", "m", "중계", "y", "완료 확인", "r", "갱신", "g", "pane이동")
+		}
 	}
 	return ansi.Truncate(foot, width, "…")
 }
@@ -856,14 +860,29 @@ func (t *Tower) detailBody(width, height int) string {
 		}
 		return strings.Join(lines, "\n")
 	}
+	var banner []string
+	if _, joinCmd, ok := t.selectedPairingCmd(); ok {
+		banner = []string{
+			lipgloss.NewStyle().Foreground(gold).Bold(true).Render(ansi.Truncate("● 대화 연결 대기 — 15분 안에 해당 Codex에서 실행하세요", width, "…")),
+			lipgloss.NewStyle().Foreground(accent).Bold(true).Render(ansi.Truncate("  "+joinCmd, width, "…")),
+			ansi.Truncate("  "+keyHint("c", "연결 명령 복사", "g", "복사 후 pane 바로 이동"), width, "…"),
+			"",
+		}
+	}
 	if t.repliesFor != t.selected {
+		if len(banner) > 0 {
+			return strings.Join(append(banner, dim("불러오는 중…")), "\n")
+		}
 		return dim("불러오는 중…")
 	}
 	if len(t.replies) == 0 {
+		if len(banner) > 0 {
+			return strings.Join(append(banner, dim("연결이 끝나면 세션의 답변이 여기에 표시됩니다.")), "\n")
+		}
 		return dim("저장된 답변이 없습니다.\n\n") +
 			dim("세션이 응답을 마치면 답변이 여기에 표시됩니다.")
 	}
-	var lines []string
+	lines := append([]string{}, banner...)
 	listCap := min(5, max(2, height/4))
 	for i, r := range t.replies {
 		if i >= listCap {

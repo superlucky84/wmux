@@ -354,6 +354,7 @@ func (t *Tower) applySnapshot(snap controller.Snapshot) {
 	if n := len(t.instructions()); t.queueCursor >= n {
 		t.queueCursor = max(0, n-1)
 	}
+	t.pruneInvitePairings()
 }
 
 func (t *Tower) appendEntry(line string) {
@@ -395,10 +396,20 @@ func (t *Tower) jumpToSession(sessionID string) tea.Cmd {
 	return t.jumpToMember(s)
 }
 
+func (t *Tower) selectedPairingCmd() (controller.SessionSummary, string, bool) {
+	if s, ok := t.session(t.selected); ok && s.PairingPending && s.PairingCode != "" {
+		return s, "!wmux join --code " + s.PairingCode, true
+	}
+	return controller.SessionSummary{}, "", false
+}
+
 func (t *Tower) jumpToMember(s controller.SessionSummary) tea.Cmd {
 	if s.Epoch == 0 {
 		t.setNotice(s.Alias+"는 지금 관제 대상이 아닙니다(제외됨). 이동하지 않았습니다.", true)
 		return nil
+	}
+	if s.PairingPending && s.PairingCode != "" {
+		return copyAndJump("!wmux join --code "+s.PairingCode, s.Alias, s.SessionID, t.Home)
 	}
 	return t.jumpToTarget("session:"+s.SessionID, s.Alias)
 }
@@ -1249,6 +1260,11 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 		if n < len(list) {
 			index = n
 		}
+	case "c":
+		if cur := list[index]; cur.PairingPending && cur.PairingCode != "" {
+			return copyPairingCmd(cur.Alias, "!wmux join --code "+cur.PairingCode)
+		}
+		return nil
 	case "g":
 		return t.jumpToSession(list[index].SessionID)
 	case "r":
@@ -1309,6 +1325,9 @@ func (t *Tower) detailKey(s string) tea.Cmd {
 		case "down", "j":
 			t.replyCursor = min(max(0, len(t.replies)-1), t.replyCursor+1)
 		case "c":
+			if s, joinCmd, ok := t.selectedPairingCmd(); ok {
+				return copyPairingCmd(s.Alias, joinCmd)
+			}
 			if r, ok := t.currentReply(); ok {
 				return copyText(r.Content)
 			}

@@ -38,6 +38,8 @@ type SessionSummary struct {
 	TaskState   TaskState `json:"task_state,omitempty"`
 	// PairingPending marks a Codex membership whose issued code has not been verified yet.
 	PairingPending bool `json:"pairing_pending,omitempty"`
+	// PairingCode holds the active one-time join code while PairingPending is true, cleared once verified.
+	PairingCode string `json:"pairing_code,omitempty"`
 	// Attention counts what needs the user: a wait for input or permission, an unknown delivery, and so on.
 	Attention int `json:"attention"`
 }
@@ -86,6 +88,7 @@ coalesce((SELECT o.activity FROM observations o WHERE o.session_id = s.session_i
 coalesce((SELECT t.state FROM task_runs t WHERE t.session_id = s.session_id AND t.membership_epoch = m.epoch
  ORDER BY t.created_at DESC, t.rowid DESC LIMIT 1), ''),
 (s.provider = 'codex' AND `+pairingPendingSQL+`),
+CASE WHEN (s.provider = 'codex' AND `+pairingPendingSQL+`) THEN coalesce(m.pairing_code, '') ELSE '' END,
 (SELECT count(*) FROM instructions i WHERE i.target_session_id = s.session_id AND (i.state IN ('delivery_unknown', 'not_sent')
  OR (i.state = 'registered' AND i.confirm_requested_at IS NOT NULL AND i.confirmed_at IS NULL)))
 FROM sessions s LEFT JOIN memberships m ON m.session_id = s.session_id AND m.state = 'active'
@@ -96,7 +99,7 @@ WHERE s.controller_id = ? AND s.retired_at IS NULL ORDER BY s.created_at, s.sess
 		for sessions.Next() {
 			var item SessionSummary
 			if err := sessions.Scan(&item.SessionID, &item.Alias, &item.Provider, &item.ProjectRoot, &item.Epoch,
-				&item.Activity, &item.TaskState, &item.PairingPending, &item.Attention); err != nil {
+				&item.Activity, &item.TaskState, &item.PairingPending, &item.PairingCode, &item.Attention); err != nil {
 				sessions.Close()
 				return nil, err
 			}

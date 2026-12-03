@@ -65,3 +65,39 @@ func TestPairingCodeIsUsedOnceAndBindsOnlyWhenConfirmed(t *testing.T) {
 		t.Fatalf("rejected claim bound %+v", b)
 	}
 }
+
+func TestSnapshotExposesPairingCodeUntilSettled(t *testing.T) {
+	f := newFixture(t)
+	auth := f.tower("auth")
+	ref, err := f.svc.Invite(f.ctx, auth, "C", "codex", Binding{TmuxServer: "srv", PaneID: "%3", PanePID: 300, PaneStarted: "s3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := f.svc.IssuePairing(f.ctx, auth, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := f.svc.Snapshot(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := snap.Towers[0].Sessions[0]
+	if !got.PairingPending || got.PairingCode != code {
+		t.Fatalf("expected pending pairing code %q, got pending=%v code=%q", code, got.PairingPending, got.PairingCode)
+	}
+	claim, err := f.svc.ClaimPairing(f.ctx, code, "thread-snap")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.SettlePairing(f.ctx, claim, true, "verified"); err != nil {
+		t.Fatal(err)
+	}
+	snap, err = f.svc.Snapshot(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = snap.Towers[0].Sessions[0]
+	if got.PairingPending || got.PairingCode != "" {
+		t.Fatalf("expected pairing cleared after settle, got pending=%v code=%q", got.PairingPending, got.PairingCode)
+	}
+}

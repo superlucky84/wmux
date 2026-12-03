@@ -950,6 +950,33 @@ Files:
 - `internal/tui/tower.go` (modified)
 - `internal/tui/tower_test.go` (modified)
 
+## Phase 8G — Codex 일괄 초대 연결 모달 유지 및 상세 패널 상시 코드 표시: 개발 검증 완료(2026-12-03)
+
+Refs: RQ-47, DC-51, IC-20, M-37
+
+진입 조건: 여러 Codex 세션을 일괄 초대한 뒤 첫 번째 세션에서 `g`(복사 후 pane 이동)를 눌러 이동했다 돌아오면 연결 모달이 닫혀 나머지 세션의 `!wmux join --code` 명령이 유실되던 결함을 해소한다.
+
+- [x] `internal/tui/invite.go`·`internal/tui/tower.go`에서 일괄 연결 목록(`len(f.pairings) > 0`)의 `g` 동작 시 모달을 닫지 않고 `[복사함]` 표시 후 다음 미복사 항목으로 커서를 자동 이동하며, `applySnapshot`에서 연결이 완료된(`!PairingPending`) 항목을 자동 제거하고 모두 끝나면 모달을 자동 닫도록 수정했다.
+- [x] `internal/controller/snapshot.go`의 `SessionSummary`에 연결 대기 중 살아 있는 `PairingCode`를 포함했다(연결 완료 시 `SettlePairing`으로 DB `NULL` 처리되어 자동 소멸).
+- [x] `internal/tui/render.go`·`internal/tui/tower.go`에서 연결 대기 중인 Codex 세션 선택 시 상세 패널 상단에 `!wmux join --code <CODE>` 배너를 상시 표시하고, 세션 목록·상세 패널의 `c`(명령 복사) 및 `g`/`Enter`/`Ctrl+O`(자동 복사 후 pane 이동)를 연동했다.
+- [x] 회귀 테스트(`TestSnapshotExposesPairingCodeUntilSettled`, `TestBatchPairingKeepsModalOpenAutoPrunesAndPersistsInDetail`)를 추가했다.
+
+기준 검증: `go vet ./...`, `go build -o bin/wmux ./cmd/wmux`, `git diff --check`, `go test -race ./internal/controller`, `go test -race ./internal/tui -skip TestCleanup` 통과.
+
+종료 조건: 일괄 초대 Codex 연결 모달 유지·자동 정리와 상세 패널 상시 코드 표시·자동 복사 이동이 자동 검사로 검증되고 문서가 동기화되었다.
+
+Files:
+- `README.md` (modified)
+- `docs/DESIGN.md` (modified)
+- `docs/IMPLEMENT.md` (modified)
+- `docs/MANUAL_TEST_CHECKLIST.md` (modified)
+- `internal/controller/pairing_test.go` (modified)
+- `internal/controller/snapshot.go` (modified)
+- `internal/tui/invite.go` (modified)
+- `internal/tui/render.go` (modified)
+- `internal/tui/tower.go` (modified)
+- `internal/tui/tower_test.go` (modified)
+
 ## Phase 9 — 다음 단계: worktree와 인계 묶음: 미착수
 
 Refs: RQ-16, RQ-17, RQ-18, RQ-20, RQ-30, RQ-33, RQ-39, DC-14, DC-40, M-03, M-05, M-25, M-26
@@ -981,6 +1008,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- Phase 8G 개발 검증 및 v0.1.6 배포 준비(2026-12-03). 여러 Codex 세션 일괄 초대 후 연결 목록에서 `g`로 이동해도 모달이 닫히지 않고 `[복사함]` 표시 및 다음 미복사 항목으로 자동 이동하며 연결 완료 세션이 자동 제거되도록 수정하고, `SessionSummary.PairingCode` 노출과 상세 패널 `!wmux join --code` 상시 배너(`c` 복사·`g`/`Enter` 자동 복사 후 이동)를 추가했다. 다음 작업: `v0.1.6` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` 갱신 완료.
 - v0.1.5 공개(2026-12-02, 사용자 요청). 태그 `v0.1.5`(`12ebe2b`)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/46824532728), 2m27s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.5)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신 완료.
 - Phase 8F 개발 검증 및 v0.1.5 배포 준비(2026-12-02). 초대 화면(`Ctrl+N`)에서 다른 관제탑 소속 pane을 `[다른 탑: <탑이름> · <기존별칭>]`으로 표시하고 직접 선택 시 단일 SQLite 트랜잭션(`TransferSession`)으로 기존 탑 제외·삭제 후 현재 탑으로 원자적 이동(동일 프로세스 `native_conversation_id` 승계, `a` 전체 선택 제외, 전송 중·별칭 중복 시 롤백)하도록 구현했다. 다음 작업: `v0.1.5` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` 갱신 완료.
 - v0.1.4 공개(2026-12-02, 사용자 요청). 태그 `v0.1.4`(`5a45d38`)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/46799744464), 2m24s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.4)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신 완료.

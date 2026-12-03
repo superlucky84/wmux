@@ -923,6 +923,9 @@ DC-49에 따라 현재 기본 호출은 tmux의 `prefix + v`다. 11.1절의 2026
   - `session.candidates`는 `ActivePaneDetails`로 기존 소속 관제탑 ID·이름·별칭·대기 지시 수를 함께 반환한다. 초대 화면(`Ctrl+N`)은 현재 관제탑 소속 pane만 숨기고, 미참여 pane 뒤에 다른 탑 소속 pane을 `[다른 탑: <탑이름> · <기존별칭>]` 배지로 표시한다.
   - `a`(미참여 전체 선택)는 미참여 pane만 토글해 다른 탑 세션을 실수로 뺏어오지 않게 막으며, 사용자가 `Space` 또는 `Enter`로 명시적으로 고른 경우에만 `session.invite`에 `transfer: true`를 전달한다(기존 CLI/API 기본 `transfer: false`는 `pane_taken` 거절 계약 유지).
   - `Service.TransferSession`은 `Exclude + Retire + Invite`를 단일 SQLite 트랜잭션으로 실행해 전송 중(`dispatching`) 지시가 있거나 새 탑 별칭이 중복(`ErrAliasInUse`)되면 기존 탑을 전혀 건드리지 않고 롤백한다. 같은 `agent_pid`·`agent_started`라면 기존 `native_conversation_id`를 승계해 Codex·Antigravity 재페어링을 생략한다.
+- **Codex 일괄 연결 모달 유지 및 상세 패널 상시 코드 표시(`internal/controller/snapshot.go`, `internal/tui/invite.go`, `internal/tui/render.go`, `internal/tui/tower.go`)**:
+  - 일괄 초대 후 Codex 연결 목록(`len(f.pairings) > 0`)에서 `g`(복사 후 pane 이동)를 눌러도 모달을 닫지 않고 해당 항목에 `[복사함]`을 표시한 뒤 커서를 다음 미복사 항목으로 자동 이동한다. 스냅샷(`applySnapshot`)에서 `!PairingPending`으로 확인된 세션은 목록에서 자동 제거되고 모두 완료되면 모달이 자동 닫힘된다.
+  - `SessionSummary.PairingCode`에 연결 대기 중인 1회용 코드를 노출한다(연결 확정 시 `SettlePairing`이 DB에서 `NULL` 처리하므로 자동 소멸). 모달을 닫았거나 관제탑을 다시 열어도 연결 대기 중인 Codex 세션을 선택하면 상세 패널 상단에 `!wmux join --code <CODE>` 배너가 유지되며, 세션 목록·상세 패널의 `c`로 복사, `g`/`Enter`/`Ctrl+O`로 이동 시 자동 복사 후 pane 이동(`copyAndJump`)을 수행한다.
 - **팝업·목록 정돈과 tmux 3.8+·유니코드 세션명 대응(`cmd/wmux/ui.go`, `internal/tui/picker.go`, `internal/tmux/tmux.go`, `internal/tmux/move.go`)**:
   - `prefix + v` 팝업과 `Ctrl+L` 목록은 관제탑과 소속 세션만 표시하고 미참여 일반 에이전트 나열을 제거한다.
   - `display-popup`에 `-s default -S fg=#2D3548,bg=default`를 명시해 tmux 3.8+의 밝은 테마 회색 팝업 배경을 방지하고, 비-`wmux` pane에 남은 오래된 `@wmux_tower` 태그를 자동 정리한다(`strings.TrimRight(out, "\r\n")`로 선행 탭 보존).
