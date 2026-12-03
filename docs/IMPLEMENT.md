@@ -1042,6 +1042,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- v0.1.7 공개(2026-12-03, 사용자 요청). 태그 `v0.1.7`(`af5f66d`)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/47074374785), 2m24s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.7)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신 완료.
 - Phase 8H 개발 검증 및 v0.1.7 배포 준비(2026-12-03). `sessions.seen_reply_id`(migration 0011)와 `session.seen` API를 추가해 방금 끝난 미확인 세션을 `★ 새 응답 · 방금`(밝은 초록 볼드)으로 강조하고 확인 후 차분한 `● 대기 · N분 전`으로 전환하며, 세션 목록 `n`(다음 미확인 세션 1키 점프) 및 `prefix + v` 팝업·`Ctrl+L` 관제탑 헤더의 `새 응답 N` 카운트를 구현했다. 다음 작업: `v0.1.7` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` 갱신 완료.
 - v0.1.6 공개(2026-12-03, 사용자 요청). 태그 `v0.1.6`(`163f4c0`)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/47066146771), 2m49s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.6)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신 완료.
 - Phase 8G 개발 검증 및 v0.1.6 배포 준비(2026-12-03). 여러 Codex 세션 일괄 초대 후 연결 목록에서 `g`로 이동해도 모달이 닫히지 않고 `[복사함]` 표시 및 다음 미복사 항목으로 자동 이동하며 연결 완료 세션이 자동 제거되도록 수정하고, `SessionSummary.PairingCode` 노출과 상세 패널 `!wmux join --code` 상시 배너(`c` 복사·`g`/`Enter` 자동 복사 후 이동)를 추가했다. 다음 작업: `v0.1.6` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` 갱신 완료.
