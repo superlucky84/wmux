@@ -1008,6 +1008,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- v0.1.6 공개(2026-12-03, 사용자 요청). 태그 `v0.1.6`(`163f4c0`)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/47066146771), 2m49s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.6)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신 완료.
 - Phase 8G 개발 검증 및 v0.1.6 배포 준비(2026-12-03). 여러 Codex 세션 일괄 초대 후 연결 목록에서 `g`로 이동해도 모달이 닫히지 않고 `[복사함]` 표시 및 다음 미복사 항목으로 자동 이동하며 연결 완료 세션이 자동 제거되도록 수정하고, `SessionSummary.PairingCode` 노출과 상세 패널 `!wmux join --code` 상시 배너(`c` 복사·`g`/`Enter` 자동 복사 후 이동)를 추가했다. 다음 작업: `v0.1.6` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` 갱신 완료.
 - v0.1.5 공개(2026-12-02, 사용자 요청). 태그 `v0.1.5`(`12ebe2b`)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/46824532728), 2m27s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.5)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신 완료.
 - Phase 8F 개발 검증 및 v0.1.5 배포 준비(2026-12-02). 초대 화면(`Ctrl+N`)에서 다른 관제탑 소속 pane을 `[다른 탑: <탑이름> · <기존별칭>]`으로 표시하고 직접 선택 시 단일 SQLite 트랜잭션(`TransferSession`)으로 기존 탑 제외·삭제 후 현재 탑으로 원자적 이동(동일 프로세스 `native_conversation_id` 승계, `a` 전체 선택 제외, 전송 중·별칭 중복 시 롤백)하도록 구현했다. 다음 작업: `v0.1.5` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` 갱신 완료.
