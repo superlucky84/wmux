@@ -60,6 +60,37 @@ func tildePath(path string) string {
 	return path
 }
 
+var nowFunc = time.Now
+
+// relativeAge formats an RFC3339Nano timestamp as a compact Korean relative elapsed string.
+func relativeAge(stamp string, now time.Time) string {
+	if stamp == "" {
+		return ""
+	}
+	ts, err := time.Parse(time.RFC3339Nano, stamp)
+	if err != nil {
+		return ""
+	}
+	d := now.Sub(ts)
+	if d < 0 {
+		d = 0
+	}
+	switch {
+	case d < time.Minute:
+		return "방금"
+	case d < time.Hour:
+		return fmt.Sprintf("%d분 전", int(d/time.Minute))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%d시간 전", int(d/time.Hour))
+	default:
+		return fmt.Sprintf("%d일 전", int(d/(24*time.Hour)))
+	}
+}
+
+func isUnreadReply(s controller.SessionSummary) bool {
+	return s.Epoch > 0 && !s.PairingPending && s.Activity == controller.ActivityIdle && s.UnreadReply
+}
+
 func sessionActivityLabel(s controller.SessionSummary) string {
 	if s.Epoch == 0 {
 		return "제외됨"
@@ -68,14 +99,25 @@ func sessionActivityLabel(s controller.SessionSummary) string {
 		return controller.PairingWaitReason
 	}
 	if s.Activity == controller.ActivityIdle {
-		switch s.TaskState {
-		case controller.TaskCompletionPending:
-			return "응답 완료"
-		case controller.TaskCompleted:
+		if s.UnreadReply {
+			return "새 응답"
+		}
+		if s.TaskState == controller.TaskCompleted {
 			return "작업 완료"
 		}
+		return "대기"
 	}
 	return activityLabel(s.Activity)
+}
+
+func sessionActivityDisplay(s controller.SessionSummary) string {
+	label := sessionActivityLabel(s)
+	if s.Epoch > 0 && !s.PairingPending && s.Activity == controller.ActivityIdle {
+		if age := relativeAge(s.LastReplyAt, nowFunc()); age != "" {
+			return label + " · " + age
+		}
+	}
+	return label
 }
 
 // needsAttention reports activities the user must act on in the original CLI.

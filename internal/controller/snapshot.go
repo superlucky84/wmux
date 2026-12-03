@@ -25,6 +25,7 @@ type TowerSummary struct {
 	PolicyGeneration int              `json:"policy_generation"`
 	Sessions         []SessionSummary `json:"sessions"`
 	Attention        int              `json:"attention"`
+	Unread           int              `json:"unread,omitempty"`
 }
 
 // SessionSummary is what the list layer shows for a session. It carries no conversation content.
@@ -40,6 +41,11 @@ type SessionSummary struct {
 	PairingPending bool `json:"pairing_pending,omitempty"`
 	// PairingCode holds the active one-time join code while PairingPending is true, cleared once verified.
 	PairingCode string `json:"pairing_code,omitempty"`
+	// LastReplyID and LastReplyAt identify the latest reply snapshot captured for the active membership.
+	LastReplyID string `json:"last_reply_id,omitempty"`
+	LastReplyAt string `json:"last_reply_at,omitempty"`
+	// UnreadReply is true when the active idle session has a newer reply than what the user has seen.
+	UnreadReply bool `json:"unread_reply,omitempty"`
 	// Attention counts what needs the user: a wait for input or permission, an unknown delivery, and so on.
 	Attention int `json:"attention"`
 }
@@ -89,6 +95,13 @@ coalesce((SELECT t.state FROM task_runs t WHERE t.session_id = s.session_id AND 
  ORDER BY t.created_at DESC, t.rowid DESC LIMIT 1), ''),
 (s.provider = 'codex' AND `+pairingPendingSQL+`),
 CASE WHEN (s.provider = 'codex' AND `+pairingPendingSQL+`) THEN coalesce(m.pairing_code, '') ELSE '' END,
+coalesce((SELECT r.reply_id FROM reply_snapshots r JOIN task_runs t ON t.task_run_id = r.task_run_id
+ WHERE t.session_id = s.session_id AND t.membership_epoch = m.epoch
+ ORDER BY r.captured_at DESC, r.reply_id DESC LIMIT 1), ''),
+coalesce((SELECT r.captured_at FROM reply_snapshots r JOIN task_runs t ON t.task_run_id = r.task_run_id
+ WHERE t.session_id = s.session_id AND t.membership_epoch = m.epoch
+ ORDER BY r.captured_at DESC, r.reply_id DESC LIMIT 1), ''),
+coalesce(s.seen_reply_id, ''),
 (SELECT count(*) FROM instructions i WHERE i.target_session_id = s.session_id AND (i.state IN ('delivery_unknown', 'not_sent')
  OR (i.state = 'registered' AND i.confirm_requested_at IS NOT NULL AND i.confirmed_at IS NULL)))
 FROM sessions s LEFT JOIN memberships m ON m.session_id = s.session_id AND m.state = 'active'
@@ -98,13 +111,19 @@ WHERE s.controller_id = ? AND s.retired_at IS NULL ORDER BY s.created_at, s.sess
 		}
 		for sessions.Next() {
 			var item SessionSummary
+			var seenReplyID string
 			if err := sessions.Scan(&item.SessionID, &item.Alias, &item.Provider, &item.ProjectRoot, &item.Epoch,
-				&item.Activity, &item.TaskState, &item.PairingPending, &item.PairingCode, &item.Attention); err != nil {
+				&item.Activity, &item.TaskState, &item.PairingPending, &item.PairingCode,
+				&item.LastReplyID, &item.LastReplyAt, &seenReplyID, &item.Attention); err != nil {
 				sessions.Close()
 				return nil, err
 			}
 			if item.Epoch == 0 {
 				item.Activity = ActivityUnknown
+			}
+			if item.Epoch > 0 && item.Activity == ActivityIdle && item.LastReplyID != "" && item.LastReplyID != seenReplyID {
+				item.UnreadReply = true
+				towers[i].Unread++
 			}
 			if item.Activity == ActivityWaitingInput || item.Activity == ActivityWaitingPermission || item.Activity == ActivityError {
 				item.Attention++

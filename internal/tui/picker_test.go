@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -158,22 +159,35 @@ func TestEnterOnASessionWritesTheRouteForTheCaller(t *testing.T) {
 
 func TestPickerRefreshesTaskStatusAndKeepsTheSelectedSession(t *testing.T) {
 	p, f, _, _ := newTestPicker(t)
+	origNow := nowFunc
+	fixedNow := time.Date(2026, 12, 3, 18, 0, 0, 0, time.UTC)
+	nowFunc = func() time.Time { return fixedNow }
+	t.Cleanup(func() { nowFunc = origNow })
+
 	pkey(p, tea.KeyDown)
 	for _, step := range []struct {
 		activity controller.Activity
 		task     controller.TaskState
+		unread   bool
+		replyAt  string
 		label    string
+		header   string
 	}{
-		{controller.ActivityWorking, controller.TaskActive, "작업 중"},
-		{controller.ActivityIdle, controller.TaskCompletionPending, "응답 완료"},
-		{controller.ActivityIdle, controller.TaskCompleted, "작업 완료"},
-		{controller.ActivityWaitingPermission, controller.TaskCompleted, "권한 대기"},
+		{controller.ActivityWorking, controller.TaskActive, false, "", "작업 중", ""},
+		{controller.ActivityIdle, controller.TaskCompletionPending, true, fixedNow.Add(-20 * time.Second).Format(time.RFC3339Nano), "새 응답 · 방금", "새 응답 1"},
+		{controller.ActivityIdle, controller.TaskCompletionPending, false, fixedNow.Add(-12 * time.Minute).Format(time.RFC3339Nano), "대기 · 12분 전", ""},
+		{controller.ActivityIdle, controller.TaskCompleted, false, "", "작업 완료", ""},
+		{controller.ActivityWaitingPermission, controller.TaskCompleted, false, "", "권한 대기", ""},
 	} {
 		s := &f.snap.Towers[0].Sessions[0]
-		s.Activity, s.TaskState = step.activity, step.task
+		s.Activity, s.TaskState, s.UnreadReply, s.LastReplyAt = step.activity, step.task, step.unread, step.replyAt
 		ptext(p, "r")
-		if screen := ansi.Strip(p.Render()); p.cursor != "session:sa" || !strings.Contains(screen, "A  Claude  "+step.label) {
+		screen := ansi.Strip(p.Render())
+		if p.cursor != "session:sa" || !strings.Contains(screen, "A  Claude  "+step.label) {
 			t.Fatalf("missing refreshed status %q or selection moved:\n%s", step.label, screen)
+		}
+		if step.header != "" && !strings.Contains(screen, step.header) {
+			t.Fatalf("missing tower unread header %q:\n%s", step.header, screen)
 		}
 	}
 }

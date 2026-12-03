@@ -926,6 +926,10 @@ DC-49에 따라 현재 기본 호출은 tmux의 `prefix + v`다. 11.1절의 2026
 - **Codex 일괄 연결 모달 유지 및 상세 패널 상시 코드 표시(`internal/controller/snapshot.go`, `internal/tui/invite.go`, `internal/tui/render.go`, `internal/tui/tower.go`)**:
   - 일괄 초대 후 Codex 연결 목록(`len(f.pairings) > 0`)에서 `g`(복사 후 pane 이동)를 눌러도 모달을 닫지 않고 해당 항목에 `[복사함]`을 표시한 뒤 커서를 다음 미복사 항목으로 자동 이동한다. 스냅샷(`applySnapshot`)에서 `!PairingPending`으로 확인된 세션은 목록에서 자동 제거되고 모두 완료되면 모달이 자동 닫힘된다.
   - `SessionSummary.PairingCode`에 연결 대기 중인 1회용 코드를 노출한다(연결 확정 시 `SettlePairing`이 DB에서 `NULL` 처리하므로 자동 소멸). 모달을 닫았거나 관제탑을 다시 열어도 연결 대기 중인 Codex 세션을 선택하면 상세 패널 상단에 `!wmux join --code <CODE>` 배너가 유지되며, 세션 목록·상세 패널의 `c`로 복사, `g`/`Enter`/`Ctrl+O`로 이동 시 자동 복사 후 pane 이동(`copyAndJump`)을 수행한다.
+- **미확인 새 응답 구분(`★ 새 응답`), 경과 시간 및 빠른 이동(`internal/store/schema/0011_session_seen.sql`, `internal/controller/snapshot.go`, `internal/controller/replies.go`, `internal/tui/format.go`, `internal/tui/render.go`, `internal/tui/tower.go`, `internal/tui/picker.go`)**:
+  - `sessions.seen_reply_id`(migration 0011, 업그레이드 시 기존 최신 답변으로 백필)를 통해 기존 `TaskCompletionPending`/`TaskCompleted` 규칙 계약과 분리된 읽음 상태를 추적한다. `SessionSummary`는 `last_reply_id`·`last_reply_at`·`unread_reply`를, `TowerSummary`는 `unread` 카운트를 노출한다.
+  - 방금 끝난 미확인 세션은 밝은 초록 볼드 `★ 새 응답 · 방금`으로 강조하고, 사용자가 세션 전환(`j/k`·`1-9`·`n`)·원래 pane 이동(`g`/`Enter`/`Ctrl+O`/`prefix + v` 팝업)·상세 `[답변]` 포커스·직접 지시 전송·완료 확인(`y`) 중 하나를 수행하면 `session.seen`으로 읽음 처리해 차분한 회색 `● 대기 · 12분 전`으로 내린다(백그라운드 스냅샷만으로는 자동 읽음 처리하지 않아 선택된 세션의 새 완료도 놓치지 않음).
+  - 세션 목록 헤더에 `★N`과 `n`(다음 미확인 세션 1키 점프), `prefix + v` 팝업·`Ctrl+L` 관제탑 헤더에 `새 응답 N`과 `a`(주의 목록) 필터 연동을 제공한다.
 - **팝업·목록 정돈과 tmux 3.8+·유니코드 세션명 대응(`cmd/wmux/ui.go`, `internal/tui/picker.go`, `internal/tmux/tmux.go`, `internal/tmux/move.go`)**:
   - `prefix + v` 팝업과 `Ctrl+L` 목록은 관제탑과 소속 세션만 표시하고 미참여 일반 에이전트 나열을 제거한다.
   - `display-popup`에 `-s default -S fg=#2D3548,bg=default`를 명시해 tmux 3.8+의 밝은 테마 회색 팝업 배경을 방지하고, 비-`wmux` pane에 남은 오래된 `@wmux_tower` 태그를 자동 정리한다(`strings.TrimRight(out, "\r\n")`로 선행 탭 보존).

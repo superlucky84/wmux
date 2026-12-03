@@ -79,8 +79,10 @@ func activityStyle(s controller.SessionSummary) (icon string, c color.Color) {
 		return "○", muted
 	case s.PairingPending:
 		return "◎", gold
+	case s.Activity == controller.ActivityIdle && s.UnreadReply:
+		return "★", green
 	case s.Activity == controller.ActivityIdle:
-		return "●", green
+		return "●", muted
 	case s.Activity == controller.ActivityWorking:
 		return "◉", cyan
 	case s.Activity == controller.ActivityWaitingInput || s.Activity == controller.ActivityWaitingPermission:
@@ -546,7 +548,12 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 	sessW, detailW, histW := t.columnWidths()
 	var parts []string
 	if showSessions {
-		parts = append(parts, columnView(sessW, l.bodyHeight, fmt.Sprintf("세션  %d", len(t.sessions())), t.sessionList(max(1, sessW-2)), t.focus == focusSessions))
+		sessTitle := fmt.Sprintf("세션  %d", len(t.sessions()))
+		if n := t.unreadCount(); n > 0 {
+			sessTitle = lipgloss.NewStyle().Foreground(text).Bold(t.focus == focusSessions).Render(sessTitle) +
+				"  " + lipgloss.NewStyle().Foreground(green).Bold(true).Render(fmt.Sprintf("★%d", n))
+		}
+		parts = append(parts, columnView(sessW, l.bodyHeight, sessTitle, t.sessionList(max(1, sessW-2)), t.focus == focusSessions))
 	}
 	// Workspace-first order: Detail (Replies / Queue / Preview) takes center stage; compact Activity Log sits on the right.
 	if showDetail {
@@ -582,7 +589,7 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 	case t.prefix:
 		footStr = keyHint("Ctrl+G", "대기", "g", "pane이동", "i", "초대", "x", "제외", "w", "목록", "d", "상세", "t", "시점", "p", "정지", "a", "공유", "?", "도움말", "Esc", "취소")
 	case t.focus == focusSessions:
-		footStr = keyHint("↑↓/1-9", "선택", "Enter/g", "pane이동", "Space/Esc", "입력", "i", "초대", "r", "이름변경", "R", "상태갱신", "x", "제외", "Ctrl+K", "명령", "Ctrl+C", "종료")
+		footStr = keyHint("↑↓/1-9", "선택", "n", "다음새응답", "Enter/g", "pane이동", "Space/Esc", "입력", "i", "초대", "r", "이름변경", "R", "상태갱신", "x", "제외", "Ctrl+K", "명령", "Ctrl+C", "종료")
 	case t.focus == focusDetail:
 		footStr = keyHint("1", "답변", "2", "대기열", "3", "미리보기", "g", "pane이동", "Esc", "입력", "Tab", "포커스", "Ctrl+K", "명령", "Ctrl+C", "종료")
 	default:
@@ -640,7 +647,7 @@ func (t *Tower) sessionList(width int) string {
 			fg = muted
 		}
 		icon, stateColor := activityStyle(s)
-		state := sessionActivityLabel(s)
+		state := sessionActivityDisplay(s)
 		num := itoa(i+1) + " "
 		titleText := ansi.Truncate(marker+num+s.Alias+"  "+providerLabel(s.Provider), width, "…")
 		labelSt := lipgloss.NewStyle().Foreground(fg).Bold(selected)
@@ -650,7 +657,7 @@ func (t *Tower) sessionList(width int) string {
 		label := labelSt.Render(titleText)
 
 		statusStyle := lipgloss.NewStyle().Foreground(stateColor)
-		if needsAttention(s.Activity) {
+		if needsAttention(s.Activity) || isUnreadReply(s) {
 			statusStyle = statusStyle.Bold(true)
 		}
 		statusLine := statusStyle.Render("   " + icon + " " + state)
@@ -742,7 +749,11 @@ func (t *Tower) detailTitle() string {
 	statusBadge := ""
 	if s, ok := t.session(t.selected); ok {
 		icon, c := activityStyle(s)
-		statusBadge = "   " + lipgloss.NewStyle().Foreground(c).Render(icon+" "+sessionActivityLabel(s))
+		st := lipgloss.NewStyle().Foreground(c)
+		if isUnreadReply(s) || needsAttention(s.Activity) {
+			st = st.Bold(true)
+		}
+		statusBadge = "   " + st.Render(icon+" "+sessionActivityDisplay(s))
 	}
 	return lipgloss.NewStyle().Foreground(text).Bold(true).Render(alias) + "  " +
 		tab("답변", t.detail == detailReplies) + " " +
@@ -1003,7 +1014,7 @@ const helpText = `보내기       Enter (줄바꿈: Shift+Enter · Alt+Enter · 
   /go [별칭] 원래 pane 바로 이동 · /invite 초대 · /rename [기존] [새별칭] 이름 변경 · /refresh 상태 갱신 · /list 목록
   /pause     자동 전달 일시정지·재개 · /share 공유 켜기·끄기 · /timing 전달 시점 전환 · /exclude [별칭] 제외
   /detail    상세 탭 전환 · /diag 진단 · /proposal 메인 제안 · /delete-tower 탑 삭제 · /help 도움말
-세션 목록    ↑↓ / j·k / 1-9 선택 · Enter / g pane 이동 · Space / Esc 입력창
+세션 목록    ↑↓ / j·k / 1-9 선택 · n 다음 새 응답 · Enter / g pane 이동 · Space / Esc 입력창
              i 초대 · r 이름 변경 · R 상태 강제 갱신 · w 목록 · x 제외/삭제 · p 일시정지 · a 공유 · t 시점 · v 진단 · ? 도움말
 상세 패널    Tab 전환 · 1 답변 · 2 대기열 · 3 미리보기 · [ / ] 탭 순환 · g pane 이동 · Esc 입력
   답변       ↑↓ 고르기, c 복사, m 중계, y 작업 완료 확인, r 새로 고침

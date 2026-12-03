@@ -198,3 +198,49 @@ func TestReplySnapshotIsFixed(t *testing.T) {
 		t.Fatal("snapshot updated in place")
 	}
 }
+
+func TestSnapshotUnreadReplyAndMarkSessionSeen(t *testing.T) {
+	f := newFixture(t)
+	auth := f.tower("auth")
+	ref := f.invite(auth, "A")
+	task1 := f.start(auth, ref)
+	f.capture(auth, task1, "r1", "첫 번째 답변")
+	f.observe(auth, ref, "obs-idle-1", ActivityIdle, "", false)
+
+	snap, err := f.svc.Snapshot(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := snap.Towers[0].Sessions[0]
+	if !got.UnreadReply || got.LastReplyID != "r1" || got.LastReplyAt == "" || snap.Towers[0].Unread != 1 {
+		t.Fatalf("expected unread r1: session=%+v towerUnread=%d", got, snap.Towers[0].Unread)
+	}
+
+	// Mark seen clears UnreadReply and tower Unread count while preserving LastReplyID/LastReplyAt.
+	if err := f.svc.MarkSessionSeen(f.ctx, auth, ref.SessionID, "r1"); err != nil {
+		t.Fatal(err)
+	}
+	snap, _ = f.svc.Snapshot(f.ctx)
+	got = snap.Towers[0].Sessions[0]
+	if got.UnreadReply || got.LastReplyID != "r1" || snap.Towers[0].Unread != 0 {
+		t.Fatalf("expected seen r1 cleared: session=%+v towerUnread=%d", got, snap.Towers[0].Unread)
+	}
+
+	// A newer reply makes the session unread again; sending a direct instruction automatically marks it seen.
+	task2 := f.start(auth, ref)
+	f.capture(auth, task2, "r2", "두 번째 답변")
+	f.observe(auth, ref, "obs-idle-2", ActivityIdle, "", false)
+	snap, _ = f.svc.Snapshot(f.ctx)
+	if !snap.Towers[0].Sessions[0].UnreadReply || snap.Towers[0].Sessions[0].LastReplyID != "r2" || snap.Towers[0].Unread != 1 {
+		t.Fatalf("expected unread r2: %+v", snap.Towers[0])
+	}
+	if _, err := f.svc.Register(f.ctx, auth, InstructionRequest{
+		Origin: OriginUserDirect, Target: ref, Condition: Immediate, Body: "후속 작업",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	snap, _ = f.svc.Snapshot(f.ctx)
+	if snap.Towers[0].Sessions[0].UnreadReply || snap.Towers[0].Unread != 0 {
+		t.Fatalf("expected direct send to mark r2 seen: %+v", snap.Towers[0])
+	}
+}

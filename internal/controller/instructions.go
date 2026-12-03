@@ -233,6 +233,11 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			r.Body, position, state, now, now, nullable(r.DelegationID), nullable(r.SenderSessionID), nullable(r.ConversationID)); err != nil {
 			return err
 		}
+		if r.Origin == OriginUserDirect || r.Origin == OriginUserRelay {
+			if err := markSessionSeenTx(tx, r.Target.SessionID, ""); err != nil {
+				return err
+			}
+		}
 		return s.event(tx, controllerID, "instruction.registered", id, map[string]any{"instruction_id": id, "origin": r.Origin,
 			"target": r.Target, "condition": r.Condition, "source_task_run_id": r.SourceTaskRunID, "state": state, "position": position,
 			"delegation_id": r.DelegationID})

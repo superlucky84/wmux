@@ -395,6 +395,11 @@ func (s *Service) Complete(ctx context.Context, controllerID, taskRunID string, 
 			c.Basis, c.ReplyID, s.stamp(), taskRunID); err != nil {
 			return err
 		}
+		if c.Basis == BasisUserConfirmation && c.ReplyID != "" {
+			if err := markSessionSeenTx(tx, task.sessionID, c.ReplyID); err != nil {
+				return err
+			}
+		}
 		if err := s.event(tx, controllerID, "task.completed", taskRunID, map[string]any{"task_run_id": taskRunID, "basis": c.Basis,
 			"reply_id": c.ReplyID, "observation_uncertain": uncertain && c.Basis == BasisUserConfirmation}); err != nil {
 			return err

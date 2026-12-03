@@ -197,9 +197,20 @@ type Tower struct {
 	editing     *controller.Instruction // the queue item whose body is in the input
 	attempts    []controller.AttemptRecord
 	attemptsFor string
+	seenLocally map[string]string // session_id -> reply_id marked seen locally before next snapshot
 }
 
 func (t *Tower) hasMain() bool { return t.tower.MainProvider != "" }
+
+func (t *Tower) unreadCount() int {
+	n := 0
+	for _, s := range t.tower.Sessions {
+		if isUnreadReply(s) {
+			n++
+		}
+	}
+	return n
+}
 
 func (t *Tower) listRows() []pickerRow {
 	var rows []pickerRow
@@ -208,12 +219,23 @@ func (t *Tower) listRows() []pickerRow {
 		if tw.ID == t.towerID {
 			mark = "· "
 		}
-		rows = append(rows, pickerRow{id: "tower:" + tw.ID, towerID: tw.ID,
-			label: mark + "▾ " + tw.Name + "  " + itoa(len(tw.Sessions)) + " 세션 · 주의 " + itoa(tw.Attention)})
+		unread := 0
 		for _, s := range tw.Sessions {
-			state := sessionActivityLabel(s)
+			if isUnreadReply(s) {
+				unread++
+			}
+		}
+		head := mark + "▾ " + tw.Name + "  " + itoa(len(tw.Sessions)) + " 세션 · 주의 " + itoa(tw.Attention)
+		if unread > 0 {
+			head += " · 새 응답 " + itoa(unread)
+		}
+		rows = append(rows, pickerRow{id: "tower:" + tw.ID, towerID: tw.ID, label: head})
+		for _, s := range tw.Sessions {
+			sess := s
+			icon, _ := activityStyle(s)
+			state := sessionActivityDisplay(s)
 			rows = append(rows, pickerRow{id: "session:" + s.SessionID, towerID: tw.ID, sessionID: s.SessionID,
-				session: &s, label: "      " + s.Alias + "  " + providerLabel(s.Provider) + "  " + state})
+				session: &sess, label: "    " + icon + " " + s.Alias + "  " + providerLabel(s.Provider) + "  " + state})
 		}
 	}
 	return rows
@@ -226,7 +248,7 @@ func (t *Tower) switchTower(id, session string) tea.Cmd {
 			if s, ok := t.session(session); ok {
 				t.selected, t.selEpoch = s.SessionID, s.Epoch
 				t.replies, t.repliesFor, t.preview, t.previewFor = nil, "", nil, ""
-				return t.refreshDetail(false)
+				return tea.Batch(t.refreshDetail(false), t.markSessionSeen(s.SessionID))
 			}
 		}
 		return nil
@@ -339,6 +361,23 @@ func (t *Tower) applySnapshot(snap controller.Snapshot) {
 		t.fatal = "관제탑 " + t.towerID + "을 찾지 못했습니다."
 		return
 	}
+	if len(t.seenLocally) > 0 {
+		for i := range t.tower.Sessions {
+			s := &t.tower.Sessions[i]
+			if s.UnreadReply && s.LastReplyID != "" && t.seenLocally[s.SessionID] == s.LastReplyID {
+				s.UnreadReply = false
+				if t.tower.Unread > 0 {
+					t.tower.Unread--
+				}
+			}
+		}
+		for i := range t.snap.Towers {
+			if t.snap.Towers[i].ID == t.towerID {
+				t.snap.Towers[i] = t.tower
+				break
+			}
+		}
+	}
 	for _, s := range t.tower.Sessions {
 		t.names.aliases[s.SessionID] = s.Alias
 	}
@@ -403,15 +442,62 @@ func (t *Tower) selectedPairingCmd() (controller.SessionSummary, string, bool) {
 	return controller.SessionSummary{}, "", false
 }
 
+func (t *Tower) markSessionSeen(sessionID string) tea.Cmd {
+	s, ok := t.session(sessionID)
+	if !ok || !isUnreadReply(s) {
+		return nil
+	}
+	if s.LastReplyID != "" {
+		if t.seenLocally == nil {
+			t.seenLocally = map[string]string{}
+		}
+		t.seenLocally[sessionID] = s.LastReplyID
+	}
+	for i := range t.tower.Sessions {
+		if t.tower.Sessions[i].SessionID == sessionID {
+			t.tower.Sessions[i].UnreadReply = false
+			if t.tower.Unread > 0 {
+				t.tower.Unread--
+			}
+			break
+		}
+	}
+	for i := range t.snap.Towers {
+		if t.snap.Towers[i].ID == t.towerID {
+			t.snap.Towers[i] = t.tower
+			break
+		}
+	}
+	return t.markSessionSeenRPC(t.towerID, sessionID, s.LastReplyID)
+}
+
+func (t *Tower) markSessionSeenRPC(towerID, sessionID, replyID string) tea.Cmd {
+	return func() tea.Msg {
+		_ = call(t.backend, 5*time.Second, "session.seen", map[string]any{
+			"controller_id": towerID,
+			"session_id":    sessionID,
+			"reply_id":      replyID,
+		}, nil)
+		return nil
+	}
+}
+
 func (t *Tower) jumpToMember(s controller.SessionSummary) tea.Cmd {
 	if s.Epoch == 0 {
 		t.setNotice(s.Alias+"는 지금 관제 대상이 아닙니다(제외됨). 이동하지 않았습니다.", true)
 		return nil
 	}
+	seenCmd := t.markSessionSeen(s.SessionID)
+	var jumpCmd tea.Cmd
 	if s.PairingPending && s.PairingCode != "" {
-		return copyAndJump("!wmux join --code "+s.PairingCode, s.Alias, s.SessionID, t.Home)
+		jumpCmd = copyAndJump("!wmux join --code "+s.PairingCode, s.Alias, s.SessionID, t.Home)
+	} else {
+		jumpCmd = t.jumpToTarget("session:"+s.SessionID, s.Alias)
 	}
-	return t.jumpToTarget("session:"+s.SessionID, s.Alias)
+	if seenCmd != nil {
+		return tea.Batch(seenCmd, jumpCmd)
+	}
+	return jumpCmd
 }
 
 func (t *Tower) jumpToTarget(target, label string) tea.Cmd {
@@ -925,6 +1011,9 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 				if s == "g" {
 					if r.session != nil {
 						t.overlay = overlayNone
+						if r.towerID != "" && r.towerID != t.towerID && isUnreadReply(*r.session) {
+							return tea.Batch(t.markSessionSeenRPC(r.towerID, r.session.SessionID, r.session.LastReplyID), t.jumpToMember(*r.session)), true
+						}
 						return t.jumpToMember(*r.session), true
 					}
 					break
@@ -1033,6 +1122,9 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 			return t.input.Focus(), true
 		}
 		t.input.Blur()
+		if t.focus == focusDetail && t.detail == detailReplies {
+			return t.markSessionSeen(t.selected), true
+		}
 		return nil, true
 	case "pgup":
 		t.scrollHistory(-1)
@@ -1260,6 +1352,28 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 		if n < len(list) {
 			index = n
 		}
+	case "n":
+		// Jump to the next session with an unread reply (wrapping around, including the current one if it is unread).
+		foundIdx := -1
+		for step := 1; step <= len(list); step++ {
+			cand := (index + step) % len(list)
+			if isUnreadReply(list[cand]) {
+				foundIdx = cand
+				break
+			}
+		}
+		if foundIdx < 0 {
+			t.setNotice("확인하지 않은 새 응답이 없습니다.", false)
+			return nil
+		}
+		t.detail = detailReplies
+		target := list[foundIdx]
+		if target.SessionID != t.selected {
+			t.selected, t.selEpoch = target.SessionID, target.Epoch
+			t.replies, t.repliesFor, t.replyCursor, t.preview, t.previewFor, t.queueCursor = nil, "", 0, nil, "", 0
+			return tea.Batch(t.refreshDetail(false), t.markSessionSeen(target.SessionID))
+		}
+		return tea.Batch(t.refreshDetail(true), t.markSessionSeen(target.SessionID))
 	case "c":
 		if cur := list[index]; cur.PairingPending && cur.PairingCode != "" {
 			return copyPairingCmd(cur.Alias, "!wmux join --code "+cur.PairingCode)
@@ -1287,6 +1401,9 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 	if list[index].SessionID != t.selected {
 		t.selected, t.selEpoch = list[index].SessionID, list[index].Epoch
 		t.replies, t.repliesFor, t.replyCursor, t.preview, t.previewFor, t.queueCursor = nil, "", 0, nil, "", 0
+		if seen := t.markSessionSeen(list[index].SessionID); seen != nil {
+			return tea.Batch(t.refreshDetail(false), seen)
+		}
 		return t.refreshDetail(false)
 	}
 	return nil
@@ -1296,6 +1413,9 @@ func (t *Tower) detailKey(s string) tea.Cmd {
 	switch s {
 	case "1":
 		t.detail = detailReplies
+		if seen := t.markSessionSeen(t.selected); seen != nil {
+			return tea.Batch(t.refreshDetail(true), seen)
+		}
 		return t.refreshDetail(true)
 	case "2":
 		t.detail = detailQueue
@@ -1523,8 +1643,12 @@ func (t *Tower) submit() tea.Cmd {
 		if s.PairingPending {
 			notice += " · " + controller.PairingWaitReason
 		}
-		return sendOrOffer(t.backend, "instruction.direct", map[string]any{"controller_id": t.towerID, "target": ref, "body": body},
+		sendCmd := sendOrOffer(t.backend, "instruction.direct", map[string]any{"controller_id": t.towerID, "target": ref, "body": body},
 			notice, true, offer)
+		if seen := t.markSessionSeen(s.SessionID); seen != nil {
+			return tea.Batch(seen, sendCmd)
+		}
+		return sendCmd
 	}
 	// "응답 후"·"완료 후" wait on the selected session's current task (the target itself unless `!B` named another).
 	source, ok := t.session(t.selected)

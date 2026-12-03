@@ -977,6 +977,40 @@ Files:
 - `internal/tui/tower.go` (modified)
 - `internal/tui/tower_test.go` (modified)
 
+## Phase 8H — 미확인 새 응답(`★ 새 응답`) 구분·경과 시간·`n` 빠른 이동 및 자동 읽음 처리: 개발 검증 완료(2026-12-03)
+
+Refs: RQ-47, DC-51, IC-20, M-37
+
+진입 조건: 작업이 끝난 세션들이 예전에 확인한 세션과 똑같이 초록 `● 응답 완료`로 남아 마지막에 확인해야 할 세션을 구분하기 어렵던 UX 불편을 해소한다.
+
+- [x] `internal/store/schema/0011_session_seen.sql`(기존 최신 답변 백필 포함), `internal/controller/snapshot.go`(`LastReplyID`·`LastReplyAt`·`UnreadReply`·`TowerSummary.Unread`), `internal/controller/replies.go`(`MarkSessionSeen`), `internal/daemon/handler.go`(`session.seen`), `internal/controller/instructions.go`·`tasks.go`(직접 지시·완료 확인 시 자동 읽음)를 구현했다.
+- [x] `internal/tui/format.go`·`render.go`·`picker.go`에서 미확인 세션을 밝은 초록 볼드 `★ 새 응답 · 방금`으로 강조하고 확인 후 차분한 회색 `● 대기 · N분 전`으로 전환하며, 세션 목록 헤더(`★N`)와 `prefix + v` 팝업·`Ctrl+L` 관제탑 헤더(`새 응답 N`, `a` 필터 포함)에 미확인 카운트를 추가했다.
+- [x] `internal/tui/tower.go`·`picker.go`에서 세션 전환·pane 이동·상세 답변 포커스·직접 지시 시 자동 읽음 처리(`seenLocally` 깜빡임 방지, 백그라운드 스냅샷 비자동 읽음)와 세션 목록 `n`(다음 미확인 세션 1키 점프)을 구현했다.
+- [x] 회귀 테스트(`TestSnapshotUnreadReplyAndMarkSessionSeen`, `TestPickerRefreshesTaskStatusAndKeepsTheSelectedSession` 확장, `TestUnreadReplyBadgeElapsedTimeNextJumpAndAutoSeen`)를 추가했다.
+
+기준 검증: `go vet ./...`, `go build -o bin/wmux ./cmd/wmux`, `git diff --check`, `go test -race ./internal/store`, `go test -race ./internal/controller`, `go test -race ./internal/tui -skip TestCleanup` 통과.
+
+종료 조건: 미확인 응답 강조·상대 경과 시간·자동 읽음 처리·`n` 다음 미확인 점프·팝업 카운트가 자동 검사로 검증되고 문서가 동기화되었다.
+
+Files:
+- `README.md` (modified)
+- `docs/DESIGN.md` (modified)
+- `docs/IMPLEMENT.md` (modified)
+- `docs/MANUAL_TEST_CHECKLIST.md` (modified)
+- `internal/controller/instructions.go` (modified)
+- `internal/controller/replies.go` (modified)
+- `internal/controller/snapshot.go` (modified)
+- `internal/controller/tasks.go` (modified)
+- `internal/controller/tasks_test.go` (modified)
+- `internal/daemon/handler.go` (modified)
+- `internal/store/schema/0011_session_seen.sql` (added)
+- `internal/tui/format.go` (modified)
+- `internal/tui/picker.go` (modified)
+- `internal/tui/picker_test.go` (modified)
+- `internal/tui/render.go` (modified)
+- `internal/tui/tower.go` (modified)
+- `internal/tui/tower_test.go` (modified)
+
 ## Phase 9 — 다음 단계: worktree와 인계 묶음: 미착수
 
 Refs: RQ-16, RQ-17, RQ-18, RQ-20, RQ-30, RQ-33, RQ-39, DC-14, DC-40, M-03, M-05, M-25, M-26
@@ -1008,6 +1042,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- Phase 8H 개발 검증 및 v0.1.7 배포 준비(2026-12-03). `sessions.seen_reply_id`(migration 0011)와 `session.seen` API를 추가해 방금 끝난 미확인 세션을 `★ 새 응답 · 방금`(밝은 초록 볼드)으로 강조하고 확인 후 차분한 `● 대기 · N분 전`으로 전환하며, 세션 목록 `n`(다음 미확인 세션 1키 점프) 및 `prefix + v` 팝업·`Ctrl+L` 관제탑 헤더의 `새 응답 N` 카운트를 구현했다. 다음 작업: `v0.1.7` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` 갱신 완료.
 - v0.1.6 공개(2026-12-03, 사용자 요청). 태그 `v0.1.6`(`163f4c0`)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/47066146771), 2m49s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.6)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신 완료.
 - Phase 8G 개발 검증 및 v0.1.6 배포 준비(2026-12-03). 여러 Codex 세션 일괄 초대 후 연결 목록에서 `g`로 이동해도 모달이 닫히지 않고 `[복사함]` 표시 및 다음 미복사 항목으로 자동 이동하며 연결 완료 세션이 자동 제거되도록 수정하고, `SessionSummary.PairingCode` 노출과 상세 패널 `!wmux join --code` 상시 배너(`c` 복사·`g`/`Enter` 자동 복사 후 이동)를 추가했다. 다음 작업: `v0.1.6` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` 갱신 완료.
 - v0.1.5 공개(2026-12-02, 사용자 요청). 태그 `v0.1.5`(`12ebe2b`)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/46824532728), 2m27s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.5)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신 완료.

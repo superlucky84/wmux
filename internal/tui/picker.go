@@ -286,12 +286,15 @@ func (p *Picker) rows() []pickerRow {
 		}
 		groupMatch := query == "" || strings.Contains(strings.ToLower(t.Name+" "+main), query)
 		var children []pickerRow
-		attention := 0
+		attention, unread := 0, 0
 		for _, s := range t.Sessions {
 			sess := s
-			state := sessionActivityLabel(s)
+			state := sessionActivityDisplay(s)
 			if needsAttention(s.Activity) || s.Attention > 0 {
 				attention++
+			}
+			if isUnreadReply(s) {
+				unread++
 			}
 			icon, _ := activityStyle(s)
 			label := fmt.Sprintf("    %s %s  %s  %s", icon, s.Alias, providerLabel(s.Provider), state)
@@ -301,7 +304,7 @@ func (p *Picker) rows() []pickerRow {
 			if s.Attention > 0 {
 				label += fmt.Sprintf("  주의 %d", s.Attention)
 			}
-			needs := needsAttention(s.Activity) || s.Attention > 0
+			needs := needsAttention(s.Activity) || s.Attention > 0 || isUnreadReply(s)
 			if p.attentionOnly && !needs {
 				continue
 			}
@@ -320,6 +323,9 @@ func (p *Picker) rows() []pickerRow {
 		}
 		foreign := !p.towerOnThisServer(t)
 		label := fmt.Sprintf("%s %s  [%s]  %d 세션 · 주의 %d", arrow, t.Name, main, len(t.Sessions), attention)
+		if unread > 0 {
+			label += fmt.Sprintf(" · 새 응답 %d", unread)
+		}
 		if foreign {
 			label += "  (다른 tmux 서버)"
 		}
@@ -1043,6 +1049,13 @@ func (p *Picker) planned(msg planMsg) tea.Cmd {
 	if msg.row.header && msg.row.towerID != "" {
 		SaveLastTower(p.cfg.Home, msg.row.towerID)
 	}
+	if !msg.row.header && msg.row.session != nil && isUnreadReply(*msg.row.session) {
+		_ = call(p.backend, 2*time.Second, "session.seen", map[string]any{
+			"controller_id": msg.row.towerID,
+			"session_id":    msg.row.sessionID,
+			"reply_id":      msg.row.session.LastReplyID,
+		}, nil)
+	}
 	return p.finish("moved:" + msg.plan.Kind)
 }
 
@@ -1321,6 +1334,9 @@ func (p *Picker) Render() string {
 			case r.session != nil:
 				_, c := activityStyle(*r.session)
 				style = style.Foreground(c)
+				if isUnreadReply(*r.session) {
+					style = style.Bold(true)
+				}
 			}
 			lines = append(lines, style.Render(truncated))
 		}

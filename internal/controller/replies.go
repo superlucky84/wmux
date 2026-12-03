@@ -94,6 +94,34 @@ func (s *Service) Alias(ctx context.Context, sessionID string) (string, error) {
 	return alias, err
 }
 
+func markSessionSeenTx(tx *sql.Tx, sessionID, replyID string) error {
+	if replyID == "" {
+		err := tx.QueryRow(`SELECT r.reply_id FROM reply_snapshots r JOIN task_runs t ON t.task_run_id = r.task_run_id
+WHERE t.session_id = ? ORDER BY r.captured_at DESC, r.reply_id DESC LIMIT 1`, sessionID).Scan(&replyID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if replyID == "" {
+		return nil
+	}
+	_, err := tx.Exec("UPDATE sessions SET seen_reply_id = ? WHERE session_id = ?", replyID, sessionID)
+	return err
+}
+
+// MarkSessionSeen records that the user has viewed a session's reply (or its latest reply when replyID is empty).
+func (s *Service) MarkSessionSeen(ctx context.Context, controllerID, sessionID, replyID string) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if err := sessionScope(tx, controllerID, sessionID); err != nil {
+			return err
+		}
+		return markSessionSeenTx(tx, sessionID, replyID)
+	})
+}
+
 // TaskSession returns the session of a task run.
 func (s *Service) TaskSession(ctx context.Context, taskRunID string) (string, error) {
 	var id string

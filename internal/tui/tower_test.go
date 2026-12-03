@@ -1478,3 +1478,70 @@ func TestBatchPairingKeepsModalOpenAutoPrunesAndPersistsInDetail(t *testing.T) {
 		t.Fatalf("expected modal auto-closed when all pairings finish, invite=%+v notice=%q", m.invite, m.notice)
 	}
 }
+
+func TestUnreadReplyBadgeElapsedTimeNextJumpAndAutoSeen(t *testing.T) {
+	origNow := nowFunc
+	fixedNow := time.Date(2026, 12, 3, 18, 0, 0, 0, time.UTC)
+	nowFunc = func() time.Time { return fixedNow }
+	t.Cleanup(func() { nowFunc = origNow })
+
+	m, f := newTestTower(t, 130, 34)
+	snap := towerSnapshot(2)
+	snap.Towers[0].Unread = 2
+	snap.Towers[0].Sessions[0].Activity = controller.ActivityIdle
+	snap.Towers[0].Sessions[0].TaskState = controller.TaskCompletionPending
+	snap.Towers[0].Sessions[0].UnreadReply = true
+	snap.Towers[0].Sessions[0].LastReplyID = "rep-a"
+	snap.Towers[0].Sessions[0].LastReplyAt = fixedNow.Add(-2 * time.Minute).Format(time.RFC3339Nano)
+	snap.Towers[0].Sessions[1].Activity = controller.ActivityIdle
+	snap.Towers[0].Sessions[1].TaskState = controller.TaskCompletionPending
+	snap.Towers[0].Sessions[1].UnreadReply = true
+	snap.Towers[0].Sessions[1].LastReplyID = "rep-b"
+	snap.Towers[0].Sessions[1].LastReplyAt = fixedNow.Add(-15 * time.Second).Format(time.RFC3339Nano)
+	f.snap = snap
+	m.applySnapshot(snap)
+
+	// 1) Background snapshot must NOT auto-clear the already-selected session sa.
+	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "★2") ||
+		!strings.Contains(screen, "★ 새 응답 · 2분 전") ||
+		!strings.Contains(screen, "★ 새 응답 · 방금") {
+		t.Fatalf("expected unread badges and relative timestamps:\n%s", screen)
+	}
+
+	// 2) In session list, pressing 'n' jumps to the next unread session (sb), marks it seen, and shows calm 대기.
+	key(m, tea.KeyEscape) // focusSessions
+	letter(m, 'n')
+	if m.selected != "sb" {
+		t.Fatalf("expected 'n' to jump to sb, selected=%s", m.selected)
+	}
+	seenCalls := f.called("session.seen")
+	if len(seenCalls) != 1 || seenCalls[0].params["session_id"] != "sb" || seenCalls[0].params["reply_id"] != "rep-b" {
+		t.Fatalf("expected session.seen for sb/rep-b, got %+v", seenCalls)
+	}
+	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "★1") || !strings.Contains(screen, "● 대기 · 방금") {
+		t.Fatalf("expected sb marked seen as 대기 · 방금 and ★1 left:\n%s", screen)
+	}
+
+	// 3) Stale snapshot arriving before daemon persists must not flicker sb back to unread.
+	m.applySnapshot(snap)
+	if s, _ := m.session("sb"); s.UnreadReply {
+		t.Fatalf("stale snapshot flickered sb back to unread: %+v", s)
+	}
+
+	// 4) Pressing 'n' again wraps to sa, marks sa seen, and a third 'n' reports none remaining.
+	letter(m, 'n')
+	if m.selected != "sa" {
+		t.Fatalf("expected second 'n' to wrap to sa, selected=%s", m.selected)
+	}
+	seenCalls = f.called("session.seen")
+	if len(seenCalls) != 2 || seenCalls[1].params["session_id"] != "sa" || seenCalls[1].params["reply_id"] != "rep-a" {
+		t.Fatalf("expected session.seen for sa/rep-a, got %+v", seenCalls)
+	}
+	if screen := ansi.Strip(m.Render()); strings.Contains(screen, "★ 새 응답") || !strings.Contains(screen, "● 대기 · 2분 전") {
+		t.Fatalf("expected all unread cleared and sa shown as 대기 · 2분 전:\n%s", screen)
+	}
+	letter(m, 'n')
+	if !strings.Contains(m.notice, "확인하지 않은 새 응답이 없습니다") {
+		t.Fatalf("expected no-unread notice, got %q", m.notice)
+	}
+}

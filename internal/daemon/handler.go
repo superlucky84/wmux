@@ -408,6 +408,16 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		}
 		n, err := h.d.RefreshSessions(ctx, p.ControllerID, p.SessionID)
 		return map[string]int{"refreshed": n}, err
+	case "session.seen":
+		var p struct {
+			towerParams
+			SessionID string `json:"session_id"`
+			ReplyID   string `json:"reply_id"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return struct{}{}, svc.MarkSessionSeen(ctx, p.ControllerID, p.SessionID, p.ReplyID)
 	case "session.rename":
 		var p struct {
 			towerParams
