@@ -21,6 +21,9 @@ const sharingHelp = `  sharing on|off|reset|limit N --tower ID
 에이전트가 자기 셸에서 쓰는 명령 (공유 켬·일시정지 아님일 때):
   peers                같은 관제탑의 다른 세션과 상태
   tell 별칭 내용       다른 세션에 메시지 (왕복 한도 안에서)
+  handoff 별칭 내용    다음 담당자에게 작업 인계
+  handoff --for 지시ID 결과  승인된 다음 담당자에게 결과와 작업 인계
+  report --for 지시ID 결과   마지막 작업의 결과를 관제탑에 보고
   inbox                나에게 온 메시지 받기`
 
 func agentEnv() map[string]string {
@@ -64,9 +67,18 @@ func runPeers(args []string, out io.Writer) error {
 	return nil
 }
 
-func runTell(args []string, out io.Writer) error {
-	if len(args) < 2 {
-		return fmt.Errorf("wmux tell 별칭 내용")
+func runMessage(command string, args []string, out io.Writer) error {
+	var id, to string
+	if command == "report" || (command == "handoff" && len(args) > 0 && args[0] == "--for") {
+		if len(args) < 3 || args[0] != "--for" || strings.TrimSpace(args[1]) == "" {
+			return fmt.Errorf("wmux %s --for 지시ID 결과", command)
+		}
+		id, args = args[1], args[2:]
+	} else {
+		if len(args) < 2 {
+			return fmt.Errorf("wmux %s 별칭 내용", command)
+		}
+		to, args = args[0], args[1:]
 	}
 	client, err := agentClient()
 	if err != nil {
@@ -74,10 +86,18 @@ func runTell(args []string, out io.Writer) error {
 	}
 	defer client.Close()
 	var told controller.Told
-	if err := callDaemon(client, "agent.tell", map[string]any{"to": args[0], "body": strings.Join(args[1:], " "), "native_env": agentEnv()}, &told); err != nil {
+	if err := callDaemon(client, "agent."+command, map[string]any{"to": to, "instruction_id": id, "body": strings.Join(args, " "), "native_env": agentEnv()}, &told); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "%s에게 보냈습니다(%s).", args[0], told.InstructionID)
+	switch command {
+	case "report":
+		fmt.Fprintf(out, "관제탑에 결과를 보고했습니다(%s).\n", id)
+		return nil
+	case "handoff":
+		fmt.Fprintf(out, "인계를 등록했습니다(%s).", told.InstructionID)
+	default:
+		fmt.Fprintf(out, "%s에게 보냈습니다(%s).", to, told.InstructionID)
+	}
 	switch {
 	case told.Stopped:
 		fmt.Fprint(out, " 왕복 한도에 이르러 이 대화는 여기서 멈춥니다.")
@@ -145,7 +165,7 @@ func runSharing(args []string, out io.Writer) error {
 			return err
 		}
 		if action == "on" {
-			fmt.Fprintln(out, "공유를 켰습니다. 에이전트가 wmux peers·tell·inbox를 쓸 수 있습니다.")
+			fmt.Fprintln(out, "공유를 켰습니다. 에이전트가 wmux peers·tell·handoff·report·inbox를 쓸 수 있습니다.")
 		} else {
 			fmt.Fprintf(out, "공유를 껐습니다. 아직 넘기지 않은 자율 메시지 %d개를 취소했습니다.\n", result["cancelled_autonomous"])
 		}

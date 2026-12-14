@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 )
@@ -51,6 +52,7 @@ func isPending(state string) bool {
 
 // InstructionRequest registers work for one session.
 type InstructionRequest struct {
+	handoff         *Handoff
 	Origin          Origin
 	Target          SessionRef
 	Condition       ConditionKind
@@ -67,6 +69,10 @@ type InstructionRequest struct {
 
 // Instruction is the stored state of one registered instruction.
 type Instruction struct {
+	AttachmentCount int           `json:"attachment_count,omitempty"`
+	Source          *RuleSource   `json:"rule_source,omitempty"`
+	Handoff         *Handoff      `json:"handoff,omitempty"`
+	CreatedAt       string        `json:"created_at"`
 	ID              string        `json:"instruction_id"`
 	ControllerID    string        `json:"controller_id"`
 	Origin          Origin        `json:"origin"`
@@ -226,11 +232,20 @@ func (s *Service) registerTx(tx *sql.Tx, controllerID string, r InstructionReque
 			return err
 		}
 		now := s.stamp()
+		var route any
+		if r.handoff != nil {
+			data, err := json.Marshal(r.handoff)
+			if err != nil {
+				return err
+			}
+			route = string(data)
+			r.Body += "\n\n" + r.handoff.prompt(id)
+		}
 		if _, err := tx.Exec(`INSERT INTO instructions (instruction_id, controller_id, origin, target_session_id, target_epoch, condition_kind,
-source_task_run_id, material_reply_id, body, queue_position, state, created_at, updated_at, delegation_id, sender_session_id, conversation_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+source_task_run_id, material_reply_id, body, queue_position, state, created_at, updated_at, delegation_id, sender_session_id, conversation_id, handoff)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			id, controllerID, r.Origin, r.Target.SessionID, r.Target.Epoch, r.Condition, nullable(r.SourceTaskRunID), nullable(material),
-			r.Body, position, state, now, now, nullable(r.DelegationID), nullable(r.SenderSessionID), nullable(r.ConversationID)); err != nil {
+			r.Body, position, state, now, now, nullable(r.DelegationID), nullable(r.SenderSessionID), nullable(r.ConversationID), route); err != nil {
 			return err
 		}
 		if r.Origin == OriginUserDirect || r.Origin == OriginUserRelay {
@@ -331,11 +346,11 @@ func (s *Service) conditionsUnreachable(tx *sql.Tx, task taskRow, outcome TaskSt
 func loadInstruction(tx *sql.Tx, controllerID, id string) (Instruction, error) {
 	var in Instruction
 	var source, material sql.NullString
-	var requested sql.NullString
+	var requested, route sql.NullString
 	err := tx.QueryRow(`SELECT instruction_id, controller_id, origin, target_session_id, target_epoch, condition_kind, source_task_run_id,
-material_reply_id, body, revision, queue_position, state, coalesce(confirmed_at, ''), confirm_requested_at FROM instructions WHERE instruction_id = ?`, id).Scan(&in.ID, &in.ControllerID,
+material_reply_id, body, revision, queue_position, state, coalesce(confirmed_at, ''), confirm_requested_at, handoff, created_at,attachment_count FROM instructions WHERE instruction_id = ?`, id).Scan(&in.ID, &in.ControllerID,
 		&in.Origin, &in.Target.SessionID, &in.Target.Epoch, &in.Condition, &source, &material, &in.Body, &in.Revision, &in.Position, &in.State,
-		&in.ConfirmedAt, &requested)
+		&in.ConfirmedAt, &requested, &route, &in.CreatedAt, &in.AttachmentCount)
 	in.ConfirmRequested = requested.Valid
 	if errors.Is(err, sql.ErrNoRows) {
 		return in, fmt.Errorf("%w: instruction %q", ErrNotFound, id)
@@ -346,8 +361,16 @@ material_reply_id, body, revision, queue_position, state, coalesce(confirmed_at,
 	if in.ControllerID != controllerID {
 		return in, ErrOutOfScope
 	}
+	if route.Valid {
+		if err := json.Unmarshal([]byte(route.String), &in.Handoff); err != nil {
+			return in, err
+		}
+	}
 	in.SourceTaskRunID, in.MaterialReplyID = source.String, material.String
-	return in, nil
+	if source.Valid {
+		in.Source, err = readSource(tx, controllerID, source.String)
+	}
+	return in, err
 }
 
 func requireEditable(in Instruction, revision int) error {
@@ -371,6 +394,12 @@ func (s *Service) Edit(ctx context.Context, controllerID, id string, revision in
 		}
 		if err := requireEditable(in, revision); err != nil {
 			return err
+		}
+		if in.AttachmentCount > 0 {
+			return fmt.Errorf("%w: 첨부 지시는 취소 후 다시 등록해 주세요", ErrPolicy)
+		}
+		if in.Handoff != nil {
+			return fmt.Errorf("%w: 인계 지시는 취소 후 다시 등록해 주세요", ErrPolicy)
 		}
 		next = in.Revision + 1
 		// A confirmation was for the text the user saw: an edit asks again (DC-48).

@@ -36,7 +36,7 @@ func (t *Tower) paletteItems() []paletteItem {
 	if t.tower.AutomationPaused {
 		pauseTitle, pauseDetail = "자동 전달 재개", "멈춰 있던 대기열을 순서대로 이어 감"
 	}
-	shareTitle, shareDetail := "에이전트 공유 켜기", "세션끼리 wmux peers·tell·inbox 사용 허용"
+	shareTitle, shareDetail := "에이전트 공유 켜기", "세션끼리 wmux peers·tell·handoff·report·inbox 사용 허용"
 	if t.tower.SharingEnabled {
 		shareTitle, shareDetail = "에이전트 공유 끄기", "넘기지 않은 자율 메시지를 취소하고 공유 해제"
 	}

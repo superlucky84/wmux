@@ -190,7 +190,7 @@ func (h *handler) ask(ctx context.Context, controllerID, text string) (controlle
 }
 
 func (h *handler) mainRequest(ctx context.Context, tower controller.TowerSummary, text string, upTo int64) (planner.Request, error) {
-	r := planner.Request{Provider: tower.MainProvider, Model: tower.MainModel, Tower: tower.Name, Text: text,
+	r := planner.Request{HandoffsEnabled: tower.SharingEnabled && !tower.AutomationPaused, Provider: tower.MainProvider, Model: tower.MainModel, Tower: tower.Name, Text: text,
 		Dir: filepath.Join(h.d.Home, "main", tower.ID)}
 	aliases := map[string]string{}
 	for i, s := range tower.Sessions {
@@ -210,6 +210,9 @@ func (h *handler) mainRequest(ctx context.Context, tower controller.TowerSummary
 	for _, in := range queue {
 		if in.State == "registered" || in.State == "waiting_condition" || in.State == "waiting_target" {
 			body := []rune(strings.Join(strings.Fields(in.Body), " "))
+			if in.Handoff != nil {
+				body = []rune("인계 작업")
+			}
 			if len(body) > 120 {
 				body = append(body[:119], '…')
 			}

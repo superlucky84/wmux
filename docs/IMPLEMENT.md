@@ -1,7 +1,7 @@
 # wmux 구현 계획
 
-- 상태: Phase 0·Phase 1 완료(2026-11-28). Phase 2 진행 중(2026-11-28 진입). 실제 검증 결과와 미실행 항목을 구분해 기록한다.
-- 갱신일 2026-11-28
+- 상태: v0.1.7 공개. [이슈 #1](https://github.com/superlucky84/wmux/issues/1) 명시적 인계, 기준 작업 선택과 여러 답변 첨부 구현. 실사용 검증은 M-38·M-40·M-41에 남아 있다. 기존 수동 검증의 미확인 항목은 유지한다.
+- 갱신일 2026-12-14
 - 기준 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [수동 검증](MANUAL_TEST_CHECKLIST.md)
 - 스택과 서비스별 연동 가능성은 Phase 0의 검증 항목이다. 이후 후보 코드 경로는 선정 결과에 따라 갱신한다.
 
@@ -1011,6 +1011,161 @@ Files:
 - `internal/tui/tower.go` (modified)
 - `internal/tui/tower_test.go` (modified)
 
+## Phase 8H1 — 에이전트 명시적 인계 (구현 완료, 실제 모델 확인 대기)
+
+Refs: RQ-51, DC-55, M-41
+
+진입 조건은 DC-55 확정과 기존 공유·수신함 경로 확인이다.
+
+- [x] 메인 제안과 승인, 단계별 인계와 최종 보고, 대기열과 재요청을 구현한다.
+- [x] 공유·일시정지·왕복 제한, 재가입과 중복 인계, 기존 완료 규칙 독립성을 검증한다.
+
+기준 검증은 `go test ./...`와 관련 패키지 race 검사다. M-41의 실제 서비스 검증 결과를 별도로 기록한다.
+
+2026-12-14 검증. `go test ./...`, `go test -race -count=1 ./...`, `go vet ./...` 통과. 재시작·재가입 검사 추가 후 관련 패키지의 인계 테스트도 race 옵션으로 재검증했다. 격리된 tmux의 가짜 에이전트로 CLI → daemon → inbox → 보고를 확인했다. controller에서 A → B → C 순차 인계, 수동 완료와의 독립성, 경합과 대상 재가입을 확인했다. daemon 재시작과 planner 입력 분리, TUI 제안·재요청 검사도 통과했다. 실제 모델 실측은 미실행이다.
+
+Files:
+- `README.md` (modified)
+- `cmd/wmux/main.go` (modified)
+- `cmd/wmux/mainagent.go` (modified)
+- `cmd/wmux/send.go` (modified)
+- `cmd/wmux/sharing.go` (modified)
+- `cmd/wmux/sharing_test.go` (modified)
+- `docs/DESIGN.md` (modified)
+- `docs/IMPLEMENT.md` (modified)
+- `docs/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/REQUIREMENTS.md` (modified)
+- `internal/controller/autonomy.go` (modified)
+- `internal/controller/instructions.go` (modified)
+- `internal/controller/proposals.go` (modified)
+- `internal/daemon/handler.go` (modified)
+- `internal/daemon/main.go` (modified)
+- `internal/daemon/main_test.go` (modified)
+- `internal/planner/planner.go` (modified)
+- `internal/planner/planner_test.go` (modified)
+- `internal/tui/format.go` (modified)
+- `internal/tui/palette.go` (modified)
+- `internal/tui/render.go` (modified)
+- `internal/tui/tower.go` (modified)
+- `internal/tui/tower_test.go` (modified)
+- `internal/controller/handoff.go` (added)
+- `internal/controller/handoff_test.go` (added)
+- `internal/store/schema/0012_handoff.sql` (added)
+
+## Phase 8I — 대기 원인과 기준 작업 선택 (구현 완료, 실사용 확인 대기)
+
+Refs: RQ-48, DC-52, DC-53, M-38
+
+진입 조건은 v0.1.7에서 두 턴의 재현 순서를 확인하는 것이다.
+
+- [x] `internal/controller`에서 이전 턴 대기 회귀 테스트를 추가하고 지시 조회와 이동 트랜잭션을 구현한다.
+- [x] `internal/daemon`과 `internal/tui`에서 대기 사유, 정렬, 답변 열기, 이동 확인과 충돌 시 갱신을 연결한다.
+
+기준 검증은 `go test ./internal/controller ./internal/daemon ./internal/tui`다. 이전 작업 확인과 명시적 이동 각각에서 올바른 답변 하나만 연결되면 종료한다.
+
+자동 검사에서 이전 작업 확정, 최신 작업으로 이동, 완료 전과 후의 이동, 오래된 선택 거절, 키 조작을 확인했다.
+
+Files:
+- `README.md` (modified)
+- `cmd/wmux/send.go` (modified)
+- `docs/DESIGN.md` (modified)
+- `docs/IMPLEMENT.md` (modified)
+- `docs/MANUAL_TEST_CHECKLIST.md` (modified)
+- `internal/controller/instructions.go` (modified)
+- `internal/controller/rule_source.go` (added)
+- `internal/controller/rule_source_test.go` (added)
+- `internal/controller/tasks.go` (modified)
+- `internal/daemon/handler.go` (modified)
+- `internal/tui/backend.go` (modified)
+- `internal/tui/format.go` (modified)
+- `internal/tui/render.go` (modified)
+- `internal/tui/tower.go` (modified)
+- `internal/tui/tower_test.go` (modified)
+
+## Phase 8J — 자동 완료 옵션 (DC-55로 보류)
+
+Refs: RQ-49, DC-54, M-39
+
+재개에는 별도 결정이 필요하다. 현 단계의 관측은 누락 표시만 허용한다.
+
+- [ ] `internal/providers`와 `internal/daemon/observe.go`에서 서비스별 완료 근거와 누락 사례를 수집한다. 설계 16.2절에 지원 판정을 기록한다.
+- [ ] 설정 저장·복구와 관제탑 조작을 구현하고 `internal/controller/tasks.go`의 완료 처리에 연결한다.
+
+기준 검증은 `go test ./internal/...`와 가짜 시계를 사용한 경계 시점 검사다. 지원 경로에서 한 번만 발동하고 근거 부족 시 이유가 표시되며 기존 수동 확인이 유지되면 종료한다.
+
+## Phase 8K — 메인 제안의 여러 답변 첨부 (구현 완료, 실사용 확인 대기)
+
+Refs: RQ-50, DC-52, M-40
+
+진입 조건은 설계 16.3절의 예시와 기존 단일 답변 전송 테스트 확인이다. 8J의 서비스 실측과 독립적으로 진행할 수 있다.
+
+- [x] `internal/planner`, `internal/controller/proposals.go`, `internal/tui`에서 출처 선택·미리보기·승인 검사를 구현한다.
+- [x] `internal/store`의 마이그레이션과 `internal/controller/dispatch.go`의 자료 결합 및 복구를 검증한다.
+
+기준 검증은 `go test ./internal/...`다. 세 답변이 지정 순서로 한 지시에 들어가고 변경된 제안은 부분 등록 없이 거절되면 종료한다.
+
+자동 검사에서 세 출처의 순서, 잘림과 용량 초과 거절, 승인 전 교체 시 전체 취소, 승인 후 고정과 자료 누락 보류를 확인했다.
+
+Files:
+- `README.md` (modified)
+- `cmd/wmux/mainagent.go` (modified)
+- `cmd/wmux/send.go` (modified)
+- `docs/DESIGN.md` (modified)
+- `docs/IMPLEMENT.md` (modified)
+- `docs/MANUAL_TEST_CHECKLIST.md` (modified)
+- `internal/controller/attachments.go` (added)
+- `internal/controller/attachments_test.go` (added)
+- `internal/controller/dispatch.go` (modified)
+- `internal/controller/instructions.go` (modified)
+- `internal/controller/proposals.go` (modified)
+- `internal/controller/receive.go` (modified)
+- `internal/planner/planner.go` (modified)
+- `internal/store/schema/0013_attachments.sql` (added)
+- `internal/tui/render.go` (modified)
+- `internal/tui/tower.go` (modified)
+
+## Phase 8L — Test Hardening (구현 완료, 실사용 확인 대기)
+
+Refs: RQ-48, RQ-50, RQ-51, DC-53, DC-55, M-38, M-40, M-41
+
+진입 조건은 8H1·8I·8K의 기능별 테스트 통과다.
+
+- [x] 완료·이동·취소 경합, 중복 관측, 재가입, 설정 해제, 재시작, 이전 DB와 저장 제안, 첨부 유실을 자동 검사한다.
+
+기준 검증은 `go test -race -count=1 ./...`와 `go vet ./...`다. 중복 발동·다른 답변 전달·원문 노출이 없고 회귀 검사가 통과하면 종료한다.
+
+구버전 DB에서 기존 지시 보존, 메인 입력과 인계 자료 분리, 신규 입력과 취소·이동 경합을 검증한다. 전체 검사 결과는 아래 통합 기록을 따른다.
+
+Files:
+- `docs/IMPLEMENT.md` (modified)
+- `docs/REQUIREMENTS.md` (modified)
+- `internal/controller/attachments_test.go` (added)
+- `internal/controller/rule_source_test.go` (added)
+- `internal/planner/planner_test.go` (modified)
+- `internal/store/store_test.go` (modified)
+
+## Phase 8M — Integration Test (자동 검사 완료, 실사용 대기)
+
+Refs: RQ-48, RQ-50, RQ-51, DC-48, DC-51, DC-52, DC-53, DC-55, M-38, M-40, M-41
+
+진입 조건은 8L 통과와 격리된 tmux 관제탑 준비다.
+
+- [ ] `go test ./...` 후 실제 서비스별로 M-38·M-40·M-41을 수행한다. 서비스 버전, 완료 근거, 확인 횟수와 실제 전송 수를 기록한다.
+- [x] README와 도움말에 지원 범위와 보류 시 조작을 반영했다.
+
+지원 대상으로 명시한 경로가 통과하고 미실행·미지원 경로를 구분해 기록하면 종료한다.
+
+2026-12-14 `go test ./...`, `go test -race -count=1 ./...`, `go vet ./...`, 임시 경로의 CLI 빌드가 통과했다. 통합 리뷰 후 스크롤 범위를 수정하고 `go test -race -count=1 ./internal/tui`를 다시 통과했다. 자동 통합 검사에서 CLI 제안 미리보기와 승인, 소켓을 통한 답변 조회·이동·확정, 재시작 후 승인된 자료 전달을 확인했다. 실제 모델 실행은 미검증이다.
+
+Files:
+- `cmd/wmux/mainagent_test.go` (modified)
+- `docs/IMPLEMENT.md` (modified)
+- `docs/MANUAL_TEST_CHECKLIST.md` (modified)
+- `internal/daemon/main_test.go` (modified)
+- `internal/tui/render.go` (modified)
+- `internal/tui/tower.go` (modified)
+- `internal/tui/tower_test.go` (modified)
+
 ## Phase 9 — 다음 단계: worktree와 인계 묶음: 미착수
 
 Refs: RQ-16, RQ-17, RQ-18, RQ-20, RQ-30, RQ-33, RQ-39, DC-14, DC-40, M-03, M-05, M-25, M-26
@@ -1041,6 +1196,9 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 종료 조건: 확장 요구의 근거가 있고 변경된 계약·사용법·수동 검증이 동기화되었다. 원격 관제·PR 연동·자동 서비스 교체 후보를 승인 없이 이 단계에 추가하지 않는다.
 
 ## 현재 인계 상태
+
+- 2026-12-14 · 기준 커밋 `947b737` · [이슈 #1](https://github.com/superlucky84/wmux/issues/1). 명시적 인계(8H1), 이전 작업 확인과 이동(8I), 여러 답변 첨부(8K), 회귀 검사(8L)를 구현했다. 8J 자동 완료는 DC-55로 보류한다. 미커밋 변경이며 8M에서 실제 서비스의 M-38·M-40·M-41을 확인해야 한다. 설치된 바이너리와 실행 중인 관제탑은 변경하지 않았다.
+
 
 - v0.1.7 공개(2026-12-03, 사용자 요청). 태그 `v0.1.7`(`af5f66d`)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/47074374785), 2m24s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.7)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신 완료.
 - Phase 8H 개발 검증 및 v0.1.7 배포 준비(2026-12-03). `sessions.seen_reply_id`(migration 0011)와 `session.seen` API를 추가해 방금 끝난 미확인 세션을 `★ 새 응답 · 방금`(밝은 초록 볼드)으로 강조하고 확인 후 차분한 `● 대기 · N분 전`으로 전환하며, 세션 목록 `n`(다음 미확인 세션 1키 점프) 및 `prefix + v` 팝업·`Ctrl+L` 관제탑 헤더의 `새 응답 N` 카운트를 구현했다. 다음 작업: `v0.1.7` 태그 푸시로 GitHub Release 및 `superlucky84/homebrew-tap` 갱신 완료.

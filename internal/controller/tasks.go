@@ -337,6 +337,7 @@ observation_seq, generation, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, r
 
 // Completion is the evidence offered to complete a task.
 type Completion struct {
+	Rule    *RuleSelection
 	Basis   CompletionBasis
 	ReplyID string
 	// BackgroundClear asserts that no background or scheduled work of the task is known to remain.
@@ -350,6 +351,14 @@ type Completion struct {
 // the same transaction.
 func (s *Service) Complete(ctx context.Context, controllerID, taskRunID string, c Completion) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
+		if c.Rule != nil {
+			if c.Basis != BasisUserConfirmation || c.Rule.Source != taskRunID || c.Rule.Reply != c.ReplyID {
+				return ErrInvalid
+			}
+			if _, err := c.Rule.checked(tx, controllerID); err != nil {
+				return err
+			}
+		}
 		task, err := loadTask(tx, controllerID, taskRunID)
 		if err != nil {
 			return err

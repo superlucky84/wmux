@@ -478,8 +478,24 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 		return t.overlayBox("진단  ·  로그인과 서비스별 기능 수준", t.diagnosticsText()), nil
 	case overlayRelay:
 		return t.overlayBox("중계 확인", t.relayText()), nil
+	case overlayRebind:
+		r := t.rule.Source
+		return t.overlayBox("기준 작업 이동 · Enter 확인", fmt.Sprintf("%s · %s\n기존 %s (%s)\n최신 %s (%s)\n\n최신 작업이 이미 완료됐다면 그 답변으로 즉시 조건을 충족합니다.", r.Alias, clip(t.rule.Body, 32), t.rule.SourceTaskRunID, taskStateLabel(r.State), r.Latest, taskStateLabel(r.LatestState))), nil
+	case overlaySource:
+		r := t.ruleReply
+		hint := "읽는 중…"
+		if r.ReplyID != "" {
+			hint = taskStateLabel(r.TaskState) + " · " + clock(r.CapturedAt)
+		}
+		if r.Truncated {
+			hint += " · 일부만 저장됨"
+		}
+		if r.TaskState == controller.TaskCompletionPending {
+			hint += " · y 이 작업 완료 확정 (연결된 모든 완료 지시에 적용)"
+		}
+		return t.overlayBox("기준 답변 · ↑↓ 이동", t.rule.SourceStatus()+"\n"+hint+"\n"+t.scrollText()), nil
 	case overlayProposal:
-		return t.overlayBox("메인 제안  ·  Enter 등록 · Esc 취소 · n 나중에", t.proposalText()), nil
+		return t.overlayPanel("메인 제안 · ↑↓ 이동 · Enter 등록 · Esc 취소 · n 나중에", t.scrollText()), nil
 	case overlayExclude:
 		if s, ok := t.session(t.selected); ok {
 			if s.Epoch == 0 {
@@ -766,6 +782,12 @@ func (t *Tower) detailFooter(width int) string {
 	switch t.detail {
 	case detailQueue:
 		foot = keyHint("s", "지금", "e", "고침", "x", "취소", "t", "다시", "a/n", "정리", "K/J", "순서")
+		if list := t.instructions(); t.queueCursor < len(list) && list[t.queueCursor].State == "waiting_condition" && list[t.queueCursor].Condition == controller.AfterTaskCompletion {
+			foot = keyHint("o", "기준 답변", "b", "최신 작업으로 이동", "x", "취소")
+		}
+		if list := t.instructions(); t.queueCursor < len(list) && list[t.queueCursor].AwaitingHandoff() {
+			foot = keyHint("h", "인계·보고 재요청")
+		}
 	case detailPreview:
 		foot = keyHint("r", "새로 고침", "g", "원래 pane 이동") + dim(" (읽기 전용)")
 	default:
@@ -807,7 +829,12 @@ func (t *Tower) detailBody(width, height int) string {
 			return dim("등록한 지시가 없습니다.")
 		}
 		var lines []string
+		lines = append(lines, dim("대상별 순번순 · 동률은 등록 시각, ID순"))
+		cursorLine := 0
 		for i, in := range list {
+			if i == t.queueCursor {
+				cursorLine = len(lines)
+			}
 			selected := i == t.queueCursor && t.focus == focusDetail
 			marker := "  "
 			if selected {
@@ -820,7 +847,13 @@ func (t *Tower) detailBody(width, height int) string {
 				state = "보내기 확인됨"
 			}
 			clipW := max(24, width-28)
-			label := fmt.Sprintf("%s%s · %s · %s · %s", marker, originLabel(in.Origin), state, conditionLabel(in.Condition), clip(in.Body, clipW))
+			label := fmt.Sprintf("%s%s · %s · %s · %s · %s", marker, clock(in.CreatedAt), originLabel(in.Origin), state, conditionLabel(in.Condition), clip(in.Body, clipW))
+			if in.AttachmentCount > 0 {
+				label = marker + fmt.Sprintf("첨부 %d개 · ", in.AttachmentCount) + strings.TrimPrefix(label, marker)
+			}
+			if in.Handoff != nil {
+				label = marker + clock(in.CreatedAt) + " · " + clip(ansi.Strip(in.HandoffStatus()), clipW) + " · " + state + " · " + clip(ansi.Strip(in.Body), clipW)
+			}
 			c := text
 			if in.State == "delivery_unknown" || in.State == "not_sent" || in.State == "waiting_target" || (in.ConfirmRequested && in.ConfirmedAt == "") {
 				c = gold
@@ -830,6 +863,16 @@ func (t *Tower) detailBody(width, height int) string {
 				st = st.Background(surface).Bold(true).Width(width)
 			}
 			lines = append(lines, st.Render(ansi.Truncate(label, width, "…")))
+			if in.Source != nil {
+				lines = append(lines, dim(ansi.Truncate("    "+in.SourceStatus(), width, "…")))
+			}
+			if selected && in.Handoff != nil {
+				lines = append(lines, dim(ansi.Truncate("    "+state+" · "+in.ID, width, "…")))
+				lines = append(lines, dim(ansi.Truncate("    "+clip(ansi.Strip(in.Body), max(1, width)), width, "…")))
+				if in.Handoff.Report != "" {
+					lines = append(lines, strings.Split(ansi.Hardwrap(ansi.Strip(in.Handoff.Report), max(1, width-2), true), "\n")...)
+				}
+			}
 			reason := t.waiting[in.ID]
 			if reason == "" {
 				reason = in.WaitReason
@@ -837,6 +880,9 @@ func (t *Tower) detailBody(width, height int) string {
 			if reason != "" {
 				lines = append(lines, lipgloss.NewStyle().Foreground(gold).Render(ansi.Truncate("    보내지 않은 이유: "+reason, width, "…")))
 			}
+		}
+		if cursorLine >= height-4 && cursorLine > 1 {
+			lines = append(lines[:1], lines[cursorLine:]...)
 		}
 		if t.queueCursor < len(list) && t.attemptsFor == list[t.queueCursor].ID {
 			lines = append(lines, "", hairline(width), lipgloss.NewStyle().Foreground(keyText).Bold(true).Render("전달 내역"))
@@ -951,6 +997,12 @@ func (t *Tower) proposalText() string {
 			for _, l := range strings.Split(ansi.Hardwrap(a.Body, width, true), "\n") {
 				lines = append(lines, "     "+l)
 			}
+			for _, item := range a.Attachments {
+				lines = append(lines, "     첨부 · "+item.Alias+" · "+clock(item.CapturedAt)+" · "+ansi.Strip(item.Preview))
+			}
+			for _, step := range a.Handoffs {
+				lines = append(lines, ansi.Hardwrap("     → "+step.Target+"에 인계 · "+step.Body, width, true))
+			}
 		case "cancel":
 			lines = append(lines, fmt.Sprintf("%d. 지시 %s 취소", i+1, a.InstructionID))
 		}
@@ -1018,7 +1070,7 @@ const helpText = `보내기       Enter (줄바꿈: Shift+Enter · Alt+Enter · 
              i 초대 · r 이름 변경 · R 상태 강제 갱신 · w 목록 · x 제외/삭제 · p 일시정지 · a 공유 · t 시점 · v 진단 · ? 도움말
 상세 패널    Tab 전환 · 1 답변 · 2 대기열 · 3 미리보기 · [ / ] 탭 순환 · g pane 이동 · Esc 입력
   답변       ↑↓ 고르기, c 복사, m 중계, y 작업 완료 확인, r 새로 고침
-  대기열     s 지금 보내기(확인 필요), e 고치기, x 취소, t 다시 보내기, a 받음 / n 안 받음, K/J 순서
+  대기열     o 기준 답변, b 최신 작업으로 이동, h 인계·보고 재요청, s 지금 보내기(확인 필요), e 고치기, x 취소, t 다시 보내기, a 받음 / n 안 받음, K/J 순서
   미리보기   r 새로 고침 (읽기 전용, 키를 보내지 않음)
 활동 로그    PgUp / PgDn (끝에 닿으면 최신을 따라감)
 tmux 팝업    어디서나 prefix+v (목록에서 t: 소속 관제탑으로 바로 이동, n: 새 관제탑)
@@ -1036,4 +1088,20 @@ func RenderOnce(t *Tower) string {
 		}
 	}
 	return t.Render()
+}
+
+func (t *Tower) overlayLines() ([]string, int) {
+	body, reserved := ansi.Strip(t.ruleReply.Content), 10
+	if t.overlay == overlayProposal {
+		body, reserved = t.proposalText(), 8
+	}
+	lines := strings.Split(ansi.Hardwrap(body, max(1, t.width-12), true), "\n")
+	height := max(1, t.height-reserved)
+	return lines, height
+}
+
+func (t *Tower) scrollText() string {
+	lines, height := t.overlayLines()
+	top := min(t.scroll, max(0, len(lines)-height))
+	return strings.Join(lines[top:min(top+height, len(lines))], "\n")
 }

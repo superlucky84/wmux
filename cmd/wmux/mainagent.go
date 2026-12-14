@@ -74,6 +74,12 @@ func printProposal(out io.Writer, client *transport.Client, tower, id string) {
 				when += " · 기준 " + a.SourceAlias
 			}
 			fmt.Fprintf(out, "  %d. %s에 보내기 (%s): %s\n", i+1, a.TargetAlias, when, a.Body)
+			for _, item := range a.Attachments {
+				fmt.Fprintf(out, "     첨부 · %s · %s · %s\n", item.Alias, item.CapturedAt, item.Preview)
+			}
+			for _, step := range a.Handoffs {
+				fmt.Fprintf(out, "     → %s에 인계: %s\n", step.Target, step.Body)
+			}
 		case "cancel":
 			fmt.Fprintf(out, "  %d. 지시 %s 취소\n", i+1, a.InstructionID)
 		}

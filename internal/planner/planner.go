@@ -23,7 +23,9 @@ import (
 const Schema = `{"type":"object","additionalProperties":false,"required":["reply","actions"],"properties":{
 "reply":{"type":"string"},
 "actions":{"type":"array","items":{"type":"object","additionalProperties":false,
-"required":["type","target","body","when","source","instruction_id","question"],"properties":{
+"required":["attach","handoffs","type","target","body","when","source","instruction_id","question"],"properties":{
+"attach":{"type":"array","items":{"type":"string"}},
+"handoffs":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["target","body"],"properties":{"target":{"type":"string"},"body":{"type":"string"}}}},
 "type":{"type":"string","enum":["send","cancel","ask"]},
 "target":{"type":"string"},"body":{"type":"string"},
 "when":{"type":"string","enum":["now","after_response","after_completion"]},
@@ -50,14 +52,15 @@ type InstructionView struct {
 
 // Request is one question to the main agent.
 type Request struct {
-	Provider     string
-	Model        string
-	Tower        string
-	Sessions     []SessionView
-	Instructions []InstructionView
-	History      []controller.MainMessage
-	Text         string
-	Dir          string // private working folder of the main CLI
+	HandoffsEnabled bool
+	Provider        string
+	Model           string
+	Tower           string
+	Sessions        []SessionView
+	Instructions    []InstructionView
+	History         []controller.MainMessage
+	Text            string
+	Dir             string // private working folder of the main CLI
 }
 
 // Result is the CLI's answer, read without trusting what it says about itself.
@@ -92,7 +95,7 @@ func ExecRunner(ctx context.Context, dir string, argv []string) ([]byte, []byte,
 
 // Prompt is the whole input the main agent gets.
 func Prompt(r Request) string {
-	state, _ := json.MarshalIndent(map[string]any{"tower": r.Tower, "sessions": r.Sessions, "pending_instructions": r.Instructions}, "", " ")
+	state, _ := json.MarshalIndent(map[string]any{"handoffs_enabled": r.HandoffsEnabled, "tower": r.Tower, "sessions": r.Sessions, "pending_instructions": r.Instructions}, "", " ")
 	var history strings.Builder
 	for _, m := range r.History {
 		fmt.Fprintf(&history, "%s: %s\n", m.Role, strings.TrimSpace(m.Text))
@@ -105,6 +108,16 @@ Plan rules:
 - "send": give an instruction to the session with alias "target". "when" is "now", "after_response" (when the
   "source" session's current task responds) or "after_completion" (when the "source" session's current task is
   confirmed complete; its final reply is attached automatically). "source" defaults to the target.
+- For a NEW sequential assignment (A implements, B reviews, C documents), propose ONE send now to A with
+  "handoffs":[{"target":"B","body":"Review the implementation"},{"target":"C","body":"Document the result"}].
+  Each recipient explicitly hands off its result; the last reports to the tower. Use actual aliases and the user's
+  language. At most five steps total. Never schedule the later steps separately or put shell commands in the body.
+  If handoffs_enabled is false for such a request, ask the user to enable sharing and resume automation.
+  For existing tasks keep the requested response/completion condition. Otherwise use an empty handoffs array.
+- When the user asks to collect already available answers, propose a single send now to the requested recipient,
+  with "attach":["A","B","C"] listing the exact requested source aliases in order. The tower attaches their
+  latest stored replies on approval. Do not invent their contents. Ask if the recipient is unclear. Do not
+  combine attachments with handoffs or conditions. Set "attach":[] in all other cases.
 - "cancel": cancel a pending instruction by "instruction_id". For "cancel" and "ask" set "when" to "now".
 - "ask": when the request is ambiguous (unknown or unclear target, missing condition), ask one short question in
   "question" and give no other action.

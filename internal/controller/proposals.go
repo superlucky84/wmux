@@ -14,13 +14,15 @@ import (
 
 // PlanAction is one step of a main plan, as the model writes it.
 type PlanAction struct {
-	Type          string `json:"type"` // send, cancel, ask
-	Target        string `json:"target,omitempty"`
-	Body          string `json:"body,omitempty"`
-	When          string `json:"when,omitempty"` // now, after_response, after_completion
-	Source        string `json:"source,omitempty"`
-	InstructionID string `json:"instruction_id,omitempty"`
-	Question      string `json:"question,omitempty"`
+	Attach        []string      `json:"attach,omitempty"`
+	Handoffs      []HandoffStep `json:"handoffs,omitempty"`
+	Type          string        `json:"type"` // send, cancel, ask
+	Target        string        `json:"target,omitempty"`
+	Body          string        `json:"body,omitempty"`
+	When          string        `json:"when,omitempty"` // now, after_response, after_completion
+	Source        string        `json:"source,omitempty"`
+	InstructionID string        `json:"instruction_id,omitempty"`
+	Question      string        `json:"question,omitempty"`
 }
 
 // Plan is the main agent's whole answer.
@@ -37,15 +39,17 @@ const (
 
 // ResolvedAction is a step checked against the state: aliases are memberships, the source is a task.
 type ResolvedAction struct {
-	Type          string        `json:"type"`
-	Target        SessionRef    `json:"target,omitempty"`
-	TargetAlias   string        `json:"target_alias,omitempty"`
-	Body          string        `json:"body,omitempty"`
-	Condition     ConditionKind `json:"condition,omitempty"`
-	SourceAlias   string        `json:"source_alias,omitempty"`
-	SourceTask    string        `json:"source_task_run_id,omitempty"`
-	InstructionID string        `json:"instruction_id,omitempty"`
-	Revision      int           `json:"revision,omitempty"`
+	Attachments   []Attachment   `json:"attachments,omitempty"`
+	Handoffs      []ResolvedStep `json:"handoffs,omitempty"`
+	Type          string         `json:"type"`
+	Target        SessionRef     `json:"target,omitempty"`
+	TargetAlias   string         `json:"target_alias,omitempty"`
+	Body          string         `json:"body,omitempty"`
+	Condition     ConditionKind  `json:"condition,omitempty"`
+	SourceAlias   string         `json:"source_alias,omitempty"`
+	SourceTask    string         `json:"source_task_run_id,omitempty"`
+	InstructionID string         `json:"instruction_id,omitempty"`
+	Revision      int            `json:"revision,omitempty"`
 }
 
 // Proposal is a checked plan waiting for the user.
@@ -97,12 +101,24 @@ func resolvePlan(tx *sql.Tx, controllerID string, plan Plan, undeliverable func(
 			problems = append(problems, "되묻는 질문이 비어 있습니다")
 		}
 	}
-	if len(plan.Actions) > MaxPlanActions {
-		return nil, "", []string{fmt.Sprintf("한 번에 %d개까지만 받습니다(%d개)", MaxPlanActions, len(plan.Actions))}, nil
+	total := len(plan.Actions)
+	for _, a := range plan.Actions {
+		total += len(a.Handoffs)
+	}
+	if total > MaxPlanActions {
+		return nil, "", []string{fmt.Sprintf("한 번에 %d개까지만 받습니다(%d개)", MaxPlanActions, total)}, nil
 	}
 	seen := map[string]bool{}
 	for i, a := range plan.Actions {
 		step := fmt.Sprintf("%d번째 동작: ", i+1)
+		if len(a.Attach) > 0 && (a.Type != "send" || whenConditions[a.When] != Immediate || len(a.Handoffs) > 0) {
+			problems = append(problems, step+"첨부는 인계 없는 즉시 지시에만 사용할 수 있습니다")
+			continue
+		}
+		if len(a.Handoffs) > 0 && (a.Type != "send" || whenConditions[a.When] != Immediate) {
+			problems = append(problems, step+"인계는 지금 보내는 지시에서만 시작합니다")
+			continue
+		}
 		var r ResolvedAction
 		switch a.Type {
 		case "ask":
@@ -135,6 +151,20 @@ func resolvePlan(tx *sql.Tx, controllerID string, plan Plan, undeliverable func(
 				continue
 			}
 			r = ResolvedAction{Type: "send", Target: target, TargetAlias: a.Target, Body: body, Condition: condition}
+			if len(a.Handoffs) > 0 {
+				r.Handoffs, e = resolveSteps(tx, controllerID, target, a.Handoffs)
+				if e != nil {
+					problems = append(problems, step+e.Error())
+					continue
+				}
+			}
+			if len(a.Attach) > 0 {
+				r.Attachments, e = resolveAttachments(tx, controllerID, body, a.Attach)
+				if e != nil {
+					problems = append(problems, step+e.Error())
+					continue
+				}
+			}
 			if condition != Immediate {
 				alias := a.Source
 				if alias == "" {
@@ -242,7 +272,9 @@ func loadProposal(tx *sql.Tx, controllerID, id string) (Proposal, error) {
 		return p, err
 	}
 	p.Reason = reason.String
-	json.Unmarshal([]byte(actions), &p.Actions)
+	if err := json.Unmarshal([]byte(actions), &p.Actions); err != nil {
+		return p, err
+	}
 	if instructions.Valid {
 		json.Unmarshal([]byte(instructions.String), &p.Instructions)
 	}
@@ -272,11 +304,21 @@ func (s *Service) ConfirmProposal(ctx context.Context, controllerID, id string) 
 				if err != nil || now != a.Target {
 					return fmt.Errorf("%w: %s의 대상 %s가 바뀌었습니다", ErrProposalChanged, step, a.TargetAlias)
 				}
+				var route *Handoff
+				if len(a.Handoffs) > 0 {
+					if err := checkSteps(tx, controllerID, a.Handoffs); err != nil {
+						return err
+					}
+					route = &Handoff{Steps: a.Handoffs}
+				}
 				origin := OriginMainPlan
 				instruction, err := s.registerTx(tx, controllerID, InstructionRequest{Origin: origin, Target: a.Target, Condition: a.Condition,
-					SourceTaskRunID: a.SourceTask, Body: a.Body, DelegationID: p.ID})
+					SourceTaskRunID: a.SourceTask, Body: a.Body, DelegationID: p.ID, handoff: route})
 				if err != nil {
 					return fmt.Errorf("%w: %s: %v", ErrProposalChanged, step, err)
+				}
+				if err := storeAttachments(tx, controllerID, instruction, a); err != nil {
+					return err
 				}
 				registered = append(registered, instruction)
 			case "cancel":

@@ -57,6 +57,8 @@ func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) 
 		result = snap
 	case "events.recent":
 		result = []controller.Event{{Seq: 1, ControllerID: "c1", Kind: "controller.created", CreatedAt: time.Now().Format(time.RFC3339Nano)}}
+	case "instruction.source":
+		result = controller.ReplyRecord{ReplyID: "old-r", Content: "이전 답변 내용", TaskState: controller.TaskCompletionPending}
 	case "replies.list":
 		result = replies
 	case "session.preview":
@@ -1543,5 +1545,74 @@ func TestUnreadReplyBadgeElapsedTimeNextJumpAndAutoSeen(t *testing.T) {
 	letter(m, 'n')
 	if !strings.Contains(m.notice, "확인하지 않은 새 응답이 없습니다") {
 		t.Fatalf("expected no-unread notice, got %q", m.notice)
+	}
+}
+
+func TestHandoffProposalQueueAndReminder(t *testing.T) {
+	m, f := newTestTower(t, 140, 40)
+	step := controller.ResolvedStep{HandoffStep: controller.HandoffStep{Target: "A", Body: "검토"}}
+	m.proposal = &controller.Proposal{Actions: []controller.ResolvedAction{{Type: "send", TargetAlias: "B", Body: "구현", Condition: controller.Immediate, Handoffs: []controller.ResolvedStep{step}}}}
+	if got := m.proposalText(); !strings.Contains(got, "A에 인계 · 검토") {
+		t.Fatal(got)
+	}
+	m.proposal = nil
+	m.selected = "sb"
+	m.focus = focusDetail
+	m.detail = detailQueue
+	in := &m.snap.Instructions[0]
+	in.State = "accepted"
+	in.Handoff = &controller.Handoff{Steps: []controller.ResolvedStep{step}}
+	if got := m.detailText(65, 10); !strings.Contains(got, "인계 대기 → A") || !strings.Contains(got, "재요청") {
+		t.Fatal(got)
+	}
+	letter(m, 'h')
+	if calls := f.called("instruction.remind"); len(calls) != 1 || calls[0].params["instruction_id"] != "ins-1" {
+		t.Fatal(calls)
+	}
+}
+
+func TestRuleQueueSourceAndRebindKeys(t *testing.T) {
+	m, f := newTestTower(t, 140, 40)
+	m.selected = "sb"
+	m.focus = focusDetail
+	m.detail = detailQueue
+	in := &f.snap.Instructions[0]
+	in.Condition = controller.AfterTaskCompletion
+	in.State = "waiting_condition"
+	in.SourceTaskRunID = "old"
+	in.Source = &controller.RuleSource{Alias: "A", Active: true, Latest: "new", ReplyID: "old-r", State: controller.TaskCompletionPending, LatestState: controller.TaskActive}
+	m.snap = f.snap
+	if got := m.detailText(70, 12); !strings.Contains(got, "이전 작업 · 완료 확인 대기") {
+		t.Fatal(got)
+	}
+	letter(m, 'b')
+	if m.overlay != overlayRebind || !strings.Contains(m.Render(), "new") {
+		t.Fatal(m.Render())
+	}
+	key(m, tea.KeyEscape)
+	if len(f.called("instruction.rebind")) != 0 {
+		t.Fatal("cancel sent request")
+	}
+	letter(m, 'o')
+	if m.overlay != overlaySource || !strings.Contains(m.Render(), "이전 답변 내용") {
+		t.Fatal(m.Render())
+	}
+	m.ruleReply.Content = strings.Repeat("긴 답변\n", 40)
+	for range 20 {
+		letter(m, 'j')
+	}
+	bottom := m.scroll
+	letter(m, 'k')
+	if bottom != 11 || m.scroll != bottom-1 {
+		t.Fatalf("scroll %d → %d", bottom, m.scroll)
+	}
+	letter(m, 'y')
+	if len(f.called("instruction.confirm_source")) != 1 {
+		t.Fatal("missing confirmation")
+	}
+	letter(m, 'b')
+	key(m, tea.KeyEnter)
+	if calls := f.called("instruction.rebind"); len(calls) != 1 || calls[0].params["rule"].(map[string]any)["latest"] != "new" {
+		t.Fatal(calls)
 	}
 }

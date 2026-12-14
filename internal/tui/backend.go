@@ -213,3 +213,17 @@ func request(b Backend, method string, params any, notice string, clear bool) te
 }
 
 func tick() tea.Cmd { return tea.Tick(2*time.Second, func(t time.Time) tea.Msg { return tickMsg(t) }) }
+
+type sourceMsg struct {
+	selection controller.RuleSelection
+	reply     controller.ReplyRecord
+	err       error
+}
+
+func loadSource(b Backend, tower string, sel controller.RuleSelection) tea.Cmd {
+	return func() tea.Msg {
+		msg := sourceMsg{selection: sel}
+		msg.err = call(b, 5*time.Second, "instruction.source", map[string]any{"controller_id": tower, "rule": sel}, &msg.reply)
+		return msg
+	}
+}

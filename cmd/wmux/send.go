@@ -207,8 +207,16 @@ func runQueue(args []string, out io.Writer) error {
 	if len(list) == 0 {
 		fmt.Fprintln(out, "대기열이 비어 있습니다.")
 	}
+	fmt.Fprintln(out, "대상별 순번순 · 동률은 등록 시각, ID순")
 	for _, in := range list {
 		fmt.Fprintf(out, "%s  %-16s %-22s %s\n", in.ID, in.State, in.Condition, strings.Join(strings.Fields(in.Body), " "))
+		fmt.Fprintln(out, "    등록", in.CreatedAt, in.SourceStatus())
+		if in.AttachmentCount > 0 {
+			fmt.Fprintf(out, "    첨부 답변 %d개\n", in.AttachmentCount)
+		}
+		if in.Handoff != nil {
+			fmt.Fprintln(out, "    ", in.HandoffStatus())
+		}
 		if in.WaitReason != "" {
 			fmt.Fprintf(out, "    보내지 않은 이유: %s\n", in.WaitReason)
 		}

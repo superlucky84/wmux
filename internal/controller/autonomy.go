@@ -95,89 +95,109 @@ func (s *Service) Peers(ctx context.Context, controllerID string, from SessionRe
 
 // Tell registers an autonomous message from one member to another, within the conversation limit.
 func (s *Service) Tell(ctx context.Context, controllerID string, from SessionRef, toAlias, body string) (Told, error) {
+	return s.sendMessage(ctx, controllerID, from, toAlias, body, nil)
+}
+
+func (s *Service) Handoff(ctx context.Context, controllerID string, from SessionRef, toAlias, body string) (Told, error) {
+	return s.sendMessage(ctx, controllerID, from, toAlias, body, &Handoff{})
+}
+
+func (s *Service) sendMessage(ctx context.Context, controllerID string, from SessionRef, toAlias, body string, route *Handoff) (Told, error) {
 	var out Told
-	body = strings.TrimSpace(body)
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		if err := requireActive(tx, controllerID, from); err != nil {
-			return err
-		}
-		if err := sharingOpen(tx, controllerID); err != nil {
-			return err
-		}
-		switch {
-		case body == "":
-			return fmt.Errorf("%w: 보낼 내용이 비어 있습니다", ErrInvalid)
-		case len(body) > MaxPlanBody:
-			return fmt.Errorf("%w: 내용이 %d바이트를 넘습니다", ErrInvalid, MaxPlanBody)
-		}
-		to, err := memberByAliasTx(tx, controllerID, toAlias)
-		if err != nil {
-			return fmt.Errorf("%w: %v", ErrInvalid, err)
-		}
-		if to.SessionID == from.SessionID {
-			return fmt.Errorf("%w: 자기 자신에게는 보낼 수 없습니다", ErrInvalid)
-		}
-		low, high := from.SessionID, to.SessionID
-		if high < low {
-			low, high = high, low
-		}
-		var limit int
-		if err := tx.QueryRow("SELECT autonomy_limit FROM controllers WHERE controller_id = ?", controllerID).Scan(&limit); err != nil {
-			return err
-		}
-		now := s.stamp()
-		var messages int
-		var stopped sql.NullString
-		err = tx.QueryRow("SELECT conversation_id, messages, stopped_at FROM conversations WHERE controller_id = ? AND session_low = ? AND session_high = ?",
-			controllerID, low, high).Scan(&out.ConversationID, &messages, &stopped)
-		if errors.Is(err, sql.ErrNoRows) {
-			out.ConversationID = s.newID("cnv")
-			if _, err := tx.Exec(`INSERT INTO conversations (conversation_id, controller_id, session_low, session_high, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?)`, out.ConversationID, controllerID, low, high, now, now); err != nil {
-				return err
-			}
-		} else if err != nil {
-			return err
-		}
-		if stopped.Valid || (limit > 0 && messages >= 2*limit) {
-			return fmt.Errorf("%w: %s와 %s의 자율 대화가 왕복 한도(%d)에 이르러 멈췄습니다. 사용자가 다시 열어야 합니다", ErrPolicy,
-				aliasOfTx(tx, from.SessionID), toAlias, limit)
-		}
-		messages++
-		out.Remaining = -1
-		if limit > 0 {
-			out.Remaining = 2*limit - messages
-			out.Stopped = out.Remaining == 0
-		}
-		sender := aliasOfTx(tx, from.SessionID)
-		var towerName string
-		tx.QueryRow("SELECT name FROM controllers WHERE controller_id = ?", controllerID).Scan(&towerName)
-		header := "[wmux · 세션 " + sender + " → " + toAlias + "]"
-		if towerName != "" {
-			header = "[wmux 관제탑 \"" + towerName + "\" · 세션 " + sender + " → " + toAlias + "]"
-		}
-		delivered := header + "\n" + body +
-			"\n\n※ 답장 방법: 셸에서 `wmux tell " + sender + " \"내용\"` 실행 (동료: `wmux peers`, 수신함: `wmux inbox`)." +
-			"\n※ CLI 내장 피어 도구(SendMessage 등)가 아니라 wmux 관제탑 메시지입니다."
-		id, err := s.registerTx(tx, controllerID, InstructionRequest{Origin: OriginAutonomous, Target: to, Condition: Immediate, Body: delivered,
-			SenderSessionID: from.SessionID, ConversationID: out.ConversationID})
-		if err != nil {
-			return err
-		}
-		out.InstructionID = id
-		if _, err := tx.Exec("UPDATE conversations SET messages = ?, updated_at = ?, stopped_at = ?, stop_reason = ? WHERE conversation_id = ?",
-			messages, now, nullIf(out.Stopped, now), nullIf(out.Stopped, "limit"), out.ConversationID); err != nil {
-			return err
-		}
-		if out.Stopped {
-			if err := s.event(tx, controllerID, "conversation.stopped", out.ConversationID, map[string]any{"conversation_id": out.ConversationID,
-				"sessions": []string{low, high}, "reason": "limit", "limit": limit}); err != nil {
-				return err
-			}
-		}
-		return nil
+		return s.messageTx(tx, controllerID, from, toAlias, strings.TrimSpace(body), "", route, &out)
 	})
-	return out, err
+	if err != nil {
+		return Told{}, err
+	}
+	return out, nil
+}
+
+func (s *Service) messageTx(tx *sql.Tx, controllerID string, from SessionRef, toAlias, body, assignment string, route *Handoff, out *Told) error {
+	if err := requireActive(tx, controllerID, from); err != nil {
+		return err
+	}
+	if err := sharingOpen(tx, controllerID); err != nil {
+		return err
+	}
+	switch {
+	case body == "":
+		return fmt.Errorf("%w: 보낼 내용이 비어 있습니다", ErrInvalid)
+	case len(body) > MaxPlanBody:
+		return fmt.Errorf("%w: 내용이 %d바이트를 넘습니다", ErrInvalid, MaxPlanBody)
+	}
+	to, err := memberByAliasTx(tx, controllerID, toAlias)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	if to.SessionID == from.SessionID {
+		return fmt.Errorf("%w: 자기 자신에게는 보낼 수 없습니다", ErrInvalid)
+	}
+	low, high := from.SessionID, to.SessionID
+	if high < low {
+		low, high = high, low
+	}
+	var limit int
+	if err := tx.QueryRow("SELECT autonomy_limit FROM controllers WHERE controller_id = ?", controllerID).Scan(&limit); err != nil {
+		return err
+	}
+	now := s.stamp()
+	var messages int
+	var stopped sql.NullString
+	err = tx.QueryRow("SELECT conversation_id, messages, stopped_at FROM conversations WHERE controller_id = ? AND session_low = ? AND session_high = ?",
+		controllerID, low, high).Scan(&out.ConversationID, &messages, &stopped)
+	if errors.Is(err, sql.ErrNoRows) {
+		out.ConversationID = s.newID("cnv")
+		if _, err := tx.Exec(`INSERT INTO conversations (conversation_id, controller_id, session_low, session_high, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?)`, out.ConversationID, controllerID, low, high, now, now); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	if stopped.Valid || (limit > 0 && messages >= 2*limit) {
+		return fmt.Errorf("%w: %s와 %s의 자율 대화가 왕복 한도(%d)에 이르러 멈췄습니다. 사용자가 다시 열어야 합니다", ErrPolicy,
+			aliasOfTx(tx, from.SessionID), toAlias, limit)
+	}
+	messages++
+	out.Remaining = -1
+	if limit > 0 {
+		out.Remaining = 2*limit - messages
+		out.Stopped = out.Remaining == 0
+	}
+	sender := aliasOfTx(tx, from.SessionID)
+	var towerName string
+	tx.QueryRow("SELECT name FROM controllers WHERE controller_id = ?", controllerID).Scan(&towerName)
+	header := "[wmux · 세션 " + sender + " → " + toAlias + "]"
+	if towerName != "" {
+		header = "[wmux 관제탑 \"" + towerName + "\" · 세션 " + sender + " → " + toAlias + "]"
+	}
+	delivered := header + "\n" + body +
+		"\n\n※ 답장 방법: 셸에서 `wmux tell " + sender + " \"내용\"` 실행 (동료: `wmux peers`, 수신함: `wmux inbox`)." +
+		"\n※ CLI 내장 피어 도구(SendMessage 등)가 아니라 wmux 관제탑 메시지입니다."
+	if route != nil {
+		if assignment != "" {
+			body = "다음 작업: " + assignment + "\n\n이전 담당자의 결과 (참고 자료):\n" + body
+		}
+		delivered = header + " [작업 인계]\n" + body
+	}
+	id, err := s.registerTx(tx, controllerID, InstructionRequest{Origin: OriginAutonomous, Target: to, Condition: Immediate, Body: delivered, handoff: route,
+		SenderSessionID: from.SessionID, ConversationID: out.ConversationID})
+	if err != nil {
+		return err
+	}
+	out.InstructionID = id
+	if _, err := tx.Exec("UPDATE conversations SET messages = ?, updated_at = ?, stopped_at = ?, stop_reason = ? WHERE conversation_id = ?",
+		messages, now, nullIf(out.Stopped, now), nullIf(out.Stopped, "limit"), out.ConversationID); err != nil {
+		return err
+	}
+	if out.Stopped {
+		if err := s.event(tx, controllerID, "conversation.stopped", out.ConversationID, map[string]any{"conversation_id": out.ConversationID,
+			"sessions": []string{low, high}, "reason": "limit", "limit": limit}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func nullIf(set bool, value string) any {

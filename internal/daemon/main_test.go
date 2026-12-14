@@ -150,3 +150,146 @@ func TestMainNeedsAUsableLogin(t *testing.T) {
 	}
 	_ = r
 }
+
+func TestHandoffResultIsPrivateAndSurvivesRestart(t *testing.T) {
+	ctx := context.Background()
+	home := shortHome(t)
+	r := start(t, home, fake.New())
+	c, _ := dial(t, home)
+	w := setup(t, r, c)
+	svc := r.d.Service()
+	svc.SetSharing(ctx, w.tower, true)
+	sent, err := svc.Handoff(ctx, w.tower, w.a, "B", "private-work-summary")
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := svc.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := (&handler{d: r.d}).mainRequest(ctx, snap.Towers[0], "상태", 0)
+	if err != nil || !req.HandoffsEnabled || len(req.Instructions) != 1 || strings.Contains(planner.Prompt(req), "private-work-summary") {
+		t.Fatal(req, err)
+	}
+	if inbox, err := svc.Inbox(ctx, w.tower, w.b); err != nil || len(inbox) != 1 {
+		t.Fatal(inbox, err)
+	}
+	if _, err := svc.Advance(ctx, w.tower, w.b, sent.InstructionID, "private-final-report", true); err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	r.stop()
+	resumed := start(t, home, fake.New())
+	snap, err = resumed.d.Service().Snapshot(ctx)
+	if err != nil || len(snap.Instructions) != 1 || snap.Instructions[0].Handoff == nil || snap.Instructions[0].Handoff.Report != "private-final-report" {
+		t.Fatal(snap, err)
+	}
+	req, err = (&handler{d: resumed.d}).mainRequest(ctx, snap.Towers[0], "상태", 0)
+	if err != nil || req.HandoffsEnabled || strings.Contains(planner.Prompt(req), "private-final-report") {
+		t.Fatal(req, err)
+	}
+}
+
+func TestApprovedAttachmentsAfterDaemonRestart(t *testing.T) {
+	home := shortHome(t)
+	r := start(t, home, fake.New())
+	c, _ := dial(t, home)
+	w := setup(t, r, c)
+	ctx := context.Background()
+	svc := r.d.Service()
+	other, err := svc.Invite(ctx, w.tower, "C", "fake", controller.Binding{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	capture := func(ref controller.SessionRef, body string) {
+		id, err := svc.StartTask(ctx, w.tower, ref, body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = svc.CaptureReply(ctx, w.tower, id, controller.Reply{Content: body}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	capture(other, "private-C")
+	capture(w.a, "private-A")
+	result, err := svc.Propose(ctx, w.tower, controller.Plan{Actions: []controller.PlanAction{{Type: "send", Target: "B", Body: "정리", Attach: []string{"C", "A"}}}})
+	if err != nil || result.Proposal == nil {
+		t.Fatal(result, err)
+	}
+	if err := call(t, c, "main.confirm", map[string]any{"controller_id": w.tower, "proposal_id": result.Proposal.ID}, nil); err != nil {
+		t.Fatal(err)
+	}
+	capture(w.a, "newer")
+	snap, err := svc.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := (&handler{d: r.d}).mainRequest(ctx, snap.Towers[0], "목록", 10000)
+	if err != nil || strings.Contains(planner.Prompt(req), "private-") {
+		t.Fatal(req, err)
+	}
+	c.Close()
+	r.stop()
+	resumed := start(t, home, fake.New())
+	if err := resumed.d.Service().SetAutomationPaused(ctx, w.tower, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	idle(t, resumed, w, w.b, "ready")
+	eventually(t, "attached submission", func() bool { return resumed.provider.Received() == 1 })
+	if got := resumed.provider.Calls()[0].Payload; got != "정리\n\n--- C의 답변 ---\nprivate-C\n\n--- A의 답변 ---\nprivate-A" {
+		t.Fatal(got)
+	}
+}
+
+func TestRuleSelectionThroughSocket(t *testing.T) {
+	home := shortHome(t)
+	r := start(t, home, fake.New())
+	c, _ := dial(t, home)
+	w := setup(t, r, c)
+	ctx := context.Background()
+	svc := r.d.Service()
+	task, err := svc.StartTask(ctx, w.tower, w.a, "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := svc.Register(ctx, w.tower, controller.InstructionRequest{Origin: controller.OriginUserRule, Target: w.b, Condition: controller.AfterTaskCompletion, SourceTaskRunID: task, Body: "검토"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = svc.CaptureReply(ctx, w.tower, task, controller.Reply{Content: "원래 답변"}); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 25 {
+		next, err := svc.StartTask(ctx, w.tower, w.a, string(rune('a'+i)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = svc.CaptureReply(ctx, w.tower, next, controller.Reply{Content: "다른 답변"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var view SnapshotView
+	if err := call(t, c, "snapshot", struct{}{}, &view); err != nil {
+		t.Fatal(err)
+	}
+	params := map[string]any{"controller_id": w.tower, "rule": view.Instructions[0].Selection()}
+	var reply controller.ReplyRecord
+	if err := call(t, c, "instruction.source", params, &reply); err != nil || reply.Content != "원래 답변" {
+		t.Fatal(reply, err)
+	}
+	if err := call(t, c, "instruction.rebind", params, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := call(t, c, "instruction.confirm_source", params, nil); err == nil {
+		t.Fatal("accepted stale rule")
+	}
+	params["rule"] = view.Instructions[1].Selection()
+	if err := call(t, c, "instruction.confirm_source", params, nil); err != nil {
+		t.Fatal(err)
+	}
+	queue, err := svc.Queue(ctx, w.tower, w.b.SessionID)
+	if err != nil || queue[0].State != "waiting_condition" || queue[1].MaterialReplyID != reply.ReplyID {
+		t.Fatal(queue, err)
+	}
+}

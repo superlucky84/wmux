@@ -255,6 +255,7 @@ func TestVersionOneDatabaseIsUpgradedInPlace(t *testing.T) {
 		"INSERT INTO controllers (controller_id, name, created_at) VALUES ('c1', 'auth', 't')",
 		"INSERT INTO sessions (session_id, controller_id, alias, provider, created_at) VALUES ('s1', 'c1', 'A', 'fake', 't')",
 		"INSERT INTO memberships (session_id, epoch, state, pane_id, joined_at) VALUES ('s1', 1, 'active', '%1', 't')",
+		"INSERT INTO instructions (instruction_id,controller_id,origin,target_session_id,target_epoch,condition_kind,body,queue_position,state,created_at,updated_at) VALUES ('old','c1','user_direct','s1',1,'immediate','기존 지시',1,'registered','t','t')",
 	} {
 		if _, err := raw.Exec(statement); err != nil {
 			t.Fatalf("%.40s: %v", statement, err)
@@ -276,6 +277,10 @@ func TestVersionOneDatabaseIsUpgradedInPlace(t *testing.T) {
 	}
 	if pane != "%1" || agent.Valid {
 		t.Fatalf("upgraded row pane=%s agent=%v", pane, agent)
+	}
+	var oldBody string
+	if err := s.DB().QueryRow("SELECT body FROM instructions WHERE instruction_id='old' AND handoff IS NULL AND attachment_count=0 AND state='registered'").Scan(&oldBody); err != nil || oldBody != "기존 지시" {
+		t.Fatal(oldBody, err)
 	}
 	// The update kept a private, consistent copy of the version-1 database (DESIGN 14.1).
 	backups, _ := filepath.Glob(filepath.Join(home, "backups", "wmux-v1-*.sqlite"))

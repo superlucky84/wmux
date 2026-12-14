@@ -50,6 +50,7 @@ type DispatchReport struct {
 }
 
 type candidate struct {
+	attachmentBlocked                                                                                         bool
 	instructionID, controllerID, sessionID, provider, body, material, nativeID, origin, condition, delegation string
 	confirmed, confirmRequested                                                                               string
 	towerName, targetAlias, sourceAlias, senderAlias                                                          string
@@ -164,6 +165,10 @@ WHERE m.state = 'active' AND c.deleted_at IS NULL ORDER BY s.created_at, m.sessi
 			if !found {
 				continue
 			}
+			if first.attachmentBlocked {
+				waiting[first.instructionID] = "첨부 자료가 누락되거나 변경되어 전송을 보류했습니다"
+				continue
+			}
 			if t.receives && (d.ReceiveWaiting == nil || d.ReceiveWaiting(ref)) {
 				waiting[first.instructionID] = "Antigravity 대화에서 wmux receive 수신 대기"
 				continue
@@ -206,6 +211,10 @@ WHERE m.state = 'active' AND c.deleted_at IS NULL ORDER BY s.created_at, m.sessi
 				if !found {
 					continue
 				}
+			}
+			if c.attachmentBlocked {
+				waiting[c.instructionID] = "첨부 자료를 확인할 수 없습니다"
+				continue
 			}
 			if t.pairingPending {
 				waiting[c.instructionID] = PairingWaitReason
@@ -254,6 +263,7 @@ WHERE i.target_session_id = ? AND a.state = 'accepted'`, ref.SessionID).Scan(&la
 func nextInstruction(tx *sql.Tx, ref SessionRef, userNowOnly bool, since string) (candidate, bool, error) {
 	c := candidate{sessionID: ref.SessionID, epoch: ref.Epoch}
 	var material sql.NullString
+	var count int
 	filter := ""
 	args := []any{ref.SessionID, ref.Epoch}
 	if userNowOnly {
@@ -265,7 +275,7 @@ func nextInstruction(tx *sql.Tx, ref SessionRef, userNowOnly bool, since string)
 	}
 	err := tx.QueryRow(`SELECT i.instruction_id, i.revision, i.body, r.content, i.origin, i.condition_kind, coalesce(i.delegation_id, ''),
 coalesce(i.confirmed_at, ''), coalesce(i.confirm_requested_at, ''),
-coalesce(src_s.alias, mat_s.alias, ''), coalesce(snd_s.alias, '') FROM instructions i
+coalesce(src_s.alias, mat_s.alias, ''), coalesce(snd_s.alias, ''),i.attachment_count FROM instructions i
 LEFT JOIN reply_snapshots r ON r.reply_id = i.material_reply_id
 LEFT JOIN task_runs mat_t ON mat_t.task_run_id = r.task_run_id
 LEFT JOIN sessions mat_s ON mat_s.session_id = mat_t.session_id
@@ -274,9 +284,14 @@ LEFT JOIN sessions src_s ON src_s.session_id = src_t.session_id
 LEFT JOIN sessions snd_s ON snd_s.session_id = i.sender_session_id
 WHERE i.target_session_id = ? AND i.target_epoch = ? AND i.state = 'registered'`+filter+` ORDER BY i.queue_position, i.created_at, i.instruction_id LIMIT 1`,
 		args...).Scan(&c.instructionID, &c.revision, &c.body, &material, &c.origin, &c.condition, &c.delegation,
-		&c.confirmed, &c.confirmRequested, &c.sourceAlias, &c.senderAlias)
+		&c.confirmed, &c.confirmRequested, &c.sourceAlias, &c.senderAlias, &count)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, false, nil
+	}
+	if err == nil && count > 0 {
+		var valid bool
+		c.body, valid, err = attachedPayload(tx, c.instructionID, c.body, count)
+		c.attachmentBlocked = !valid
 	}
 	c.material = material.String
 	return c, err == nil, err
@@ -338,7 +353,7 @@ func (d *Dispatcher) claim(ctx context.Context, c candidate) (providers.SubmitRe
 		if err != nil {
 			return err
 		}
-		if !found || next.instructionID != c.instructionID || next.revision != c.revision || payloadWithSource(next.body, next.material, next.sourceAlias) != request.Payload {
+		if !found || next.attachmentBlocked || next.instructionID != c.instructionID || next.revision != c.revision || payloadWithSource(next.body, next.material, next.sourceAlias) != request.Payload {
 			return errNotReady
 		}
 		obs, _, err := latest(tx, ref)

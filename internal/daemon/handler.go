@@ -184,6 +184,22 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 			h.d.main.mu.Unlock()
 			return map[string]any{"messages": messages, "busy": busy}, nil
 		}
+	case "instruction.source", "instruction.rebind", "instruction.confirm_source":
+		var p struct {
+			towerParams
+			Rule controller.RuleSelection `json:"rule"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		switch method {
+		case "instruction.source":
+			return svc.RuleReply(ctx, p.ControllerID, p.Rule)
+		case "instruction.rebind":
+			return struct{}{}, svc.Rebind(ctx, p.ControllerID, p.Rule)
+		default:
+			return struct{}{}, svc.Complete(ctx, p.ControllerID, p.Rule.Source, controller.Completion{Basis: controller.BasisUserConfirmation, ReplyID: p.Rule.Reply, Rule: &p.Rule})
+		}
 	case "task.confirm":
 		var p struct {
 			towerParams
@@ -227,11 +243,12 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		return struct{}{}, svc.SetAutomationPaused(ctx, p.ControllerID, method == "automation.pause", p.Reason)
 	case "agent.receive":
 		return h.receive(ctx, params)
-	case "agent.peers", "agent.tell", "agent.inbox":
+	case "agent.peers", "agent.tell", "agent.inbox", "agent.handoff", "agent.report":
 		var p struct {
-			To        string            `json:"to"`
-			Body      string            `json:"body"`
-			NativeEnv map[string]string `json:"native_env"`
+			InstructionID string            `json:"instruction_id"`
+			To            string            `json:"to"`
+			Body          string            `json:"body"`
+			NativeEnv     map[string]string `json:"native_env"`
 		}
 		if err := decode(params, &p); err != nil {
 			return nil, err
@@ -243,6 +260,11 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		switch method {
 		case "agent.peers":
 			return svc.Peers(ctx, tower, from)
+		case "agent.handoff", "agent.report":
+			if method == "agent.handoff" && p.InstructionID == "" {
+				return svc.Handoff(ctx, tower, from, p.To, p.Body)
+			}
+			return svc.Advance(ctx, tower, from, p.InstructionID, p.Body, method == "agent.report")
 		case "agent.tell":
 			return svc.Tell(ctx, tower, from, p.To, p.Body)
 		default:
@@ -301,12 +323,14 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		}
 		id, err := svc.Register(ctx, p.ControllerID, request)
 		return map[string]string{"instruction_id": id}, err
-	case "instruction.edit", "instruction.cancel", "instruction.move", "instruction.retry", "instruction.resolve":
+	case "instruction.remind", "instruction.edit", "instruction.cancel", "instruction.move", "instruction.retry", "instruction.resolve":
 		var p changeParams
 		if err := decode(params, &p); err != nil {
 			return nil, err
 		}
 		switch method {
+		case "instruction.remind":
+			return struct{}{}, svc.Remind(ctx, p.ControllerID, p.InstructionID)
 		case "instruction.edit":
 			revision, err := svc.Edit(ctx, p.ControllerID, p.InstructionID, p.Revision, p.Body)
 			return map[string]int{"revision": revision}, err

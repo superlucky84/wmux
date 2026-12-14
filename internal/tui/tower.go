@@ -39,8 +39,10 @@ const (
 	overlayNone overlayKind = iota
 	overlayHelp
 	overlayDiagnostics
-	overlayRelay       // confirm a relay: source, full content, note
-	overlayList        // towers and running agents
+	overlayRelay // confirm a relay: source, full content, note
+	overlayList  // towers and running agents
+	overlaySource
+	overlayRebind
 	overlayProposal    // a main plan waiting for the user's confirmation
 	overlayOffer       // a target nothing can be delivered to: copy the text and go to its pane (DC-48)
 	overlayExclude     // confirm excluding an active session or removing an excluded session (DESIGN 11.4)
@@ -170,6 +172,9 @@ type Tower struct {
 	repliesFor  string
 	replyCursor int
 	queueCursor int
+	rule        controller.Instruction
+	ruleReply   controller.ReplyRecord
+	scroll      int
 	preview     []string
 	previewFor  string
 	previewErr  string
@@ -596,6 +601,16 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case closedMsg:
 		t.setNotice("데몬 연결이 끊겼습니다. 입력은 보존됩니다. wmux daemon run을 확인한 뒤 다시 여세요.", true)
 		return t, nil
+	case sourceMsg:
+		if t.overlay == overlaySource && msg.selection == t.rule.Selection() {
+			if msg.err != nil {
+				t.overlay = overlayNone
+				t.setNotice(msg.err.Error(), true)
+			} else {
+				t.ruleReply = msg.reply
+			}
+		}
+		return t, nil
 	case repliesMsg:
 		if msg.err == nil {
 			for _, r := range msg.list {
@@ -634,6 +649,7 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			p := msg.proposal
 			t.proposal = &p
 			if t.overlay == overlayNone {
+				t.scroll = 0
 				t.overlay = overlayProposal
 			}
 		}
@@ -909,12 +925,42 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	} else if a := singleStrokeTowerAction(k); a != "" {
 		action = a
 	}
+	if t.overlay == overlayProposal || t.overlay == overlaySource {
+		switch s {
+		case "up", "k", "down", "j":
+			lines, height := t.overlayLines()
+			end := max(0, len(lines)-height)
+			if s == "up" || s == "k" {
+				t.scroll = max(0, min(t.scroll, end)-1)
+			} else {
+				t.scroll = min(end, t.scroll+1)
+			}
+			return nil, true
+		}
+	}
 	switch t.overlay {
 	case overlayPalette:
 		return t.paletteKey(k), true
 	case overlayHelp, overlayDiagnostics:
 		if s == "esc" || s == "q" || action == "help" || action == "diagnostics" {
 			t.overlay = overlayNone
+		}
+		return nil, true
+	case overlaySource, overlayRebind:
+		params := map[string]any{"controller_id": t.towerID, "rule": t.rule.Selection()}
+		switch s {
+		case "esc", "q":
+			t.overlay = overlayNone
+		case "y":
+			if t.overlay == overlaySource && t.ruleReply.TaskState == controller.TaskCompletionPending {
+				t.overlay = overlayNone
+				return request(t.backend, "instruction.confirm_source", params, "기준 작업 완료를 확인했습니다", false), true
+			}
+		case "enter":
+			if t.overlay == overlayRebind {
+				t.overlay = overlayNone
+				return request(t.backend, "instruction.rebind", params, "최신 작업으로 기준을 옮겼습니다", false), true
+			}
 		}
 		return nil, true
 	case overlayExclude:
@@ -1195,6 +1241,7 @@ func (t *Tower) execAction(action string) tea.Cmd {
 		return t.toggleSharing()
 	case "proposal":
 		if t.proposal != nil {
+			t.scroll = 0
 			t.overlay = overlayProposal
 		} else {
 			t.setNotice("확인을 기다리는 메인 제안이 없습니다.", false)
@@ -1286,7 +1333,7 @@ func (t *Tower) toggleSharing() tea.Cmd {
 	return func() tea.Msg {
 		var out map[string]int
 		err := call(t.backend, 10*time.Second, "sharing.set", map[string]any{"controller_id": t.towerID, "enabled": enable}, &out)
-		notice := "공유를 켰습니다. 에이전트가 wmux peers·tell·inbox를 쓸 수 있습니다"
+		notice := "공유를 켰습니다. 에이전트가 wmux peers·tell·handoff·report·inbox를 쓸 수 있습니다"
 		if !enable {
 			notice = "공유를 껐습니다. 넘기지 않은 자율 메시지 " + itoa(out["cancelled_autonomous"]) + "개를 취소했습니다"
 		}
@@ -1488,7 +1535,39 @@ func (t *Tower) detailKey(s string) tea.Cmd {
 			load = loadAttempts(t.backend, t.towerID, in.ID)
 		}
 		switch s {
+		case "o", "b":
+			if in.Source == nil || in.Condition != controller.AfterTaskCompletion || in.State != "waiting_condition" || !in.Source.Active {
+				t.setNotice("활성 세션의 완료 후 대기 지시를 선택하세요", true)
+				return load
+			}
+			t.rule = in
+			t.scroll = 0
+			if s == "b" {
+				if in.Source.Latest == in.SourceTaskRunID || in.Source.LatestState == controller.TaskCancelled || in.Source.LatestState == controller.TaskFailed {
+					t.setNotice("옮길 수 있는 새 작업이 없습니다", true)
+					return load
+				}
+				t.overlay = overlayRebind
+				return nil
+			}
+			t.overlay = overlaySource
+			t.ruleReply = controller.ReplyRecord{}
+			return loadSource(t.backend, t.towerID, in.Selection())
+		case "h":
+			if !in.AwaitingHandoff() {
+				t.setNotice("인계 또는 보고 대기 중인 지시를 선택하세요", true)
+				return load
+			}
+			return request(t.backend, "instruction.remind", ref, "담당자에게 인계·보고 확인 요청을 등록했습니다", false)
 		case "e":
+			if in.AttachmentCount > 0 {
+				t.setNotice("첨부 지시는 취소 후 다시 등록해 주세요", true)
+				return load
+			}
+			if in.Handoff != nil {
+				t.setNotice("인계 지시는 취소 후 다시 등록해 주세요", true)
+				return load
+			}
 			if in.State != "registered" && in.State != "waiting_condition" && in.State != "waiting_target" {
 				t.setNotice("이미 전송했거나 끝난 지시는 고칠 수 없습니다("+instructionStateLabel(in.State)+").", true)
 				return load

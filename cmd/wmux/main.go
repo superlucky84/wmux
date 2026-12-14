@@ -67,8 +67,8 @@ func run(args []string, out io.Writer) error {
 		return runProposal(args[1:], out)
 	case "peers":
 		return runPeers(args[1:], out)
-	case "tell":
-		return runTell(args[1:], out)
+	case "tell", "handoff", "report":
+		return runMessage(args[0], args[1:], out)
 	case "receive":
 		return runReceive(args[1:], out)
 	case "inbox":

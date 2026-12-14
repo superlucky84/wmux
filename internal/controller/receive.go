@@ -75,6 +75,9 @@ AND state IN ('delivery_unknown','dispatching'))`, ref.SessionID).Scan(&blocked)
 		if err != nil || !found {
 			return err
 		}
+		if item.attachmentBlocked {
+			return fmt.Errorf("%w: 첨부 자료를 확인할 수 없습니다", ErrInvalid)
+		}
 		if item.origin == string(OriginAutonomous) {
 			if err := sharingOpen(tx, tower); err != nil {
 				return err

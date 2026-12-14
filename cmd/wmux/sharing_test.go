@@ -91,3 +91,29 @@ func TestAgentsTalkThroughWmuxOnlyWhileSharingIsOn(t *testing.T) {
 		t.Fatalf("sharing off: %v %s", err, out)
 	}
 }
+
+func TestHandoffAndReportThroughAgentCLI(t *testing.T) {
+	w := newJoinWorld(t)
+	a, b := w.servedAgent("A"), w.servedAgent("B")
+	if out := a.run("handoff", "B", "검토"); !strings.Contains(out, "공유가 꺼져") {
+		t.Fatal(out)
+	}
+	if out, err := w.cli("sharing", "on", "--tower", w.tower); err != nil {
+		t.Fatal(out, err)
+	}
+	if out := a.run("handoff", "B", "구현 결과를 검토해 주세요"); !strings.Contains(out, "인계를 등록") {
+		t.Fatal(out)
+	}
+	msg := b.run("inbox")
+	_, tail, ok := strings.Cut(msg, "wmux report --for ")
+	if !ok || !strings.Contains(msg, "구현 결과를 검토") {
+		t.Fatal(msg)
+	}
+	id := strings.Fields(tail)[0]
+	if out := b.run("report", "--for", id, "검토 완료"); !strings.Contains(out, "보고했습니다") {
+		t.Fatal(out)
+	}
+	if out, err := w.cli("queue", "--tower", w.tower); err != nil || !strings.Contains(out, "최종 보고 · 검토 완료") {
+		t.Fatal(out, err)
+	}
+}

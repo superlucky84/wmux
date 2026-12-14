@@ -303,7 +303,7 @@ func (n eventNames) describe(e controller.Event) string {
 		}
 		json.Unmarshal(e.Body, &sh)
 		if sh.Enabled {
-			line = "공유 켬 · 에이전트가 wmux peers·tell·inbox를 씁니다"
+			line = "공유 켬 · 에이전트가 wmux peers·tell·handoff·report·inbox를 씁니다"
 		} else {
 			line = fmt.Sprintf("공유 끔 · 넘기지 않은 자율 메시지 %d개 취소", sh.Cancelled)
 		}
@@ -390,6 +390,12 @@ func (n eventNames) describe(e controller.Event) string {
 		} else {
 			line = "→ " + n.alias(b.Target.SessionID) + "에 지시 등록 (" + conditionLabel(controller.ConditionKind(b.Condition)) + ")"
 		}
+	case "handoff.registered":
+		line = instruction() + " · 다음 담당자에게 인계 등록"
+	case "handoff.reported":
+		line = instruction() + " · 최종 보고 도착"
+	case "instruction.rebound":
+		line = instruction() + " · 최신 작업으로 기준 이동"
 	case "instruction.condition_met":
 		line = instruction() + " 조건 충족"
 	case "instruction.condition_unreachable":

@@ -114,3 +114,24 @@ func TestLiveMainThroughTheProduct(t *testing.T) {
 	}
 	confirmProposal(t, w, tower, out)
 }
+
+func TestAttachmentProposalThroughCLI(t *testing.T) {
+	w, tower, task := mainWorldTask(t, func(ctx context.Context, r planner.Request) planner.Result {
+		return planner.Result{Plan: &controller.Plan{Reply: "조사 정리", Actions: []controller.PlanAction{{Type: "send", When: "now", Target: "B", Body: "취합", Attach: []string{"A"}}}}}
+	})
+	if _, err := w.d.Service().CaptureReply(context.Background(), tower, task, controller.Reply{Content: "조사 자료 표식"}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := w.cli("ask", "--tower", tower, "A의 답변을 B가 정리하게 해줘")
+	match := regexp.MustCompile(`제안 (prp_[A-Za-z0-9]+)`).FindStringSubmatch(out)
+	if err != nil || len(match) != 2 || !strings.Contains(out, "첨부 · A") || !strings.Contains(out, "조사 자료 표식") {
+		t.Fatal(out, err)
+	}
+	if out, err := w.cli("proposal", "confirm", "--tower", tower, match[1]); err != nil {
+		t.Fatal(out, err)
+	}
+	out, err = w.cli("queue", "--tower", tower, "--to", "B")
+	if err != nil || !strings.Contains(out, "첨부 답변 1개") {
+		t.Fatal(out, err)
+	}
+}
