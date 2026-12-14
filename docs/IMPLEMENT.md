@@ -1246,6 +1246,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- v0.1.8 공개(2026-12-15, 사용자 요청). 태그 `v0.1.8`(`bb31a2e`, 8H1~8N 포함)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/49325528675), 대기 포함 9m08s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.8)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신(`baf1384`) 완료.
 - 2026-12-15 · 기준 커밋 `4bc684f`. Phase 8N(DC-56 작업 중 인계 전달, DC-57 대화 중심 화면)을 구현하고 두 리뷰의 지적을 반영했다. 자동 검사와 세 서비스 라이브 검사는 통과했고, M-41(DC-56 항목)·M-42 실사용 확인이 남아 있다. 미커밋 변경이며 설치된 바이너리와 실행 중인 관제탑은 변경하지 않았다.
 - 2026-12-14 · 기준 커밋 `947b737` · [이슈 #1](https://github.com/superlucky84/wmux/issues/1). 명시적 인계(8H1), 이전 작업 확인과 이동(8I), 여러 답변 첨부(8K), 회귀 검사(8L)를 구현했다. 8J 자동 완료는 DC-55로 보류한다. 미커밋 변경이며 8M에서 실제 서비스의 M-38·M-40·M-41을 확인해야 한다. 설치된 바이너리와 실행 중인 관제탑은 변경하지 않았다.
 
