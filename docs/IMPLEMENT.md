@@ -1,7 +1,7 @@
 # wmux 구현 계획
 
 - 상태: v0.1.7 공개. [이슈 #1](https://github.com/superlucky84/wmux/issues/1) 명시적 인계, 기준 작업 선택과 여러 답변 첨부 구현. 실사용 검증은 M-38·M-40·M-41에 남아 있다. 기존 수동 검증의 미확인 항목은 유지한다.
-- 갱신일 2026-12-14
+- 갱신일 2026-12-15
 - 기준 문서: [요구사항](REQUIREMENTS.md), [설계](DESIGN.md), [수동 검증](MANUAL_TEST_CHECKLIST.md)
 - 스택과 서비스별 연동 가능성은 Phase 0의 검증 항목이다. 이후 후보 코드 경로는 선정 결과에 따라 갱신한다.
 
@@ -1166,6 +1166,55 @@ Files:
 - `internal/tui/tower.go` (modified)
 - `internal/tui/tower_test.go` (modified)
 
+## Phase 8N — 작업 중 인계 전달과 대화 중심 관제 화면 (구현 완료, 실사용 확인 대기)
+
+Refs: RQ-47, RQ-51, DC-56, DC-57, M-41, M-42
+
+진입 조건: 8M 자동 검사 통과. 진입 시 Git 상태는 `main`, 기준 커밋 `4bc684f`, 작업 트리 깨끗함.
+
+- [x] DC-57 화면: 세션 · 활동 로그 · 상세 순서, 세션 32~40열, 상세 `Ctrl+D`·`/panel` 접기(기본 접힘, `Tab` 엿보기), provider 색, 한 줄에서 늘어나는 입력창, 접힌 상세에서의 읽음 처리 조정.
+- [x] DC-56 전달: `Handoff.Approved`, limited 경로의 승인 단계 전달, `providers.BusyReadyChecker`와 서비스별 작업 중 준비 검사, Claude 보관(`HeldReason`)·늦은 접수 확정·`agent-ack`·보관 만료(`ExpireHeld`), Antigravity 대기·초안·대화 결합 조건, Codex 상태줄 완화, 메인 지시문.
+- [x] 리뷰 반영(`/code-review`, doc-driven-reviewer): 보관 건의 알림·주의 수·`n` 처리, 만료, `--for` 접수, Antigravity 한 번에 하나·초안·질문, Codex 상태줄, 읽음 처리, 문서 동기화.
+- [ ] M-41(DC-56 항목)·M-42 실사용 확인.
+
+검증(2026-12-15): `go vet ./...`, `go test ./...`, `go test -race`(controller, providers, tui) 통과. 라이브(격리 tmux, 실제 모델): `WMUX_LIVE_HANDOFF=1` Claude 2.1.332 도구 없는 턴·`WMUX_LIVE_HANDOFF_TOOLS=1` 셸 도구 턴 모두 A→B 인계와 B 보고 완료, `WMUX_LIVE_HANDOFF_CODEX=1` Codex 0.177.4 큐 등록 뒤 A 턴 73초 진행 후 시작, `WMUX_LIVE_HANDOFF_AGY=1` Antigravity 1.5.30 큐 표시 후 시작. 메인 지시문은 Claude·Codex 메인으로 공유 켬/끔 두 경우를 확인했다(임시 검사, 도구 사용 0회). 미실측: 권한 승인이 끼는 턴, 백그라운드 작업, 여러 인계의 겹침, Antigravity 질문 창 문구.
+
+Files:
+- `README.md` (modified)
+- `cmd/wmux/launch_test.go` (modified)
+- `cmd/wmux/live_handoff_agy_test.go` (added)
+- `cmd/wmux/live_handoff_codex_test.go` (added)
+- `cmd/wmux/live_handoff_test.go` (added)
+- `docs/DESIGN.md` (modified)
+- `docs/IMPLEMENT.md` (modified)
+- `docs/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/REQUIREMENTS.md` (modified)
+- `internal/controller/dispatch.go` (modified)
+- `internal/controller/handoff.go` (modified)
+- `internal/controller/midturn_test.go` (added)
+- `internal/controller/observing.go` (modified)
+- `internal/controller/proposals.go` (modified)
+- `internal/controller/snapshot.go` (modified)
+- `internal/daemon/antigravity_deliver.go` (modified)
+- `internal/daemon/daemon.go` (modified)
+- `internal/daemon/handler.go` (modified)
+- `internal/daemon/notify.go` (modified)
+- `internal/daemon/observe.go` (modified)
+- `internal/planner/planner.go` (modified)
+- `internal/providers/antigravity/adapter.go` (modified)
+- `internal/providers/antigravity/transcript_test.go` (modified)
+- `internal/providers/claude/adapter.go` (modified)
+- `internal/providers/codex/adapter.go` (modified)
+- `internal/providers/codex/codex_test.go` (modified)
+- `internal/providers/fake/fake.go` (modified)
+- `internal/providers/providers.go` (modified)
+- `internal/tui/format.go` (modified)
+- `internal/tui/input.go` (modified)
+- `internal/tui/palette.go` (modified)
+- `internal/tui/render.go` (modified)
+- `internal/tui/tower.go` (modified)
+- `internal/tui/tower_test.go` (modified)
+
 ## Phase 9 — 다음 단계: worktree와 인계 묶음: 미착수
 
 Refs: RQ-16, RQ-17, RQ-18, RQ-20, RQ-30, RQ-33, RQ-39, DC-14, DC-40, M-03, M-05, M-25, M-26
@@ -1197,6 +1246,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- 2026-12-15 · 기준 커밋 `4bc684f`. Phase 8N(DC-56 작업 중 인계 전달, DC-57 대화 중심 화면)을 구현하고 두 리뷰의 지적을 반영했다. 자동 검사와 세 서비스 라이브 검사는 통과했고, M-41(DC-56 항목)·M-42 실사용 확인이 남아 있다. 미커밋 변경이며 설치된 바이너리와 실행 중인 관제탑은 변경하지 않았다.
 - 2026-12-14 · 기준 커밋 `947b737` · [이슈 #1](https://github.com/superlucky84/wmux/issues/1). 명시적 인계(8H1), 이전 작업 확인과 이동(8I), 여러 답변 첨부(8K), 회귀 검사(8L)를 구현했다. 8J 자동 완료는 DC-55로 보류한다. 미커밋 변경이며 8M에서 실제 서비스의 M-38·M-40·M-41을 확인해야 한다. 설치된 바이너리와 실행 중인 관제탑은 변경하지 않았다.
 
 

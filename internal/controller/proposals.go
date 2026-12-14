@@ -309,7 +309,7 @@ func (s *Service) ConfirmProposal(ctx context.Context, controllerID, id string) 
 					if err := checkSteps(tx, controllerID, a.Handoffs); err != nil {
 						return err
 					}
-					route = &Handoff{Steps: a.Handoffs}
+					route = &Handoff{Steps: a.Handoffs, Approved: true}
 				}
 				origin := OriginMainPlan
 				instruction, err := s.registerTx(tx, controllerID, InstructionRequest{Origin: origin, Target: a.Target, Condition: a.Condition,

@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
+
+	"github.com/superlucky84/wmux/internal/providers"
 )
 
 // Member is one active membership with what an observer needs.
@@ -108,6 +111,141 @@ WHERE i.target_session_id = ? AND a.membership_epoch = ? AND a.state = 'accepted
 		list = append(list, a)
 	}
 	return list, rows.Err()
+}
+
+// UnknownAttempts lists attempts of a membership whose outcome is still unknown, so a receipt that shows up later in
+// the provider's own record (a handoff held for the next turn) can settle them.
+func (s *Service) UnknownAttempts(ctx context.Context, ref SessionRef) ([]AcceptedAttempt, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT a.attempt_id, a.instruction_id FROM dispatch_attempts a
+JOIN instructions i ON i.instruction_id = a.instruction_id
+WHERE i.target_session_id = ? AND a.membership_epoch = ? AND a.state = 'delivery_unknown' AND i.state = 'delivery_unknown'`, ref.SessionID, ref.Epoch)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []AcceptedAttempt
+	for rows.Next() {
+		var a AcceptedAttempt
+		if err := rows.Scan(&a.AttemptID, &a.InstructionID); err != nil {
+			return nil, err
+		}
+		list = append(list, a)
+	}
+	return list, rows.Err()
+}
+
+// SettleLateReceipt accepts an attempt left unknown once the provider's own record carries exactly its ID, the same
+// proof Recover uses after a restart. Nothing is resubmitted.
+func (s *Service) SettleLateReceipt(ctx context.Context, controllerID string, a AcceptedAttempt, receiptID string) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		var state string
+		if err := tx.QueryRow("SELECT state FROM dispatch_attempts WHERE attempt_id = ?", a.AttemptID).Scan(&state); err != nil {
+			return err
+		}
+		if state != "delivery_unknown" {
+			return nil // the user already decided
+		}
+		return s.acceptUnknownTx(tx, controllerID, a, receiptID, "제공자 기록에서 이 전달의 ID를 확인함")
+	})
+}
+
+// acceptUnknownTx settles one unknown attempt as accepted on exact evidence.
+func (s *Service) acceptUnknownTx(tx *sql.Tx, controllerID string, a AcceptedAttempt, receiptID, reason string) error {
+	now := s.stamp()
+	if _, err := tx.Exec(`UPDATE dispatch_attempts SET state = 'accepted', receipt_id = ?, reason = ?, finished_at = coalesce(finished_at, ?)
+WHERE attempt_id = ? AND state = 'delivery_unknown'`, receiptID, reason, now, a.AttemptID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("UPDATE instructions SET state = 'accepted', updated_at = ? WHERE instruction_id = ? AND state = 'delivery_unknown'",
+		now, a.InstructionID); err != nil {
+		return err
+	}
+	return s.event(tx, controllerID, "dispatch.recovered", a.InstructionID, Attempt{AttemptID: a.AttemptID, InstructionID: a.InstructionID,
+		State: "accepted", ReceiptID: receiptID, Reason: reason})
+}
+
+// acceptByAgentTx settles an instruction's unknown attempts as accepted because its recipient acted on its ID.
+func (s *Service) acceptByAgentTx(tx *sql.Tx, controllerID, instructionID string) error {
+	rows, err := tx.Query("SELECT attempt_id FROM dispatch_attempts WHERE instruction_id = ? AND state = 'delivery_unknown'", instructionID)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	for _, id := range ids {
+		if err := s.acceptUnknownTx(tx, controllerID, AcceptedAttempt{AttemptID: id, InstructionID: instructionID},
+			"agent-ack:"+instructionID, "받은 에이전트가 이 지시 ID로 인계·보고를 실행함"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// HeldGrace is how long a target may stay out of a turn before a handoff it holds counts as not started.
+const HeldGrace = 30 * time.Second
+
+// ExpireHeld turns held handoffs (providers.HeldReason) into ordinary unknown outcomes once their target has been
+// neither working nor waiting on a prompt for HeldGrace, or left the tower: the CLI held the message for its next
+// turn, and that turn did not come. Nothing is resubmitted; the user decides as for any unknown outcome.
+func (s *Service) ExpireHeld(ctx context.Context, now time.Time) (int, error) {
+	expired := 0
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT a.attempt_id, i.instruction_id, i.controller_id, i.target_session_id, i.target_epoch,
+coalesce((SELECT o.activity FROM observations o WHERE o.session_id = i.target_session_id AND o.membership_epoch = i.target_epoch ORDER BY o.seq DESC LIMIT 1), ''),
+coalesce((SELECT o.observed_at FROM observations o WHERE o.session_id = i.target_session_id AND o.membership_epoch = i.target_epoch ORDER BY o.seq DESC LIMIT 1), ''),
+EXISTS (SELECT 1 FROM memberships m WHERE m.session_id = i.target_session_id AND m.epoch = i.target_epoch AND m.state = 'active')
+FROM dispatch_attempts a JOIN instructions i ON i.instruction_id = a.instruction_id
+WHERE a.state = 'delivery_unknown' AND i.state = 'delivery_unknown' AND a.reason = ?`, providers.HeldReason)
+		if err != nil {
+			return err
+		}
+		type held struct {
+			attempt, instruction, controller, activity, at string
+			active                                         bool
+		}
+		var list []held
+		for rows.Next() {
+			var h held
+			var session string
+			var epoch int
+			if err := rows.Scan(&h.attempt, &h.instruction, &h.controller, &session, &epoch, &h.activity, &h.at, &h.active); err != nil {
+				rows.Close()
+				return err
+			}
+			list = append(list, h)
+		}
+		rows.Close()
+		for _, h := range list {
+			if h.active {
+				switch Activity(h.activity) {
+				case ActivityWorking, ActivityWaitingInput, ActivityWaitingPermission:
+					continue // the turn the message waits behind has not ended
+				}
+				if at, err := time.Parse(time.RFC3339Nano, h.at); err == nil && now.Sub(at) < HeldGrace {
+					continue
+				}
+			}
+			if _, err := tx.Exec("UPDATE dispatch_attempts SET reason = ? WHERE attempt_id = ? AND state = 'delivery_unknown'",
+				providers.HeldExpiredReason, h.attempt); err != nil {
+				return err
+			}
+			if err := s.event(tx, h.controller, "dispatch.held_expired", h.instruction, Attempt{AttemptID: h.attempt,
+				InstructionID: h.instruction, State: "delivery_unknown", Reason: providers.HeldExpiredReason}); err != nil {
+				return err
+			}
+			expired++
+		}
+		return nil
+	})
+	return expired, err
 }
 
 // MarkStarted records that an accepted instruction started a task (RQ-35). Acceptance alone never means started.

@@ -130,6 +130,26 @@ func (a *Adapter) Ready(ctx context.Context, t providers.Target) (bool, string, 
 	return true, "", nil
 }
 
+// ReadyWhileBusy implements providers.BusyReadyChecker: a peer message with priority "next" written while the session
+// is busy waits for the running turn to end and becomes its own next turn with origin.msg_id (Phase 0 evidence
+// claude-peer-extended-home.json; 2026-12-14 live check on 2.1.332). Questions and permission prompts still wait.
+func (a *Adapter) ReadyWhileBusy(ctx context.Context, t providers.Target) (bool, string, error) {
+	if t.NativeID == "" {
+		return false, "session unknown", nil
+	}
+	if login, detail := a.Login(ctx); login != providers.LoggedIn {
+		return false, detail, nil
+	}
+	e, err := a.registryFor(t.NativeID)
+	if err != nil {
+		return false, err.Error(), nil
+	}
+	if e.Status != "idle" && e.Status != "busy" {
+		return false, "session is " + e.Status, nil
+	}
+	return true, "", nil
+}
+
 var tokenPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // FormatPeerMessage wraps a wmux instruction for Claude Code's peer messaging socket so the receiving Claude
@@ -197,7 +217,7 @@ func (a *Adapter) Submit(ctx context.Context, r providers.SubmitRequest) (provid
 	if err != nil {
 		return providers.SubmitResult{Outcome: providers.NotSent, Reason: err.Error()}, nil
 	}
-	if e.Status != "idle" || e.PeerProtocol != 1 {
+	if (e.Status != "idle" && !(r.WhileBusy && e.Status == "busy")) || e.PeerProtocol != 1 {
 		return providers.SubmitResult{Outcome: providers.NotSent, Reason: "session not idle before the write"}, nil
 	}
 	digest := sha256.Sum256([]byte(e.MessagingSocketPath))
@@ -231,7 +251,13 @@ func (a *Adapter) Submit(ctx context.Context, r providers.SubmitRequest) (provid
 	if writeErr != nil {
 		return providers.SubmitResult{}, writeErr // bytes may have left: unknown
 	}
-	deadline := time.Now().Add(a.ReceiptWait)
+	held := r.WhileBusy && e.Status == "busy"
+	wait := a.ReceiptWait
+	if held {
+		// A busy session records the message only when the current turn ends; the observer settles it then by msg_id.
+		wait = min(wait, 3*time.Second)
+	}
+	deadline := time.Now().Add(wait)
 	for time.Now().Before(deadline) {
 		if receipt, found, _ := a.findReceipt(r.Target.NativeID, id); found {
 			return providers.SubmitResult{Outcome: providers.Accepted, ReceiptID: "claude-transcript:" + receipt}, nil
@@ -241,6 +267,9 @@ func (a *Adapter) Submit(ctx context.Context, r providers.SubmitRequest) (provid
 			return providers.SubmitResult{Outcome: providers.OutcomeUnknown, Reason: "written; receipt not seen before the deadline"}, nil
 		case <-time.After(200 * time.Millisecond):
 		}
+	}
+	if held {
+		return providers.SubmitResult{Outcome: providers.OutcomeUnknown, Reason: providers.HeldReason}, nil
 	}
 	return providers.SubmitResult{Outcome: providers.OutcomeUnknown, Reason: "written; receipt not seen in the transcript"}, nil
 }

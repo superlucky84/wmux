@@ -82,6 +82,9 @@ type SubmitRequest struct {
 	Payload       string       `json:"payload"`
 	PayloadSHA256 string       `json:"payload_sha256"`
 	Meta          DeliveryMeta `json:"meta,omitempty"`
+	// WhileBusy marks a delivery made while the target is mid-turn (a user-approved handoff, see BusyReadyChecker).
+	// Adapters that check for idle before writing accept a busy target only when it is set.
+	WhileBusy bool `json:"while_busy,omitempty"`
 }
 
 // Outcome is what an adapter knows about a submission.
@@ -112,6 +115,22 @@ type Submitter interface {
 // in the original CLI's input box and no prompt waiting for an answer.
 type ReadyChecker interface {
 	Ready(ctx context.Context, t Target) (ready bool, reason string, err error)
+}
+
+// HeldReason is the outcome reason of a mid-turn handoff the CLI holds without a receipt yet: its own record shows
+// it only when its turn starts, and the daemon then settles it by its exact ID.
+const HeldReason = "작업 중에 전달함 · 지금 작업이 끝나 다음 턴이 시작되면 접수를 확인합니다"
+
+// HeldExpiredReason replaces HeldReason when the target stopped working and the held message never started: the
+// outcome is then an ordinary unknown for the user to decide.
+const HeldExpiredReason = "작업 중에 맡겼지만 다음 턴에서 시작되지 않았습니다 · 원래 CLI에서 확인한 뒤 받음/안 받음을 정해 주세요"
+
+// BusyReadyChecker is implemented by adapters whose CLI holds a message that arrives during a turn and runs it as the
+// next turn once the current one ends (verified live per provider). The dispatcher uses it only for user-approved
+// handoffs, so an agent learns where its result goes while it is still working. It must still refuse while the CLI
+// waits for a question or a permission answer, where a message would be folded into the current turn.
+type BusyReadyChecker interface {
+	ReadyWhileBusy(ctx context.Context, t Target) (ready bool, reason string, err error)
 }
 
 // ReceiptLookup finds the receipt of an earlier attempt in the provider's own records. found=false is not proof that

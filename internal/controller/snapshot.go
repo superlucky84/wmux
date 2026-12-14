@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+
+	"github.com/superlucky84/wmux/internal/providers"
 )
 
 // Event is one committed state change, in commit order.
@@ -102,10 +104,11 @@ coalesce((SELECT r.captured_at FROM reply_snapshots r JOIN task_runs t ON t.task
  WHERE t.session_id = s.session_id AND t.membership_epoch = m.epoch
  ORDER BY r.captured_at DESC, r.reply_id DESC LIMIT 1), ''),
 coalesce(s.seen_reply_id, ''),
-(SELECT count(*) FROM instructions i WHERE i.target_session_id = s.session_id AND (i.state IN ('delivery_unknown', 'not_sent')
+(SELECT count(*) FROM instructions i WHERE i.target_session_id = s.session_id AND ((i.state IN ('delivery_unknown', 'not_sent')
+ AND NOT EXISTS (SELECT 1 FROM dispatch_attempts a WHERE a.instruction_id = i.instruction_id AND a.state = 'delivery_unknown' AND a.reason = ?))
  OR (i.state = 'registered' AND i.confirm_requested_at IS NOT NULL AND i.confirmed_at IS NULL)))
 FROM sessions s LEFT JOIN memberships m ON m.session_id = s.session_id AND m.state = 'active'
-WHERE s.controller_id = ? AND s.retired_at IS NULL ORDER BY s.created_at, s.session_id`, towers[i].ID)
+WHERE s.controller_id = ? AND s.retired_at IS NULL ORDER BY s.created_at, s.session_id`, providers.HeldReason, towers[i].ID)
 		if err != nil {
 			return nil, err
 		}

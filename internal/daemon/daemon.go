@@ -179,6 +179,14 @@ func (d *Daemon) Run(ctx context.Context) error {
 			a.Deliver = d.antigravityDeliver
 			defer func() { a.Deliver = nil }()
 		}
+		if a.ReadyBusyCheck == nil {
+			a.ReadyBusyCheck = d.antigravityReadyWhileBusy
+			defer func() { a.ReadyBusyCheck = nil }()
+		}
+		if a.DeliverWhileBusy == nil {
+			a.DeliverWhileBusy = d.antigravityDeliverWhileBusy
+			defer func() { a.DeliverWhileBusy = nil }()
+		}
 	}
 	// Recovery runs before the socket opens, so no client can trigger a dispatch first.
 	if d.recovery, err = d.svc.Recover(ctx, d.Adapters); err != nil {
@@ -230,6 +238,11 @@ func (d *Daemon) Run(ctx context.Context) error {
 			observed, err := d.observe(pass)
 			if err != nil {
 				return stop(fmt.Errorf("observe: %w", err))
+			}
+			if expired, err := d.svc.ExpireHeld(pass, time.Now()); err != nil {
+				return stop(fmt.Errorf("expire held handoffs: %w", err))
+			} else if expired > 0 {
+				observed = true
 			}
 			report, err := dispatcher.RunOnce(pass)
 			if err != nil {

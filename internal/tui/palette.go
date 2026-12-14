@@ -41,6 +41,10 @@ func (t *Tower) paletteItems() []paletteItem {
 		shareTitle, shareDetail = "에이전트 공유 끄기", "넘기지 않은 자율 메시지를 취소하고 공유 해제"
 	}
 	detailName := map[detailMode]string{detailReplies: "답변", detailQueue: "대기열", detailPreview: "미리보기"}[t.detail]
+	detailFoldTitle := "상세 패널 접기"
+	if (t.width >= 120 && !t.detailShown()) || (t.width < 120 && t.focus != focusDetail) {
+		detailFoldTitle = "상세 패널 펴기"
+	}
 	excludeTitle := "선택한 세션 제외 및 목록에서 삭제"
 	excludeDetail := "대상: " + selAlias + " (원래 CLI는 유지 · 별칭 즉시 재사용)"
 	excludeSlash := "/exclude"
@@ -77,6 +81,10 @@ func (t *Tower) paletteItems() []paletteItem {
 		{
 			action: "details", title: "상세 패널 탭 전환", detail: "현재: " + detailName + " (답변 · 대기열 · 미리보기)",
 			slash: "/detail", keywords: "detail reply queue preview 상세 답변 대기열 미리보기",
+		},
+		{
+			action: "toggle_detail", title: detailFoldTitle, detail: "답변·대기열·미리보기 패널 (접으면 활동 로그가 넓어짐)",
+			shortcut: "Ctrl+D", slash: "/panel", keywords: "fold collapse expand panel detail toggle 접기 펴기 패널 상세",
 		},
 		{
 			action: "pause", title: pauseTitle, detail: pauseDetail,
@@ -344,6 +352,8 @@ func (t *Tower) trySlashCommand(text string) (tea.Cmd, bool) {
 		action = "timing"
 	case "d", "detail", "상세", "ㅇ":
 		action = "details"
+	case "panel", "fold", "접기", "펴기", "패널":
+		action = "toggle_detail"
 	case "v", "diag", "diagnostics", "진단", "ㅍ":
 		action = "diagnostics"
 	case "m", "proposal", "제안", "ㅡ":
@@ -379,6 +389,7 @@ func (t *Tower) slashHint() string {
 		{"/pause", "정지/재개"},
 		{"/share", "공유"},
 		{"/timing", "시점"},
+		{"/panel", "상세 접기·펴기"},
 		{"/exclude", "제외"},
 		{"/help", "도움말"},
 	}

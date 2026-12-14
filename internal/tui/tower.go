@@ -14,6 +14,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/providers"
 	"github.com/superlucky84/wmux/internal/transport"
 )
 
@@ -159,37 +160,40 @@ type Tower struct {
 	history       historyViewport
 	repliesLoaded map[string]bool
 
-	input       textarea.Model
-	restored    bool
-	draftSaved  string
-	draftDirty  time.Time
-	timing      controller.ConditionKind
-	focus       focusArea
-	detail      detailMode
-	selected    string // session_id, stable across refreshes
-	selEpoch    int    // epoch of the selected session when the user chose it
-	replies     []controller.ReplyRecord
-	repliesFor  string
-	replyCursor int
-	queueCursor int
-	rule        controller.Instruction
-	ruleReply   controller.ReplyRecord
-	scroll      int
-	preview     []string
-	previewFor  string
-	previewErr  string
-	relay       *relayState
-	overlay     overlayKind
-	invite      *inviteForm
-	rename      *renameForm
-	prefix      bool
-	offer       *offerState
-	diag        []providerStatus
-	diagErr     string
-	notice      string
-	noticeErr   bool
-	tab         int // narrow screens: 0 기록, 1 세션, 2 상세
-	quitting    bool
+	input      textarea.Model
+	restored   bool
+	draftSaved string
+	draftDirty time.Time
+	timing     controller.ConditionKind
+	focus      focusArea
+	detail     detailMode
+	// detailHidden folds the detail column on wide screens so the activity log, the main agent conversation,
+	// gets the room. Ctrl+D toggles it; a folded detail still shows while it has the focus (Tab peeks).
+	detailHidden bool
+	selected     string // session_id, stable across refreshes
+	selEpoch     int    // epoch of the selected session when the user chose it
+	replies      []controller.ReplyRecord
+	repliesFor   string
+	replyCursor  int
+	queueCursor  int
+	rule         controller.Instruction
+	ruleReply    controller.ReplyRecord
+	scroll       int
+	preview      []string
+	previewFor   string
+	previewErr   string
+	relay        *relayState
+	overlay      overlayKind
+	invite       *inviteForm
+	rename       *renameForm
+	prefix       bool
+	offer        *offerState
+	diag         []providerStatus
+	diagErr      string
+	notice       string
+	noticeErr    bool
+	tab          int // narrow screens: 0 기록, 1 세션, 2 상세
+	quitting     bool
 
 	listCursor    string // row id, stable when the agents or towers change
 	listAgents    *agentList
@@ -292,13 +296,22 @@ func (t *Tower) switchTower(id, session string) tea.Cmd {
 func NewTower(b Backend, towerID string, width, height int) *Tower {
 	input := textarea.New()
 	input.Placeholder = "!A 테스트를 작성해줘   (Enter 보내기 · Shift+Enter/Ctrl+J 줄바꿈)"
-	input.Prompt = "› "
 	input.ShowLineNumbers = false
 	input.CharLimit = 0
-	input.MaxHeight = 0
+	// One line that grows with the content, like other AI CLIs; only the first row carries the prompt.
+	input.SetPromptFunc(2, func(info textarea.PromptInfo) string {
+		if info.LineNumber == 0 {
+			return "› "
+		}
+		return "  "
+	})
+	input.DynamicHeight = true
+	input.MinHeight = 1
+	input.MaxHeight = 8
+	input.MaxContentHeight = 1 << 20
 	input.SetVirtualCursor(false)
 	input.Focus()
-	t := &Tower{backend: b, towerID: towerID, input: input, timing: controller.Immediate,
+	t := &Tower{backend: b, towerID: towerID, input: input, timing: controller.Immediate, detailHidden: true,
 		repliesLoaded: map[string]bool{},
 		names: eventNames{aliases: map[string]string{}, instructions: map[string]controller.Instruction{},
 			taskSession: map[string]string{}, replies: map[string]controller.ReplyRecord{}}}
@@ -1250,8 +1263,11 @@ func (t *Tower) execAction(action string) tea.Cmd {
 	case "list":
 		return t.openList()
 	case "details":
+		t.showDetail()
 		t.detail = (t.detail + 1) % 3
 		return t.refreshDetail(true)
+	case "toggle_detail":
+		return t.toggleDetail()
 	case "timing":
 		t.timing = map[controller.ConditionKind]controller.ConditionKind{controller.Immediate: "after_response",
 			"after_response": "after_task_completion", "after_task_completion": controller.Immediate}[t.timing]
@@ -1267,6 +1283,42 @@ func (t *Tower) execAction(action string) tea.Cmd {
 		return nil
 	}
 	return nil
+}
+
+// showDetail unfolds the detail column.
+func (t *Tower) showDetail() { t.detailHidden = false }
+
+// detailShown reports whether the wide layout draws the detail column.
+func (t *Tower) detailShown() bool { return !t.detailHidden || t.focus == focusDetail }
+
+// toggleDetail folds or unfolds the detail column (Ctrl+D). Below 120 columns only one main column fits,
+// so it switches between the activity log and the detail instead.
+func (t *Tower) toggleDetail() tea.Cmd {
+	if t.width < 120 {
+		if t.focus == focusDetail {
+			t.focus = focusInput
+			if t.narrow() {
+				t.tab = 0
+			}
+			return t.input.Focus()
+		}
+		t.focus = focusDetail
+		if t.narrow() {
+			t.tab = 2
+		}
+		t.input.Blur()
+		return t.refreshDetail(true)
+	}
+	if t.detailShown() {
+		t.detailHidden = true
+		if t.focus == focusDetail {
+			t.focus = focusInput
+			return t.input.Focus()
+		}
+		return nil
+	}
+	t.detailHidden = false
+	return t.refreshDetail(true)
 }
 
 func (t *Tower) openExclude() tea.Cmd {
@@ -1370,6 +1422,7 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 		t.overlay = overlayHelp
 		return nil
 	case "d":
+		t.showDetail()
 		t.detail = (t.detail + 1) % 3
 		return t.refreshDetail(true)
 	case " ":
@@ -1414,6 +1467,7 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 			return nil
 		}
 		t.detail = detailReplies
+		t.showDetail() // the jump is to read the new reply
 		target := list[foundIdx]
 		if target.SessionID != t.selected {
 			t.selected, t.selEpoch = target.SessionID, target.Epoch
@@ -1448,8 +1502,11 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 	if list[index].SessionID != t.selected {
 		t.selected, t.selEpoch = list[index].SessionID, list[index].Epoch
 		t.replies, t.repliesFor, t.replyCursor, t.preview, t.previewFor, t.queueCursor = nil, "", 0, nil, "", 0
-		if seen := t.markSessionSeen(list[index].SessionID); seen != nil {
-			return tea.Batch(t.refreshDetail(false), seen)
+		// Moving the selection marks the reply seen only where the reply is on screen: a folded detail shows nothing.
+		if t.width < 120 || t.detailShown() {
+			if seen := t.markSessionSeen(list[index].SessionID); seen != nil {
+				return tea.Batch(t.refreshDetail(false), seen)
+			}
 		}
 		return t.refreshDetail(false)
 	}
@@ -1593,6 +1650,11 @@ func (t *Tower) detailKey(s string) tea.Cmd {
 			ref["resolution"] = controller.ResolvedReceived
 			return request(t.backend, "instruction.resolve", ref, "받은 것으로 정리했습니다", false)
 		case "n":
+			if in.State == "delivery_unknown" && in.WaitReason == providers.HeldReason {
+				// The CLI still holds it for its next turn; "not received" would let a retry send it twice.
+				t.setNotice("작업 중인 에이전트가 보관 중입니다. 지금 작업이 끝나면 처리되니 기다려 주세요(시작되지 않으면 다시 알려 드립니다).", true)
+				return load
+			}
 			ref["resolution"] = controller.ResolvedNotReceived
 			return request(t.backend, "instruction.resolve", ref, "안 받은 것으로 정리했습니다(다시 보내기 가능)", false)
 		case "K", "J":

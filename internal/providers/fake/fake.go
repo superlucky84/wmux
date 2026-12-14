@@ -28,7 +28,12 @@ const (
 	Hang Step = "hang"
 	// AcceptWithoutReceipt claims acceptance but gives no receipt.
 	AcceptWithoutReceipt Step = "accept_without_receipt"
+	// Held takes the input mid-turn and reports it held for the next turn (providers.HeldReason).
+	Held Step = "held"
 )
+
+// ScriptHeld queues one Held step.
+func (p *Provider) ScriptHeld() { p.Script(Held) }
 
 // Provider records every Submit and follows a script; with Lookup enabled it can confirm what it received.
 type Provider struct {
@@ -37,6 +42,9 @@ type Provider struct {
 	received map[string]providers.SubmitRequest // attempt ID -> request, only for inputs that reached the provider
 	calls    []providers.SubmitRequest
 	notReady map[string]string
+	prompt   map[string]string
+	// HoldMidTurn makes the provider hold a message that arrives mid-turn (providers.BusyReadyChecker).
+	HoldMidTurn bool
 	// Lookup enables the receiptLookup capability.
 	Lookup bool
 	// SubmitLevel overrides the reported submit capability (default verified).
@@ -45,7 +53,7 @@ type Provider struct {
 
 // New returns a provider that accepts every submission unless scripted otherwise.
 func New() *Provider {
-	return &Provider{received: map[string]providers.SubmitRequest{}, notReady: map[string]string{}}
+	return &Provider{received: map[string]providers.SubmitRequest{}, notReady: map[string]string{}, prompt: map[string]string{}}
 }
 
 // Script queues behaviours for the next Submit calls; after the script runs out every call is accepted.
@@ -64,6 +72,30 @@ func (p *Provider) SetReady(sessionID string, ready bool, reason string) {
 	} else {
 		p.notReady[sessionID] = reason
 	}
+}
+
+// SetPrompt marks a session waiting for a question or permission answer ("" clears it); nothing goes then.
+func (p *Provider) SetPrompt(sessionID, reason string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if reason == "" {
+		delete(p.prompt, sessionID)
+	} else {
+		p.prompt[sessionID] = reason
+	}
+}
+
+// ReadyWhileBusy implements providers.BusyReadyChecker.
+func (p *Provider) ReadyWhileBusy(ctx context.Context, t providers.Target) (bool, string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch {
+	case !p.HoldMidTurn:
+		return false, "cannot hold a message mid-turn", nil
+	case p.prompt[t.SessionID] != "":
+		return false, p.prompt[t.SessionID], nil
+	}
+	return true, "", nil
 }
 
 // Calls is every Submit request in order, including ones that did not reach the provider.
@@ -123,6 +155,10 @@ func (p *Provider) Submit(ctx context.Context, r providers.SubmitRequest) (provi
 		take()
 		p.mu.Unlock()
 		return providers.SubmitResult{Outcome: providers.OutcomeUnknown, Reason: "fake provider lost track"}, nil
+	case Held:
+		take()
+		p.mu.Unlock()
+		return providers.SubmitResult{Outcome: providers.OutcomeUnknown, Reason: providers.HeldReason}, nil
 	case Fail:
 		p.mu.Unlock()
 		return providers.SubmitResult{}, errors.New("fake transport failure")
@@ -144,6 +180,9 @@ func (p *Provider) Ready(ctx context.Context, t providers.Target) (bool, string,
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if reason, busy := p.notReady[t.SessionID]; busy {
+		return false, reason, nil
+	}
+	if reason := p.prompt[t.SessionID]; reason != "" {
 		return false, reason, nil
 	}
 	return true, "", nil

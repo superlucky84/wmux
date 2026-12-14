@@ -235,6 +235,17 @@ func (a *Adapter) EventsFrom(thread, cursor string) ([]Event, string, error) {
 // Ready implements providers.ReadyChecker: a known thread whose last turn completed, with no prompt waiting and
 // nothing left in its native queue (one instruction at a time).
 func (a *Adapter) Ready(ctx context.Context, t providers.Target) (bool, string, error) {
+	return a.ready(ctx, t, false)
+}
+
+// ReadyWhileBusy implements providers.BusyReadyChecker: thread/queue/add during a turn stays in the native queue and
+// runs as the next turn when the current one ends (Phase 2 live queue evidence; 2026-12-14 TUI check). A prompt
+// waiting for approval or input still blocks.
+func (a *Adapter) ReadyWhileBusy(ctx context.Context, t providers.Target) (bool, string, error) {
+	return a.ready(ctx, t, true)
+}
+
+func (a *Adapter) ready(ctx context.Context, t providers.Target, allowBusy bool) (bool, string, error) {
 	if t.NativeID == "" {
 		return false, "thread unknown: run `wmux join` inside the Codex CLI", nil
 	}
@@ -249,7 +260,7 @@ func (a *Adapter) Ready(ctx context.Context, t providers.Target) (bool, string, 
 		return false, "no completed turn observed yet", nil
 	case state.Waiting:
 		return false, "waiting for approval or input in the CLI", nil
-	case state.Working:
+	case state.Working && !allowBusy:
 		return false, "turn in progress", nil
 	}
 	pending, err := a.queue(ctx, t.NativeID)
@@ -266,11 +277,31 @@ func (a *Adapter) Ready(ctx context.Context, t providers.Target) (bool, string, 
 		if err != nil {
 			return false, "pane screen not readable: " + err.Error(), nil
 		}
-		if !Shows(screen, state.Marks()) {
+		// While this thread's turn runs, a long answer scrolls its marks away, but the TUI cannot leave the
+		// conversation either: /new and /resume are refused while a task is in progress (checked on 0.177.4).
+		midTurn := allowBusy && state.Working && statusLineSays(screen, "esc to interrupt")
+		if !midTurn && !Shows(screen, state.Marks()) {
 			return false, NotShownReason, nil
 		}
 	}
 	return true, "", nil
+}
+
+// statusLineSays reports text in the last few non-empty lines of the pane (the TUI's status line), not in scrolled
+// output that may quote it.
+func statusLineSays(screen, text string) bool {
+	lines := strings.Split(screen, "\n")
+	seen := 0
+	for i := len(lines) - 1; i >= 0 && seen < 4; i-- {
+		if strings.TrimSpace(lines[i]) == "" {
+			continue
+		}
+		seen++
+		if strings.Contains(lines[i], text) {
+			return true
+		}
+	}
+	return false
 }
 
 // NotShownReason is why a delivery waits when the pane does not show the joined conversation (DC-47).

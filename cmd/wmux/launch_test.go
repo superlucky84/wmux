@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/daemon"
 	"github.com/superlucky84/wmux/internal/proc"
@@ -267,7 +269,7 @@ func TestStructuredCommandsWorkWithoutTheMainAgent(t *testing.T) {
 		t.Fatalf("replies: %v %s", err, out)
 	}
 	out, err = w.cli("ui", "--tower", w.tower, "--snapshot", "--width", "130", "--height", "30")
-	if err != nil || !strings.Contains(out, "A  Codex") || !strings.Contains(out, "A에게 지시") {
+	if plain := ansi.Strip(out); err != nil || !strings.Contains(plain, "A  Codex") || !strings.Contains(plain, "A에게 지시") {
 		t.Fatalf("ui snapshot: %v\n%s", err, out)
 	}
 	// With two towers, `wmux ui` without --tower opens the last entered tower recorded in last-tower.json.

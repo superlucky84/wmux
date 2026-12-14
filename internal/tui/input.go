@@ -121,6 +121,8 @@ func singleStrokeTowerAction(key tea.KeyPressMsg) string {
 		return "invite"
 	case ctrlLetter(key, 'l', 'ㅣ', 'ᅵ'):
 		return "list"
+	case ctrlLetter(key, 'd', 'ㅇ', 'ᄋ'):
+		return "toggle_detail"
 	default:
 		return ""
 	}

@@ -48,13 +48,25 @@ func (h *handler) status() Status {
 	return s
 }
 
+// annotate fills what the screen shows beside an instruction's state: why it waits, or that a mid-turn handoff is held
+// by the CLI for its next turn (an unknown outcome that settles on its own, not a lost delivery).
+func (h *handler) annotate(ctx context.Context, in *controller.Instruction) {
+	in.WaitReason = h.d.WaitReason(in.ID)
+	if in.State != "delivery_unknown" {
+		return
+	}
+	if list, err := h.d.svc.Attempts(ctx, in.ControllerID, in.ID); err == nil && len(list) > 0 && list[len(list)-1].Reason == providers.HeldReason {
+		in.WaitReason = providers.HeldReason
+	}
+}
+
 func (h *handler) snapshot(ctx context.Context) (SnapshotView, error) {
 	snap, err := h.d.svc.Snapshot(ctx)
 	if err != nil {
 		return SnapshotView{}, err
 	}
 	for i := range snap.Instructions {
-		snap.Instructions[i].WaitReason = h.d.WaitReason(snap.Instructions[i].ID)
+		h.annotate(ctx, &snap.Instructions[i])
 	}
 	return SnapshotView{Snapshot: snap, Daemon: h.status()}, nil
 }
@@ -504,7 +516,7 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		}
 		list, err := svc.Queue(ctx, p.ControllerID, p.SessionID)
 		for i := range list {
-			list[i].WaitReason = h.d.WaitReason(list[i].ID)
+			h.annotate(ctx, &list[i])
 		}
 		return list, err
 	case "instruction.send_now":

@@ -410,3 +410,14 @@ func TestModelsComeFromTheAccountList(t *testing.T) {
 		t.Fatalf("models %v %v", ids, err)
 	}
 }
+
+func TestStatusLineSaysLooksOnlyAtTheBottomLines(t *testing.T) {
+	screen := "• 설명: Codex는 esc to interrupt로 멈춥니다\n1\n2\n3\n4\n5\n\n› Ask Codex to do anything\n  GPT · ~/p\n  ← for agents · esc to interrupt\n"
+	if !statusLineSays(screen, "esc to interrupt") {
+		t.Fatal("status line not read")
+	}
+	quoted := "• 설명: Codex는 esc to interrupt로 멈춥니다\n1\n2\n3\n4\n5\n\n› Ask Codex to do anything\n  GPT · ~/p\n  ← for agents · ? for shortcuts\n"
+	if statusLineSays(quoted, "esc to interrupt") {
+		t.Fatal("text in the scrolled output was taken for the status line")
+	}
+}

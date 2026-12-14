@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/providers"
 	"github.com/superlucky84/wmux/internal/transport"
 )
 
@@ -442,6 +443,47 @@ func TestQueueResolvesAnUnknownDelivery(t *testing.T) {
 	calls := f.called("instruction.resolve")
 	if len(calls) != 1 || calls[0].params["resolution"] != "not_received" || calls[0].params["instruction_id"] != "ins-1" {
 		t.Fatalf("resolve %+v", calls)
+	}
+}
+
+func TestQueueShowsAHandoffHeldForTheNextTurn(t *testing.T) {
+	m, f := newTestTower(t, 220, 34)
+	snap := f.snap
+	for i := range snap.Instructions {
+		if snap.Instructions[i].ID == "ins-1" {
+			snap.Instructions[i].WaitReason = providers.HeldReason
+		}
+	}
+	run(m, snapshotMsg{snap: snap})
+	key(m, tea.KeyTab)
+	key(m, tea.KeyDown) // B
+	key(m, tea.KeyTab)
+	key(m, tea.KeyF2) // queue
+	screen := ansi.Strip(m.Render())
+	if !strings.Contains(screen, "작업 후 처리 대기") || strings.Contains(screen, "보내지 않은 이유") {
+		t.Fatalf("held handoff shown as a lost delivery:\n%s", screen)
+	}
+	letter(m, 'n')
+	if len(f.called("instruction.resolve")) != 0 || !strings.Contains(m.notice, "보관 중") {
+		t.Fatal("'not received' allowed on a handoff the CLI still holds")
+	}
+}
+
+func TestMovingTheSelectionOverAFoldedDetailDoesNotMarkRepliesSeen(t *testing.T) {
+	m, f := newTestTower(t, 160, 34)
+	snap := f.snap
+	snap.Towers[0].Sessions[1].Activity = controller.ActivityIdle
+	snap.Towers[0].Sessions[1].UnreadReply = true
+	snap.Towers[0].Sessions[1].LastReplyID = "r-b"
+	run(m, snapshotMsg{snap: snap})
+	key(m, tea.KeyEscape) // sessions
+	key(m, tea.KeyDown)   // B
+	if len(f.called("session.seen")) != 0 {
+		t.Fatal("a reply was marked seen while the detail was folded")
+	}
+	letter(m, 'n') // the jump to the next new reply opens the detail and reads it
+	if !m.detailShown() || len(f.called("session.seen")) != 1 {
+		t.Fatalf("n did not open the reply: shown=%v seen=%d", m.detailShown(), len(f.called("session.seen")))
 	}
 }
 
@@ -1137,7 +1179,7 @@ func TestTowerRemovesExcludedSessionAndDeletesTower(t *testing.T) {
 	}
 }
 
-func TestWorkspaceFirstLayoutGivesDetailCenterStageAndCapsLogWidth(t *testing.T) {
+func TestConversationFirstLayoutOrdersSessionsLogDetailAndFoldsDetail(t *testing.T) {
 	m, f := newTestTower(t, 160, 34)
 	f.replies["sa"] = []controller.ReplyRecord{{
 		ReplyID:    "r1",
@@ -1149,25 +1191,85 @@ func TestWorkspaceFirstLayoutGivesDetailCenterStageAndCapsLogWidth(t *testing.T)
 	}}
 	run(m, loadReplies(f, "c1", "sa")())
 
-	sessW, detailW, histW := m.columnWidths()
-	if detailW <= histW {
-		t.Fatalf("expected detail center stage (%d) wider than log rail (%d) at 160 cols (sess=%d)", detailW, histW, sessW)
+	// Folded by default: the activity log takes everything beside the session list.
+	if !m.detailHidden {
+		t.Fatal("detail column should start folded")
 	}
-	if histW > 48 {
-		t.Fatalf("expected log rail width to stay compact (<=48), got %d", histW)
+	sessW, _, histW := m.columnWidths()
+	if sessW < 32 || histW < 100 {
+		t.Fatalf("expected a wide session list and a log filling the rest, got sess=%d hist=%d", sessW, histW)
+	}
+	if screen := ansi.Strip(m.Render()); strings.Contains(screen, "[답변]") || !strings.Contains(screen, "Ctrl+D 상세 펴기") {
+		t.Fatalf("folded detail still shown:\n%s", screen)
 	}
 
-	// Verify Detail appears to the LEFT of Activity Log in the rendered frame.
+	// Ctrl+D unfolds it to the right of the activity log; the log stays the widest column.
+	ctrl(m, 'd')
+	sessW, detailW, histW := m.columnWidths()
+	if m.detailHidden || histW <= detailW {
+		t.Fatalf("expected the log (%d) wider than the detail (%d) once unfolded (sess=%d)", histW, detailW, sessW)
+	}
 	screen := ansi.Strip(m.Render())
+	found := false
 	for _, line := range strings.Split(screen, "\n") {
 		if strings.Contains(line, "활동 로그") && strings.Contains(line, "[답변]") {
-			if strings.Index(line, "[답변]") > strings.Index(line, "활동 로그") {
-				t.Fatalf("expected detail tab before activity log in header row:\n%s", line)
+			found = true
+			if strings.Index(line, "세션") > strings.Index(line, "활동 로그") || strings.Index(line, "[답변]") < strings.Index(line, "활동 로그") {
+				t.Fatalf("expected sessions · activity log · detail order:\n%s", line)
 			}
-			return
 		}
 	}
-	t.Fatalf("did not find column header row with both detail and activity log:\n%s", screen)
+	if !found {
+		t.Fatalf("did not find column header row with both detail and activity log:\n%s", screen)
+	}
+
+	// Ctrl+D folds it again; Tab onto a folded detail peeks at it and leaving folds it back.
+	ctrl(m, 'd')
+	if !m.detailHidden || m.focus != focusInput {
+		t.Fatalf("Ctrl+D should fold the detail, hidden=%v focus=%v", m.detailHidden, m.focus)
+	}
+	key(m, tea.KeyTab)
+	key(m, tea.KeyTab)
+	if m.focus != focusDetail || !strings.Contains(ansi.Strip(m.Render()), "[답변]") {
+		t.Fatalf("focusing a folded detail should show it, focus=%v", m.focus)
+	}
+	ctrl(m, 'd')
+	if m.focus != focusInput || strings.Contains(ansi.Strip(m.Render()), "[답변]") {
+		t.Fatalf("Ctrl+D on a peeked detail should fold it and return to the input, focus=%v", m.focus)
+	}
+	key(m, tea.KeyTab)
+	key(m, tea.KeyTab)
+	key(m, tea.KeyTab)
+	if m.focus != focusInput || strings.Contains(ansi.Strip(m.Render()), "[답변]") {
+		t.Fatalf("leaving a peeked detail should fold it back, focus=%v", m.focus)
+	}
+}
+
+func TestInputStartsAsOneLineAndGrowsWithNewlines(t *testing.T) {
+	m, _ := newTestTower(t, 130, 34)
+	if h := m.input.Height(); h != 1 {
+		t.Fatalf("empty input should be one line, got %d", h)
+	}
+	typeText(m, "첫 줄")
+	run(m, tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift})
+	typeText(m, "둘째 줄")
+	if h := m.input.Height(); h != 2 {
+		t.Fatalf("input should grow to two lines, got %d", h)
+	}
+	if prompts := strings.Count(ansi.Strip(m.input.View()), "›"); prompts != 1 {
+		t.Fatalf("only the first line should carry the prompt, got %d", prompts)
+	}
+}
+
+func TestProviderLabelsHaveTheirOwnColors(t *testing.T) {
+	seen := map[string]bool{}
+	for _, p := range []string{"claude", "codex", "antigravity"} {
+		tag := providerTag(p)
+		if ansi.Strip(tag) != providerLabel(p) || tag == providerLabel(p) || seen[tag] {
+			t.Fatalf("provider %s tag not distinctly colored: %q", p, tag)
+		}
+		seen[tag] = true
+	}
 }
 
 func TestBatchInviteSelectsMultipleAndHandlesFallbackPairing(t *testing.T) {

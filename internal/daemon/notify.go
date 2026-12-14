@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/providers"
 	"github.com/superlucky84/wmux/internal/store"
 	"github.com/superlucky84/wmux/internal/tmux"
 )
@@ -67,6 +68,7 @@ func (d *Daemon) notice(ctx context.Context, e controller.Event) (Notice, bool) 
 		Target   controller.SessionRef `json:"target"`
 		Activity controller.Activity   `json:"activity"`
 		State    string                `json:"state"`
+		Reason   string                `json:"reason"`
 	}
 	json.Unmarshal(e.Body, &b)
 	alias := func(sessionID string) string {
@@ -88,7 +90,9 @@ func (d *Daemon) notice(ctx context.Context, e controller.Event) (Notice, bool) 
 		n.Kind, n.Text = "response", alias(session)+" 응답 종료 · 완료 확인 대기"
 	case e.Kind == "instruction.confirm_needed":
 		n.Kind, n.Text = "waiting", alias(b.Target.SessionID)+"에 보낼 조건부 지시의 조건이 맞았습니다 · 관제탑 대기열에서 s(지금 보내기)"
-	case (e.Kind == "dispatch.settled" || e.Kind == "dispatch.recovered") && b.State == "delivery_unknown":
+	case e.Kind == "dispatch.settled" && b.State == "delivery_unknown" && b.Reason == providers.HeldReason:
+		return n, false // held by the CLI for its next turn; dispatch.held_expired notifies if it never starts
+	case (e.Kind == "dispatch.settled" || e.Kind == "dispatch.recovered" || e.Kind == "dispatch.held_expired") && b.State == "delivery_unknown":
 		session, _ := d.svc.InstructionSession(ctx, e.Subject)
 		n.Kind, n.Text = "unknown", alias(session)+"에 보낸 지시의 결과 불명 · 관제에서 받음/안 받음을 정해 주세요"
 	default:

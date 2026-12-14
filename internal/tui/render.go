@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/providers"
 )
 
 var (
@@ -25,7 +26,53 @@ var (
 	surface       = lipgloss.Color("#1A1F2C")
 	surfaceActive = lipgloss.Color("#232B3E")
 	keyText       = lipgloss.Color("#BAC4DB")
+
+	// Each provider gets its own color so a session's CLI is recognizable at a glance.
+	claudeColor      = lipgloss.Color("#E8916A") // warm coral
+	codexColor       = lipgloss.Color("#3DDBD9") // aqua
+	antigravityColor = lipgloss.Color("#F38BC8") // pink
 )
+
+func providerColor(p string) color.Color {
+	switch p {
+	case "claude":
+		return claudeColor
+	case "codex":
+		return codexColor
+	case "antigravity":
+		return antigravityColor
+	}
+	return keyText
+}
+
+// providerTag renders a provider's label in its own color.
+func providerTag(p string) string {
+	return lipgloss.NewStyle().Foreground(providerColor(p)).Bold(true).Render(providerLabel(p))
+}
+
+// colorizeProviders renders s with base, painting provider labels in their own colors.
+func colorizeProviders(s string, base lipgloss.Style) string {
+	labels := map[string]string{"Claude": "claude", "Codex": "codex", "Antigravity": "antigravity"}
+	var b strings.Builder
+	for s != "" {
+		at, label := -1, ""
+		for l := range labels {
+			if i := strings.Index(s, l); i >= 0 && (at < 0 || i < at) {
+				at, label = i, l
+			}
+		}
+		if at < 0 {
+			b.WriteString(base.Render(s))
+			break
+		}
+		if at > 0 {
+			b.WriteString(base.Render(s[:at]))
+		}
+		b.WriteString(providerTag(labels[label]))
+		s = s[at+len(label):]
+	}
+	return b.String()
+}
 
 func dim(s string) string { return lipgloss.NewStyle().Foreground(muted).Render(s) }
 
@@ -161,8 +208,9 @@ func (t *Tower) resize(width, height int) {
 	}
 	focused := t.input.Focused()
 	t.input.Focus()
+	// The input starts as one line and grows with its content up to this many rows.
+	t.input.MaxHeight = max(1, min(8, t.height-20))
 	t.input.SetWidth(max(8, t.width-6))
-	t.input.SetHeight(max(2, min(4, t.height-18)))
 	t.input, _ = t.input.Update(nil)
 	if !focused {
 		t.input.Blur()
@@ -172,32 +220,34 @@ func (t *Tower) resize(width, height int) {
 func (t *Tower) columns() (sessions, history, detail bool) {
 	switch {
 	case t.width >= 120:
-		return true, true, true
+		return true, true, t.detailShown()
 	case t.width >= 96:
 		return true, t.focus != focusDetail, t.focus == focusDetail
 	}
 	return t.focus == focusSessions, t.focus == focusInput, t.focus == focusDetail
 }
 
-// columnWidths allocates workspace-first column widths:
-// - Wide (>=120): Left Sessions (25..30), Center Detail Main Stage (expands to fill!), Right Compact Log (capped at 46..48).
-// - Medium (96..119): Left Sessions (26) + Main Stage (Detail or History).
+// columnWidths allocates conversation-first column widths:
+// - Wide (>=120): Sessions (32..40) · Activity Log (fills the rest) · Detail (38..60, collapsible with Ctrl+D).
+// - Medium (96..119): Sessions (30) + one main column (Activity Log or Detail).
 // - Narrow (<96): Full-width active column.
 func (t *Tower) columnWidths() (sessW, detailW, histW int) {
 	w := max(10, t.width-2)
 	switch {
 	case t.width >= 120:
-		sessW = min(30, max(25, w*19/100))
-		histW = min(48, max(46, w*25/100))
-		detailW = max(36, w-sessW-histW-2) // 2 vertical hairline dividers
-		// If terminal is right around 120, keep all three cleanly within w.
-		if overflow := sessW + detailW + histW + 2 - w; overflow > 0 {
-			histW = max(36, histW-overflow)
-			detailW = max(30, w-sessW-histW-2)
+		sessW = min(40, max(32, w*22/100))
+		detailW = min(60, max(38, w*30/100))
+		if !t.detailShown() {
+			return sessW, detailW, max(20, w-sessW-1)
+		}
+		histW = w - sessW - detailW - 2 // 2 vertical hairline dividers
+		if histW < 40 {
+			detailW = max(30, w-sessW-2-40)
+			histW = max(20, w-sessW-detailW-2)
 		}
 		return sessW, detailW, histW
 	case t.width >= 96:
-		sessW = 26
+		sessW = 30
 		mainW := max(20, w-sessW-1)
 		return sessW, mainW, mainW
 	default:
@@ -437,6 +487,7 @@ func (t *Tower) layout() frameLayout {
 
 func (t *Tower) scrollHistory(direction int) {
 	if t.width >= 36 && t.height >= 17 {
+		t.history.reflow(t.historyContentWidth(), t.entries)
 		t.history.scroll(max(1, t.layout().bodyHeight-2), direction)
 	}
 }
@@ -571,16 +622,19 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 		}
 		parts = append(parts, columnView(sessW, l.bodyHeight, sessTitle, t.sessionList(max(1, sessW-2)), t.focus == focusSessions))
 	}
-	// Workspace-first order: Detail (Replies / Queue / Preview) takes center stage; compact Activity Log sits on the right.
-	if showDetail {
-		parts = append(parts, columnView(detailW, l.bodyHeight, t.detailTitle(), t.detailText(max(1, detailW-2), max(1, l.bodyHeight-2)), t.focus == focusDetail))
-	}
+	// Conversation-first order: Sessions · Activity Log (the main agent conversation) · Detail (collapsible).
 	if showHistory {
 		histTitle := "활동 로그"
 		if t.history.top != nil {
 			histTitle += "  ↑"
 		}
-		parts = append(parts, columnView(histW, l.bodyHeight, histTitle, t.historyText(max(1, l.bodyHeight-2)), false))
+		if t.width >= 120 && !t.detailShown() {
+			histTitle = lipgloss.NewStyle().Foreground(text).Bold(t.focus == focusInput).Render(histTitle) + "  " + dim("Ctrl+D 상세 펴기")
+		}
+		parts = append(parts, columnView(histW, l.bodyHeight, histTitle, t.historyText(max(1, l.bodyHeight-2)), t.focus == focusInput))
+	}
+	if showDetail {
+		parts = append(parts, columnView(detailW, l.bodyHeight, t.detailTitle(), t.detailText(max(1, detailW-2), max(1, l.bodyHeight-2)), t.focus == focusDetail))
 	}
 	div := vDivider(l.bodyHeight)
 	var body string
@@ -607,9 +661,13 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 	case t.focus == focusSessions:
 		footStr = keyHint("↑↓/1-9", "선택", "n", "다음새응답", "Enter/g", "pane이동", "Space/Esc", "입력", "i", "초대", "r", "이름변경", "R", "상태갱신", "x", "제외", "Ctrl+K", "명령", "Ctrl+C", "종료")
 	case t.focus == focusDetail:
-		footStr = keyHint("1", "답변", "2", "대기열", "3", "미리보기", "g", "pane이동", "Esc", "입력", "Tab", "포커스", "Ctrl+K", "명령", "Ctrl+C", "종료")
+		footStr = keyHint("1", "답변", "2", "대기열", "3", "미리보기", "g", "pane이동", "Esc", "입력", "Tab", "포커스", "Ctrl+D", "상세 접기", "Ctrl+K", "명령", "Ctrl+C", "종료")
 	default:
-		footStr = keyHint("Ctrl+K", "명령", "Ctrl+O", "pane이동", "Ctrl+N", "초대", "Ctrl+L", "목록", "Esc", "세션", "Tab", "포커스", "Ctrl+C", "종료")
+		detailHint := "상세 접기"
+		if (t.width >= 120 && !t.detailShown()) || (t.width < 120 && t.focus != focusDetail) {
+			detailHint = "상세 펴기"
+		}
+		footStr = keyHint("Ctrl+K", "명령", "Ctrl+D", detailHint, "Ctrl+O", "pane이동", "Ctrl+N", "초대", "Ctrl+L", "목록", "Esc", "세션", "Tab", "포커스", "Ctrl+C", "종료")
 	}
 	foot := ansi.Truncate(footStr, w, "…")
 	page := lipgloss.JoinVertical(lipgloss.Left, before, input, foot)
@@ -665,12 +723,28 @@ func (t *Tower) sessionList(width int) string {
 		icon, stateColor := activityStyle(s)
 		state := sessionActivityDisplay(s)
 		num := itoa(i+1) + " "
-		titleText := ansi.Truncate(marker+num+s.Alias+"  "+providerLabel(s.Provider), width, "…")
+		head, prov := marker+num+s.Alias+"  ", providerLabel(s.Provider)
 		labelSt := lipgloss.NewStyle().Foreground(fg).Bold(selected)
-		if selected {
-			labelSt = labelSt.Background(surface).Width(width)
+		provSt := lipgloss.NewStyle().Foreground(providerColor(s.Provider)).Bold(true)
+		if s.Epoch == 0 {
+			provSt = lipgloss.NewStyle().Foreground(muted)
 		}
-		label := labelSt.Render(titleText)
+		if selected {
+			labelSt = labelSt.Background(surface)
+			provSt = provSt.Background(surface)
+		}
+		var label string
+		if used := lipgloss.Width(head + prov); used <= width {
+			label = labelSt.Render(head) + provSt.Render(prov)
+			if selected && used < width {
+				label += lipgloss.NewStyle().Background(surface).Render(strings.Repeat(" ", width-used))
+			}
+		} else {
+			if selected {
+				labelSt = labelSt.Width(width)
+			}
+			label = labelSt.Render(ansi.Truncate(head+prov, width, "…"))
+		}
 
 		statusStyle := lipgloss.NewStyle().Foreground(stateColor)
 		if needsAttention(s.Activity) || isUnreadReply(s) {
@@ -692,6 +766,14 @@ func (t *Tower) sessionList(width int) string {
 			}
 		}
 		card := label + "\n" + statusLine
+		if s.PairingPending && s.PairingCode != "" {
+			// The pairing command stays visible here even while the detail column is folded.
+			joinSt := lipgloss.NewStyle().Foreground(gold)
+			if selected {
+				joinSt = joinSt.Background(surface).Width(width)
+			}
+			card += "\n" + joinSt.Render(ansi.Truncate("  !wmux join --code "+s.PairingCode, width, "…"))
+		}
 		var meta []string
 		if waiting > 0 {
 			meta = append(meta, fmt.Sprintf("예약 %d", waiting))
@@ -733,7 +815,12 @@ func styleTimelineRow(row string) string {
 		case strings.HasSuffix(body, " 준비") || strings.HasSuffix(body, " 작업 중"):
 			bodyStyle = lipgloss.NewStyle().Foreground(muted)
 		}
-		return lipgloss.NewStyle().Foreground(subtle).Render(stamp) + "  " + bodyStyle.Render(body)
+		styled := bodyStyle.Render(body)
+		if !strings.HasPrefix(body, "→ ") && !strings.Contains(body, " · ") && !strings.Contains(body, "\"") {
+			// Provider names are labels here ("A 참여 (Codex)"), not text the user or an agent wrote.
+			styled = colorizeProviders(body, bodyStyle)
+		}
+		return lipgloss.NewStyle().Foreground(subtle).Render(stamp) + "  " + styled
 	}
 	return lipgloss.NewStyle().Foreground(text).Render(row)
 }
@@ -742,6 +829,7 @@ func (t *Tower) historyText(height int) string {
 	if len(t.entries) == 0 {
 		return dim("아직 기록이 없습니다.")
 	}
+	t.history.reflow(t.historyContentWidth(), t.entries) // the log's width follows the detail column (no-op when unchanged)
 	rows := t.history.visible(height)
 	lines := make([]string, 0, len(rows))
 	for _, r := range rows {
@@ -762,8 +850,9 @@ func (t *Tower) detailTitle() string {
 	if n := len(t.instructions()); n > 0 {
 		qLabel += "(" + itoa(n) + ")"
 	}
-	statusBadge := ""
+	statusBadge, provTag := "", ""
 	if s, ok := t.session(t.selected); ok {
+		provTag = " " + providerTag(s.Provider)
 		icon, c := activityStyle(s)
 		st := lipgloss.NewStyle().Foreground(c)
 		if isUnreadReply(s) || needsAttention(s.Activity) {
@@ -771,7 +860,7 @@ func (t *Tower) detailTitle() string {
 		}
 		statusBadge = "   " + st.Render(icon+" "+sessionActivityDisplay(s))
 	}
-	return lipgloss.NewStyle().Foreground(text).Bold(true).Render(alias) + "  " +
+	return lipgloss.NewStyle().Foreground(text).Bold(true).Render(alias) + provTag + "  " +
 		tab("답변", t.detail == detailReplies) + " " +
 		tab(qLabel, t.detail == detailQueue) + " " +
 		tab("미리보기", t.detail == detailPreview) + statusBadge
@@ -841,6 +930,10 @@ func (t *Tower) detailBody(width, height int) string {
 				marker = "› "
 			}
 			state := instructionStateLabel(in.State)
+			held := in.State == "delivery_unknown" && in.WaitReason == providers.HeldReason
+			if held {
+				state = "작업 후 처리 대기"
+			}
 			if in.State == "registered" && in.ConfirmRequested && in.ConfirmedAt == "" {
 				state = "확인 필요(s)"
 			} else if in.State == "registered" && in.ConfirmedAt != "" {
@@ -855,7 +948,7 @@ func (t *Tower) detailBody(width, height int) string {
 				label = marker + clock(in.CreatedAt) + " · " + clip(ansi.Strip(in.HandoffStatus()), clipW) + " · " + state + " · " + clip(ansi.Strip(in.Body), clipW)
 			}
 			c := text
-			if in.State == "delivery_unknown" || in.State == "not_sent" || in.State == "waiting_target" || (in.ConfirmRequested && in.ConfirmedAt == "") {
+			if (in.State == "delivery_unknown" && !held) || in.State == "not_sent" || in.State == "waiting_target" || (in.ConfirmRequested && in.ConfirmedAt == "") {
 				c = gold
 			}
 			st := lipgloss.NewStyle().Foreground(c)
@@ -877,7 +970,10 @@ func (t *Tower) detailBody(width, height int) string {
 			if reason == "" {
 				reason = in.WaitReason
 			}
-			if reason != "" {
+			switch {
+			case held:
+				lines = append(lines, dim(ansi.Truncate("    "+reason, width, "…")))
+			case reason != "":
 				lines = append(lines, lipgloss.NewStyle().Foreground(gold).Render(ansi.Truncate("    보내지 않은 이유: "+reason, width, "…")))
 			}
 		}
@@ -1061,11 +1157,12 @@ const helpText = `보내기       Enter (줄바꿈: Shift+Enter · Alt+Enter · 
   Ctrl+O     선택한 세션의 원래 pane으로 바로 이동 (팝업 없이 1-step 이동)
   Ctrl+N     세션 초대 (Space/a 다중 선택 일괄 초대 · Enter 개별 별칭 초대 · Codex c 복사 / g 이동)
   Ctrl+L     관제탑 · 소속 세션 목록 (Enter 전환 · g pane 이동 · d 삭제)
+  Ctrl+D     상세 패널(답변·대기열·미리보기) 접기·펴기 (접으면 활동 로그가 넓어짐 · 입력창의 앞 글자 지우기는 Delete 키)
   Esc        입력창 ↔ 세션 목록 전환 (세션 목록에서는 아래 한 글자 키를 바로 누름)
 슬래시 명령  입력창에 /명령 + Enter (세션에 /명령을 그대로 보내려면 !별칭 /명령)
   /go [별칭] 원래 pane 바로 이동 · /invite 초대 · /rename [기존] [새별칭] 이름 변경 · /refresh 상태 갱신 · /list 목록
   /pause     자동 전달 일시정지·재개 · /share 공유 켜기·끄기 · /timing 전달 시점 전환 · /exclude [별칭] 제외
-  /detail    상세 탭 전환 · /diag 진단 · /proposal 메인 제안 · /delete-tower 탑 삭제 · /help 도움말
+  /detail    상세 탭 전환 · /panel 상세 접기·펴기 · /diag 진단 · /proposal 메인 제안 · /delete-tower 탑 삭제 · /help 도움말
 세션 목록    ↑↓ / j·k / 1-9 선택 · n 다음 새 응답 · Enter / g pane 이동 · Space / Esc 입력창
              i 초대 · r 이름 변경 · R 상태 강제 갱신 · w 목록 · x 제외/삭제 · p 일시정지 · a 공유 · t 시점 · v 진단 · ? 도움말
 상세 패널    Tab 전환 · 1 답변 · 2 대기열 · 3 미리보기 · [ / ] 탭 순환 · g pane 이동 · Esc 입력

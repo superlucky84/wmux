@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/providers"
 )
 
 // activityLabel is the Korean label of an observed activity.
@@ -420,9 +421,13 @@ func (n eventNames) describe(e controller.Event) string {
 		line = instruction() + " 전송 중"
 	case "dispatch.settled", "dispatch.recovered":
 		line = instruction() + " " + instructionStateLabel(b.State)
-		if b.Reason != "" {
+		if b.Reason == providers.HeldReason {
+			line = instruction() + " · 작업 중에 전달함, 지금 작업이 끝나면 처리"
+		} else if b.Reason != "" {
 			line += " (" + clip(b.Reason, 60) + ")"
 		}
+	case "dispatch.held_expired":
+		line = instruction() + " · 작업 중에 맡겼지만 시작되지 않음 · 대기열에서 받음/안 받음 정리"
 	case "dispatch.resolved":
 		line = instruction() + " 사용자 정리: " + b.Resolution
 	case "main.message":

@@ -50,7 +50,12 @@ type DispatchReport struct {
 }
 
 type candidate struct {
-	attachmentBlocked                                                                                         bool
+	attachmentBlocked bool
+	// routed is a step of a handoff route the user approved (Handoff.Approved).
+	routed bool
+	// busyOK lets a routed immediate instruction go to a target that is mid-turn, when its adapter can hold it
+	// (providers.BusyReadyChecker); whileBusy records that this attempt goes that way.
+	busyOK, whileBusy                                                                                         bool
 	instructionID, controllerID, sessionID, provider, body, material, nativeID, origin, condition, delegation string
 	confirmed, confirmRequested                                                                               string
 	towerName, targetAlias, sourceAlias, senderAlias                                                          string
@@ -71,8 +76,40 @@ func (c candidate) directOnly() bool {
 	return (userNow && c.condition == "immediate") || c.confirmed != ""
 }
 
+// routedNow reports an immediate step of a handoff route the user approved. A limited path carries it too: the user
+// confirmed the whole route, and each step is an explicit handoff by the previous agent (`wmux handoff`), not an
+// unattended message.
+func (c candidate) routedNow() bool { return c.routed && c.condition == "immediate" }
+
+const userNowCond = `((i.condition_kind = 'immediate' AND (i.origin IN ('user_direct', 'user_relay') OR (i.origin = 'main_plan' AND i.delegation_id IS NOT NULL))) OR i.confirmed_at IS NOT NULL)`
+
 // userNowSQL selects what the user sends now, in SQL (the same set as directOnly).
-const userNowSQL = ` AND ((i.condition_kind = 'immediate' AND (i.origin IN ('user_direct', 'user_relay') OR (i.origin = 'main_plan' AND i.delegation_id IS NOT NULL))) OR i.confirmed_at IS NOT NULL)`
+const userNowSQL = ` AND ` + userNowCond
+
+// limitedSQL selects what a limited path carries: what the user sends now, or an immediate step of an approved route.
+const limitedSQL = ` AND (` + userNowCond + ` OR (i.condition_kind = 'immediate' AND ` + approvedRouteSQL + `))`
+
+// approvedRouteSQL is a step of a route the user approved (Handoff.Approved).
+const approvedRouteSQL = `coalesce(json_extract(i.handoff, '$.approved'), 0) = 1`
+
+// queueFilter narrows the queue to what may go now.
+type queueFilter int
+
+const (
+	queueAll     queueFilter = iota
+	queueUserNow             // paused tower: only what the user sends now
+	queueLimited             // limited path: what the user sends now, or an approved route step
+)
+
+func (f queueFilter) sql() string {
+	switch f {
+	case queueUserNow:
+		return userNowSQL
+	case queueLimited:
+		return limitedSQL
+	}
+	return ""
+}
 
 // sentAtSQL is when the user sent an instruction: its confirmation, or its registration.
 const sentAtSQL = `coalesce(i.confirmed_at, i.created_at)`
@@ -102,7 +139,19 @@ func (d *Dispatcher) RunOnce(ctx context.Context) (DispatchReport, error) {
 	for _, c := range list {
 		adapter := d.adapters[c.provider]
 		target := providers.Target{SessionID: c.sessionID, Epoch: c.epoch, NativeID: c.nativeID}
-		if ready, reason, err := adapter.Ready(ctx, target); err != nil || !ready {
+		ready, reason, err := adapter.Ready(ctx, target)
+		if err == nil && !ready && c.busyOK {
+			// A user-approved handoff may go mid-turn: the CLI holds it and runs it right after the current turn.
+			if busy, ok := adapter.(providers.BusyReadyChecker); ok {
+				var busyReason string
+				if ready, busyReason, err = busy.ReadyWhileBusy(ctx, target); err == nil && !ready && busyReason != "" {
+					reason += " · " + busyReason
+				}
+			}
+		}
+		// An approved step may go either way; the stored observation can still say working when the CLI is idle.
+		c.whileBusy = c.busyOK
+		if err != nil || !ready {
 			if err != nil {
 				reason = "readiness unknown: " + err.Error()
 			}
@@ -189,7 +238,7 @@ WHERE m.state = 'active' AND c.deleted_at IS NULL ORDER BY s.created_at, m.sessi
 			}
 			c := first
 			if userNowOnly {
-				if c, found, err = nextInstruction(tx, ref, true, since); err != nil {
+				if c, found, err = nextQueued(tx, ref, onlyFilter(t.paused != 0), since); err != nil {
 					return err
 				}
 				if !found || c.instructionID != first.instructionID {
@@ -220,7 +269,8 @@ WHERE m.state = 'active' AND c.deleted_at IS NULL ORDER BY s.created_at, m.sessi
 				waiting[c.instructionID] = PairingWaitReason
 				continue
 			}
-			if ok, err := targetReady(tx, ref); err != nil || !ok {
+			c.busyOK = c.routedNow() && t.paused == 0 && d.canHoldMidTurn(t.provider)
+			if ok, _, err := targetReadyFor(tx, ref, c.busyOK); err != nil || !ok {
 				if err != nil {
 					return err
 				}
@@ -238,44 +288,73 @@ WHERE m.state = 'active' AND c.deleted_at IS NULL ORDER BY s.created_at, m.sessi
 // targetReady requires no in-flight or unknown delivery to the target and an idle observation newer than the last
 // accepted delivery, so an unverified idle never releases the next instruction.
 func targetReady(tx *sql.Tx, ref SessionRef) (bool, error) {
+	ok, _, err := targetReadyFor(tx, ref, false)
+	return ok, err
+}
+
+// targetReadyFor is targetReady that, with allowBusy, also takes a working observation (never a question or a
+// permission prompt) newer than the last accepted delivery; busy reports that the target was mid-turn.
+func targetReadyFor(tx *sql.Tx, ref SessionRef, allowBusy bool) (ready, busy bool, err error) {
 	var blocking int
 	if err := tx.QueryRow(`SELECT count(*) FROM instructions WHERE target_session_id = ? AND state IN ('dispatching', 'delivery_unknown')`,
 		ref.SessionID).Scan(&blocking); err != nil {
-		return false, err
+		return false, false, err
 	}
 	if blocking > 0 {
-		return false, nil
+		return false, false, nil
 	}
 	obs, seen, err := latest(tx, ref)
-	if err != nil || !seen || obs.activity != ActivityIdle {
-		return false, err
+	if err != nil || !seen {
+		return false, false, err
+	}
+	busy = obs.activity == ActivityWorking
+	if obs.activity != ActivityIdle && !(allowBusy && busy) {
+		return false, false, nil
 	}
 	var lastAccepted int64
 	if err := tx.QueryRow(`SELECT coalesce(max(a.observation_seq), -1) FROM dispatch_attempts a JOIN instructions i ON i.instruction_id = a.instruction_id
 WHERE i.target_session_id = ? AND a.state = 'accepted'`, ref.SessionID).Scan(&lastAccepted); err != nil {
-		return false, err
+		return false, false, err
 	}
-	return obs.seq > lastAccepted, nil
+	return obs.seq > lastAccepted, busy, nil
+}
+
+// canHoldMidTurn reports whether the provider's adapter can take a handoff while its CLI is mid-turn.
+func (d *Dispatcher) canHoldMidTurn(provider string) bool {
+	_, ok := d.adapters[provider].(providers.BusyReadyChecker)
+	return ok
+}
+
+func onlyFilter(paused bool) queueFilter {
+	if paused {
+		return queueUserNow
+	}
+	return queueLimited
 }
 
 // nextInstruction is the first registered instruction of the membership in queue order; with userNowOnly, the first
 // one the user sends now, and with since, the first such one registered at or after it.
 func nextInstruction(tx *sql.Tx, ref SessionRef, userNowOnly bool, since string) (candidate, bool, error) {
+	if userNowOnly {
+		return nextQueued(tx, ref, queueUserNow, since)
+	}
+	return nextQueued(tx, ref, queueAll, since)
+}
+
+// nextQueued is nextInstruction with an explicit filter.
+func nextQueued(tx *sql.Tx, ref SessionRef, f queueFilter, since string) (candidate, bool, error) {
 	c := candidate{sessionID: ref.SessionID, epoch: ref.Epoch}
 	var material sql.NullString
 	var count int
-	filter := ""
+	filter := f.sql()
 	args := []any{ref.SessionID, ref.Epoch}
-	if userNowOnly {
-		filter = userNowSQL
-	}
 	if since != "" {
 		filter += " AND " + sentAtSQL + " >= ?"
 		args = append(args, since)
 	}
 	err := tx.QueryRow(`SELECT i.instruction_id, i.revision, i.body, r.content, i.origin, i.condition_kind, coalesce(i.delegation_id, ''),
 coalesce(i.confirmed_at, ''), coalesce(i.confirm_requested_at, ''),
-coalesce(src_s.alias, mat_s.alias, ''), coalesce(snd_s.alias, ''),i.attachment_count FROM instructions i
+coalesce(src_s.alias, mat_s.alias, ''), coalesce(snd_s.alias, ''),i.attachment_count, `+approvedRouteSQL+` FROM instructions i
 LEFT JOIN reply_snapshots r ON r.reply_id = i.material_reply_id
 LEFT JOIN task_runs mat_t ON mat_t.task_run_id = r.task_run_id
 LEFT JOIN sessions mat_s ON mat_s.session_id = mat_t.session_id
@@ -284,7 +363,7 @@ LEFT JOIN sessions src_s ON src_s.session_id = src_t.session_id
 LEFT JOIN sessions snd_s ON snd_s.session_id = i.sender_session_id
 WHERE i.target_session_id = ? AND i.target_epoch = ? AND i.state = 'registered'`+filter+` ORDER BY i.queue_position, i.created_at, i.instruction_id LIMIT 1`,
 		args...).Scan(&c.instructionID, &c.revision, &c.body, &material, &c.origin, &c.condition, &c.delegation,
-		&c.confirmed, &c.confirmRequested, &c.sourceAlias, &c.senderAlias, &count)
+		&c.confirmed, &c.confirmRequested, &c.sourceAlias, &c.senderAlias, &count, &c.routed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, false, nil
 	}
@@ -322,7 +401,8 @@ func (d *Dispatcher) claim(ctx context.Context, c candidate) (providers.SubmitRe
 	request := providers.SubmitRequest{AttemptID: d.svc.newID("att"), InstructionID: c.instructionID, Revision: c.revision,
 		Target: providers.Target{SessionID: c.sessionID, Epoch: c.epoch, NativeID: c.nativeID},
 		Meta: providers.DeliveryMeta{TowerName: c.towerName, Origin: c.origin, Condition: c.condition,
-			TargetAlias: c.targetAlias, SourceAlias: c.sourceAlias, SenderAlias: c.senderAlias, SharingEnabled: c.sharingEnabled}}
+			TargetAlias: c.targetAlias, SourceAlias: c.sourceAlias, SenderAlias: c.senderAlias, SharingEnabled: c.sharingEnabled},
+		WhileBusy: c.whileBusy}
 	request.Payload = payloadWithSource(c.body, c.material, c.sourceAlias)
 	request.PayloadSHA256 = digest([]byte(request.Payload))
 	err := d.svc.tx(ctx, func(tx *sql.Tx) error {
@@ -343,13 +423,18 @@ func (d *Dispatcher) claim(ctx context.Context, c candidate) (providers.SubmitRe
 		if err := requireActive(tx, c.controllerID, ref); err != nil {
 			return errNotReady
 		}
-		if ok, err := targetReady(tx, ref); err != nil || !ok {
-			if err != nil {
-				return err
-			}
-			return errNotReady
+		ok, busy, err := targetReadyFor(tx, ref, c.busyOK && paused == 0)
+		if err != nil {
+			return err
 		}
-		next, found, err := nextInstruction(tx, ref, c.userNowOnly || paused != 0, since)
+		if !ok || (busy && !c.whileBusy) {
+			return errNotReady // the target became busy after the adapter said it was idle
+		}
+		filter := queueAll
+		if c.userNowOnly || paused != 0 {
+			filter = onlyFilter(paused != 0)
+		}
+		next, found, err := nextQueued(tx, ref, filter, since)
 		if err != nil {
 			return err
 		}

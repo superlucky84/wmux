@@ -138,6 +138,43 @@ func TestScreenBusyReasonAndHybridSubmit(t *testing.T) {
 	}
 }
 
+func TestMidTurnHandoffUsesTheQueueingPathAndStillStopsAtPrompts(t *testing.T) {
+	working := "⣽  Generating...\n> "
+	if ScreenPromptReason(working) != "" || ScreenBusyReason(working) == "" {
+		t.Fatal("a running turn should block only ordinary delivery")
+	}
+	if ScreenPromptReason("Run command?\nAllow once / Always allow") == "" {
+		t.Fatal("a permission prompt must block a mid-turn handoff too")
+	}
+	empty := "> 이전 질문\n  답변\n────\n>\n────\nesc to cancel        auto · Gemini"
+	if ScreenDraftReason(empty) != "" || ScreenQueuedReason(empty) != "" {
+		t.Fatal("an empty input box was taken for a draft or a queued message")
+	}
+	if ScreenDraftReason("> 이전 질문\n────\n> 그리고 테스트도\n────\nesc to cancel") == "" {
+		t.Fatal("a draft in the input box was not seen")
+	}
+	if ScreenDraftReason("Generating...") == "" {
+		t.Fatal("no input box found should block a mid-turn paste")
+	}
+	if ScreenQueuedReason("▸ 메시지 (alt+m to send immediately)\n>\nPress up to edit queued messages") == "" {
+		t.Fatal("a message already queued was not seen")
+	}
+	var path string
+	a := &Adapter{
+		Deliver: func(context.Context, providers.Target, string) (string, error) { path = "idle"; return "r-idle", nil },
+	}
+	if ok, _, _ := a.ReadyWhileBusy(context.Background(), providers.Target{}); ok {
+		t.Fatal("mid-turn readiness without the daemon's check")
+	}
+	if res, _ := a.Submit(context.Background(), providers.SubmitRequest{Payload: "x", WhileBusy: true}); res.Outcome != providers.NotSent || path != "" {
+		t.Fatalf("mid-turn submit fell back to the idle path: %+v %q", res, path)
+	}
+	a.DeliverWhileBusy = func(context.Context, providers.Target, string) (string, error) { path = "busy"; return "r-busy", nil }
+	if res, _ := a.Submit(context.Background(), providers.SubmitRequest{Payload: "x", WhileBusy: true}); res.ReceiptID != "r-busy" || path != "busy" {
+		t.Fatalf("mid-turn submit: %+v %q", res, path)
+	}
+}
+
 func TestMatchScreenConversationUniquelyMatchesAndRejectsAmbiguity(t *testing.T) {
 	dir := t.TempDir()
 	cid1 := "680be2c9-2311-4ea8-a3cc-f75d605540a7"

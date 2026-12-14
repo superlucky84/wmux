@@ -24,6 +24,9 @@ type Handoff struct {
 	Steps  []ResolvedStep `json:"steps,omitempty"`
 	Next   string         `json:"next,omitempty"`
 	Report string         `json:"report,omitempty"`
+	// Approved marks a route the user confirmed in a main proposal, and each step handed along it. An agent's own
+	// `wmux handoff` without --for is not approved.
+	Approved bool `json:"approved,omitempty"`
 }
 
 func (in Instruction) AwaitingHandoff() bool {
@@ -122,6 +125,14 @@ func (s *Service) Advance(ctx context.Context, cid string, from SessionRef, id, 
 		if in.Target != from {
 			return ErrOutOfScope
 		}
+		if in.State == "delivery_unknown" {
+			// The recipient names this instruction's ID, which only the delivered text carries: it arrived. A handoff
+			// held mid-turn is often recorded only after its turn started, so settle it here instead of refusing.
+			if err := s.acceptByAgentTx(tx, cid, id); err != nil {
+				return err
+			}
+			in.State = "accepted"
+		}
 		if !in.AwaitingHandoff() {
 			return fmt.Errorf("%w: 인계 또는 보고 대기 중인 지시가 아닙니다", ErrTransition)
 		}
@@ -140,7 +151,7 @@ func (s *Service) Advance(ctx context.Context, cid string, from SessionRef, id, 
 			if err := checkSteps(tx, cid, h.Steps[:1]); err != nil {
 				return err
 			}
-			if err := s.messageTx(tx, cid, from, next.Target, body, next.Body, &Handoff{Steps: h.Steps[1:]}, &out); err != nil {
+			if err := s.messageTx(tx, cid, from, next.Target, body, next.Body, &Handoff{Steps: h.Steps[1:], Approved: h.Approved}, &out); err != nil {
 				return err
 			}
 			h.Next = out.InstructionID

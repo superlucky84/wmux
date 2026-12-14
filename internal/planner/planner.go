@@ -113,7 +113,15 @@ Plan rules:
   Each recipient explicitly hands off its result; the last reports to the tower. Use actual aliases and the user's
   language. At most five steps total. Never schedule the later steps separately or put shell commands in the body.
   If handoffs_enabled is false for such a request, ask the user to enable sharing and resume automation.
-  For existing tasks keep the requested response/completion condition. Otherwise use an empty handoffs array.
+- When the user chains work onto what a session is ALREADY doing (e.g. "1번 작업 끝나면 2번에게 리뷰해줘") and
+  handoffs_enabled is true, let the agents pass the work along themselves instead of the tower watching a condition:
+  propose ONE send now to that session (the one doing the work) whose body tells it that, once its current work is
+  done, it should hand its result (what changed, where, and what to check) to the next session, with
+  "handoffs":[{"target":"<next alias>","body":"<what the next session should do>"}]. wmux delivers it while the
+  session works; the session's CLI holds it for its next turn, so the session reads it right after finishing and
+  hands off directly.
+  Use "after_response"/"after_completion" with "source" only when handoffs_enabled is false, or when the user
+  explicitly wants the tower to forward the stored reply. Otherwise use an empty handoffs array.
 - When the user asks to collect already available answers, propose a single send now to the requested recipient,
   with "attach":["A","B","C"] listing the exact requested source aliases in order. The tower attaches their
   latest stored replies on approval. Do not invent their contents. Ask if the recipient is unclear. Do not

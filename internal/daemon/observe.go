@@ -380,6 +380,18 @@ func (d *Daemon) observeClaude(ctx context.Context, a *claude.Adapter, m control
 			}
 			ours := false
 			if rec.PeerMessageID != "" {
+				// A handoff written mid-turn is recorded only when its own turn starts: settle it by its exact msg_id.
+				unknown, err := svc.UnknownAttempts(ctx, ref)
+				if err != nil {
+					return changed, err
+				}
+				for _, at := range unknown {
+					if claude.MessageID(at.AttemptID) == rec.PeerMessageID {
+						if err := svc.SettleLateReceipt(ctx, cid, at, "claude-transcript:"+rec.UUID); err != nil {
+							return changed, err
+						}
+					}
+				}
 				attempts, err := svc.AcceptedAttempts(ctx, ref)
 				if err != nil {
 					return changed, err

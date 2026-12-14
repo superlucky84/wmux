@@ -23,6 +23,11 @@ type Adapter struct {
 	// Deliver sends payload directly into the verified Antigravity tmux pane (bracketed paste + Enter).
 	// Wired by the daemon.
 	Deliver func(ctx context.Context, t providers.Target, payload string) (string, error)
+	// ReadyBusyCheck and DeliverWhileBusy are ReadyCheck and Deliver for a user-approved handoff while the agent is
+	// mid-turn: the TUI queues a message submitted during a turn ("alt+m to send immediately") and runs it as the next
+	// turn (2026-12-14 live check on 1.5.30). A question or a permission/trust prompt still blocks. Wired by the daemon.
+	ReadyBusyCheck   func(ctx context.Context, t providers.Target) (bool, string, error)
+	DeliverWhileBusy func(ctx context.Context, t providers.Target, payload string) (string, error)
 }
 
 // New returns the adapter.
@@ -98,12 +103,21 @@ func (a *Adapter) Ready(ctx context.Context, t providers.Target) (bool, string, 
 	return a.ReadyCheck(ctx, t)
 }
 
+// ReadyWhileBusy implements providers.BusyReadyChecker.
+func (a *Adapter) ReadyWhileBusy(ctx context.Context, t providers.Target) (bool, string, error) {
+	if a == nil || a.ReadyBusyCheck == nil {
+		return false, "Antigravity pane delivery is not connected", nil
+	}
+	return a.ReadyBusyCheck(ctx, t)
+}
+
 // Submit implements providers.Submitter.
 func (a *Adapter) Submit(ctx context.Context, r providers.SubmitRequest) (providers.SubmitResult, error) {
-	if a == nil || a.Deliver == nil {
+	deliver := a.deliverer(r.WhileBusy)
+	if deliver == nil {
 		return providers.SubmitResult{Outcome: providers.NotSent, Reason: "Antigravity pane delivery is not connected"}, nil
 	}
-	receipt, err := a.Deliver(ctx, r.Target, r.Payload)
+	receipt, err := deliver(ctx, r.Target, r.Payload)
 	if err != nil {
 		if errors.Is(err, ErrDeliverUncertain) {
 			return providers.SubmitResult{Outcome: providers.OutcomeUnknown, Reason: err.Error()}, nil
@@ -113,29 +127,80 @@ func (a *Adapter) Submit(ctx context.Context, r providers.SubmitRequest) (provid
 	return providers.SubmitResult{Outcome: providers.Accepted, ReceiptID: receipt}, nil
 }
 
-// ScreenBusyReason inspects the bottom visible portion of an Antigravity tmux pane and returns a non-empty
-// reason when a permission prompt, question modal, or active response generation is visible on screen.
-func ScreenBusyReason(screen string) string {
-	lines := strings.Split(screen, "\n")
-	if len(lines) > 16 {
-		lines = lines[len(lines)-16:]
+func (a *Adapter) deliverer(whileBusy bool) func(context.Context, providers.Target, string) (string, error) {
+	switch {
+	case a == nil:
+		return nil
+	case whileBusy:
+		return a.DeliverWhileBusy
 	}
-	tail := strings.ToLower(strings.Join(lines, "\n"))
-	for _, pat := range []string{
-		"allow once",
-		"allow for this",
-		"always allow",
-		"bypasssandbox",
-		"do you want to allow",
-		"approve this command",
-		"permission required",
-		"trust this folder",
-		"trust workspace",
-	} {
+	return a.Deliver
+}
+
+// ScreenPromptReason reports a permission, trust or question prompt visible at the bottom of the pane: a message
+// pasted there would answer the prompt, so nothing is delivered, not even mid-turn.
+func ScreenPromptReason(screen string) string {
+	tail := screenTail(screen)
+	for _, pat := range promptPatterns {
 		if strings.Contains(tail, pat) {
 			return "Antigravity가 권한·신뢰 확인을 기다리는 중입니다"
 		}
 	}
+	return ""
+}
+
+// ScreenQueuedReason reports a message the TUI already holds for its next turn.
+func ScreenQueuedReason(screen string) string {
+	tail := screenTail(screen)
+	if strings.Contains(tail, "send immediately") || strings.Contains(tail, "edit queued messages") {
+		return "Antigravity에 이미 다음 턴을 기다리는 메시지가 있습니다"
+	}
+	return ""
+}
+
+// ScreenDraftReason reports text in the input box (the last line starting with ">" near the bottom), or an input box
+// it cannot find. It errs toward waiting: a placeholder hint also counts as text.
+func ScreenDraftReason(screen string) string {
+	lines := strings.Split(strings.TrimRight(screen, "\n "), "\n")
+	for i := len(lines) - 1; i >= 0 && i >= len(lines)-8; i-- {
+		line := strings.TrimSpace(lines[i])
+		if strings.HasPrefix(line, ">") {
+			if strings.TrimSpace(strings.TrimPrefix(line, ">")) == "" {
+				return ""
+			}
+			return "Antigravity 입력창에 작성 중인 글이 있습니다"
+		}
+	}
+	return "Antigravity 입력창을 화면에서 찾지 못했습니다"
+}
+
+func screenTail(screen string) string {
+	lines := strings.Split(screen, "\n")
+	if len(lines) > 16 {
+		lines = lines[len(lines)-16:]
+	}
+	return strings.ToLower(strings.Join(lines, "\n"))
+}
+
+var promptPatterns = []string{
+	"allow once",
+	"allow for this",
+	"always allow",
+	"bypasssandbox",
+	"do you want to allow",
+	"approve this command",
+	"permission required",
+	"trust this folder",
+	"trust workspace",
+}
+
+// ScreenBusyReason inspects the bottom visible portion of an Antigravity tmux pane and returns a non-empty
+// reason when a permission prompt, question modal, or active response generation is visible on screen.
+func ScreenBusyReason(screen string) string {
+	if reason := ScreenPromptReason(screen); reason != "" {
+		return reason
+	}
+	tail := screenTail(screen)
 	for _, pat := range []string{
 		"esc to interrupt",
 		"esc to cancel",
