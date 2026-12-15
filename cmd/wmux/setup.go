@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/superlucky84/wmux/internal/probe"
@@ -89,6 +91,12 @@ func runSetup(args []string, out io.Writer) error {
 		state, detail := logins[name]()
 		checks = append(checks, SetupCheck{name, string(state), version + " · " + detail})
 	}
+	var rules []string
+	if _, ok := versions["codex"]; ok {
+		var check SetupCheck
+		check, rules = codexRulesCheck(codexHome())
+		checks = append(checks, check)
+	}
 	if *asJSON {
 		if err := writeJSON(out, checks); err != nil {
 			return err
@@ -97,10 +105,53 @@ func runSetup(args []string, out io.Writer) error {
 		for _, c := range checks {
 			fmt.Fprintf(out, "%-13s %-14s %s\n", c.Name, c.State, c.Detail)
 		}
+		if len(rules) > 0 {
+			fmt.Fprintf(out, "\nCodex 샌드박스는 wmux 데몬 소켓을 막아 Codex 세션이 인계·보고할 때마다 승인 창이 뜹니다.\n"+
+				"승인 없이 넘기려면 다음 줄을 %s에 넣으세요:\n", filepath.Join(codexHome(), "rules", "wmux.rules"))
+			for _, r := range rules {
+				fmt.Fprintln(out, "  "+r)
+			}
+		}
 		fmt.Fprintln(out, "\n설정 파일은 바꾸지 않았습니다. 로그인은 각 CLI에서 직접 해 주세요.")
 	}
 	if failed {
 		return fmt.Errorf("필수 조건을 만족하지 않습니다")
 	}
 	return nil
+}
+
+// codexAgentCommands are the wmux commands an agent runs from inside its CLI that reach the daemon socket. Codex's
+// sandbox blocks the socket, so without an allow rule each one waits for an approval (measured on 0.177.4,
+// 2026-12-15: with the rule the command runs outside the sandbox at once, without asking).
+var codexAgentCommands = []string{"handoff", "report"}
+
+func codexHome() string {
+	if h := os.Getenv("CODEX_HOME"); h != "" {
+		return h
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".codex")
+}
+
+// codexRulesCheck reads Codex's rule files (read only) and returns the allow rules for codexAgentCommands that are
+// missing, ready to paste.
+func codexRulesCheck(home string) (SetupCheck, []string) {
+	var text strings.Builder
+	files, _ := filepath.Glob(filepath.Join(home, "rules", "*.rules"))
+	for _, f := range files {
+		if data, err := os.ReadFile(f); err == nil {
+			text.WriteString(strings.Join(strings.Fields(string(data)), "") + "\n")
+		}
+	}
+	var missing []string
+	for _, cmd := range codexAgentCommands {
+		rule := fmt.Sprintf(`prefix_rule(pattern=["wmux", %q], decision="allow")`, cmd)
+		if !strings.Contains(text.String(), strings.Join(strings.Fields(rule), "")) {
+			missing = append(missing, rule)
+		}
+	}
+	if len(missing) == 0 {
+		return SetupCheck{"codex rules", "ok", "wmux handoff·report는 승인 없이 실행됩니다"}, nil
+	}
+	return SetupCheck{"codex rules", "missing", "wmux handoff·report마다 Codex 승인 창이 뜹니다 (아래 안내)"}, missing
 }

@@ -53,9 +53,11 @@ macOS와 tmux 3.4 이상이 필요합니다.
 ```sh
 brew install superlucky84/tap/wmux
 brew services start wmux     # 관제 데몬(launchd). 직접 띄우려면 wmux daemon run
-wmux setup                   # tmux·CLI 버전과 로그인 확인 (설정은 바꾸지 않음)
+wmux setup                   # tmux·CLI 버전·로그인과 Codex 인계 규칙 확인 (설정은 바꾸지 않음)
 wmux keys install            # tmux 목록 키 (prefix + v, 다른 키는 --key)
 ```
+
+Codex 세션이 승인 없이 인계·보고하려면 `wmux setup`이 안내하는 두 줄을 `~/.codex/rules/wmux.rules`에 넣으세요. Codex 샌드박스가 wmux 데몬 소켓을 막아, 규칙이 없으면 인계할 때마다 Codex가 승인을 묻습니다(관제 화면에는 "권한 대기"로 보입니다).
 
 tmux를 이미 brew로 쓰고 있고 버전이 최신이 아니면 `brew install`이 tmux도 함께 올립니다. 지금 버전을 그대로 두려면 `brew install --ignore-dependencies superlucky84/tap/wmux`로 설치하세요(tmux 3.4 이상이면 됩니다).
 

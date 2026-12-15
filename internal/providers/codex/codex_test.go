@@ -421,3 +421,25 @@ func TestStatusLineSaysLooksOnlyAtTheBottomLines(t *testing.T) {
 		t.Fatal("text in the scrolled output was taken for the status line")
 	}
 }
+
+func TestApprovalShownNeedsTheQuestionAndTheFooterAtTheBottom(t *testing.T) {
+	prompt := "  Would you like to run the following command?\n\n  $ wmux handoff --for ins_1 'x'\n\n› 1. Yes, proceed (y)\n" +
+		"  2. Yes, and don't ask again for commands that start with `wmux handoff` (p)\n  3. No, and tell Codex what to do differently (esc)\n\n" +
+		"  Press enter to confirm or esc to cancel\n"
+	if !ApprovalShown(prompt) {
+		t.Fatal("the command approval prompt was not seen")
+	}
+	if !ApprovalShown(strings.Replace(prompt, "run the following command?", "make the following edits?", 1)) {
+		t.Fatal("the edit approval prompt was not seen")
+	}
+	for name, screen := range map[string]string{
+		"working":       "• Working (3s • esc to interrupt)\n› Ask Codex to do anything\n  ← for agents · ? for shortcuts",
+		"other picker":  "  Where should the new conversation run?\n› 1. Use current Git worktree\n  Press enter to confirm or esc to cancel",
+		"reply prose":   "• Would you like to run the following command? I can do it next.\n\n› Ask Codex to do anything",
+		"scrolled away": prompt + strings.Repeat("• later output line\n", 20) + "› Ask Codex to do anything",
+	} {
+		if ApprovalShown(screen) {
+			t.Fatalf("%s was taken for an approval prompt", name)
+		}
+	}
+}

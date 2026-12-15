@@ -56,7 +56,7 @@ func (a *Adapter) Capabilities() map[providers.Capability]providers.Support {
 	return map[providers.Capability]providers.Support{
 		providers.CapBind: {Level: providers.Verified, Version: "0.172.0", VerifiedOn: "2026-11-28",
 			Reason: "pairing code: `!wmux join --code` claims CODEX_THREAD_ID and the rollout shows that command in the pane's folder"},
-		providers.CapObserve: {Level: providers.Limited, Version: "0.172.0", VerifiedOn: "2026-11-28", Reason: "rollout task_started/task_complete; an approval prompt is not in the rollout, so it shows as working"},
+		providers.CapObserve: {Level: providers.Limited, Version: "0.172.0", VerifiedOn: "2026-11-28", Reason: "rollout task_started/task_complete; an approval prompt is not in the rollout, so a working session's screen is read for it (DC-58, 0.177.4 2026-12-15)"},
 		providers.CapSubmit: {Level: providers.Verified, Version: "0.172.0", VerifiedOn: "2026-11-28",
 			Reason: "thread/queue/add consumed by the owning TUI, client id seen in the rollout; a busy turn and an open approval prompt keep the item queued until the turn ends (" + evidence + "); an unknown outcome is never resent"},
 		providers.CapReceiptLookup: {Level: providers.Verified, Version: "0.172.0", VerifiedOn: "2026-11-28", Reason: "thread/queue/list while pending, rollout client_id after the turn"},
@@ -289,6 +289,29 @@ func (a *Adapter) ready(ctx context.Context, t providers.Target, allowBusy bool)
 
 // statusLineSays reports text in the last few non-empty lines of the pane (the TUI's status line), not in scrolled
 // output that may quote it.
+// ApprovalShown reports an approval prompt at the bottom of the Codex TUI. Codex 0.177.4 (measured 2026-12-15) writes
+// nothing to the rollout while it waits: the escalated command call stays without its output. The prompt reads
+// "Would you like to run the following command?" (or "... make the following edits?") above numbered choices and
+// "Press enter to confirm or esc to cancel". Both lines must be in the last 16 non-empty lines.
+func ApprovalShown(screen string) bool {
+	lines := strings.Split(screen, "\n")
+	question, footer := false, false
+	for i, seen := len(lines)-1, 0; i >= 0 && seen < 16; i-- {
+		line := strings.TrimSpace(lines[i])
+		if line == "" {
+			continue
+		}
+		seen++
+		switch {
+		case strings.HasPrefix(line, "Would you like to "):
+			question = true
+		case strings.HasPrefix(line, "Press enter to confirm or esc to cancel"):
+			footer = true
+		}
+	}
+	return question && footer
+}
+
 func statusLineSays(screen, text string) bool {
 	lines := strings.Split(screen, "\n")
 	seen := 0

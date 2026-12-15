@@ -9,11 +9,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/proc"
+	"github.com/superlucky84/wmux/internal/providers"
 	"github.com/superlucky84/wmux/internal/providers/antigravity"
 	"github.com/superlucky84/wmux/internal/providers/claude"
 	"github.com/superlucky84/wmux/internal/providers/codex"
@@ -503,3 +505,87 @@ func TestAntigravityObservationTracksWorkingRepliesAndReceiveWait(t *testing.T) 
 		return s.Activity == controller.ActivityWaitingInput && s.Attention == 1
 	})
 }
+
+// An open Codex approval prompt is in no rollout line (0.177.4): the screen of a working session shows it, so the
+// session becomes waiting_permission and goes back to working when the prompt is gone (DC-58).
+func TestCodexApprovalPromptOnScreenIsWaitingPermission(t *testing.T) {
+	home := shortHome(t)
+	codexHome := t.TempDir()
+	thread := "0193f3a2-2222-7222-8333-444455556666"
+	dir := filepath.Join(codexHome, "sessions", "2026", "12", "15")
+	os.MkdirAll(dir, 0o700)
+	rollout := filepath.Join(dir, "rollout-2026-12-15T00-00-00-"+thread+".jsonl")
+	os.WriteFile(rollout, []byte(rolloutLine("task_started", "old")+rolloutLine("task_complete", "old")), 0o600)
+	var mu sync.Mutex
+	screen := "• Working (3s • esc to interrupt)\n› Ask Codex to do anything"
+	setScreen := func(s string) { mu.Lock(); screen = s; mu.Unlock() }
+	adapter := &codex.Adapter{Home: codexHome, Screen: func(context.Context, providers.Target) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return screen, nil
+	}}
+	r := start(t, home, fake.New(), func(d *Daemon) { d.Adapters["codex"] = adapter })
+	c, _ := dial(t, home)
+	var tower controller.Controller
+	if err := call(t, c, "tower.create", map[string]string{"name": "approval", "main_provider": "fake"}, &tower); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	svc := r.d.Service()
+	ref, err := svc.Invite(ctx, tower.ID, "C", "codex", controller.Binding{NativeConversationID: thread})
+	if err != nil {
+		t.Fatal(err)
+	}
+	activity := func() controller.Activity {
+		o, _, _ := svc.LatestObservation(ctx, ref)
+		return o.Activity
+	}
+	eventually(t, "the join reads idle", func() bool { return activity() == controller.ActivityIdle })
+	setScreen(codexApprovalScreen)
+	time.Sleep(300 * time.Millisecond)
+	if activity() != controller.ActivityIdle {
+		t.Fatal("an idle session's screen was taken for an approval wait")
+	}
+
+	f, _ := os.OpenFile(rollout, os.O_APPEND|os.O_WRONLY, 0)
+	f.WriteString(rolloutLine("task_started", "now"))
+	f.Close()
+	eventually(t, "the prompt of a working session is a permission wait", func() bool {
+		return activity() == controller.ActivityWaitingPermission
+	})
+	o, _, _ := svc.LatestObservation(ctx, ref)
+	task, _, _ := svc.TaskByNativeTurn(ctx, ref, "now")
+	if o.Task != task || task == "" {
+		t.Fatalf("the wait is not tied to the running task: %+v want %s", o, task)
+	}
+	setScreen("• Working (9s • esc to interrupt)\n› Ask Codex to do anything")
+	eventually(t, "the answered prompt is working again", func() bool { return activity() == controller.ActivityWorking })
+	setScreen(codexApprovalScreen)
+	eventually(t, "a second prompt in the same turn is seen too", func() bool {
+		return activity() == controller.ActivityWaitingPermission
+	})
+	f, _ = os.OpenFile(rollout, os.O_APPEND|os.O_WRONLY, 0)
+	f.WriteString(rolloutLine("task_complete", "now"))
+	f.Close()
+	eventually(t, "the turn end wins over a stale prompt", func() bool { return activity() == controller.ActivityIdle })
+}
+
+// codexApprovalScreen is the bottom of the Codex 0.177.4 TUI with an approval prompt open (captured 2026-12-15).
+const codexApprovalScreen = `• I’ll run the command and retry with elevated permissions if the sandbox blocks it.
+
+    ▸ Running wmux daemon status
+
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: Allow wmux daemon status to access the Unix socket blocked by the sandbox?
+
+  $ wmux daemon status
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for commands that start with ` + "`wmux daemon status`" + ` (p)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel
+`

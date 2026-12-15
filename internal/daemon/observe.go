@@ -11,6 +11,7 @@ import (
 
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/proc"
+	"github.com/superlucky84/wmux/internal/providers"
 	"github.com/superlucky84/wmux/internal/providers/antigravity"
 	"github.com/superlucky84/wmux/internal/providers/claude"
 	"github.com/superlucky84/wmux/internal/providers/codex"
@@ -197,8 +198,45 @@ func (d *Daemon) observeCodex(ctx context.Context, a *codex.Adapter, m controlle
 			return changed, err
 		}
 	}
+	if err := d.codexApproval(ctx, a, m, next, record); err != nil {
+		return changed, err
+	}
 	return changed, nil
 }
+
+// codexApproval shows an open Codex approval prompt as waiting_permission (DC-58). The rollout holds nothing while
+// the prompt waits, so only a working session's screen is read, and a wait recorded from the screen ends (back to
+// working) when the prompt is gone. Turn events from the rollout still win: they are recorded first, in the same pass.
+func (d *Daemon) codexApproval(ctx context.Context, a *codex.Adapter, m controller.Member, next string,
+	record func(source string, activity controller.Activity, task string, newInput bool) error) error {
+	if a.Screen == nil {
+		return nil
+	}
+	last, ok, err := d.svc.LatestObservation(ctx, m.Ref)
+	if err != nil || !ok {
+		return err
+	}
+	fromScreen := strings.HasPrefix(last.Source, codexApprovalSource)
+	if last.Activity != controller.ActivityWorking && !(last.Activity == controller.ActivityWaitingPermission && fromScreen) {
+		return nil
+	}
+	screen, err := a.Screen(ctx, providers.Target{SessionID: m.Ref.SessionID, Epoch: m.Ref.Epoch, NativeID: m.Binding.NativeConversationID})
+	if err != nil {
+		return nil // look again on the next pass
+	}
+	shown := codex.ApprovalShown(screen)
+	// The latest observation's seq keeps each wait and its end distinct even when the rollout has not moved.
+	tag := fmt.Sprintf("%s:%d", next, last.Seq)
+	switch {
+	case shown && last.Activity == controller.ActivityWorking:
+		return record(codexApprovalSource+tag, controller.ActivityWaitingPermission, last.Task, false)
+	case !shown && fromScreen:
+		return record("codex:approval-done:"+tag, controller.ActivityWorking, last.Task, false)
+	}
+	return nil
+}
+
+const codexApprovalSource = "codex:approval:"
 
 // markStarted links a user message carrying one of this membership's accepted attempts to the task it started.
 func (d *Daemon) markStarted(ctx context.Context, m controller.Member, clientID, task string) (bool, error) {

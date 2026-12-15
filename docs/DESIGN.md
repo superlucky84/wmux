@@ -436,7 +436,7 @@ Phase 5 재판정(2026-11-28, 같은 버전). [Codex 승인 대기](evidence/pha
   - 하이브리드 전달(`internal/daemon/antigravity_deliver.go`): 해당 세션이 `wmux receive`로 대기 중(`ReceiveWaiting`)이면 기존 수신 명령 경로에 양보한다. 수신 대기 중이 아니면 pane 프로세스(실제 `agy` 계보)·유휴 상태·화면 안전성(`ScreenBusyReason`)을 재확인한 뒤 명명된 tmux 버퍼로 bracketed paste(`paste-buffer -p -d`) + 120ms 대기 + `Enter`를 보낸다. `limited` 등급이므로 사용자가 지금 보낸 지시·수동 중계·대기열에서 `s`로 확인한 조건부 지시만 전달하며, 자동·자율 전달은 하지 않는다.
 - **Codex 0.172.0 초대 자동 매칭(`internal/providers/codex/pairing.go`)**: 기존 Codex pane 초대 시 `CWD`와 화면 흔적(DC-47)을 미결합 최근 rollout과 대조(`MatchScreenThread`)해 유일하게 일치하면 일회용 코드 없이 바로 결합한다. 미일치·복수 일치·빈 대화는 기존 `!wmux join --code` 절차로 폴백한다.
 - **Claude 2.1.326 상태 관측·복구**: 권한·질문 프롬프트 해제 뒤 `waiting` 갱신에 더해, `/compact` 자동 압축 요약(`isCompactSummary`·`isVisibleInTranscriptOnly`)과 `[Request interrupted by user]` 중단 레코드를 새 프롬프트로 오인하지 않는다. `observeClaude`는 transcript를 먼저 처리한 뒤 PID registry 상태를 확인하고, 새 프롬프트가 없는 회차에 현재 오프셋을 포함한 소스 ID로 `idle`을 자동 재동기화한다.
-- 관측의 한계: Codex의 승인 대기는 rollout에 남지 않아 wmux가 "권한 대기"로 알리지 못한다(알림은 Claude만).
+- 관측의 한계: Codex의 승인 대기는 rollout에 남지 않는다. 2026-12-15부터 작업 중 세션의 화면으로 "권한 대기"를 표시한다(16.6절, DC-58).
 - 결함(2026-11-29 Phase 7 실측, DC-47, 같은 날 아래 대응으로 막음): 참여한 pane의 Codex TUI가 `/new`로 새 대화를 열어도 wmux는 옛 thread를 그대로 대상으로 본다. 공유 daemon이 옛 thread를 메모리에 열어 둔 채라 그 thread로 넣은 지시는 화면에 보이지 않는 turn으로 실행됐다(모델 호출 1회). app-server의 `thread/loaded/list`(20초 동안 그대로), rollout의 기록 항목, pane 제목 어느 것도 TUI가 지금 보는 대화를 알려 주지 않는다. Claude의 `/clear`는 registry의 세션 ID가 바뀌어 옛 세션으로 쓰지 않는다(검사로 고정). 대응 전에는 Codex의 `verified` 판정이 "대화를 바꾸지 않은 pane"에 한했다.
 - DC-47 대응(2026-11-29 사용자 결정, 권장안 1): Codex 준비 검사의 마지막 단계로, 데몬이 그 pane이 기록한 프로세스 그대로인지 확인한 뒤 화면의 보이는 영역만 읽는다(스크롤백 제외, 저장하지 않음). 어댑터는 rollout을 읽으며 그 대화가 화면에 남겼을 텍스트를 기억한다: 마지막 답변(`agent_message`, `task_complete`)과 마지막 사용자 입력(`user_message`) 또는 `!` 명령(`<user_shell_command>`). 각 텍스트의 끝에서 네 줄까지, 글자와 숫자만 남긴 뒤 끝 24자를 흔적으로 쓰고(6자 미만인 줄은 쓰지 않음), 화면도 글자와 숫자만 남겨 비교한다. 렌더링이 지우는 마크다운 기호와 줄바꿈은 비교에 영향을 주지 않는다. 흔적이 하나도 보이지 않거나 흔적이 없으면 보내지 않고 "Codex 화면에 이 대화가 보이지 않습니다"와 다시 참여 방법을 이유로 남긴다. 그 지시는 대기열에 그대로 있고, 화면이 다시 그 대화를 보이면(예: `/resume`으로 돌아옴) 보낸다. 한계: 화면을 가리는 창(도움말 등)이 떠 있거나 마지막 답변이 아주 짧고 사용자 입력도 화면 밖이면 보내지 않는다(보내지 않는 쪽으로만 틀린다). 실측(자체 tmux, Codex 0.172.0, 모델 2회): `/new` 뒤의 지시는 이유와 함께 보류됐고 옛 thread의 기록은 늘지 않았다. 새 대화에서 다시 참여한 뒤의 지시와, 답변을 받은 뒤의 두 번째 지시는 화면에 답이 나왔다. [근거](evidence/phase7/codex-new-conversation-held-current.json).
 
@@ -1214,3 +1214,14 @@ Phase 8H1에서 구현했다. 16.1절의 기준 작업 이동과 16.3절의 첨�
 - Codex 화면 완화는 맨 아래 비어 있지 않은 네 줄(상태줄)의 `esc to interrupt`만 본다. CLI가 재시작된 pane은 화면을 읽기 전의 프로세스 대조에서 걸린다.
 - 검증: `internal/controller/midturn_test.go`, 라이브 `cmd/wmux/live_handoff_test.go`(Claude A→B 인계와 보고까지), `live_handoff_codex_test.go`(큐 등록 뒤 A의 턴이 73초 더 진행), `live_handoff_agy_test.go`. 도구 실행 중이거나 백그라운드 작업이 있는 턴, 여러 인계가 겹치는 경우는 실측하지 않았다.
 
+### 16.6. Codex 승인 대기 표시와 인계 명령 규칙 (DC-58, M-43)
+
+2026-12-15 사용자 보고: Codex가 `wmux handoff`를 샌드박스 밖에서 실행하려고 3분 넘게 승인을 기다리는 동안 관제 화면에는 "작업 중"으로만 보였다.
+
+- 실측(Codex 0.177.4, 격리 `CODEX_HOME`):
+  - 샌드박스 안의 `wmux daemon status`는 데몬 소켓 연결이 `operation not permitted`로 막혔다. Codex는 `sandbox_permissions: "require_escalated"`로 다시 호출하며 승인 창을 띄웠다.
+  - 승인 창이 떠 있는 동안 rollout의 마지막 줄은 그 호출이고 결과 줄은 없다. 승인·거절 뒤에 결과가 붙는다.
+  - 승인 창 문구: "Would you like to run the following command?"(파일 수정이면 "... make the following edits?"), 번호 선택지, "Press enter to confirm or esc to cancel".
+  - `rules/*.rules`에 `prefix_rule(pattern=["wmux", "daemon", "status"], decision="allow")`가 있으면 같은 명령이 처음부터 샌드박스 밖에서 실행되어 승인 창이 뜨지 않았다.
+- 표시: 최신 관측이 working인 Codex 세션은 매 관측마다 화면 아래 16줄에서 질문 줄과 확인 줄을 함께 찾는다. 둘 다 있으면 같은 작업의 `waiting_permission`을 기록하고 기존 알림("권한 대기 · 원래 CLI에서 확인해 주세요")이 나간다. 화면 기준으로 기록한 대기에서 승인 창이 사라지면 working으로 되돌린다. rollout의 턴 시작·종료는 같은 관측 회차에 먼저 기록되므로 화면보다 우선한다. idle 세션의 화면은 읽지 않는다. MCP 도구 승인 등 측정하지 않은 다른 문구는 아직 "작업 중"으로 보인다.
+- 규칙 안내: `wmux setup`이 Codex `rules/*.rules`(읽기 전용, `CODEX_HOME` 반영)에서 `wmux handoff`·`wmux report`의 allow 규칙을 찾고, 없으면 `codex rules missing`과 함께 `<CODEX_HOME>/rules/wmux.rules`에 넣을 줄을 보여 준다. 사용자 CLI 설정 파일은 바꾸지 않는다는 원칙(RELEASING)을 따른다. Codex 승인 창의 "don't ask again for commands that start with …"를 고르면 Codex가 같은 규칙을 저장한다.

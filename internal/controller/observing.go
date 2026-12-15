@@ -274,6 +274,26 @@ func (s *Service) MarkStarted(ctx context.Context, controllerID, instructionID, 
 	})
 }
 
+// LatestObservation is the most recent observation of a membership: its activity, source event ID and task run
+// (empty when there is none).
+type LatestObservation struct {
+	Seq      int64
+	Activity Activity
+	Source   string
+	Task     string
+}
+
+// LatestObservation returns the newest observation recorded for a membership; ok is false when there is none.
+func (s *Service) LatestObservation(ctx context.Context, ref SessionRef) (LatestObservation, bool, error) {
+	var o LatestObservation
+	err := s.db.QueryRowContext(ctx, `SELECT seq, activity, source_event_id, coalesce(task_run_id, '') FROM observations
+WHERE session_id = ? AND membership_epoch = ? ORDER BY seq DESC LIMIT 1`, ref.SessionID, ref.Epoch).Scan(&o.Seq, &o.Activity, &o.Source, &o.Task)
+	if errors.Is(err, sql.ErrNoRows) {
+		return o, false, nil
+	}
+	return o, err == nil, err
+}
+
 // LatestTask returns the most recently started task run of a membership, or "" when there is none.
 func (s *Service) LatestTask(ctx context.Context, ref SessionRef) (string, error) {
 	var id string
