@@ -159,19 +159,30 @@ func ScreenQueuedReason(screen string) string {
 }
 
 // ScreenDraftReason reports text in the input box (the last line starting with ">" near the bottom), or an input box
-// it cannot find. It errs toward waiting: a placeholder hint also counts as text.
+// it cannot find. It errs toward waiting: only the agent-mode placeholders below count as an empty box.
 func ScreenDraftReason(screen string) string {
 	lines := strings.Split(strings.TrimRight(screen, "\n "), "\n")
 	for i := len(lines) - 1; i >= 0 && i >= len(lines)-8; i-- {
 		line := strings.TrimSpace(lines[i])
 		if strings.HasPrefix(line, ">") {
-			if strings.TrimSpace(strings.TrimPrefix(line, ">")) == "" {
+			if rest := strings.TrimSpace(strings.TrimPrefix(line, ">")); rest == "" || modePlaceholder(rest) {
 				return ""
 			}
 			return "Antigravity 입력창에 작성 중인 글이 있습니다"
 		}
 	}
 	return "Antigravity 입력창을 화면에서 찾지 못했습니다"
+}
+
+// modePlaceholder matches the hint an empty input box shows in a non-default agent mode (Antigravity 1.5.30 measured
+// 2026-12-15: "Auto mode: edits & safe commands auto-approved (shift+tab to cycle)", "Plan mode: research & plan only
+// (shift+tab to cycle)", "Accept-edits mode: file edits auto-approved (shift+tab to cycle)"; the default mode shows
+// none). The hint is drawn in the dim hint color while typed text has none; plain capture cannot see color, so the
+// wording decides.
+func modePlaceholder(text string) bool {
+	head, ok := strings.CutSuffix(text, "(shift+tab to cycle)")
+	mode, _, found := strings.Cut(head, " mode: ")
+	return ok && found && mode != "" && !strings.ContainsAny(mode, " >")
 }
 
 func screenTail(screen string) string {

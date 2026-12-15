@@ -239,3 +239,25 @@ func TestTheRecipientsHandoffSettlesItsHeldInstruction(t *testing.T) {
 		t.Fatal(receipt)
 	}
 }
+
+// An idle target whose mid-turn check fails (an Antigravity input box it cannot read as empty) gets the ordinary
+// delivery path, not the mid-turn one whose stricter screen check would refuse it as not_sent.
+func TestIdleTargetTakesTheMidTurnPathOnlyWhenItsCheckPasses(t *testing.T) {
+	f := newDispatchFixture(t)
+	_, _, id := f.approvedHandoff()
+	f.idle()
+	report := f.run()
+	calls := f.provider.Calls()
+	if len(calls) != 1 || calls[0].WhileBusy || f.state(id) != "accepted" {
+		t.Fatalf("idle target with a failing mid-turn check: %+v state=%s %+v", calls, f.state(id), report)
+	}
+
+	g := newDispatchFixture(t)
+	g.provider.HoldMidTurn = true
+	_, _, id = g.approvedHandoff()
+	g.idle()
+	g.run()
+	if calls := g.provider.Calls(); len(calls) != 1 || !calls[0].WhileBusy || g.state(id) != "accepted" {
+		t.Fatalf("idle target with a passing mid-turn check: %+v state=%s", calls, g.state(id))
+	}
+}

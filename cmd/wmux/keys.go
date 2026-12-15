@@ -117,7 +117,8 @@ func bindsPrefixKey(line, key string) bool {
 	return i < len(f) && f[i] == key && table == "prefix"
 }
 
-func (k keyTool) conf() (string, error) {
+// run is the command the binding runs: this binary's popup, with the state folder when one is set.
+func (k keyTool) run() (string, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return "", err
@@ -126,7 +127,19 @@ func (k keyTool) conf() (string, error) {
 	if h := os.Getenv(store.HomeEnv); h != "" {
 		env = store.HomeEnv + "=" + shellJoin(h) + " "
 	}
-	run := env + shellJoin(self) + " popup --socket '#{socket_path}' --client '#{client_name}' --caller-pid '#{client_pid}' --pane '#{pane_id}'"
+	return env + shellJoin(self) + " popup --socket '#{socket_path}' --client '#{client_name}' --caller-pid '#{client_pid}' --pane '#{pane_id}'", nil
+}
+
+// runs reports whether a listed binding runs exactly this command (list-keys prints it quoted as tmuxQuote does).
+func runs(binding, run string) bool {
+	return strings.Contains(binding, "run-shell "+tmuxQuote(run))
+}
+
+func (k keyTool) conf() (string, error) {
+	run, err := k.run()
+	if err != nil {
+		return "", err
+	}
 	route := filepath.Join(k.home, "routes", "route-#{client_pid}.conf")
 	return "# " + keyMarker + ": written by wmux keys install\nbind-key -T prefix " + k.key + " {\n run-shell " + tmuxQuote(run) +
 		"\n source-file -q -F " + tmuxQuote(route) + "\n}\n", nil
@@ -172,14 +185,21 @@ func runKeys(args []string, out io.Writer) error {
 		}
 		return nil
 	case "install":
-		if ours(current) {
+		run, err := k.run()
+		if err != nil {
+			return err
+		}
+		// A wmux binding that runs another binary (a dev build left over after a Homebrew install) is ours to
+		// refresh; one that already runs this binary is left as it is.
+		stale := ours(current) && !runs(current, run)
+		if ours(current) && !stale {
 			fmt.Fprintf(out, "prefix+%s는 이미 wmux 목록 레이어입니다.\n", *key)
 			return nil
 		}
 		if file, line := configLine(*key); file != "" {
 			return fmt.Errorf("prefix+%s는 %s에 적혀 있어 실행 중에 바꾸지 않습니다 (설정을 다시 읽으면 돌아옵니다).\n  지금 줄: %s\n  wmux를 쓰려면 이 줄을 직접 바꾸거나 다른 키를 --key로 고르세요", *key, file, line)
 		}
-		if current != "" && !*yes {
+		if current != "" && !stale && !*yes {
 			return fmt.Errorf("prefix+%s는 지금 다른 명령이 씁니다:\n  %s\n바꾸려면 --yes를 붙이세요", *key, strings.TrimSpace(current))
 		}
 		conf, err := k.conf()
@@ -203,6 +223,9 @@ func runKeys(args []string, out io.Writer) error {
 		}
 		if othersAfter != before {
 			fmt.Fprintln(out, "주의: 등록하는 동안 다른 키 바인딩도 바뀌었습니다. wmux는 그 변경에 손대지 않았습니다.")
+		}
+		if stale {
+			fmt.Fprintf(out, "prefix+%s의 wmux 바인딩이 다른 실행 파일을 가리켜 지금 실행 파일로 바꿨습니다.\n  이전: %s\n", *key, strings.TrimSpace(current))
 		}
 		fmt.Fprintf(out, "prefix+%s에 wmux 목록 레이어를 등록했습니다(이 tmux 서버가 실행되는 동안).\n항상 쓰려면 tmux 설정에 다음 한 줄을 직접 넣으세요:\n  source-file %s\n", *key, confPath)
 		return nil

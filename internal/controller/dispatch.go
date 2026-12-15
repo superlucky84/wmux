@@ -140,17 +140,22 @@ func (d *Dispatcher) RunOnce(ctx context.Context) (DispatchReport, error) {
 		adapter := d.adapters[c.provider]
 		target := providers.Target{SessionID: c.sessionID, Epoch: c.epoch, NativeID: c.nativeID}
 		ready, reason, err := adapter.Ready(ctx, target)
-		if err == nil && !ready && c.busyOK {
+		c.whileBusy = false
+		if busy, ok := adapter.(providers.BusyReadyChecker); ok && err == nil && c.busyOK {
 			// A user-approved handoff may go mid-turn: the CLI holds it and runs it right after the current turn.
-			if busy, ok := adapter.(providers.BusyReadyChecker); ok {
+			// The mid-turn delivery path is taken only when its own check passed, since that path checks the screen
+			// differently (an Antigravity draft); an idle target whose mid-turn check fails gets the ordinary path,
+			// and the claim still stops it if the stored observation says it is working.
+			if !ready {
 				var busyReason string
 				if ready, busyReason, err = busy.ReadyWhileBusy(ctx, target); err == nil && !ready && busyReason != "" {
 					reason += " · " + busyReason
 				}
+				c.whileBusy = ready
+			} else if ok, _, err := busy.ReadyWhileBusy(ctx, target); err == nil && ok {
+				c.whileBusy = true // the stored observation can still say working when the CLI is idle
 			}
 		}
-		// An approved step may go either way; the stored observation can still say working when the CLI is idle.
-		c.whileBusy = c.busyOK
 		if err != nil || !ready {
 			if err != nil {
 				reason = "readiness unknown: " + err.Error()

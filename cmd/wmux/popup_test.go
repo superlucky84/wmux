@@ -257,6 +257,31 @@ func TestPopupKeyMovesTheCallingClientToTheChosenSession(t *testing.T) {
 	if out, _ := status.CombinedOutput(); !strings.Contains(string(out), "wmux 목록 레이어") {
 		t.Fatalf("keys status: %s", out)
 	}
+	same := exec.Command(binary, "keys", "install", "--socket", w.socket, "--key", "F11")
+	same.Env = keys.Env
+	if out, err := same.CombinedOutput(); err != nil || !strings.Contains(string(out), "이미 wmux 목록 레이어") {
+		t.Fatalf("reinstall from the same binary: %v %s", err, out)
+	}
+	// A binding left by another binary (a dev build before a Homebrew install) is refreshed, without --yes.
+	data, err := os.ReadFile(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(w.dir, "moved", "wmux")
+	if err := os.MkdirAll(filepath.Dir(moved), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(moved, data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	refresh := exec.Command(moved, "keys", "install", "--socket", w.socket, "--key", "F11")
+	refresh.Env = keys.Env
+	if out, err := refresh.CombinedOutput(); err != nil || !strings.Contains(string(out), "지금 실행 파일로 바꿨습니다") {
+		t.Fatalf("stale binding not refreshed: %v %s", err, out)
+	}
+	if line, err := (keyTool{socket: w.socket, key: "F11"}).binding(); err != nil || !strings.Contains(line, moved) {
+		t.Fatalf("binding after refresh: %s (%v)", line, err)
+	}
 	again := exec.Command(binary, "keys", "install", "--socket", w.socket, "--key", "q")
 	again.Env = keys.Env
 	if out, err := again.CombinedOutput(); err == nil || !strings.Contains(string(out), "다른 명령이 씁니다") {

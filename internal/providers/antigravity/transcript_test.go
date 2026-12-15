@@ -150,6 +150,25 @@ func TestMidTurnHandoffUsesTheQueueingPathAndStillStopsAtPrompts(t *testing.T) {
 	if ScreenDraftReason(empty) != "" || ScreenQueuedReason(empty) != "" {
 		t.Fatal("an empty input box was taken for a draft or a queued message")
 	}
+	// Measured on Antigravity 1.5.30 (2026-12-15): a non-default agent mode shows a hint in the empty input box.
+	for _, hint := range []string{
+		"Auto mode: edits & safe commands auto-approved (shift+tab to cycle)",
+		"Plan mode: research & plan only (shift+tab to cycle)",
+		"Accept-edits mode: file edits auto-approved (shift+tab to cycle)",
+	} {
+		screen := " ┃ esc to dismiss\n────\n> " + hint + "\n────\n? for shortcuts        auto · Gemini 4 Neon · high"
+		if reason := ScreenDraftReason(screen); reason != "" {
+			t.Fatalf("the %q hint was taken for a draft: %s", hint, reason)
+		}
+		if ScreenBusyReason(screen) != "" || ScreenQueuedReason(screen) != "" {
+			t.Fatalf("the %q hint blocked delivery", hint)
+		}
+	}
+	for _, draft := range []string{"auto mode: 이거 다시 봐줘", "리뷰해 줘 (shift+tab to cycle)", "그리고 Plan mode: 다음 (shift+tab to cycle)"} {
+		if ScreenDraftReason("────\n> "+draft+"\n────\n? for shortcuts") == "" {
+			t.Fatalf("the draft %q was taken for a hint", draft)
+		}
+	}
 	if ScreenDraftReason("> 이전 질문\n────\n> 그리고 테스트도\n────\nesc to cancel") == "" {
 		t.Fatal("a draft in the input box was not seen")
 	}
