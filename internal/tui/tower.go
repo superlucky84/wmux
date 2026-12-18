@@ -172,6 +172,7 @@ type Tower struct {
 	detailHidden bool
 	selected     string // session_id, stable across refreshes
 	selEpoch     int    // epoch of the selected session when the user chose it
+	sessionTop   int    // index of the first visible session card in the session list column
 	replies      []controller.ReplyRecord
 	repliesFor   string
 	replyCursor  int
@@ -283,7 +284,7 @@ func (t *Tower) switchTower(id, session string) tea.Cmd {
 	t.repliesLoaded = map[string]bool{}
 	t.input.Reset()
 	t.restored, t.draftSaved, t.draftDirty = false, "", time.Time{}
-	t.selected, t.selEpoch, t.relay, t.notice = session, 0, nil, ""
+	t.selected, t.selEpoch, t.sessionTop, t.relay, t.notice = session, 0, 0, nil, ""
 	t.replies, t.repliesFor, t.preview, t.previewFor, t.queueCursor, t.replyCursor = nil, "", nil, "", 0, 0
 	t.applySnapshot(t.snap)
 	if s, ok := t.session(session); ok {
@@ -1447,6 +1448,10 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 		index = (index + len(list) - 1) % len(list)
 	case "down", "j":
 		index = (index + 1) % len(list)
+	case "home":
+		index = 0
+	case "end", "G":
+		index = len(list) - 1
 	case "1", "2", "3", "4", "5", "6", "7", "8", "9":
 		n := int(s[0] - '1')
 		if n < len(list) {

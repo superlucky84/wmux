@@ -50,7 +50,7 @@ func TestLiveCodexDeliveryThroughTheProduct(t *testing.T) {
 	adapter := codex.New()
 	adapter.Dir = project
 	defer adapter.Close()
-	d := &daemon.Daemon{Home: home, Version: version, Interval: 200 * time.Millisecond, Adapters: map[string]controller.Adapter{"codex": adapter}}
+	d := &daemon.Daemon{Home: home, Version: version, Interval: 200 * time.Millisecond, AutoPairBin: binary, Adapters: map[string]controller.Adapter{"codex": adapter}}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- d.Run(ctx) }()
@@ -85,15 +85,12 @@ func TestLiveCodexDeliveryThroughTheProduct(t *testing.T) {
 	if i := strings.Index(out, "--code "); i >= 0 {
 		code = strings.Fields(out[i+len("--code "):])[0]
 	}
-	if code == "" {
-		t.Fatalf("no pairing code in %q", out)
+	if code != "" {
+		// Fallback when auto-pairing did not complete synchronously.
+		tmux("send-keys", "-t", "w:0.0", "-l", "!"+store.HomeEnv+"="+home+" "+binary+" join --code "+code)
+		time.Sleep(400 * time.Millisecond)
+		tmux("send-keys", "-t", "w:0.0", "Enter")
 	}
-	// `!` runs a shell command from the Codex input box (own fixture only). Codex 0.172 runs it in its shared daemon,
-	// so it inherits CODEX_THREAD_ID but not the pane; the pairing code ties the two. Codex does not pass arbitrary
-	// variables such as WMUX_HOME to `!` commands, so the test names the state folder in the command itself.
-	tmux("send-keys", "-t", "w:0.0", "-l", "!"+store.HomeEnv+"="+home+" "+binary+" join --code "+code)
-	time.Sleep(400 * time.Millisecond)
-	tmux("send-keys", "-t", "w:0.0", "Enter")
 	var ref controller.SessionRef
 	var binding controller.Binding
 	wait("pairing confirmed", 60, func() bool {

@@ -389,6 +389,9 @@ func (h *handler) attachResult(ctx context.Context, tower string, ref controller
 	var err error
 	if pane.binding.NativeConversationID == "" && pane.agent.Provider != tmux.Antigravity {
 		result.PairingCode, err = h.d.svc.IssuePairing(ctx, tower, ref)
+		if err == nil && pane.agent.Provider == tmux.Codex && h.tryAutoPairCodex(ctx, tower, ref, pane, result.PairingCode) {
+			result.PairingCode = ""
+		}
 	}
 	return result, err
 }

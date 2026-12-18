@@ -48,6 +48,8 @@ type Daemon struct {
 	// Launch overrides the command line of new sessions (tests); LaunchWait bounds waiting for the CLI to start.
 	Launch     LaunchCommand
 	LaunchWait time.Duration
+	// AutoPairBin overrides the wmux binary path invoked when auto-pairing an idle Codex pane (tests).
+	AutoPairBin string
 
 	ready    chan struct{}
 	once     sync.Once

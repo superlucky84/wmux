@@ -197,7 +197,7 @@ func (t *Tower) submitBatchInvite() tea.Cmd {
 				SessionID   string `json:"session_id"`
 				PairingCode string `json:"pairing_code"`
 			}
-			err := call(t.backend, 10*time.Second, "session.invite", params, &res)
+			err := call(t.backend, 15*time.Second, "session.invite", params, &res)
 			results = append(results, batchInviteResult{
 				paneID:    it.candidate.PaneID,
 				provider:  it.candidate.Provider,
@@ -290,7 +290,7 @@ func (t *Tower) inviteKey(msg tea.Msg) tea.Cmd {
 					SessionID   string `json:"session_id"`
 					PairingCode string `json:"pairing_code"`
 				}
-				err := call(t.backend, 10*time.Second, "session.invite", params, &result)
+				err := call(t.backend, 15*time.Second, "session.invite", params, &result)
 				return invitedMsg{alias: alias, sessionID: result.SessionID, code: result.PairingCode, fromTower: fromTower, err: err}
 			}
 		default:

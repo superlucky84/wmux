@@ -1718,3 +1718,73 @@ func TestRuleQueueSourceAndRebindKeys(t *testing.T) {
 		t.Fatal(calls)
 	}
 }
+
+func TestSessionListScrollsToKeepSelectedSessionVisible(t *testing.T) {
+	m, f := newTestTower(t, 130, 24)
+	sessions := make([]controller.SessionSummary, 10)
+	for i := range sessions {
+		sessions[i] = controller.SessionSummary{
+			SessionID:   fmt.Sprintf("s%02d", i+1),
+			Alias:       fmt.Sprintf("agent-%02d", i+1),
+			Provider:    "codex",
+			ProjectRoot: fmt.Sprintf("/work/proj-%02d", i+1),
+			Epoch:       1,
+			Activity:    controller.ActivityIdle,
+		}
+	}
+	f.snap.Towers[0].Sessions = sessions
+	m.applySnapshot(f.snap)
+	m.focus = focusSessions
+
+	// At top: first session is visible, last session is scrolled below and header shows ↓ indicator.
+	initial := ansi.Strip(m.Render())
+	if !strings.Contains(initial, "› 1 agent-01") {
+		t.Fatalf("first session not visible at top:\n%s", initial)
+	}
+	if strings.Contains(initial, "10 agent-10") {
+		t.Fatalf("expected bottom session to overflow on short height:\n%s", initial)
+	}
+	if !strings.Contains(initial, "↓") {
+		t.Fatalf("expected downward scroll indicator in initial view:\n%s", initial)
+	}
+
+	// Move down with j until the last session: list scrolls so agent-10 is visible and header shows ↑ indicator.
+	for range len(sessions) - 1 {
+		letter(m, 'j')
+	}
+	if m.selected != "s10" {
+		t.Fatalf("selected = %q, want s10", m.selected)
+	}
+	atBottom := ansi.Strip(m.Render())
+	if !strings.Contains(atBottom, "› 10 agent-10") {
+		t.Fatalf("last session not visible after scrolling down:\n%s", atBottom)
+	}
+	if strings.Contains(atBottom, "1 agent-01") {
+		t.Fatalf("first session should have scrolled off the top:\n%s", atBottom)
+	}
+	if !strings.Contains(atBottom, "↑") {
+		t.Fatalf("expected upward scroll indicator at bottom:\n%s", atBottom)
+	}
+
+	// Move back up to top with k: agent-01 becomes visible again.
+	for range len(sessions) - 1 {
+		letter(m, 'k')
+	}
+	if m.selected != "s01" {
+		t.Fatalf("selected = %q, want s01", m.selected)
+	}
+	backTop := ansi.Strip(m.Render())
+	if !strings.Contains(backTop, "› 1 agent-01") || m.sessionTop != 0 {
+		t.Fatalf("did not scroll back to top (sessionTop=%d):\n%s", m.sessionTop, backTop)
+	}
+
+	// End/G jumps to bottom, Home jumps back to top.
+	letter(m, 'G')
+	if m.selected != "s10" || !strings.Contains(ansi.Strip(m.Render()), "› 10 agent-10") {
+		t.Fatalf("G did not jump and scroll to last session (selected=%q)", m.selected)
+	}
+	key(m, tea.KeyHome)
+	if m.selected != "s01" || !strings.Contains(ansi.Strip(m.Render()), "› 1 agent-01") {
+		t.Fatalf("Home did not jump and scroll to first session (selected=%q)", m.selected)
+	}
+}

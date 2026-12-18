@@ -615,12 +615,27 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 	sessW, detailW, histW := t.columnWidths()
 	var parts []string
 	if showSessions {
+		sessContent, above, below := t.sessionListView(max(1, sessW-2), max(1, l.bodyHeight-2))
 		sessTitle := fmt.Sprintf("세션  %d", len(t.sessions()))
+		var extras []string
 		if n := t.unreadCount(); n > 0 {
-			sessTitle = lipgloss.NewStyle().Foreground(text).Bold(t.focus == focusSessions).Render(sessTitle) +
-				"  " + lipgloss.NewStyle().Foreground(green).Bold(true).Render(fmt.Sprintf("★%d", n))
+			extras = append(extras, lipgloss.NewStyle().Foreground(green).Bold(true).Render(fmt.Sprintf("★%d", n)))
 		}
-		parts = append(parts, columnView(sessW, l.bodyHeight, sessTitle, t.sessionList(max(1, sessW-2)), t.focus == focusSessions))
+		if above > 0 || below > 0 {
+			var arrows []string
+			if above > 0 {
+				arrows = append(arrows, fmt.Sprintf("↑%d", above))
+			}
+			if below > 0 {
+				arrows = append(arrows, fmt.Sprintf("↓%d", below))
+			}
+			extras = append(extras, dim(strings.Join(arrows, " ")))
+		}
+		if len(extras) > 0 {
+			sessTitle = lipgloss.NewStyle().Foreground(text).Bold(t.focus == focusSessions).Render(sessTitle) +
+				"  " + strings.Join(extras, "  ")
+		}
+		parts = append(parts, columnView(sessW, l.bodyHeight, sessTitle, sessContent, t.focus == focusSessions))
 	}
 	// Conversation-first order: Sessions · Activity Log (the main agent conversation) · Detail (collapsible).
 	if showHistory {
@@ -702,17 +717,28 @@ func (t *Tower) overlayPanel(title, body string) string {
 }
 
 func (t *Tower) sessionList(width int) string {
+	out, _, _ := t.sessionListView(width, 0)
+	return out
+}
+
+func (t *Tower) sessionListView(width, height int) (content string, above, below int) {
 	if !t.loaded {
-		return dim("불러오는 중…")
+		return dim("불러오는 중…"), 0, 0
 	}
-	if len(t.sessions()) == 0 {
+	sessions := t.sessions()
+	if len(sessions) == 0 {
 		return dim("참여한 세션이 없습니다.\n\n") +
 			keyHint("Ctrl+L", "에이전트 목록") + "\n" +
-			keyHint("Ctrl+N", "세션 초대")
+			keyHint("Ctrl+N", "세션 초대"), 0, 0
 	}
-	var rows []string
-	for i, s := range t.sessions() {
+	cards := make([]string, len(sessions))
+	heights := make([]int, len(sessions))
+	sel := 0
+	for i, s := range sessions {
 		selected := s.SessionID == t.selected
+		if selected {
+			sel = i
+		}
 		marker, fg := "  ", text
 		if selected {
 			marker, fg = "› ", accent
@@ -789,9 +815,55 @@ func (t *Tower) sessionList(width int) string {
 			}
 			card += "\n" + metaSt.Render(metaLine)
 		}
-		rows = append(rows, card)
+		cards[i] = card
+		heights[i] = strings.Count(card, "\n") + 1
 	}
-	return strings.Join(rows, "\n\n")
+	if height <= 0 {
+		return strings.Join(cards, "\n\n"), 0, 0
+	}
+	top, end, used := sessionWindow(heights, sel, t.sessionTop, height)
+	t.sessionTop = top
+	above, below = top, len(cards)-end
+	out := strings.Join(cards[top:end], "\n\n")
+	if below > 0 && used+1 <= height {
+		out += "\n" + dim(ansi.Truncate(fmt.Sprintf("  ↓ %d개 더", below), width, "…"))
+	}
+	return out, above, below
+}
+
+// sessionWindow computes the [top, end) slice of variable-height session cards (separated by 1 blank line) that fits
+// within availH lines while keeping the selected card sel completely visible.
+func sessionWindow(heights []int, sel, currentTop, availH int) (top, end, used int) {
+	n := len(heights)
+	if n == 0 {
+		return 0, 0, 0
+	}
+	sel = max(0, min(sel, n-1))
+	top = max(0, min(currentTop, n-1))
+	availH = max(1, availH)
+	span := func(a, b int) int {
+		lines := b - a // blank separator lines between cards
+		for i := a; i <= b; i++ {
+			lines += heights[i]
+		}
+		return lines
+	}
+	if sel < top {
+		top = sel
+	}
+	for top < sel && span(top, sel) > availH {
+		top++
+	}
+	for top > 0 && span(top-1, n-1) <= availH {
+		top--
+	}
+	end = top + 1
+	used = heights[top]
+	for end < n && used+1+heights[end] <= availH {
+		used += 1 + heights[end]
+		end++
+	}
+	return top, end, used
 }
 
 func styleTimelineRow(row string) string {

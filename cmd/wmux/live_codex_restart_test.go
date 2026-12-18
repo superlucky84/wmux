@@ -47,7 +47,7 @@ func TestLiveCodexLaunchAndRestartKeepTheThread(t *testing.T) {
 	adapter := codex.New()
 	adapter.Dir = project
 	defer adapter.Close()
-	d := &daemon.Daemon{Home: home, Version: version, Interval: 200 * time.Millisecond, Adapters: map[string]controller.Adapter{"codex": adapter}}
+	d := &daemon.Daemon{Home: home, Version: version, Interval: 200 * time.Millisecond, AutoPairBin: binary, Adapters: map[string]controller.Adapter{"codex": adapter}}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- d.Run(ctx) }()
@@ -87,15 +87,14 @@ func TestLiveCodexLaunchAndRestartKeepTheThread(t *testing.T) {
 		if i := strings.Index(out, "--code "); i >= 0 {
 			code = strings.Fields(out[i+len("--code "):])[0]
 		}
-		if code == "" {
-			t.Fatalf("no pairing code in %q", out)
-		}
 		_, b := member()
-		wait("codex ready", b.PaneID, 60, func() bool { return strings.Contains(tmux("capture-pane", "-p", "-t", b.PaneID), "›") })
-		time.Sleep(2 * time.Second)
-		tmux("send-keys", "-t", b.PaneID, "-l", "!"+store.HomeEnv+"="+home+" "+binary+" join --code "+code)
-		time.Sleep(400 * time.Millisecond)
-		tmux("send-keys", "-t", b.PaneID, "Enter")
+		if code != "" {
+			wait("codex ready", b.PaneID, 60, func() bool { return strings.Contains(tmux("capture-pane", "-p", "-t", b.PaneID), "›") })
+			time.Sleep(2 * time.Second)
+			tmux("send-keys", "-t", b.PaneID, "-l", "!"+store.HomeEnv+"="+home+" "+binary+" join --code "+code)
+			time.Sleep(400 * time.Millisecond)
+			tmux("send-keys", "-t", b.PaneID, "Enter")
+		}
 		var s controller.SessionSummary
 		wait("pairing confirmed", b.PaneID, 60, func() bool {
 			s, b = member()

@@ -484,7 +484,7 @@ func runSession(args []string, out io.Writer) error {
 		return nil
 	case "invite":
 		var result daemon.AttachResult
-		if err := callDaemon(client, "session.invite", map[string]any{"controller_id": *tower, "pane_id": *pane, "alias": *alias,
+		if err := callDaemonFor(client, 15*time.Second, "session.invite", map[string]any{"controller_id": *tower, "pane_id": *pane, "alias": *alias,
 			"tmux_socket": *socket}, &result); err != nil {
 			return err
 		}

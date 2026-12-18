@@ -155,6 +155,14 @@ func (h *handler) finishLaunch(ctx context.Context, l controller.Launch, socket 
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+	if l.Provider == "codex" {
+		h.waitCodexLaunchReady(ctx, socket, bound, deadline)
+		if l.How != "" && l.NativeID != "" {
+			if matched := h.autoMatchCodex(ctx, bound); matched == l.NativeID {
+				bound.binding.NativeConversationID = matched
+			}
+		}
+	}
 	if l.Provider == "claude" {
 		for {
 			identity, err := claude.ReadIdentity(ctx, h.d.claudeRoot(), bound.agent.Process, bound.pane.CWD)
