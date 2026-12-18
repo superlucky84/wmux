@@ -191,8 +191,12 @@ finally:
 	if err := os.WriteFile(simScript, []byte(fakeCodexSrc), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	fakeLoginBin := filepath.Join(dir, "codex-login.sh")
+	if err := os.WriteFile(fakeLoginBin, []byte("#!/bin/sh\nif [ \"$1\" = \"login\" ]; then echo \"Logged in\"; exit 0; fi\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 
-	adapter := &codex.Adapter{Binary: "codex", Home: codexHome, Dir: project}
+	adapter := &codex.Adapter{Binary: fakeLoginBin, Home: codexHome, Dir: project}
 	d := &Daemon{
 		Home:          home,
 		Version:       "test",
