@@ -1832,6 +1832,38 @@ func (t *Tower) detailKey(s string) tea.Cmd {
 				return load
 			}
 			return request(t.backend, "instruction.remind", ref, "담당자에게 인계·보고 확인 요청을 등록했습니다", false)
+		case "p":
+			if !in.AwaitingHandoff() {
+				t.setNotice("인계 또는 보고 대기 중인 지시를 선택하세요", true)
+				return load
+			}
+			backend := t.backend
+			towerID, insID := t.towerID, in.ID
+			fallbackFrom := t.names.alias(in.Target.SessionID)
+			return func() tea.Msg {
+				var res controller.PromoteResult
+				err := call(backend, 15*time.Second, "instruction.promote_handoff", map[string]any{
+					"controller_id":  towerID,
+					"instruction_id": insID,
+				}, &res)
+				if err != nil {
+					return doneMsg{notice: "마지막 답변 승격", err: err}
+				}
+				from := res.FromAlias
+				if from == "" {
+					from = fallbackFrom
+				}
+				var notice string
+				if res.Report {
+					notice = from + "의 마지막 답변으로 최종 보고를 등록했습니다"
+				} else {
+					notice = fmt.Sprintf("%s의 마지막 답변으로 %s에게 인계를 승격했습니다 · 등록 %s", from, res.ToAlias, res.NextInstructionID)
+				}
+				if res.Truncated {
+					notice += " (8 KiB 초과분 잘림)"
+				}
+				return doneMsg{notice: notice}
+			}
 		case "e":
 			if in.AttachmentCount > 0 {
 				t.setNotice("첨부 지시는 취소 후 다시 등록해 주세요", true)

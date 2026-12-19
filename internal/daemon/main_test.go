@@ -293,3 +293,103 @@ func TestRuleSelectionThroughSocket(t *testing.T) {
 		t.Fatal(queue, err)
 	}
 }
+
+func TestMainAgentReadOnlyTowerSnapshotAndPromoteHandoffRPC(t *testing.T) {
+	ctx := context.Background()
+	home := shortHome(t)
+	r := start(t, home, fake.New())
+	c, _ := dial(t, home)
+	w := setup(t, r, c)
+	svc := r.d.Service()
+	svc.SetSharing(ctx, w.tower, true)
+	svc.SetAutomationPaused(ctx, w.tower, false, "")
+
+	// 1. Register an approved handoff A -> B and deliver it to idle A.
+	plan := controller.Plan{Actions: []controller.PlanAction{{
+		Type: "send", Target: "A", Body: "작업 수행", When: "now",
+		Handoffs: []controller.HandoffStep{{Target: "B", Body: "리뷰 수행"}},
+	}}}
+	prop, err := svc.Propose(ctx, w.tower, plan)
+	if err != nil || prop.Proposal == nil {
+		t.Fatalf("propose: %+v %v", prop, err)
+	}
+	ids, err := svc.ConfirmProposal(ctx, w.tower, prop.Proposal.ID)
+	if err != nil || len(ids) != 1 {
+		t.Fatalf("confirm: %v %v", ids, err)
+	}
+	idle(t, r, w, w.a, "a-idle-0")
+	eventually(t, "handoff delivered to A", func() bool { return r.provider.Received() == 1 })
+
+	// 2. A finishes its turn with a private reply and returns to idle without calling wmux handoff -> missed handoff!
+	taskA, err := svc.StartTask(ctx, w.tower, w.a, "turn-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CaptureReply(ctx, w.tower, taskA, controller.Reply{Content: "TOP-SECRET-REPLY-DO-NOT-LEAK"}); err != nil {
+		t.Fatal(err)
+	}
+	idle(t, r, w, w.a, "a-idle-1")
+
+	// 3. B is waiting_permission and has an after_completion rule waiting on A's confirmation.
+	if _, err := svc.RecordObservation(ctx, w.tower, controller.Observation{
+		Ref: w.b, SourceEventID: "b-perm", Activity: controller.ActivityWaitingPermission, Body: []byte("perm"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Register(ctx, w.tower, controller.InstructionRequest{
+		Origin: controller.OriginUserRule, Target: w.b, Condition: controller.AfterTaskCompletion,
+		SourceTaskRunID: taskA, Body: "후속 검증",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 3b. An autonomous `wmux tell` message body must also be masked in the main agent snapshot.
+	if _, err := svc.Tell(ctx, w.tower, w.a, "B", "TOP-SECRET-TELL-DO-NOT-LEAK"); err != nil {
+		t.Fatal(err)
+	}
+
+	// 4. Inspect mainRequest Read-Only Tower Snapshot: rich diagnostics present, private reply NEVER leaked.
+	snap, err := svc.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := (&handler{d: r.d}).mainRequest(ctx, snap.Towers[0], "지금 뭐가 막혀 있어?", 10000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !req.SharingEnabled || req.AutomationPaused || !req.HandoffsEnabled {
+		t.Fatalf("unexpected tower policy flags: %+v", req)
+	}
+	sessA, sessB := req.Sessions[0], req.Sessions[1]
+	if sessA.IdleSince == "" || len(sessA.PendingHandoffIDs) != 1 || len(sessA.MissedHandoffIDs) != 1 || sessA.MissedHandoffIDs[0] != ids[0] {
+		t.Fatalf("SessionView A missing missed-handoff snapshot fields: %+v", sessA)
+	}
+	if len(sessA.ActiveWarnings) == 0 || !strings.Contains(strings.Join(sessA.ActiveWarnings, ";"), "누락 의심") {
+		t.Fatalf("SessionView A missing active warning: %+v", sessA.ActiveWarnings)
+	}
+	if len(sessA.BlockedQueueReasons) == 0 || !strings.Contains(sessA.BlockedQueueReasons[0], "인계 누락 의심") {
+		t.Fatalf("SessionView A missing blocked reason: %+v", sessA.BlockedQueueReasons)
+	}
+	if len(sessB.ActiveWarnings) == 0 || !strings.Contains(sessB.ActiveWarnings[0], "권한 승인 대기") {
+		t.Fatalf("SessionView B missing permission warning: %+v", sessB.ActiveWarnings)
+	}
+	if len(sessB.BlockedQueueReasons) == 0 || !strings.Contains(sessB.BlockedQueueReasons[0], "완료 확정") {
+		t.Fatalf("SessionView B missing blocked completion reason: %+v", sessB.BlockedQueueReasons)
+	}
+	prompt := planner.Prompt(req)
+	if strings.Contains(prompt, "TOP-SECRET-REPLY-DO-NOT-LEAK") || strings.Contains(prompt, "TOP-SECRET-TELL-DO-NOT-LEAK") {
+		t.Fatalf("main agent prompt leaked private reply or tell content!")
+	}
+	if !strings.Contains(prompt, "missed_handoff_ids") || !strings.Contains(prompt, "blocked_queue_reasons") {
+		t.Fatalf("main agent prompt missing read-only snapshot fields:\n%s", prompt)
+	}
+
+	// 5. Promote A's missed handoff over the daemon RPC (`instruction.promote_handoff`).
+	var promoted controller.PromoteResult
+	if err := call(t, c, "instruction.promote_handoff", map[string]any{"controller_id": w.tower, "instruction_id": ids[0]}, &promoted); err != nil {
+		t.Fatalf("instruction.promote_handoff RPC failed: %v", err)
+	}
+	if promoted.Report || promoted.FromAlias != "A" || promoted.ToAlias != "B" || promoted.NextInstructionID == "" {
+		t.Fatalf("unexpected RPC promote result: %+v", promoted)
+	}
+}

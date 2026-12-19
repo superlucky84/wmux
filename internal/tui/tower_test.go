@@ -125,6 +125,14 @@ func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) 
 		result = map[string]int{"refreshed": 2}
 	case "instruction.direct", "instruction.rule", "instruction.relay":
 		result = map[string]any{"instruction_id": "ins-9"}
+	case "instruction.promote_handoff":
+		result = controller.PromoteResult{
+			InstructionID:     fmt.Sprint(p["instruction_id"]),
+			NextInstructionID: "ins-next-1",
+			ReplyID:           "r-last",
+			FromAlias:         "A",
+			ToAlias:           "B",
+		}
 	case "main.proposal":
 		result = controller.Proposal{ID: fmt.Sprint(p["proposal_id"]), ControllerID: "c1", State: "proposed", Actions: []controller.ResolvedAction{
 			{Type: "send", TargetAlias: "B", Target: controller.SessionRef{SessionID: "sb", Epoch: 1}, Body: "A 결과로 테스트를 작성해 줘",

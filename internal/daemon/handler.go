@@ -343,7 +343,7 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		}
 		id, err := svc.Register(ctx, p.ControllerID, request)
 		return map[string]string{"instruction_id": id}, err
-	case "instruction.remind", "instruction.edit", "instruction.cancel", "instruction.move", "instruction.retry", "instruction.resolve":
+	case "instruction.remind", "instruction.promote_handoff", "instruction.edit", "instruction.cancel", "instruction.move", "instruction.retry", "instruction.resolve":
 		var p changeParams
 		if err := decode(params, &p); err != nil {
 			return nil, err
@@ -351,6 +351,8 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		switch method {
 		case "instruction.remind":
 			return struct{}{}, svc.Remind(ctx, p.ControllerID, p.InstructionID)
+		case "instruction.promote_handoff":
+			return svc.PromoteHandoff(ctx, p.ControllerID, p.InstructionID)
 		case "instruction.edit":
 			revision, err := svc.Edit(ctx, p.ControllerID, p.InstructionID, p.Revision, p.Body)
 			return map[string]int{"revision": revision}, err

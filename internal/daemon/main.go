@@ -190,12 +190,51 @@ func (h *handler) ask(ctx context.Context, controllerID, text string) (controlle
 }
 
 func (h *handler) mainRequest(ctx context.Context, tower controller.TowerSummary, text string, upTo int64) (planner.Request, error) {
-	r := planner.Request{HandoffsEnabled: tower.SharingEnabled && !tower.AutomationPaused, Provider: tower.MainProvider, Model: tower.MainModel, Tower: tower.Name, Text: text,
-		Dir: filepath.Join(h.d.Home, "main", tower.ID)}
+	r := planner.Request{
+		HandoffsEnabled:  tower.SharingEnabled && !tower.AutomationPaused,
+		SharingEnabled:   tower.SharingEnabled,
+		AutomationPaused: tower.AutomationPaused,
+		PausedReason:     tower.PausedReason,
+		Provider:         tower.MainProvider,
+		Model:            tower.MainModel,
+		Tower:            tower.Name,
+		Text:             text,
+		Dir:              filepath.Join(h.d.Home, "main", tower.ID),
+	}
 	aliases := map[string]string{}
+	sessionIndex := map[string]int{}
 	for i, s := range tower.Sessions {
 		aliases[s.SessionID] = s.Alias
-		view := planner.SessionView{Number: i + 1, Alias: s.Alias, Provider: s.Provider, Member: s.Epoch > 0, Activity: string(s.Activity)}
+		sessionIndex[s.SessionID] = i
+		var warnings []string
+		switch s.Activity {
+		case controller.ActivityWaitingPermission:
+			warnings = append(warnings, "권한 승인 대기")
+		case controller.ActivityWaitingInput:
+			warnings = append(warnings, "사용자 질문 응답 대기")
+		case controller.ActivityError:
+			warnings = append(warnings, "세션 오류")
+		}
+		if s.PairingPending {
+			warnings = append(warnings, "Codex 대화 연결 코드 입력 대기")
+		}
+		if len(s.MissedHandoffIDs) > 0 {
+			warnings = append(warnings, "인계·보고 누락 의심 ("+strings.Join(s.MissedHandoffIDs, ", ")+")")
+		}
+		view := planner.SessionView{
+			Number:            i + 1,
+			Alias:             s.Alias,
+			Provider:          s.Provider,
+			Member:            s.Epoch > 0,
+			Activity:          string(s.Activity),
+			IdleSince:         s.IdleSince,
+			LastReplyAt:       s.LastReplyAt,
+			HasUnreadReply:    s.UnreadReply,
+			Attention:         s.Attention,
+			ActiveWarnings:    warnings,
+			PendingHandoffIDs: s.PendingHandoffIDs,
+			MissedHandoffIDs:  s.MissedHandoffIDs,
+		}
 		if s.Epoch > 0 {
 			if _, state, err := h.d.svc.CurrentTaskState(ctx, controller.SessionRef{SessionID: s.SessionID, Epoch: s.Epoch}); err == nil {
 				view.TaskState = state
@@ -207,17 +246,40 @@ func (h *handler) mainRequest(ctx context.Context, tower controller.TowerSummary
 	if err != nil {
 		return r, err
 	}
-	for _, in := range queue {
-		if in.State == "registered" || in.State == "waiting_condition" || in.State == "waiting_target" {
-			body := []rune(strings.Join(strings.Fields(in.Body), " "))
-			if in.Handoff != nil {
-				body = []rune("인계 작업")
+	for i := range queue {
+		h.annotate(ctx, &queue[i])
+		in := queue[i]
+		if in.State != "registered" && in.State != "waiting_condition" && in.State != "waiting_target" &&
+			in.State != "delivery_unknown" && in.State != "not_sent" && !in.AwaitingHandoff() {
+			continue
+		}
+		body := []rune(strings.Join(strings.Fields(in.Body), " "))
+		switch {
+		case in.Handoff != nil:
+			body = []rune("인계 작업")
+		case in.Origin == controller.OriginAutonomous:
+			body = []rune("에이전트 메시지")
+		}
+		if len(body) > 120 {
+			body = append(body[:119], '…')
+		}
+		targetAlias := aliases[in.Target.SessionID]
+		attr := controller.AttributeWait(in, targetAlias)
+		r.Instructions = append(r.Instructions, planner.InstructionView{
+			ID:              in.ID,
+			Target:          targetAlias,
+			State:           in.State,
+			Condition:       string(in.Condition),
+			Body:            string(body),
+			AwaitingHandoff: in.AwaitingHandoff(),
+			MissedHandoff:   in.MissedHandoff,
+			WaitOwner:       attr.Owner,
+			WaitReason:      attr.Line,
+		})
+		if attr.Line != "" {
+			if idx, ok := sessionIndex[in.Target.SessionID]; ok {
+				r.Sessions[idx].BlockedQueueReasons = append(r.Sessions[idx].BlockedQueueReasons, in.ID+": "+attr.Line)
 			}
-			if len(body) > 120 {
-				body = append(body[:119], '…')
-			}
-			r.Instructions = append(r.Instructions, planner.InstructionView{ID: in.ID, Target: aliases[in.Target.SessionID], State: in.State,
-				Condition: string(in.Condition), Body: string(body)})
 		}
 	}
 	history, err := h.d.svc.MainHistory(ctx, tower.ID, 13)

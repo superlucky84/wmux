@@ -1204,6 +1204,12 @@ Phase 8H1에서 구현했다. 16.1절의 기준 작업 이동과 16.3절의 첨�
 
 구조화 입출력(이슈 #2 1단계, 2026-12-19). `tell`·`handoff`·`report`는 위치 인자 외에 `--stdin`과 `--body-file <경로>`를 지원해 여러 줄 마크다운·코드 블록을 셸 이스케이프 없이 전달한다(입력 방식은 상호 배타적이며 최대 8 KiB 검증). `peers`·`inbox`·`tell`·`handoff`·`report`는 모두 `--json`을 지원하며, 성공 시 `{"ok": true, ...}`(빈 목록은 `[]`), 실패 시 `{"ok": false, "code": "...", "reason": "...", "pending_ids": [...], "suggested_action": "..."}`를 stdout에 출력하고 종료 코드 1로 끝낸다. `pending_ids`에는 `accepted`·`started` 상태의 대기 지시만 포함하며 `delivery_unknown` 지시는 제외해 16.5절의 `agent-ack` 수신 증명 불변식을 보존한다.
 
+인계 누락 감지·1키 승격·읽기 전용 스냅샷·대기 주체 통일(이슈 #2 2단계, 2026-12-19):
+- **인계 누락 자동 감지(`internal/controller/snapshot.go`, `instructions.go`)**: `AwaitingHandoff()` 상태인 지시의 대상 세션이 활성 세대에서 `idle`로 돌아왔고 턴이 시작됐거나(`state == 'started'`) 지시 갱신 시각보다 뒤에 새 답변이 캡처된 경우(`LastReplyAt > UpdatedAt`) `MissedHandoff`를 표시하고 `SessionSummary.PendingHandoffIDs`·`MissedHandoffIDs`·`Attention`에 반영한다(전달 직후 턴 시작 전 유휴 상태에서는 오탐하지 않음). `SessionSummary.IdleSince`는 현재 연속 `idle` 구간의 최초 `observed_at`으로 계산한다.
+- **마지막 답변 1키 인계·보고 승격(`PromoteHandoff`, `instruction.promote_handoff`, TUI 대기열 `p`)**: 운영자가 대기열에서 `p`를 누르면 대상 세션의 활성 세대에서 해당 지시 등록 이후 캡처된 최신 답변(`captured_at >= CreatedAt`)을 가져와 8 KiB(`MaxPlanBody`) 이내로 UTF-8 안전 절단 후 다음 담당자 인계 또는 최종 보고로 즉시 승격하며, 이벤트 본문에 `promoted_reply_id`를 기록해 활동 로그에 `(마지막 답변 승격)`으로 표시한다.
+- **대기 주체 한 줄 통일(`controller.AttributeWait`, `internal/controller/wait_attribution.go`)**: 모든 대기·차단·인계 대기 항목을 `Owner`(`human`·`agent`·`system`)와 한 줄 설명(`사용자 확인 필요: …` / `에이전트 X 대기: …` / `⚠ 에이전트 X 인계 누락 의심: …`)으로 표준화해 TUI 대기열, `wmux queue` CLI, 메인 에이전트 스냅샷이 동일한 진단을 공유한다.
+- **메인 에이전트 Read-only Tower Snapshot(`internal/planner/planner.go`, `internal/daemon/main.go`)**: 메인 에이전트 입력에 답변 원문·보고 본문은 계속 제외(결정 #4 유지, opt-in은 이슈 #1 범위)하면서 `sharing_enabled`, `automation_paused`, `paused_reason`, 세션별 `idle_since`·`last_reply_at`·`has_unread_reply`·`attention`·`active_warnings`·`pending_handoff_ids`·`missed_handoff_ids`·`blocked_queue_reasons`, 지시별 `awaiting_handoff`·`missed_handoff`·`wait_owner`·`wait_reason`을 제공해 막힌 원인을 정확히 진단할 수 있게 한다.
+
 ### 16.5. 작업 중 인계 전달 (DC-56, RQ-51, M-41)
 
 진행 중인 작업에 후속 담당을 붙이는 요청("1번 작업 끝나면 2번에게 리뷰")은 관제탑의 완료 추정에 맡기지 않는다. 작업 중인 에이전트에게 인계 경로를 바로 알리고, 그 에이전트가 자기 작업을 마친 뒤 `wmux handoff --for`로 다음 담당자에게 직접 넘긴다.

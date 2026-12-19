@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 // HandoffStep is the next assignment in a user-approved sequence.
@@ -93,7 +94,7 @@ func checkSteps(tx *sql.Tx, cid string, steps []ResolvedStep) error {
 	return nil
 }
 
-func (s *Service) finishHandoff(tx *sql.Tx, cid string, in Instruction) error {
+func (s *Service) finishHandoff(tx *sql.Tx, cid string, in Instruction, promotedReplyID string) error {
 	data, err := json.Marshal(in.Handoff)
 	if err != nil {
 		return err
@@ -105,7 +106,11 @@ func (s *Service) finishHandoff(tx *sql.Tx, cid string, in Instruction) error {
 	if in.Handoff.Report != "" {
 		kind = "handoff.reported"
 	}
-	return s.event(tx, cid, kind, in.ID, map[string]string{"instruction_id": in.ID, "next": in.Handoff.Next})
+	payload := map[string]string{"instruction_id": in.ID, "next": in.Handoff.Next}
+	if promotedReplyID != "" {
+		payload["promoted_reply_id"] = promotedReplyID
+	}
+	return s.event(tx, cid, kind, in.ID, payload)
 }
 
 type pendingHandoff struct {
@@ -327,12 +332,110 @@ func (s *Service) Advance(ctx context.Context, cid string, from SessionRef, id, 
 			}
 			h.Next = out.InstructionID
 		}
-		return s.finishHandoff(tx, cid, in)
+		return s.finishHandoff(tx, cid, in, "")
 	})
 	if err != nil {
 		return Told{}, err
 	}
 	return out, nil
+}
+
+// PromoteResult describes the outcome of promoting a session's latest captured reply into a handoff or final report.
+type PromoteResult struct {
+	InstructionID     string `json:"instruction_id"`
+	NextInstructionID string `json:"next_instruction_id,omitempty"`
+	ReplyID           string `json:"reply_id"`
+	FromAlias         string `json:"from_alias"`
+	ToAlias           string `json:"to_alias,omitempty"`
+	Report            bool   `json:"report"`
+	Truncated         bool   `json:"truncated,omitempty"`
+}
+
+func truncateUTF8Bytes(s string, maxBytes int, suffix string) (string, bool) {
+	if len(s) <= maxBytes {
+		return s, false
+	}
+	budget := maxBytes - len(suffix)
+	if budget <= 0 {
+		cut := min(len(suffix), maxBytes)
+		for cut > 0 && cut < len(suffix) && !utf8.RuneStart(suffix[cut]) {
+			cut--
+		}
+		return suffix[:cut], true
+	}
+	cut := budget
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return strings.TrimRight(s[:cut], " \t\r\n") + suffix, true
+}
+
+// PromoteHandoff lets the operator promote a session's latest captured reply directly into a pending handoff or final
+// report with one action when the agent finished its turn without calling `wmux handoff/report`.
+func (s *Service) PromoteHandoff(ctx context.Context, cid, id string) (PromoteResult, error) {
+	var res PromoteResult
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		in, err := loadInstruction(tx, cid, id)
+		if err != nil {
+			return err
+		}
+		if !in.AwaitingHandoff() {
+			return fmt.Errorf("%w: 인계 또는 보고 대기 중인 지시가 아닙니다", ErrTransition)
+		}
+		if err := requireActive(tx, cid, in.Target); err != nil {
+			return err
+		}
+		if err := sharingOpen(tx, cid); err != nil {
+			return err
+		}
+		var replyID, content, capturedAt string
+		err = tx.QueryRow(`SELECT r.reply_id, r.content, r.captured_at FROM reply_snapshots r
+JOIN task_runs t ON t.task_run_id = r.task_run_id
+WHERE t.session_id = ? AND t.membership_epoch = ?
+ORDER BY r.captured_at DESC, r.reply_id DESC LIMIT 1`, in.Target.SessionID, in.Target.Epoch).Scan(&replyID, &content, &capturedAt)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: 승격할 마지막 답변이 아직 없습니다", ErrNotFound)
+		}
+		if err != nil {
+			return err
+		}
+		if in.CreatedAt != "" && capturedAt < in.CreatedAt {
+			return fmt.Errorf("%w: 이 인계 지시 이후에 도착한 새 답변이 아직 없습니다", ErrNotFound)
+		}
+		body := strings.TrimSpace(content)
+		if body == "" {
+			return fmt.Errorf("%w: 마지막 답변이 비어 있어 승격할 수 없습니다", ErrInvalid)
+		}
+		body, truncated := truncateUTF8Bytes(body, MaxPlanBody, "\n…(잘림)")
+		h := in.Handoff
+		res = PromoteResult{
+			InstructionID: in.ID,
+			ReplyID:       replyID,
+			FromAlias:     aliasOfTx(tx, in.Target.SessionID),
+			Report:        len(h.Steps) == 0,
+			Truncated:     truncated,
+		}
+		if res.Report {
+			h.Report = body
+		} else {
+			next := h.Steps[0]
+			if err := checkSteps(tx, cid, h.Steps[:1]); err != nil {
+				return err
+			}
+			var told Told
+			if err := s.messageTx(tx, cid, in.Target, next.Target, body, next.Body, &Handoff{Steps: h.Steps[1:], Approved: h.Approved}, &told); err != nil {
+				return err
+			}
+			h.Next = told.InstructionID
+			res.NextInstructionID = told.InstructionID
+			res.ToAlias = next.Target
+		}
+		return s.finishHandoff(tx, cid, in, replyID)
+	})
+	if err != nil {
+		return PromoteResult{}, err
+	}
+	return res, nil
 }
 
 // Remind requests the missing signal without resubmitting the assigned work.

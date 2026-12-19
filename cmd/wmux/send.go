@@ -208,6 +208,18 @@ func runQueue(args []string, out io.Writer) error {
 		fmt.Fprintln(out, "대기열이 비어 있습니다.")
 	}
 	fmt.Fprintln(out, "대상별 순번순 · 동률은 등록 시각, ID순")
+	aliases := map[string]string{}
+	var towers []controller.TowerSummary
+	if callDaemon(client, "tower.list", struct{}{}, &towers) == nil {
+		for _, tw := range towers {
+			if tw.ID != *tower {
+				continue
+			}
+			for _, s := range tw.Sessions {
+				aliases[s.SessionID] = s.Alias
+			}
+		}
+	}
 	for _, in := range list {
 		fmt.Fprintf(out, "%s  %-16s %-22s %s\n", in.ID, in.State, in.Condition, strings.Join(strings.Fields(in.Body), " "))
 		fmt.Fprintln(out, "    등록", in.CreatedAt, in.SourceStatus())
@@ -217,7 +229,9 @@ func runQueue(args []string, out io.Writer) error {
 		if in.Handoff != nil {
 			fmt.Fprintln(out, "    ", in.HandoffStatus())
 		}
-		if in.WaitReason != "" {
+		if attr := controller.AttributeWait(in, aliases[in.Target.SessionID]); attr.Line != "" {
+			fmt.Fprintf(out, "    대기: %s\n", attr.Line)
+		} else if in.WaitReason != "" {
 			fmt.Fprintf(out, "    보내지 않은 이유: %s\n", in.WaitReason)
 		}
 	}

@@ -392,9 +392,23 @@ func (n eventNames) describe(e controller.Event) string {
 			line = "→ " + n.alias(b.Target.SessionID) + "에 지시 등록 (" + conditionLabel(controller.ConditionKind(b.Condition)) + ")"
 		}
 	case "handoff.registered":
+		var b struct {
+			PromotedReplyID string `json:"promoted_reply_id"`
+		}
+		json.Unmarshal(e.Body, &b)
 		line = instruction() + " · 다음 담당자에게 인계 등록"
+		if b.PromotedReplyID != "" {
+			line += " (마지막 답변 승격)"
+		}
 	case "handoff.reported":
+		var b struct {
+			PromotedReplyID string `json:"promoted_reply_id"`
+		}
+		json.Unmarshal(e.Body, &b)
 		line = instruction() + " · 최종 보고 도착"
+		if b.PromotedReplyID != "" {
+			line += " (마지막 답변 승격)"
+		}
 	case "instruction.rebound":
 		line = instruction() + " · 최신 작업으로 기준 이동"
 	case "instruction.condition_met":

@@ -780,6 +780,13 @@ func (t *Tower) sessionListView(width, height int) (content string, above, below
 			}
 		}
 		card := label + "\n" + statusLine
+		if s.MissedHandoff {
+			missSt := lipgloss.NewStyle().Foreground(gold).Bold(true)
+			if selected {
+				missSt = missSt.Background(surface).Width(width)
+			}
+			card += "\n" + missSt.Render(ansi.Truncate("   ⚠ 인계 대기 (대기열 p 승격)", width, "…"))
+		}
 		if s.PairingPending && s.PairingCode != "" {
 			// The pairing command stays visible here even while the detail column is folded.
 			joinSt := lipgloss.NewStyle().Foreground(gold)
@@ -935,7 +942,7 @@ func (t *Tower) detailFooter(width int) string {
 			foot = keyHint("o", "기준 답변", "b", "최신 작업으로 이동", "x", "취소")
 		}
 		if list := t.instructions(); t.queueCursor < len(list) && list[t.queueCursor].AwaitingHandoff() {
-			foot = keyHint("h", "인계·보고 재요청")
+			foot = keyHint("h", "인계 재요청", "p", "마지막 답변 승격")
 		}
 	case detailPreview:
 		foot = keyHint("r", "새로 고침", "g", "원래 pane 이동") + dim(" (읽기 전용)")
@@ -978,7 +985,7 @@ func (t *Tower) detailBody(width, height int) string {
 			return dim("등록한 지시가 없습니다.")
 		}
 		var lines []string
-		lines = append(lines, dim("대상별 순번순 · 동률은 등록 시각, ID순"))
+		lines = append(lines, dim(ansi.Truncate("대상별 순번순 · 동률은 등록 시각, ID순", width, "…")))
 		cursorLine := 0
 		for i, in := range list {
 			if i == t.queueCursor {
@@ -1008,7 +1015,7 @@ func (t *Tower) detailBody(width, height int) string {
 				label = marker + clock(in.CreatedAt) + " · " + clip(ansi.Strip(in.HandoffStatus()), clipW) + " · " + state + " · " + clip(ansi.Strip(in.Body), clipW)
 			}
 			c := text
-			if (in.State == "delivery_unknown" && !held) || in.State == "not_sent" || in.State == "waiting_target" || (in.ConfirmRequested && in.ConfirmedAt == "") {
+			if (in.State == "delivery_unknown" && !held) || in.State == "not_sent" || in.State == "waiting_target" || (in.ConfirmRequested && in.ConfirmedAt == "") || in.MissedHandoff {
 				c = gold
 			}
 			st := lipgloss.NewStyle().Foreground(c)
@@ -1026,15 +1033,23 @@ func (t *Tower) detailBody(width, height int) string {
 					lines = append(lines, strings.Split(ansi.Hardwrap(ansi.Strip(in.Handoff.Report), max(1, width-2), true), "\n")...)
 				}
 			}
-			reason := t.waiting[in.ID]
-			if reason == "" {
-				reason = in.WaitReason
+			annotated := in
+			if liveReason := t.waiting[in.ID]; liveReason != "" {
+				annotated.WaitReason = liveReason
 			}
+			attr := controller.AttributeWait(annotated, t.names.alias(in.Target.SessionID))
 			switch {
-			case held:
-				lines = append(lines, dim(ansi.Truncate("    "+reason, width, "…")))
-			case reason != "":
-				lines = append(lines, lipgloss.NewStyle().Foreground(gold).Render(ansi.Truncate("    보내지 않은 이유: "+reason, width, "…")))
+			case held && attr.Line != "":
+				lines = append(lines, dim(ansi.Truncate("    "+attr.Line, width, "…")))
+			case attr.Line != "":
+				lineSt := lipgloss.NewStyle().Foreground(gold)
+				if in.MissedHandoff {
+					lineSt = lineSt.Bold(true)
+				}
+				lines = append(lines, lineSt.Render(ansi.Truncate("    "+attr.Line, width, "…")))
+			}
+			if !held && annotated.WaitReason != "" && (attr.Line == "" || in.State == "delivery_unknown") {
+				lines = append(lines, lipgloss.NewStyle().Foreground(gold).Render(ansi.Truncate("    보내지 않은 이유: "+annotated.WaitReason, width, "…")))
 			}
 		}
 		if cursorLine >= height-4 && cursorLine > 1 {
@@ -1228,7 +1243,7 @@ const helpText = `보내기       Enter (줄바꿈: Shift+Enter · Alt+Enter · 
              i 초대 · l 새 세션 실행 · u 대화 재개 · U CLI 재시작 · r 이름 변경 · R 상태 강제 갱신 · w 목록 · x 제외/삭제 · p 일시정지 · a 공유 · t 시점 · v 진단 · ? 도움말
 상세 패널    Tab 전환 · 1 답변 · 2 대기열 · 3 미리보기 · [ / ] 탭 순환 · g pane 이동 · Esc 입력
   답변       ↑↓ 고르기, c 복사, m 중계, y 작업 완료 확인, r 새로 고침
-  대기열     o 기준 답변, b 최신 작업으로 이동, h 인계·보고 재요청, s 지금 보내기(확인 필요), e 고치기, x 취소, t 다시 보내기, a 받음 / n 안 받음, K/J 순서
+  대기열     o 기준 답변, b 최신 작업으로 이동, h 인계·보고 재요청, p 마지막 답변 승격, s 지금 보내기(확인 필요), e 고치기, x 취소, t 다시 보내기, a 받음 / n 안 받음, K/J 순서
   미리보기   r 새로 고침 (읽기 전용, 키를 보내지 않음)
 활동 로그    PgUp / PgDn (끝에 닿으면 최신을 따라감)
 tmux 팝업    어디서나 prefix+v (목록에서 t: 소속 관제탑으로 바로 이동, n: 새 관제탑)

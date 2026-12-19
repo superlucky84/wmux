@@ -31,36 +31,51 @@ const Schema = `{"type":"object","additionalProperties":false,"required":["reply
 "when":{"type":"string","enum":["now","after_response","after_completion"]},
 "source":{"type":"string"},"instruction_id":{"type":"string"},"question":{"type":"string"}}}}}}`
 
-// SessionView is what the main agent knows of a session: no conversation content.
+// SessionView is what the main agent knows of a session: compact read-only operational state without private reply bodies.
 type SessionView struct {
-	Number    int    `json:"number,omitempty"`
-	Alias     string `json:"alias"`
-	Provider  string `json:"provider"`
-	Member    bool   `json:"member"`
-	Activity  string `json:"activity"`
-	TaskState string `json:"current_task_state,omitempty"`
+	Number              int      `json:"number,omitempty"`
+	Alias               string   `json:"alias"`
+	Provider            string   `json:"provider"`
+	Member              bool     `json:"member"`
+	Activity            string   `json:"activity"`
+	IdleSince           string   `json:"idle_since,omitempty"`
+	TaskState           string   `json:"current_task_state,omitempty"`
+	LastReplyAt         string   `json:"last_reply_at,omitempty"`
+	HasUnreadReply      bool     `json:"has_unread_reply,omitempty"`
+	Attention           int      `json:"attention,omitempty"`
+	ActiveWarnings      []string `json:"active_warnings,omitempty"`
+	PendingHandoffIDs   []string `json:"pending_handoff_ids,omitempty"`
+	MissedHandoffIDs    []string `json:"missed_handoff_ids,omitempty"`
+	BlockedQueueReasons []string `json:"blocked_queue_reasons,omitempty"`
 }
 
-// InstructionView is a pending instruction as the main agent sees it.
+// InstructionView is a pending or awaiting-handoff instruction as the main agent sees it.
 type InstructionView struct {
-	ID        string `json:"instruction_id"`
-	Target    string `json:"target"`
-	State     string `json:"state"`
-	Condition string `json:"when"`
-	Body      string `json:"body"`
+	ID              string `json:"instruction_id"`
+	Target          string `json:"target"`
+	State           string `json:"state"`
+	Condition       string `json:"when"`
+	Body            string `json:"body"`
+	AwaitingHandoff bool   `json:"awaiting_handoff,omitempty"`
+	MissedHandoff   bool   `json:"missed_handoff,omitempty"`
+	WaitOwner       string `json:"wait_owner,omitempty"`
+	WaitReason      string `json:"wait_reason,omitempty"`
 }
 
 // Request is one question to the main agent.
 type Request struct {
-	HandoffsEnabled bool
-	Provider        string
-	Model           string
-	Tower           string
-	Sessions        []SessionView
-	Instructions    []InstructionView
-	History         []controller.MainMessage
-	Text            string
-	Dir             string // private working folder of the main CLI
+	HandoffsEnabled  bool
+	SharingEnabled   bool
+	AutomationPaused bool
+	PausedReason     string
+	Provider         string
+	Model            string
+	Tower            string
+	Sessions         []SessionView
+	Instructions     []InstructionView
+	History          []controller.MainMessage
+	Text             string
+	Dir              string // private working folder of the main CLI
 }
 
 // Result is the CLI's answer, read without trusting what it says about itself.
@@ -95,7 +110,18 @@ func ExecRunner(ctx context.Context, dir string, argv []string) ([]byte, []byte,
 
 // Prompt is the whole input the main agent gets.
 func Prompt(r Request) string {
-	state, _ := json.MarshalIndent(map[string]any{"handoffs_enabled": r.HandoffsEnabled, "tower": r.Tower, "sessions": r.Sessions, "pending_instructions": r.Instructions}, "", " ")
+	towerState := map[string]any{
+		"handoffs_enabled":     r.HandoffsEnabled,
+		"sharing_enabled":      r.SharingEnabled,
+		"automation_paused":    r.AutomationPaused,
+		"tower":                r.Tower,
+		"sessions":             r.Sessions,
+		"pending_instructions": r.Instructions,
+	}
+	if r.PausedReason != "" {
+		towerState["paused_reason"] = r.PausedReason
+	}
+	state, _ := json.MarshalIndent(towerState, "", " ")
 	var history strings.Builder
 	for _, m := range r.History {
 		fmt.Fprintf(&history, "%s: %s\n", m.Role, strings.TrimSpace(m.Text))
@@ -126,10 +152,15 @@ Plan rules:
   with "attach":["A","B","C"] listing the exact requested source aliases in order. The tower attaches their
   latest stored replies on approval. Do not invent their contents. Ask if the recipient is unclear. Do not
   combine attachments with handoffs or conditions. Set "attach":[] in all other cases.
-- "cancel": cancel a pending instruction by "instruction_id". For "cancel" and "ask" set "when" to "now".
+- "cancel": cancel a pending instruction by "instruction_id" (only for state "registered", "waiting_condition",
+  "waiting_target", or "not_sent"; never propose cancelling "accepted", "started", or "delivery_unknown"). For "cancel"
+  and "ask" set "when" to "now".
 - "ask": when the request is ambiguous (unknown or unclear target, missing condition), ask one short question in
   "question" and give no other action.
-- If the user only chats or asks about the state, give no action and answer in "reply".
+- If the user only chats or asks about the state (e.g. "what's blocked right now?"), give no action and answer in
+  "reply" using the read-only tower snapshot fields: active_warnings, blocked_queue_reasons, pending_handoff_ids,
+  missed_handoff_ids, wait_owner, wait_reason, sharing_enabled, and automation_paused. Name the exact blocker
+  (human vs agent) and recommended operator action ([y], [h], [p], [s], /pause, etc.).
 - Use only aliases and instruction IDs from the state below. Keep "reply" short, in the user's language.
 - Each session has a 1-based "number" matching the tower UI list; if the user refers to a session by number
   (e.g. "1번", "#2", "session 1"), resolve it to that session's exact "alias" in "target" and "source".

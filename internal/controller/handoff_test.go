@@ -4,6 +4,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"unicode/utf8"
+
+	"github.com/superlucky84/wmux/internal/providers"
 )
 
 func handoffPlan() Plan {
@@ -323,5 +326,197 @@ func TestPendingIDsExcludeDeliveryUnknownAndOrderMultiplePending(t *testing.T) {
 		if !strings.Contains(aErr.SuggestedAction, "pending_ids 중") {
 			t.Fatalf("expected multi-pending hint, got %q", aErr.SuggestedAction)
 		}
+	}
+}
+
+func TestMissedHandoffDetectionAndPromoteLastReply(t *testing.T) {
+	f := newDispatchFixture(t)
+	ctx, cid, a := f.ctx, f.auth, f.ref
+	b := f.invite(cid, "B")
+	f.svc.SetSharing(ctx, cid, true)
+
+	// Confirm 2-step handoff A -> B (final report by B).
+	plan := Plan{Actions: []PlanAction{{Type: "send", Target: "A", Body: "구현", When: "now", Handoffs: []HandoffStep{{Target: "B", Body: "검토"}}}}}
+	p := f.propose(cid, plan).Proposal
+	ids, err := f.svc.ConfirmProposal(ctx, cid, p.ID)
+	if err != nil || len(ids) != 1 {
+		t.Fatal(ids, err)
+	}
+	id := ids[0]
+
+	// Deliver to idle A: right after acceptance (before any turn/reply), MissedHandoff must be false.
+	f.idle()
+	f.run()
+	snap, err := f.svc.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Towers[0].Sessions[0].MissedHandoff || snap.Instructions[0].MissedHandoff || snap.Towers[0].Sessions[0].Attention != 0 {
+		t.Fatalf("false positive right after delivery: sess=%+v ins=%+v", snap.Towers[0].Sessions[0], snap.Instructions[0])
+	}
+	if len(snap.Towers[0].Sessions[0].PendingHandoffIDs) != 1 || snap.Towers[0].Sessions[0].PendingHandoffIDs[0] != id {
+		t.Fatalf("missing PendingHandoffIDs: %+v", snap.Towers[0].Sessions[0])
+	}
+	if snap.Towers[0].Sessions[0].IdleSince == "" {
+		t.Fatalf("expected IdleSince for idle session: %+v", snap.Towers[0].Sessions[0])
+	}
+
+	// Promoting before any reply exists returns ErrNotFound.
+	if _, err := f.svc.PromoteHandoff(ctx, cid, id); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound with no reply, got %v", err)
+	}
+
+	// A starts working -> still not missed.
+	task := f.start(cid, a)
+	f.observe(cid, a, "work-1", ActivityWorking, task, false)
+	if s2, _ := f.svc.Snapshot(ctx); s2.Towers[0].Sessions[0].MissedHandoff || s2.Towers[0].Sessions[0].IdleSince != "" {
+		t.Fatalf("working session should not be missed or idle: %+v", s2.Towers[0].Sessions[0])
+	}
+
+	// A captures reply and returns to idle WITHOUT calling wmux handoff -> immediately flagged as missed!
+	replyID := f.capture(cid, task, "r-a", "구현 완료: 공유 모듈 추가 및 테스트 통과")
+	f.idle()
+	snap, err = f.svc.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idleSinceFirst := snap.Towers[0].Sessions[0].IdleSince
+	if idleSinceFirst == "" {
+		t.Fatal("expected IdleSince after returning to idle")
+	}
+	// A second consecutive idle observation must preserve the start of the continuous idle streak.
+	f.idle()
+	if sAgain, _ := f.svc.Snapshot(ctx); sAgain.Towers[0].Sessions[0].IdleSince != idleSinceFirst {
+		t.Fatalf("consecutive idle changed IdleSince: got %q want %q", sAgain.Towers[0].Sessions[0].IdleSince, idleSinceFirst)
+	}
+	if !snap.Towers[0].Sessions[0].MissedHandoff || !snap.Instructions[0].MissedHandoff || snap.Towers[0].Sessions[0].Attention != 1 {
+		t.Fatalf("expected missed handoff flag & attention=1: sess=%+v ins=%+v", snap.Towers[0].Sessions[0], snap.Instructions[0])
+	}
+	if q, err := f.svc.Queue(ctx, cid, a.SessionID); err != nil || len(q) != 1 || !q[0].MissedHandoff {
+		t.Fatalf("Queue() should also flag MissedHandoff: %+v %v", q, err)
+	}
+
+	// 1-key promote hands A's last reply to B and clears A's missed flag.
+	promoted, err := f.svc.PromoteHandoff(ctx, cid, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if promoted.Report || promoted.ReplyID != replyID || promoted.FromAlias != "A" || promoted.ToAlias != "B" || promoted.NextInstructionID == "" {
+		t.Fatalf("unexpected promote result: %+v", promoted)
+	}
+	if s3, _ := f.svc.Snapshot(ctx); s3.Towers[0].Sessions[0].MissedHandoff || s3.Towers[0].Sessions[0].Attention != 0 {
+		t.Fatalf("missed handoff not cleared after promote: %+v", s3.Towers[0].Sessions[0])
+	}
+	// Duplicate promote is refused.
+	if _, err := f.svc.PromoteHandoff(ctx, cid, id); !errors.Is(err, ErrTransition) {
+		t.Fatalf("expected ErrTransition on duplicate promote, got %v", err)
+	}
+
+	// B takes inbox (containing A's promoted reply), writes an oversized Korean reply (>8 KiB), and operator promotes final report.
+	inbox, err := f.svc.Inbox(ctx, cid, b)
+	if err != nil || len(inbox) != 1 || !strings.Contains(inbox[0].Body, "구현 완료: 공유 모듈 추가") {
+		t.Fatalf("B inbox missing promoted reply: %+v %v", inbox, err)
+	}
+	bTask := f.start(cid, b)
+	bigKorean := strings.Repeat("가나다라", MaxPlanBody/4+50)
+	f.capture(cid, bTask, "r-b", bigKorean)
+	rep, err := f.svc.PromoteHandoff(ctx, cid, promoted.NextInstructionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep.Report || !rep.Truncated {
+		t.Fatalf("expected truncated final report promote: %+v", rep)
+	}
+	storedReport := f.instruction(cid, promoted.NextInstructionID).Handoff.Report
+	if len(storedReport) > MaxPlanBody || !utf8.ValidString(storedReport) || !strings.HasSuffix(storedReport, "\n…(잘림)") {
+		t.Fatalf("invalid truncated report: len=%d valid=%v", len(storedReport), utf8.ValidString(storedReport))
+	}
+}
+
+func TestAttributeWaitCoversAllBlockedStates(t *testing.T) {
+	cases := []struct {
+		name      string
+		in        Instruction
+		wantOwner string
+		wantSub   string
+	}{
+		{
+			name:      "missed handoff",
+			in:        Instruction{ID: "ins_1", State: "accepted", MissedHandoff: true, Handoff: &Handoff{Steps: []ResolvedStep{{HandoffStep: HandoffStep{Target: "B"}}}}},
+			wantOwner: "agent", wantSub: "인계 누락 의심",
+		},
+		{
+			name:      "missed report",
+			in:        Instruction{ID: "ins_2", State: "started", MissedHandoff: true, Handoff: &Handoff{}},
+			wantOwner: "agent", wantSub: "최종 보고 누락 의심",
+		},
+		{
+			name:      "held mid-turn",
+			in:        Instruction{ID: "ins_3", State: "delivery_unknown", WaitReason: providers.HeldReason},
+			wantOwner: "agent", wantSub: "보관 지시",
+		},
+		{
+			name:      "delivery unknown",
+			in:        Instruction{ID: "ins_4", State: "delivery_unknown"},
+			wantOwner: "human", wantSub: "받음[a]",
+		},
+		{
+			name:      "confirm needed",
+			in:        Instruction{ID: "ins_5", State: "registered", ConfirmRequested: true},
+			wantOwner: "human", wantSub: "[s 지금 보내기]",
+		},
+		{
+			name:      "paused (real English dispatcher reason)",
+			in:        Instruction{ID: "ins_6", State: "registered", WaitReason: "automation paused: only what the user sends after the pause is delivered"},
+			wantOwner: "human", wantSub: "/pause",
+		},
+		{
+			name:      "codex approval wait (real English adapter reason)",
+			in:        Instruction{ID: "ins_6b", State: "registered", WaitReason: "target not ready: waiting for approval or input in the CLI"},
+			wantOwner: "human", wantSub: "[g 이동]",
+		},
+		{
+			name:      "claude waiting (real English adapter reason)",
+			in:        Instruction{ID: "ins_6c", State: "registered", WaitReason: "target not ready: session is waiting"},
+			wantOwner: "human", wantSub: "[g 이동]",
+		},
+		{
+			name:      "codex pairing wait (PairingWaitReason)",
+			in:        Instruction{ID: "ins_6d", State: "registered", WaitReason: PairingWaitReason},
+			wantOwner: "human", wantSub: "[c 복사 · g 이동]",
+		},
+		{
+			name:      "unrelated connection error is NOT misclassified as pairing",
+			in:        Instruction{ID: "ins_6e", State: "registered", WaitReason: "연결 끊김"},
+			wantOwner: "system", wantSub: "대상 대기(A): 연결 끊김",
+		},
+		{
+			name:      "after completion pending",
+			in:        Instruction{ID: "ins_7", State: "waiting_condition", Condition: AfterTaskCompletion, SourceTaskRunID: "t1", Source: &RuleSource{Alias: "A", State: TaskCompletionPending, Latest: "t2"}},
+			wantOwner: "human", wantSub: "이전 작업 완료 확정",
+		},
+		{
+			name:      "after response waiting agent",
+			in:        Instruction{ID: "ins_8", State: "waiting_condition", Condition: AfterResponse, Source: &RuleSource{Alias: "A", State: TaskActive}},
+			wantOwner: "agent", wantSub: "현재 작업 응답 대기",
+		},
+		{
+			name:      "waiting target",
+			in:        Instruction{ID: "ins_9", State: "waiting_target"},
+			wantOwner: "human", wantSub: "제외/세대 종료",
+		},
+		{
+			name:      "not sent",
+			in:        Instruction{ID: "ins_10", State: "not_sent"},
+			wantOwner: "human", wantSub: "[t 다시 보내기",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := AttributeWait(tc.in, "A")
+			if got.Owner != tc.wantOwner || !strings.Contains(got.Line, tc.wantSub) {
+				t.Fatalf("AttributeWait = %+v, want owner=%q sub=%q", got, tc.wantOwner, tc.wantSub)
+			}
+		})
 	}
 }

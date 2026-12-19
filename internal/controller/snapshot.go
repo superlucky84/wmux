@@ -38,6 +38,7 @@ type SessionSummary struct {
 	ProjectRoot string    `json:"project_root,omitempty"`
 	Epoch       int       `json:"epoch,omitempty"` // 0 when not a member
 	Activity    Activity  `json:"activity"`
+	IdleSince   string    `json:"idle_since,omitempty"`
 	TaskState   TaskState `json:"task_state,omitempty"`
 	// PairingPending marks a Codex membership whose issued code has not been verified yet.
 	PairingPending bool `json:"pairing_pending,omitempty"`
@@ -48,7 +49,12 @@ type SessionSummary struct {
 	LastReplyAt string `json:"last_reply_at,omitempty"`
 	// UnreadReply is true when the active idle session has a newer reply than what the user has seen.
 	UnreadReply bool `json:"unread_reply,omitempty"`
-	// Attention counts what needs the user: a wait for input or permission, an unknown delivery, and so on.
+	// PendingHandoffIDs lists active instructions awaiting handoff/report from this session.
+	PendingHandoffIDs []string `json:"pending_handoff_ids,omitempty"`
+	// MissedHandoff marks that the session returned to idle after finishing a turn without calling wmux handoff/report.
+	MissedHandoff    bool     `json:"missed_handoff,omitempty"`
+	MissedHandoffIDs []string `json:"missed_handoff_ids,omitempty"`
+	// Attention counts what needs the user: a wait for input or permission, an unknown delivery, a missed handoff, and so on.
 	Attention int `json:"attention"`
 }
 
@@ -93,6 +99,9 @@ ORDER BY created_at, controller_id`)
 	for i := range towers {
 		sessions, err := tx.Query(`SELECT s.session_id, s.alias, s.provider, coalesce(s.project_root, ''), coalesce(m.epoch, 0),
 coalesce((SELECT o.activity FROM observations o WHERE o.session_id = s.session_id AND o.membership_epoch = m.epoch ORDER BY o.seq DESC LIMIT 1), 'unknown'),
+coalesce((SELECT o.observed_at FROM observations o WHERE o.session_id = s.session_id AND o.membership_epoch = m.epoch AND o.activity = 'idle'
+ AND o.seq > coalesce((SELECT max(o2.seq) FROM observations o2 WHERE o2.session_id = s.session_id AND o2.membership_epoch = m.epoch AND o2.activity != 'idle'), 0)
+ ORDER BY o.seq ASC LIMIT 1), ''),
 coalesce((SELECT t.state FROM task_runs t WHERE t.session_id = s.session_id AND t.membership_epoch = m.epoch
  ORDER BY t.created_at DESC, t.rowid DESC LIMIT 1), ''),
 (s.provider = 'codex' AND `+pairingPendingSQL+`),
@@ -116,13 +125,16 @@ WHERE s.controller_id = ? AND s.retired_at IS NULL ORDER BY s.created_at, s.sess
 			var item SessionSummary
 			var seenReplyID string
 			if err := sessions.Scan(&item.SessionID, &item.Alias, &item.Provider, &item.ProjectRoot, &item.Epoch,
-				&item.Activity, &item.TaskState, &item.PairingPending, &item.PairingCode,
+				&item.Activity, &item.IdleSince, &item.TaskState, &item.PairingPending, &item.PairingCode,
 				&item.LastReplyID, &item.LastReplyAt, &seenReplyID, &item.Attention); err != nil {
 				sessions.Close()
 				return nil, err
 			}
 			if item.Epoch == 0 {
 				item.Activity = ActivityUnknown
+			}
+			if item.Activity != ActivityIdle {
+				item.IdleSince = ""
 			}
 			if item.Epoch > 0 && item.Activity == ActivityIdle && item.LastReplyID != "" && item.LastReplyID != seenReplyID {
 				item.UnreadReply = true
@@ -135,8 +147,55 @@ WHERE s.controller_id = ? AND s.retired_at IS NULL ORDER BY s.created_at, s.sess
 			towers[i].Sessions = append(towers[i].Sessions, item)
 		}
 		sessions.Close()
+		if err := enrichTowerHandoffsTx(tx, &towers[i]); err != nil {
+			return nil, err
+		}
 	}
 	return towers, nil
+}
+
+func isMissedHandoff(in Instruction, s SessionSummary) bool {
+	if !in.AwaitingHandoff() || s.Epoch == 0 || s.Epoch != in.Target.Epoch || s.Activity != ActivityIdle {
+		return false
+	}
+	return in.State == "started" || (s.LastReplyID != "" && s.LastReplyAt > in.UpdatedAt)
+}
+
+func enrichTowerHandoffsTx(tx *sql.Tx, tower *TowerSummary) error {
+	bySess := make(map[string]*SessionSummary, len(tower.Sessions))
+	for i := range tower.Sessions {
+		bySess[tower.Sessions[i].SessionID] = &tower.Sessions[i]
+	}
+	rows, err := tx.Query(`SELECT instruction_id, target_session_id, target_epoch, state, handoff, updated_at
+FROM instructions
+WHERE controller_id = ? AND handoff IS NOT NULL AND state IN ('accepted', 'started')
+ORDER BY queue_position, created_at, instruction_id`, tower.ID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var in Instruction
+		var raw string
+		if err := rows.Scan(&in.ID, &in.Target.SessionID, &in.Target.Epoch, &in.State, &raw, &in.UpdatedAt); err != nil {
+			return err
+		}
+		if json.Unmarshal([]byte(raw), &in.Handoff) != nil || !in.AwaitingHandoff() {
+			continue
+		}
+		s := bySess[in.Target.SessionID]
+		if s == nil || s.Epoch == 0 || s.Epoch != in.Target.Epoch {
+			continue
+		}
+		s.PendingHandoffIDs = append(s.PendingHandoffIDs, in.ID)
+		if isMissedHandoff(in, *s) {
+			s.MissedHandoff = true
+			s.MissedHandoffIDs = append(s.MissedHandoffIDs, in.ID)
+			s.Attention++
+			tower.Attention++
+		}
+	}
+	return rows.Err()
 }
 
 // Snapshot reads towers, sessions and instructions and the event sequence they correspond to, in one transaction.
@@ -167,10 +226,19 @@ ORDER BY i.target_session_id, i.queue_position, i.created_at, i.instruction_id`)
 		}
 		rows.Close()
 		snap.Instructions = []Instruction{}
+		sessByID := map[string]SessionSummary{}
+		for _, tw := range snap.Towers {
+			for _, sess := range tw.Sessions {
+				sessByID[sess.SessionID] = sess
+			}
+		}
 		for _, k := range keys {
 			in, err := loadInstruction(tx, k.controller, k.id)
 			if err != nil {
 				return err
+			}
+			if s, ok := sessByID[in.Target.SessionID]; ok && isMissedHandoff(in, s) {
+				in.MissedHandoff = true
 			}
 			snap.Instructions = append(snap.Instructions, in)
 		}

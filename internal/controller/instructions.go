@@ -73,6 +73,7 @@ type Instruction struct {
 	Source          *RuleSource   `json:"rule_source,omitempty"`
 	Handoff         *Handoff      `json:"handoff,omitempty"`
 	CreatedAt       string        `json:"created_at"`
+	UpdatedAt       string        `json:"updated_at,omitempty"`
 	ID              string        `json:"instruction_id"`
 	ControllerID    string        `json:"controller_id"`
 	Origin          Origin        `json:"origin"`
@@ -86,8 +87,10 @@ type Instruction struct {
 	State           string        `json:"state"`
 	// WaitReason is filled by the daemon from its last dispatch pass (why it was not sent); it is not stored.
 	WaitReason string `json:"wait_reason,omitempty"`
+	// MissedHandoff is true when an awaiting handoff/report target returned to idle after finishing a turn without calling wmux handoff/report.
+	MissedHandoff bool `json:"missed_handoff,omitempty"`
 	// ConfirmedAt is when the user confirmed "send now"; ConfirmRequested is set once the dispatcher asked for it.
-	ConfirmedAt      string `json:"confirmed_at,omitempty"`
+	ConfirmedAt string `json:"confirmed_at,omitempty"`
 	ConfirmRequested bool   `json:"confirm_requested,omitempty"`
 }
 
@@ -348,9 +351,9 @@ func loadInstruction(tx *sql.Tx, controllerID, id string) (Instruction, error) {
 	var source, material sql.NullString
 	var requested, route sql.NullString
 	err := tx.QueryRow(`SELECT instruction_id, controller_id, origin, target_session_id, target_epoch, condition_kind, source_task_run_id,
-material_reply_id, body, revision, queue_position, state, coalesce(confirmed_at, ''), confirm_requested_at, handoff, created_at,attachment_count FROM instructions WHERE instruction_id = ?`, id).Scan(&in.ID, &in.ControllerID,
+material_reply_id, body, revision, queue_position, state, coalesce(confirmed_at, ''), confirm_requested_at, handoff, created_at, updated_at, attachment_count FROM instructions WHERE instruction_id = ?`, id).Scan(&in.ID, &in.ControllerID,
 		&in.Origin, &in.Target.SessionID, &in.Target.Epoch, &in.Condition, &source, &material, &in.Body, &in.Revision, &in.Position, &in.State,
-		&in.ConfirmedAt, &requested, &route, &in.CreatedAt, &in.AttachmentCount)
+		&in.ConfirmedAt, &requested, &route, &in.CreatedAt, &in.UpdatedAt, &in.AttachmentCount)
 	in.ConfirmRequested = requested.Valid
 	if errors.Is(err, sql.ErrNoRows) {
 		return in, fmt.Errorf("%w: instruction %q", ErrNotFound, id)
@@ -510,12 +513,36 @@ func (s *Service) Queue(ctx context.Context, controllerID, sessionID string) ([]
 			ids = append(ids, id)
 		}
 		rows.Close()
+		hasAwaiting := false
 		for _, id := range ids {
 			in, err := loadInstruction(tx, controllerID, id)
 			if err != nil {
 				return err
 			}
+			if in.AwaitingHandoff() {
+				hasAwaiting = true
+			}
 			list = append(list, in)
+		}
+		if hasAwaiting {
+			towers, err := towersTx(tx)
+			if err != nil {
+				return err
+			}
+			sessByID := map[string]SessionSummary{}
+			for _, tw := range towers {
+				if tw.ID != controllerID {
+					continue
+				}
+				for _, sess := range tw.Sessions {
+					sessByID[sess.SessionID] = sess
+				}
+			}
+			for i := range list {
+				if s, ok := sessByID[list[i].Target.SessionID]; ok && isMissedHandoff(list[i], s) {
+					list[i].MissedHandoff = true
+				}
+			}
 		}
 		return nil
 	})
