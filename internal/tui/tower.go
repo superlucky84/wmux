@@ -186,6 +186,8 @@ type Tower struct {
 	relay        *relayState
 	overlay      overlayKind
 	invite       *inviteForm
+	launch       *launchForm
+	cont         *continueForm
 	rename       *renameForm
 	notify       *notifyForm
 	prefix       bool
@@ -414,6 +416,8 @@ func (t *Tower) applySnapshot(snap controller.Snapshot) {
 		t.queueCursor = max(0, n-1)
 	}
 	t.pruneInvitePairings()
+	t.pruneLaunchPairing()
+	t.pruneContinuePairing()
 }
 
 func (t *Tower) appendEntry(line string) {
@@ -555,6 +559,13 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		t.resize(msg.Width, msg.Height)
 		if t.invite != nil && t.invite.alias != nil {
 			t.invite.alias.SetWidth(max(1, t.width-20))
+		}
+		if t.launch != nil {
+			t.launch.projectRoot.SetWidth(max(16, min(64, t.width-24)))
+			t.launch.alias.SetWidth(max(12, min(40, t.width-24)))
+		}
+		if t.cont != nil {
+			t.cont.projectRoot.SetWidth(max(16, min(64, t.width-24)))
 		}
 		return t, nil
 	case snapshotMsg:
@@ -825,6 +836,72 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		t.setNotice("관제탑 '"+msg.name+"'을(를) 삭제했습니다.", false)
 		return t, loadSnapshot(t.backend)
+	case launchedMsg:
+		if t.launch != msg.form {
+			if msg.err != nil {
+				t.setNotice("새 세션을 실행하지 못했습니다: "+msg.err.Error(), true)
+			} else {
+				t.setNotice(fmt.Sprintf("%s 세션(%s)을 실행했습니다.", msg.alias, providerLabel(msg.provider)), false)
+				return t, tea.Batch(loadSnapshot(t.backend), loadHistory(t.backend, t.towerID))
+			}
+			return t, nil
+		}
+		f := t.launch
+		f.submitting = false
+		if msg.err != nil {
+			f.err = "실행하지 못했습니다. " + msg.err.Error()
+			return t, nil
+		}
+		notice := fmt.Sprintf("%s 세션(%s)을 실행했습니다.", msg.alias, providerLabel(msg.provider))
+		if msg.provider == "antigravity" {
+			notice += " 그 대화에서 에이전트에게 wmux receive를 실행해 달라고 해 주세요."
+		}
+		t.setNotice(notice, false)
+		if msg.sessionID != "" {
+			t.selected, t.selEpoch = msg.sessionID, msg.epoch
+		}
+		f.launchedID, f.launchedAlias = msg.sessionID, msg.alias
+		if msg.code != "" && msg.provider == "codex" {
+			f.pairingCode = msg.code
+		} else {
+			t.launch = nil
+		}
+		return t, tea.Batch(loadSnapshot(t.backend), loadHistory(t.backend, t.towerID))
+	case continuedMsg:
+		verb := "재개"
+		if msg.restart {
+			verb = "재시작"
+		}
+		if t.cont != msg.form {
+			if msg.err != nil {
+				t.setNotice(fmt.Sprintf("%s 세션을 %s하지 못했습니다: %v", msg.alias, verb, msg.err), true)
+			} else {
+				t.setNotice(fmt.Sprintf("%s 세션의 원래 대화를 %s했습니다 (가입 세대 %d). 이전 세대의 미전달 지시는 보류됩니다.", msg.alias, verb, msg.epoch), false)
+				return t, tea.Batch(loadSnapshot(t.backend), loadHistory(t.backend, t.towerID))
+			}
+			return t, nil
+		}
+		f := t.cont
+		f.submitting = false
+		if msg.err != nil {
+			f.err = verb + "하지 못했습니다. " + msg.err.Error()
+			f.errCode = transportErrorCode(msg.err)
+			if f.errCode == "agent_running" || f.errCode == "agent_gone" {
+				f.setFocus(1)
+			}
+			return t, nil
+		}
+		t.setNotice(fmt.Sprintf("%s 세션의 원래 대화를 %s했습니다 (가입 세대 %d). 이전 세대의 미전달 지시는 보류됩니다.", msg.alias, verb, msg.epoch), false)
+		if msg.sessionID != "" {
+			t.selected, t.selEpoch = msg.sessionID, msg.epoch
+		}
+		f.newEpoch = msg.epoch
+		if msg.code != "" && msg.provider == "codex" {
+			f.pairingCode = msg.code
+		} else {
+			t.cont = nil
+		}
+		return t, tea.Batch(loadSnapshot(t.backend), loadHistory(t.backend, t.towerID))
 	case sessionRenamedMsg:
 		if msg.err != nil {
 			if t.rename != nil {
@@ -896,6 +973,12 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if t.invite != nil {
 			return t, t.inviteKey(msg)
 		}
+		if t.launch != nil {
+			return t, t.launchKey(msg)
+		}
+		if t.cont != nil {
+			return t, t.continueKey(msg)
+		}
 		if t.rename != nil {
 			return t, t.renameKey(msg)
 		}
@@ -956,6 +1039,12 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	}
 	if t.invite != nil {
 		return t.inviteKey(k), true
+	}
+	if t.launch != nil {
+		return t.launchKey(k), true
+	}
+	if t.cont != nil {
+		return t.continueKey(k), true
 	}
 	if t.rename != nil {
 		return t.renameKey(k), true
@@ -1281,6 +1370,12 @@ func (t *Tower) execAction(action string) tea.Cmd {
 		return t.openNotify()
 	case "invite":
 		return t.openInvite()
+	case "launch":
+		return t.openLaunch("")
+	case "resume":
+		return t.openContinue(t.selected, false)
+	case "restart":
+		return t.openContinue(t.selected, true)
 	case "rename":
 		return t.openRename(t.selected)
 	case "refresh_sessions":
@@ -1449,6 +1544,8 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 	switch s {
 	case "i":
 		return t.openInvite()
+	case "l":
+		return t.openLaunch("")
 	case "p":
 		return t.togglePause()
 	case "a":
@@ -1468,7 +1565,7 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 		t.showDetail()
 		t.detail = (t.detail + 1) % 3
 		return t.refreshDetail(true)
-	case " ":
+	case " ", "space":
 		t.focus = focusInput
 		if t.narrow() {
 			t.tab = 0
@@ -1531,6 +1628,10 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 		return t.jumpToSession(list[index].SessionID)
 	case "r":
 		return t.openRename(list[index].SessionID)
+	case "u":
+		return t.openContinue(list[index].SessionID, false)
+	case "U":
+		return t.openContinue(list[index].SessionID, true)
 	case "R":
 		return t.refreshSessions()
 	case "x", "backspace", "delete":

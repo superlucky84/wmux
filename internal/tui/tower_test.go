@@ -21,8 +21,9 @@ import (
 )
 
 func init() {
-	// Never mutate @wmux_tower on the developer's live tmux pane during unit tests.
+	// Never mutate @wmux_tower or query the developer's live tmux pane during unit tests.
 	tagPaneTower = func(string) {}
+	currentPanePath = func() string { return "" }
 }
 
 type fakeCall struct {
@@ -100,6 +101,24 @@ func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) 
 		}
 	case "session.invite":
 		result = map[string]any{"session_id": "new-session", "epoch": 1, "pairing_code": "ABCD-EFGH"}
+	case "session.launch":
+		prov := fmt.Sprint(p["provider"])
+		code := ""
+		if prov == "codex" {
+			code = "LAUNCH-CODE"
+		}
+		result = map[string]any{"session_id": "launched-1", "epoch": 1, "provider": prov, "pairing_code": code}
+	case "session.resume", "session.restart":
+		sid := fmt.Sprint(p["session_id"])
+		code := ""
+		for _, tw := range snap.Towers {
+			for _, s := range tw.Sessions {
+				if s.SessionID == sid && s.Provider == "codex" {
+					code = "CONT-CODE"
+				}
+			}
+		}
+		result = map[string]any{"session_id": sid, "epoch": 2, "pairing_code": code}
 	case "session.rename":
 		result = map[string]any{"session_id": fmt.Sprint(p["session_id"]), "old_alias": "A", "alias": fmt.Sprint(p["alias"])}
 	case "session.refresh":

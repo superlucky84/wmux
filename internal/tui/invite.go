@@ -302,6 +302,9 @@ func (t *Tower) inviteKey(msg tea.Msg) tea.Cmd {
 		t.invite = nil
 	case !f.loading:
 		switch s {
+		case "n":
+			t.invite = nil
+			return t.openLaunch("")
 		case "up", "k":
 			f.index = max(0, f.index-1)
 		case "down", "j":
@@ -450,9 +453,9 @@ func (t *Tower) inviteText() string {
 		}
 		return fmt.Sprintf("%s%s\n\n%s\n\n%s%s", meta, transferNote, f.alias.View(), dim(status), errLine)
 	case f.err != "":
-		return lipgloss.NewStyle().Foreground(red).Render(f.err) + "\n\n" + dim("r 새로 고침  Esc 닫기")
+		return lipgloss.NewStyle().Foreground(red).Render(f.err) + "\n\n" + keyHint("n", "새 세션 실행", "r", "새로 고침", "Esc", "닫기")
 	case len(f.candidates) == 0:
-		return "초대할 pane이 없습니다.\n\n" + dim("지원 CLI(Claude·Codex·Antigravity)가 실행 중인 미참가 pane만 표시됩니다.") + "\n\n" + dim("r 새로 고침  Esc 닫기")
+		return "초대할 pane이 없습니다.\n\n" + dim("지원 CLI(Claude·Codex·Antigravity)가 실행 중인 미참가 pane만 표시됩니다.") + "\n\n" + keyHint("n", "새 세션 실행", "r", "새로 고침", "Esc", "닫기")
 	}
 	visible := max(1, t.height-11)
 	start := max(0, f.index-visible+1)
@@ -463,7 +466,7 @@ func (t *Tower) inviteText() string {
 			transferSel++
 		}
 	}
-	headerHint := keyHint("Space", "선택", "a", "미참여 전체 선택", "Enter", "별칭 입력", "r", "새로 고침", "Esc", "닫기")
+	headerHint := keyHint("Space", "선택", "a", "미참여 전체 선택", "Enter", "별칭 입력", "n", "새 세션 실행", "r", "새로 고침", "Esc", "닫기")
 	if selCount > 0 {
 		badge := fmt.Sprintf("%d개 선택됨", selCount)
 		if transferSel > 0 {

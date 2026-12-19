@@ -937,6 +937,9 @@ DC-49에 따라 현재 기본 호출은 tmux의 `prefix + v`다. 11.1절의 2026
   - `display-popup`에 `-s default -S fg=#2D3548,bg=default`를 명시해 tmux 3.8+의 밝은 테마 회색 팝업 배경을 방지하고, 비-`wmux` pane에 남은 오래된 `@wmux_tower` 태그를 자동 정리한다(`strings.TrimRight(out, "\r\n")`로 선행 탭 보존).
   - `tmux.Detect`는 `wmux`/`wmux-tui` 서브트리(`nonWmuxSubtree`)를 제외해 `wmux daemon run`이 띄운 `codex app-server`를 Codex pane으로 오탐하지 않는다.
   - `internal/tmux/move.go`의 `sessionNamePattern`을 `^[\p{L}\p{M}\p{N}_./+-]+$`로 확장해 한글 등 유니코드 문자가 포함된 tmux 세션명(예: `joongangscript-2-분야별홈`)에서도 `directRoute`·`viewRoute`·`PlanDirectJump`가 정상 동작하면서 공백·`;`·`,`·`#`·`}`·따옴표 등 포맷/명령 메타문자는 계속 차단한다.
+- **TUI 세션 실행·재개·재시작(`internal/tui/launch.go`, `internal/tui/invite.go`, `internal/tui/palette.go`, `internal/tui/tower.go`, 이슈 #3, 2026-12-19)**:
+  - `Ctrl+N` 초대 모달의 `n` 키(후보가 비었거나 오류일 때도 표시), `/launch [claude|codex|antigravity]`(`/new`·`/실행`), 명령 팔레트(`Ctrl+K`), 세션 목록 `l`에서 새 세션 실행 모달(`launchForm`)을 연다. 서비스(`Claude`·`Codex`·`Antigravity`), 프로젝트 경로(선택 세션→탑 세션→현재 pane CWD→작업 디렉터리 순 기본값, `~` 확장 및 절대 경로 검증), 별칭(경로 기반 자동 제안), 배치 방식(`window` 새 창 / `split` 분할)을 선택해 기존 `session.launch` RPC(`launches` 기록·`@wmux_launch` 마크, 60초 타임아웃)를 호출한다. Codex 페어링 코드가 반환되면 연결 명령 화면(`c` 복사·`g` 복사 후 이동)을 유지하고 연결 완료 스냅샷에서 자동 닫힘된다.
+  - `/resume [별칭|번호]`(세션 목록 `u`, 팔레트)와 `/restart [별칭|번호]`(세션 목록 `U`, 팔레트)로 기존 `session.resume`·`session.restart` RPC를 호출한다. 실행 중인 CLI에 `SIGTERM`을 보내는 `restart`는 항상 경고 문구와 `Enter`/`y` 명시적 확인 모달(`confirm: true`)을 거치며, 제외된 세션(`Epoch == 0`)의 `restart`는 거절하고 `/resume`을 안내한다. `resume`에서 `agent_running`이 반환되면 `R`로 `restart` 확인 모달로 전환(자동 실행 금지)하고, `restart`에서 `agent_gone`이 반환되면 `u`로 `resume`으로 전환할 수 있다. 기존 자동화 일시정지 토글은 `/pause`로 유지하고, 모든 모달은 열기·닫기 중 입력창 초안을 보존한다.
 
 ## 12. 데이터와 복구
 

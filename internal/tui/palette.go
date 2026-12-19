@@ -59,8 +59,20 @@ func (t *Tower) paletteItems() []paletteItem {
 			shortcut: "Ctrl+O", slash: "/go", keywords: "goto jump pane move open 이동 점프 바로가기",
 		},
 		{
-			action: "invite", title: "세션 초대", detail: "실행 중인 tmux pane을 이 관제탑에 추가",
-			shortcut: "Ctrl+N", slash: "/invite", keywords: "invite new add session pane 초대 추가 새세션",
+			action: "invite", title: "세션 초대", detail: "실행 중인 tmux pane을 이 관제탑에 추가 (안에서 n으로 새 세션 실행)",
+			shortcut: "Ctrl+N", slash: "/invite", keywords: "invite add session pane 초대 추가",
+		},
+		{
+			action: "launch", title: "새 에이전트 세션 실행", detail: "Claude · Codex · Antigravity 새 pane 실행 후 자동 초대",
+			slash: "/launch", keywords: "launch new start create claude codex antigravity 실행 생성 새세션",
+		},
+		{
+			action: "resume", title: "세션 대화 재개 (resume)", detail: "대상: " + selAlias + " (종료·제외된 세션의 원래 대화를 다시 열기)",
+			slash: "/resume", keywords: "resume recover restore reopen session 재개 복구 이어가기",
+		},
+		{
+			action: "restart", title: "세션 CLI 재시작 (restart)", detail: "대상: " + selAlias + " (유휴 실행 CLI를 종료 확인 후 같은 대화로 재시작)",
+			slash: "/restart", keywords: "restart reboot reload session 재시작 다시시작",
 		},
 		{
 			action: "rename", title: "세션 별칭(이름) 변경", detail: "대상: " + selAlias + " (CLI·대화·대기열 유지)",
@@ -297,6 +309,65 @@ func (t *Tower) trySlashCommand(text string) (tea.Cmd, bool) {
 		action = "goto"
 	case "i", "invite", "초대", "ㅑ":
 		action = "invite"
+	case "launch", "new", "실행", "새세션":
+		if len(fields) > 2 {
+			t.setNotice("사용법: /launch [claude|codex|antigravity]", true)
+			return nil, true
+		}
+		prov := ""
+		if len(fields) == 2 {
+			if _, ok := normalizeLaunchProvider(fields[1]); !ok {
+				t.setNotice("지원 서비스는 claude, codex, antigravity 중 하나입니다.", true)
+				return nil, true
+			}
+			prov = fields[1]
+		}
+		clearCmd := t.clearInput()
+		openCmd := t.openLaunch(prov)
+		if openCmd == nil {
+			return clearCmd, true
+		}
+		return tea.Batch(clearCmd, openCmd), true
+	case "resume", "recover", "재개", "복구":
+		if len(fields) > 2 {
+			t.setNotice("사용법: /resume [별칭|번호]", true)
+			return nil, true
+		}
+		targetID := t.selected
+		if arg != "" {
+			s, ok := t.byAlias(arg)
+			if !ok {
+				t.setNotice("별칭 "+arg+"인 세션이 없습니다.", true)
+				return nil, true
+			}
+			targetID = s.SessionID
+		}
+		clearCmd := t.clearInput()
+		openCmd := t.openContinue(targetID, false)
+		if openCmd == nil {
+			return clearCmd, true
+		}
+		return tea.Batch(clearCmd, openCmd), true
+	case "restart", "재시작":
+		if len(fields) > 2 {
+			t.setNotice("사용법: /restart [별칭|번호]", true)
+			return nil, true
+		}
+		targetID := t.selected
+		if arg != "" {
+			s, ok := t.byAlias(arg)
+			if !ok {
+				t.setNotice("별칭 "+arg+"인 세션이 없습니다.", true)
+				return nil, true
+			}
+			targetID = s.SessionID
+		}
+		clearCmd := t.clearInput()
+		openCmd := t.openContinue(targetID, true)
+		if openCmd == nil {
+			return clearCmd, true
+		}
+		return tea.Batch(clearCmd, openCmd), true
 	case "r", "rename", "이름", "별칭", "이름변경", "ㄱ":
 		switch len(fields) {
 		case 1:
@@ -348,7 +419,7 @@ func (t *Tower) trySlashCommand(text string) (tea.Cmd, bool) {
 		action = "exclude"
 	case "delete-tower", "del-tower", "탑삭제":
 		action = "delete_tower"
-	case "p", "pause", "resume", "정지", "재개", "ㅔ":
+	case "p", "pause", "unpause", "정지", "일시정지", "ㅔ":
 		action = "pause"
 	case "a", "share", "sharing", "공유", "ㅁ":
 		action = "sharing"
@@ -406,10 +477,13 @@ func (t *Tower) slashHint() string {
 	all := []struct{ cmd, label string }{
 		{"/go", "pane이동"},
 		{"/invite", "초대"},
+		{"/launch", "새세션실행"},
+		{"/resume", "대화재개"},
+		{"/restart", "CLI재시작"},
 		{"/rename", "이름변경"},
 		{"/refresh", "상태갱신"},
 		{"/list", "목록"},
-		{"/pause", "정지/재개"},
+		{"/pause", "자동화정지·재개"},
 		{"/share", "공유"},
 		{"/timing", "시점"},
 		{"/panel", "상세 접기·펴기"},

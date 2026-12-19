@@ -450,7 +450,7 @@ func (t *Tower) heading() string {
 	case t.tower.AutomationPaused:
 		line3 = lipgloss.NewStyle().Foreground(gold).Render(ansi.Truncate("▲ 일시정지 중 · /pause 또는 Ctrl+K로 재개 (직접 지시는 나감)", w, "…"))
 	case len(t.sessions()) == 0:
-		line3 = ansi.Truncate(keyHint("Ctrl+L", "실행 중인 에이전트", "Ctrl+N", "관제탑에 초대"), w, "…")
+		line3 = ansi.Truncate(keyHint("Ctrl+L", "실행 중인 에이전트", "Ctrl+N", "초대 / 새 세션(n)", "/launch", "새 세션 실행"), w, "…")
 	}
 	head := brand + "  " + styledStatus
 	if line3 != "" {
@@ -516,6 +516,12 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 	}
 	if t.invite != nil {
 		return t.overlayPanel("세션 초대", t.inviteText()), nil
+	}
+	if t.launch != nil {
+		return t.overlayPanel("새 세션 실행", t.launchText()), nil
+	}
+	if t.cont != nil {
+		return t.overlayPanel(t.continueTitle(), t.continueText()), nil
 	}
 	if t.rename != nil {
 		return t.overlayPanel("세션 이름 변경", t.renameText()), nil
@@ -677,7 +683,7 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 	case t.prefix:
 		footStr = keyHint("Ctrl+G", "대기", "g", "pane이동", "i", "초대", "x", "제외", "w", "목록", "d", "상세", "t", "시점", "p", "정지", "a", "공유", "?", "도움말", "Esc", "취소")
 	case t.focus == focusSessions:
-		footStr = keyHint("↑↓/1-9", "선택", "n", "다음새응답", "Enter/g", "pane이동", "Space/Esc", "입력", "i", "초대", "r", "이름변경", "R", "상태갱신", "x", "제외", "Ctrl+K", "명령", "Ctrl+C", "종료")
+		footStr = keyHint("↑↓/1-9", "선택", "n", "다음새응답", "Enter/g", "pane이동", "Space/Esc", "입력", "i", "초대", "l", "새세션", "u/U", "재개·재시작", "r", "이름변경", "R", "상태갱신", "x", "제외", "Ctrl+K", "명령")
 	case t.focus == focusDetail:
 		footStr = keyHint("1", "답변", "2", "대기열", "3", "미리보기", "g", "pane이동", "Esc", "입력", "Tab", "포커스", "Ctrl+D", "상세 접기", "Ctrl+K", "명령", "Ctrl+C", "종료")
 	default:
@@ -732,7 +738,8 @@ func (t *Tower) sessionListView(width, height int) (content string, above, below
 	if len(sessions) == 0 {
 		return dim("참여한 세션이 없습니다.\n\n") +
 			keyHint("Ctrl+L", "에이전트 목록") + "\n" +
-			keyHint("Ctrl+N", "세션 초대"), 0, 0
+			keyHint("Ctrl+N", "세션 초대 (n 새 세션)") + "\n" +
+			keyHint("/launch", "새 세션 실행"), 0, 0
 	}
 	cards := make([]string, len(sessions))
 	heights := make([]int, len(sessions))
@@ -1230,16 +1237,16 @@ const helpText = `보내기       Enter (줄바꿈: Shift+Enter · Alt+Enter · 
 한 번에 실행 (입력창에서도 바로 동작 · 초안 유지)
   Ctrl+K     명령 팔레트 (모든 기능을 검색하고 Enter로 실행)
   Ctrl+O     선택한 세션의 원래 pane으로 바로 이동 (팝업 없이 1-step 이동)
-  Ctrl+N     세션 초대 (Space/a 다중 선택 일괄 초대 · Enter 개별 별칭 초대 · Codex c 복사 / g 이동)
+  Ctrl+N     세션 초대 (Space/a 다중 선택 일괄 초대 · Enter 개별 별칭 초대 · n 새 세션 실행 · Codex c 복사 / g 이동)
   Ctrl+L     관제탑 · 소속 세션 목록 (Enter 전환 · g pane 이동 · d 삭제)
   Ctrl+D     상세 패널(답변·대기열·미리보기) 접기·펴기 (접으면 활동 로그가 넓어짐 · 입력창의 앞 글자 지우기는 Delete 키)
   Esc        입력창 ↔ 세션 목록 전환 (세션 목록에서는 아래 한 글자 키를 바로 누름)
 슬래시 명령  입력창에 /명령 + Enter (세션에 /명령을 그대로 보내려면 !별칭 /명령)
-  /go [별칭] 원래 pane 바로 이동 · /invite 초대 · /rename [기존] [새별칭] 이름 변경 · /refresh 상태 갱신 · /list 목록
-  /pause     자동 전달 일시정지·재개 · /share 공유 켜기·끄기 · /timing 전달 시점 전환 · /exclude [별칭] 제외
+  /go [별칭] 원래 pane 바로 이동 · /invite 초대 · /launch [서비스] 새 세션 실행 · /resume [별칭] 대화 재개 · /restart [별칭] CLI 재시작
+  /rename    [기존] [새별칭] 이름 변경 · /refresh 상태 갱신 · /list 목록 · /pause 자동 전달 일시정지·재개 · /share 공유 · /timing 시점 · /exclude [별칭] 제외
   /detail    상세 탭 전환 · /panel 상세 접기·펴기 · /notify 알림 설정 · /diag 진단 · /proposal 메인 제안 · /delete-tower 탑 삭제 · /help 도움말
 세션 목록    ↑↓ / j·k / 1-9 선택 · n 다음 새 응답 · Enter / g pane 이동 · Space / Esc 입력창
-             i 초대 · r 이름 변경 · R 상태 강제 갱신 · w 목록 · x 제외/삭제 · p 일시정지 · a 공유 · t 시점 · v 진단 · ? 도움말
+             i 초대 · l 새 세션 실행 · u 대화 재개 · U CLI 재시작 · r 이름 변경 · R 상태 강제 갱신 · w 목록 · x 제외/삭제 · p 일시정지 · a 공유 · t 시점 · v 진단 · ? 도움말
 상세 패널    Tab 전환 · 1 답변 · 2 대기열 · 3 미리보기 · [ / ] 탭 순환 · g pane 이동 · Esc 입력
   답변       ↑↓ 고르기, c 복사, m 중계, y 작업 완료 확인, r 새로 고침
   대기열     o 기준 답변, b 최신 작업으로 이동, h 인계·보고 재요청, s 지금 보내기(확인 필요), e 고치기, x 취소, t 다시 보내기, a 받음 / n 안 받음, K/J 순서
