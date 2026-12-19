@@ -50,8 +50,9 @@ type Frame struct {
 
 // Error is a request failure. Code is stable for clients; Message is for people.
 type Error struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Code    string          `json:"code"`
+	Message string          `json:"message"`
+	Details json.RawMessage `json:"details,omitempty"`
 }
 
 func (e *Error) Error() string { return e.Code + ": " + e.Message }
@@ -344,13 +345,25 @@ func defaultParams(p json.RawMessage) json.RawMessage {
 // Coded errors carry a protocol error code.
 type Coded interface{ Code() string }
 
+// Detailed errors carry optional structured failure details alongside Code and Message.
+type Detailed interface{ Details() any }
+
 func errorFrame(id string, err error) Frame {
 	code := "internal"
 	var coded Coded
 	if errors.As(err, &coded) {
 		code = coded.Code()
 	}
-	return Frame{Type: "response", ID: id, Error: &Error{Code: code, Message: err.Error()}}
+	var details json.RawMessage
+	var detailed Detailed
+	if errors.As(err, &detailed) {
+		if d := detailed.Details(); d != nil {
+			if raw, mErr := json.Marshal(d); mErr == nil {
+				details = raw
+			}
+		}
+	}
+	return Frame{Type: "response", ID: id, Error: &Error{Code: code, Message: err.Error(), Details: details}}
 }
 
 // stream sends committed events after the connection's position, waking on Notify and at least once a second.

@@ -274,6 +274,11 @@ func coded(err error) error {
 	if err == nil {
 		return nil
 	}
+	var alreadyCoded transport.Coded
+	var detailed transport.Detailed
+	if errors.As(err, &alreadyCoded) && errors.As(err, &detailed) {
+		return err
+	}
 	for _, pair := range []struct {
 		target error
 		code   string

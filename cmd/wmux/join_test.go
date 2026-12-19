@@ -23,8 +23,10 @@ import (
 // TestMain lets copies of this test binary play an agent CLI in a tmux pane, or the wmux CLI itself.
 func TestMain(m *testing.M) {
 	if os.Getenv("WMUX_AS_CLI") == "1" {
-		if err := run(os.Args[1:], os.Stdout); err != nil {
-			fmt.Fprintln(os.Stdout, "wmux:", err)
+		if err := runWithIO(os.Args[1:], os.Stdin, os.Stdout); err != nil {
+			if !isReportedError(err) {
+				fmt.Fprintln(os.Stdout, "wmux:", err)
+			}
 			os.Exit(1)
 		}
 		os.Exit(0)
@@ -61,7 +63,20 @@ func TestMain(m *testing.M) {
 			}
 			child := exec.Command(os.Args[0], strings.Split(strings.TrimSpace(string(data)), "\n")...)
 			child.Env = append(os.Environ(), "WMUX_AS_CLI=1", "WMUX_FAKE_AGENT=")
-			out, _ := child.CombinedOutput()
+			if stdinData, err := os.ReadFile(filepath.Join(dir, fmt.Sprintf("stdin-%d", i))); err == nil {
+				child.Stdin = bytes.NewReader(stdinData)
+			}
+			out, runErr := child.CombinedOutput()
+			exitCode := "0"
+			if runErr != nil {
+				var ee *exec.ExitError
+				if errors.As(runErr, &ee) {
+					exitCode = fmt.Sprint(ee.ExitCode())
+				} else {
+					exitCode = "1"
+				}
+			}
+			os.WriteFile(filepath.Join(dir, fmt.Sprintf("exit-%d", i)), []byte(exitCode), 0o600)
 			os.WriteFile(filepath.Join(dir, fmt.Sprintf("out-%d", i))+".tmp", out, 0o600)
 			os.Rename(filepath.Join(dir, fmt.Sprintf("out-%d", i))+".tmp", filepath.Join(dir, fmt.Sprintf("out-%d", i)))
 		}

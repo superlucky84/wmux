@@ -12,7 +12,11 @@ import (
 	"github.com/superlucky84/wmux/internal/transport"
 )
 
-var errNotAMember = codedError{code: "not_member", err: errors.New("이 명령은 관제탑에 참여한 에이전트 세션 안에서 실행해 주세요")}
+var errNotAMember = &controller.AgentError{
+	ErrorCode:       "not_member",
+	Reason:          "이 명령은 관제탑에 참여한 에이전트 세션 안에서 실행해 주세요",
+	SuggestedAction: "사용자에게 이 세션을 관제탑에 초대(wmux join 또는 TUI Ctrl+N)해 달라고 요청하세요",
+}
 
 // agentCaller finds the member session an agent command comes from (DESIGN 9.1): the requesting process runs below
 // a member's agent CLI, or (Codex, whose commands run in its shared daemon) it carries that member's conversation

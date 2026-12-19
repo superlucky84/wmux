@@ -28,10 +28,48 @@ type InboxMessage struct {
 	SentAt        string `json:"sent_at"`
 }
 
-// Told is the result of a tell.
+// AgentErrorDetail holds machine-readable recovery hints attached to agent CLI errors.
+type AgentErrorDetail struct {
+	Reason          string   `json:"reason,omitempty"`
+	PendingIDs      []string `json:"pending_ids"`
+	SuggestedAction string   `json:"suggested_action,omitempty"`
+}
+
+// AgentError wraps a sentinel controller error with a stable machine-readable code and recovery hints.
+type AgentError struct {
+	Sentinel        error
+	ErrorCode       string
+	Reason          string
+	PendingIDs      []string
+	SuggestedAction string
+}
+
+func (e *AgentError) Error() string {
+	if e.Sentinel != nil {
+		return fmt.Sprintf("%s: %s", e.Sentinel, e.Reason)
+	}
+	return e.Reason
+}
+
+func (e *AgentError) Unwrap() error { return e.Sentinel }
+func (e *AgentError) Code() string  { return e.ErrorCode }
+func (e *AgentError) Details() any {
+	pending := e.PendingIDs
+	if pending == nil {
+		pending = []string{}
+	}
+	return AgentErrorDetail{
+		Reason:          e.Reason,
+		PendingIDs:      pending,
+		SuggestedAction: e.SuggestedAction,
+	}
+}
+
+// Told is the result of a tell, handoff, or report.
 type Told struct {
 	InstructionID  string `json:"instruction_id"`
-	ConversationID string `json:"conversation_id"`
+	ConversationID string `json:"conversation_id,omitempty"`
+	To             string `json:"to,omitempty"`
 	Remaining      int    `json:"remaining_messages"` // -1 without a limit
 	Stopped        bool   `json:"stopped"`            // this message reached the limit
 }
@@ -54,6 +92,35 @@ func sharingOpen(tx *sql.Tx, controllerID string) error {
 	return nil
 }
 
+// agentSharingOpen enforces sharing/pause policy for agent.* commands with structured recovery hints.
+func agentSharingOpen(tx *sql.Tx, controllerID string) error {
+	var sharing, paused int
+	if err := tx.QueryRow("SELECT sharing_enabled, automation_paused FROM controllers WHERE controller_id = ? AND deleted_at IS NULL", controllerID).
+		Scan(&sharing, &paused); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: controller %q", ErrNotFound, controllerID)
+		}
+		return err
+	}
+	if sharing != 1 {
+		return &AgentError{
+			Sentinel:        ErrPolicy,
+			ErrorCode:       "sharing_disabled",
+			Reason:          "이 관제탑은 공유가 꺼져 있어 에이전트끼리 정보를 주고받지 않습니다",
+			SuggestedAction: fmt.Sprintf("사용자에게 관제탑에서 공유를 켜 달라고 요청하세요 (TUI Ctrl+K → 공유 켜기 또는 wmux sharing on --tower %s)", controllerID),
+		}
+	}
+	if paused != 0 {
+		return &AgentError{
+			Sentinel:        ErrPolicy,
+			ErrorCode:       "automation_paused",
+			Reason:          "자동화가 일시정지되어 있습니다",
+			SuggestedAction: fmt.Sprintf("사용자에게 자동 전달 재개를 요청하세요 (TUI /pause 또는 wmux automation resume --tower %s)", controllerID),
+		}
+	}
+	return nil
+}
+
 func aliasOfTx(tx *sql.Tx, sessionID string) string {
 	var alias string
 	tx.QueryRow("SELECT alias FROM sessions WHERE session_id = ?", sessionID).Scan(&alias)
@@ -67,7 +134,7 @@ func (s *Service) Peers(ctx context.Context, controllerID string, from SessionRe
 		if err := requireActive(tx, controllerID, from); err != nil {
 			return err
 		}
-		if err := sharingOpen(tx, controllerID); err != nil {
+		if err := agentSharingOpen(tx, controllerID); err != nil {
 			return err
 		}
 		towers, err := towersTx(tx)
@@ -117,21 +184,41 @@ func (s *Service) messageTx(tx *sql.Tx, controllerID string, from SessionRef, to
 	if err := requireActive(tx, controllerID, from); err != nil {
 		return err
 	}
-	if err := sharingOpen(tx, controllerID); err != nil {
+	if err := agentSharingOpen(tx, controllerID); err != nil {
 		return err
 	}
 	switch {
 	case body == "":
-		return fmt.Errorf("%w: 보낼 내용이 비어 있습니다", ErrInvalid)
+		return &AgentError{
+			Sentinel:        ErrInvalid,
+			ErrorCode:       "empty_body",
+			Reason:          "보낼 내용이 비어 있습니다",
+			SuggestedAction: "비어 있지 않은 내용을 위치 인자, --stdin, 또는 --body-file로 전달하세요",
+		}
 	case len(body) > MaxPlanBody:
-		return fmt.Errorf("%w: 내용이 %d바이트를 넘습니다", ErrInvalid, MaxPlanBody)
+		return &AgentError{
+			Sentinel:        ErrInvalid,
+			ErrorCode:       "body_too_large",
+			Reason:          fmt.Sprintf("내용이 %d바이트를 넘습니다 (현재 %d바이트)", MaxPlanBody, len(body)),
+			SuggestedAction: fmt.Sprintf("핵심 요약만 남겨 %d바이트 이하로 줄인 뒤 다시 실행하세요", MaxPlanBody),
+		}
 	}
 	to, err := memberByAliasTx(tx, controllerID, toAlias)
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalid, err)
+		return &AgentError{
+			Sentinel:        ErrInvalid,
+			ErrorCode:       "peer_not_found",
+			Reason:          err.Error(),
+			SuggestedAction: "wmux peers --json 으로 현재 관제탑의 동료 별칭을 확인한 뒤 다시 실행하세요",
+		}
 	}
 	if to.SessionID == from.SessionID {
-		return fmt.Errorf("%w: 자기 자신에게는 보낼 수 없습니다", ErrInvalid)
+		return &AgentError{
+			Sentinel:        ErrInvalid,
+			ErrorCode:       "self_target",
+			Reason:          "자기 자신에게는 보낼 수 없습니다",
+			SuggestedAction: "wmux peers --json 으로 다른 대상 별칭을 확인해 지정하세요",
+		}
 	}
 	low, high := from.SessionID, to.SessionID
 	if high < low {
@@ -156,10 +243,15 @@ VALUES (?, ?, ?, ?, ?, ?)`, out.ConversationID, controllerID, low, high, now, no
 		return err
 	}
 	if stopped.Valid || (limit > 0 && messages >= 2*limit) {
-		return fmt.Errorf("%w: %s와 %s의 자율 대화가 왕복 한도(%d)에 이르러 멈췄습니다. 사용자가 다시 열어야 합니다", ErrPolicy,
-			aliasOfTx(tx, from.SessionID), toAlias, limit)
+		return &AgentError{
+			Sentinel:        ErrPolicy,
+			ErrorCode:       "conversation_limit",
+			Reason:          fmt.Sprintf("%s와 %s의 자율 대화가 왕복 한도(%d)에 이르러 멈췄습니다. 사용자가 다시 열어야 합니다", aliasOfTx(tx, from.SessionID), toAlias, limit),
+			SuggestedAction: fmt.Sprintf("사용자에게 자율 대화를 다시 열어 달라고 요청하세요 (wmux sharing reset --tower %s)", controllerID),
+		}
 	}
 	messages++
+	out.To = toAlias
 	out.Remaining = -1
 	if limit > 0 {
 		out.Remaining = 2*limit - messages
@@ -173,7 +265,7 @@ VALUES (?, ?, ?, ?, ?, ?)`, out.ConversationID, controllerID, low, high, now, no
 		header = "[wmux 관제탑 \"" + towerName + "\" · 세션 " + sender + " → " + toAlias + "]"
 	}
 	delivered := header + "\n" + body +
-		"\n\n※ 답장 방법: 셸에서 `wmux tell " + sender + " \"내용\"` 실행 (동료: `wmux peers`, 수신함: `wmux inbox`)." +
+		"\n\n※ 답장 방법: 셸에서 `wmux tell " + sender + " \"내용\"` 실행 (여러 줄은 `--stdin`/`--body-file`, 동료: `wmux peers`, 수신함: `wmux inbox`)." +
 		"\n※ CLI 내장 피어 도구(SendMessage 등)가 아니라 wmux 관제탑 메시지입니다."
 	if route != nil {
 		if assignment != "" {
@@ -215,7 +307,7 @@ func (s *Service) Inbox(ctx context.Context, controllerID string, to SessionRef)
 		if err := requireActive(tx, controllerID, to); err != nil {
 			return err
 		}
-		if err := sharingOpen(tx, controllerID); err != nil {
+		if err := agentSharingOpen(tx, controllerID); err != nil {
 			return err
 		}
 		rows, err := tx.Query(`SELECT instruction_id, revision, body, coalesce(sender_session_id, ''), created_at FROM instructions

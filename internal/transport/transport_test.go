@@ -57,6 +57,16 @@ type codeErr string
 func (c codeErr) Error() string { return string(c) }
 func (c codeErr) Code() string  { return string(c) }
 
+type detailErr struct {
+	code    string
+	message string
+	details any
+}
+
+func (e detailErr) Error() string { return e.message }
+func (e detailErr) Code() string  { return e.code }
+func (e detailErr) Details() any  { return e.details }
+
 func (h *memHandler) Call(ctx context.Context, method string, params json.RawMessage) (any, error) {
 	if method == "echo" {
 		return params, nil
@@ -64,6 +74,13 @@ func (h *memHandler) Call(ctx context.Context, method string, params json.RawMes
 	if method == "whoami" {
 		peer, ok := PeerFrom(ctx)
 		return map[string]any{"ok": ok, "pid": peer.PID, "uid": peer.UID}, nil
+	}
+	if method == "detailed_err" {
+		return nil, detailErr{
+			code:    "wrong_command",
+			message: "use handoff instead of report",
+			details: map[string]any{"pending_ids": []string{"ins_1"}, "suggested_action": "wmux handoff --for ins_1 --stdin"},
+		}
 	}
 	return nil, codeErr("unknown_method")
 }
@@ -327,5 +344,41 @@ func TestAnOversizedOrBrokenRequestEndsOnlyThatConnection(t *testing.T) {
 	defer good.Close()
 	if f := rawRequest(t, good, bufio.NewReader(good), `{"v":1,"type":"request","id":"9","method":"hello","params":{}}`); f.Error != nil {
 		t.Fatalf("hello after the broken clients: %+v", f.Error)
+	}
+}
+
+func TestDetailedErrorsRoundTripStructuredDetails(t *testing.T) {
+	home := shortHome(t)
+	serve(t, home, &memHandler{})
+	c, _, err := Dial(context.Background(), home, 0, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+
+	err = c.Call(context.Background(), "detailed_err", struct{}{}, nil)
+	var protoErr *Error
+	if !errors.As(err, &protoErr) {
+		t.Fatalf("expected *Error, got %v", err)
+	}
+	if protoErr.Code != "wrong_command" || protoErr.Message != "use handoff instead of report" {
+		t.Fatalf("unexpected error: %+v", protoErr)
+	}
+	var details struct {
+		PendingIDs      []string `json:"pending_ids"`
+		SuggestedAction string   `json:"suggested_action"`
+	}
+	if err := json.Unmarshal(protoErr.Details, &details); err != nil {
+		t.Fatalf("unmarshal details: %v (%s)", err, string(protoErr.Details))
+	}
+	if len(details.PendingIDs) != 1 || details.PendingIDs[0] != "ins_1" || details.SuggestedAction != "wmux handoff --for ins_1 --stdin" {
+		t.Fatalf("unexpected details: %+v", details)
+	}
+
+	// Non-detailed errors omit details cleanly.
+	err = c.Call(context.Background(), "no_such_method", struct{}{}, nil)
+	var plainErr *Error
+	if !errors.As(err, &plainErr) || plainErr.Code != "unknown_method" || len(plainErr.Details) != 0 {
+		t.Fatalf("unexpected plain error: %+v", plainErr)
 	}
 }

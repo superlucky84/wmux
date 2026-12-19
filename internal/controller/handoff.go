@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -53,9 +54,9 @@ func (in Instruction) HandoffStatus() string {
 
 func (h Handoff) prompt(id string) string {
 	if len(h.Steps) == 0 {
-		return "작업을 마치면 관제탑에 최종 결과를 보고하세요. 셸 명령: wmux report --for " + id + " '결과 요약'"
+		return "작업을 마치면 관제탑에 최종 결과를 보고하세요. 셸 명령: wmux report --for " + id + " '결과 요약' (여러 줄은 --stdin 또는 --body-file 파일)"
 	}
-	return fmt.Sprintf("작업을 마치면 %s에게 인계하세요. 다음 작업: %s\n셸 명령: wmux handoff --for %s '결과와 참고사항'", h.Steps[0].Target, h.Steps[0].Body, id)
+	return fmt.Sprintf("작업을 마치면 %s에게 인계하세요. 다음 작업: %s\n셸 명령: wmux handoff --for %s '결과와 참고사항' (여러 줄은 --stdin 또는 --body-file 파일)", h.Steps[0].Target, h.Steps[0].Body, id)
 }
 
 func resolveSteps(tx *sql.Tx, cid string, first SessionRef, steps []HandoffStep) ([]ResolvedStep, error) {
@@ -107,23 +108,127 @@ func (s *Service) finishHandoff(tx *sql.Tx, cid string, in Instruction) error {
 	return s.event(tx, cid, kind, in.ID, map[string]string{"instruction_id": in.ID, "next": in.Handoff.Next})
 }
 
+type pendingHandoff struct {
+	ID         string
+	NextTarget string // "" when final report is expected
+}
+
+// pendingHandoffsTx lists only settled (accepted/started) instructions awaiting handoff or report.
+// delivery_unknown instructions are intentionally excluded so the daemon never discloses an unconfirmed
+// instruction ID that Advance relies on as proof of delivery (agent-ack, DESIGN 16.5).
+func pendingHandoffsTx(tx *sql.Tx, cid string, from SessionRef) []pendingHandoff {
+	rows, err := tx.Query(`SELECT instruction_id, handoff FROM instructions
+WHERE controller_id = ? AND target_session_id = ? AND target_epoch = ?
+  AND handoff IS NOT NULL AND state IN ('accepted', 'started')
+ORDER BY queue_position, created_at`, cid, from.SessionID, from.Epoch)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var list []pendingHandoff
+	for rows.Next() {
+		var id, raw string
+		if err := rows.Scan(&id, &raw); err != nil {
+			return list
+		}
+		var h Handoff
+		if err := json.Unmarshal([]byte(raw), &h); err != nil {
+			continue
+		}
+		if h.Next != "" || h.Report != "" {
+			continue
+		}
+		item := pendingHandoff{ID: id}
+		if len(h.Steps) > 0 {
+			item.NextTarget = h.Steps[0].Target
+		}
+		list = append(list, item)
+	}
+	return list
+}
+
+func pendingIDs(list []pendingHandoff) []string {
+	ids := make([]string, 0, len(list))
+	for _, p := range list {
+		ids = append(ids, p.ID)
+	}
+	return ids
+}
+
+func suggestForPending(list []pendingHandoff) string {
+	switch len(list) {
+	case 0:
+		return "현재 이 세션에 인계 또는 보고 대기 중인 지시가 없습니다"
+	case 1:
+		p := list[0]
+		if p.NextTarget != "" {
+			return fmt.Sprintf("wmux handoff --for %s --stdin", p.ID)
+		}
+		return fmt.Sprintf("wmux report --for %s --stdin", p.ID)
+	default:
+		first := list[0]
+		cmd := "report"
+		if first.NextTarget != "" {
+			cmd = "handoff"
+		}
+		return fmt.Sprintf("pending_ids 중 완료한 지시 ID를 골라 다시 실행하세요 (예: wmux %s --for %s --stdin)", cmd, first.ID)
+	}
+}
+
 // Advance accepts exactly one explicit handoff or final report for a received instruction.
 func (s *Service) Advance(ctx context.Context, cid string, from SessionRef, id, body string, report bool) (Told, error) {
 	var out Told
+	id = strings.TrimSpace(id)
 	body = strings.TrimSpace(body)
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		if err := requireActive(tx, cid, from); err != nil {
 			return err
 		}
-		if err := sharingOpen(tx, cid); err != nil {
+		if err := agentSharingOpen(tx, cid); err != nil {
 			return err
+		}
+		pending := pendingHandoffsTx(tx, cid, from)
+		ids := pendingIDs(pending)
+		if id == "" {
+			return &AgentError{
+				Sentinel:        ErrInvalid,
+				ErrorCode:       "missing_instruction_id",
+				Reason:          "대상 지시 ID(--for)가 지정되지 않았습니다",
+				PendingIDs:      ids,
+				SuggestedAction: suggestForPending(pending),
+			}
 		}
 		in, err := loadInstruction(tx, cid, id)
 		if err != nil {
-			return err
+			switch {
+			case errors.Is(err, ErrNotFound):
+				return &AgentError{
+					Sentinel:        ErrNotFound,
+					ErrorCode:       "instruction_not_found",
+					Reason:          fmt.Sprintf("지시 %q을(를) 찾을 수 없습니다", id),
+					PendingIDs:      ids,
+					SuggestedAction: suggestForPending(pending),
+				}
+			case errors.Is(err, ErrOutOfScope):
+				return &AgentError{
+					Sentinel:        ErrOutOfScope,
+					ErrorCode:       "out_of_scope",
+					Reason:          "해당 지시는 이 관제탑의 소속이 아닙니다",
+					PendingIDs:      ids,
+					SuggestedAction: suggestForPending(pending),
+				}
+			default:
+				return err
+			}
 		}
 		if in.Target != from {
-			return ErrOutOfScope
+			return &AgentError{
+				Sentinel:        ErrOutOfScope,
+				ErrorCode:       "out_of_scope",
+				Reason:          "해당 지시는 이 세션의 담당이 아닙니다",
+				PendingIDs:      ids,
+				SuggestedAction: suggestForPending(pending),
+			}
 		}
 		if in.State == "delivery_unknown" {
 			// The recipient names this instruction's ID, which only the delivered text carries: it arrived. A handoff
@@ -134,14 +239,67 @@ func (s *Service) Advance(ctx context.Context, cid string, from SessionRef, id, 
 			in.State = "accepted"
 		}
 		if !in.AwaitingHandoff() {
-			return fmt.Errorf("%w: 인계 또는 보고 대기 중인 지시가 아닙니다", ErrTransition)
+			if in.Handoff != nil && (in.Handoff.Next != "" || in.Handoff.Report != "") {
+				action := "이미 인계 또는 보고가 완료된 지시이므로 다시 실행할 필요가 없습니다"
+				if len(pending) > 0 {
+					action = suggestForPending(pending)
+				}
+				return &AgentError{
+					Sentinel:        ErrTransition,
+					ErrorCode:       "already_completed",
+					Reason:          "이미 인계 또는 보고가 완료된 지시입니다",
+					PendingIDs:      ids,
+					SuggestedAction: action,
+				}
+			}
+			action := suggestForPending(pending)
+			if len(pending) == 0 && in.State == "registered" {
+				action = "아직 전달되지 않은 지시입니다. wmux inbox --json 으로 수신함을 먼저 확인하세요"
+			}
+			return &AgentError{
+				Sentinel:        ErrTransition,
+				ErrorCode:       "not_awaiting_handoff",
+				Reason:          "인계 또는 보고 대기 중인 지시가 아닙니다",
+				PendingIDs:      ids,
+				SuggestedAction: action,
+			}
 		}
-		if body == "" || len(body) > MaxPlanBody {
-			return fmt.Errorf("%w: 결과는 1~%d바이트로 작성하세요", ErrInvalid, MaxPlanBody)
+		switch {
+		case body == "":
+			return &AgentError{
+				Sentinel:        ErrInvalid,
+				ErrorCode:       "empty_body",
+				Reason:          fmt.Sprintf("결과는 1~%d바이트로 작성하세요", MaxPlanBody),
+				PendingIDs:      ids,
+				SuggestedAction: "비어 있지 않은 결과를 --stdin 또는 --body-file로 전달해 다시 실행하세요",
+			}
+		case len(body) > MaxPlanBody:
+			return &AgentError{
+				Sentinel:        ErrInvalid,
+				ErrorCode:       "body_too_large",
+				Reason:          fmt.Sprintf("결과는 1~%d바이트로 작성하세요 (현재 %d바이트)", MaxPlanBody, len(body)),
+				PendingIDs:      ids,
+				SuggestedAction: fmt.Sprintf("핵심 요약만 남겨 %d바이트 이하로 줄인 뒤 다시 실행하세요", MaxPlanBody),
+			}
 		}
 		h := in.Handoff
 		if report != (len(h.Steps) == 0) {
-			return fmt.Errorf("%w: 지시의 인계 또는 보고 명령을 확인하세요", ErrInvalid)
+			if report {
+				return &AgentError{
+					Sentinel:        ErrInvalid,
+					ErrorCode:       "wrong_command",
+					Reason:          fmt.Sprintf("지시 %s은(는) 최종 보고가 아니라 %s에게 인계해야 하는 지시입니다", id, h.Steps[0].Target),
+					PendingIDs:      ids,
+					SuggestedAction: fmt.Sprintf("wmux handoff --for %s --stdin", id),
+				}
+			}
+			return &AgentError{
+				Sentinel:        ErrInvalid,
+				ErrorCode:       "wrong_command",
+				Reason:          fmt.Sprintf("지시 %s은(는) 다음 인계 대상이 없는 최종 보고 지시입니다", id),
+				PendingIDs:      ids,
+				SuggestedAction: fmt.Sprintf("wmux report --for %s --stdin", id),
+			}
 		}
 		if report {
 			h.Report = body
@@ -149,9 +307,22 @@ func (s *Service) Advance(ctx context.Context, cid string, from SessionRef, id, 
 		} else {
 			next := h.Steps[0]
 			if err := checkSteps(tx, cid, h.Steps[:1]); err != nil {
+				if errors.Is(err, ErrProposalChanged) {
+					return &AgentError{
+						Sentinel:        ErrProposalChanged,
+						ErrorCode:       "proposal_changed",
+						Reason:          fmt.Sprintf("인계 대상 %s가 바뀌었습니다", next.Target),
+						PendingIDs:      ids,
+						SuggestedAction: "다음 담당자 세션이 변경되었습니다. 사용자에게 관제탑에서 대상 세션 상태를 확인해 달라고 요청하세요",
+					}
+				}
 				return err
 			}
 			if err := s.messageTx(tx, cid, from, next.Target, body, next.Body, &Handoff{Steps: h.Steps[1:], Approved: h.Approved}, &out); err != nil {
+				var aErr *AgentError
+				if errors.As(err, &aErr) && len(aErr.PendingIDs) == 0 && len(ids) > 0 {
+					aErr.PendingIDs = ids
+				}
 				return err
 			}
 			h.Next = out.InstructionID
