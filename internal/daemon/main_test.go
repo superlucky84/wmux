@@ -2,10 +2,12 @@ package daemon
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/planner"
@@ -391,5 +393,193 @@ func TestMainAgentReadOnlyTowerSnapshotAndPromoteHandoffRPC(t *testing.T) {
 	}
 	if promoted.Report || promoted.FromAlias != "A" || promoted.ToAlias != "B" || promoted.NextInstructionID == "" {
 		t.Fatalf("unexpected RPC promote result: %+v", promoted)
+	}
+}
+
+func TestMainReadRepliesOptInAndBounds(t *testing.T) {
+	ctx := context.Background()
+	home := shortHome(t)
+	r := start(t, home, fake.New())
+	c, _ := dial(t, home)
+	w := setup(t, r, c)
+	svc := r.d.Service()
+
+	longKorean := strings.Repeat("가나다라마바사아자차", 250) // ~7500 bytes (> maxMainReplyBytes)
+	taskA, err := svc.StartTask(ctx, w.tower, w.a, "t-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CaptureReply(ctx, w.tower, taskA, controller.Reply{Content: "A-SUMMARY-OPTIN:" + longKorean}); err != nil {
+		t.Fatal(err)
+	}
+	taskB, err := svc.StartTask(ctx, w.tower, w.b, "t-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CaptureReply(ctx, w.tower, taskB, controller.Reply{Content: "B-EXCLUDED-SECRET"}); err != nil {
+		t.Fatal(err)
+	}
+	// Exclude B so its reply must not be shared even after opting in.
+	if _, err := svc.Exclude(ctx, w.tower, w.b, "user"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Default OFF: no reply content exposed.
+	snap, err := svc.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqOff, err := (&handler{d: r.d}).mainRequest(ctx, snap.Towers[0], "요약해줘", 10000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reqOff.ReadRepliesEnabled || strings.Contains(planner.Prompt(reqOff), "A-SUMMARY-OPTIN") {
+		t.Fatalf("default OFF leaked reply: %+v", reqOff)
+	}
+
+	// Opt-in via RPC: active A gets bounded UTF-8 reply; excluded B stays hidden.
+	if err := call(t, c, "main.read_replies", map[string]any{"controller_id": w.tower, "enabled": true}, nil); err != nil {
+		t.Fatalf("main.read_replies on: %v", err)
+	}
+	snap, err = svc.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqOn, err := (&handler{d: r.d}).mainRequest(ctx, snap.Towers[0], "요약해줘", 10000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reqOn.ReadRepliesEnabled {
+		t.Fatal("expected ReadRepliesEnabled=true")
+	}
+	sessA, sessB := reqOn.Sessions[0], reqOn.Sessions[1]
+	if !strings.HasPrefix(sessA.LatestReply, "A-SUMMARY-OPTIN:") || !sessA.LatestReplyTruncated || len(sessA.LatestReply) > maxMainReplyBytes || !utf8.ValidString(sessA.LatestReply) {
+		t.Fatalf("unexpected bounded reply for A: len=%d validUTF8=%v truncated=%v prefix=%q", len(sessA.LatestReply), utf8.ValidString(sessA.LatestReply), sessA.LatestReplyTruncated, sessA.LatestReply[:min(30, len(sessA.LatestReply))])
+	}
+	if sessB.LatestReply != "" || strings.Contains(planner.Prompt(reqOn), "B-EXCLUDED-SECRET") {
+		t.Fatalf("excluded session B reply leaked: %+v", sessB)
+	}
+
+	// Tower-wide 16 KB budget exhaustion marks remaining active sessions as truncated instead of silently omitting.
+	for i := 1; i <= 9; i++ {
+		alias := fmt.Sprintf("S%d", i)
+		ref, err := svc.Invite(ctx, w.tower, alias, "fake", controller.Binding{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tid, err := svc.StartTask(ctx, w.tower, ref, "t-"+alias)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.CaptureReply(ctx, w.tower, tid, controller.Reply{Content: strings.Repeat("x", 2500)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snap, err = svc.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqCap, err := (&handler{d: r.d}).mainRequest(ctx, snap.Towers[0], "전체 요약", 10000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lastSess := reqCap.Sessions[len(reqCap.Sessions)-1]
+	if lastSess.LatestReply != "" || !lastSess.LatestReplyTruncated {
+		t.Fatalf("expected budget-exhausted session to set LatestReplyTruncated=true with empty body: %+v", lastSess)
+	}
+
+	// Opt-out via RPC: replies disappear immediately.
+	if err := call(t, c, "main.read_replies", map[string]any{"controller_id": w.tower, "enabled": false}, nil); err != nil {
+		t.Fatalf("main.read_replies off: %v", err)
+	}
+	snap, err = svc.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqBackOff, err := (&handler{d: r.d}).mainRequest(ctx, snap.Towers[0], "요약해줘", 10000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reqBackOff.ReadRepliesEnabled || reqBackOff.Sessions[0].LatestReply != "" {
+		t.Fatalf("opt-out still leaked reply: %+v", reqBackOff.Sessions[0])
+	}
+}
+
+func TestDaemonAutoCompleteEndToEnd(t *testing.T) {
+	ctx := context.Background()
+	home := shortHome(t)
+	var clockMu sync.Mutex
+	cur := time.Date(2026, 12, 19, 14, 0, 0, 0, time.UTC)
+	advance := func(d time.Duration) {
+		clockMu.Lock()
+		cur = cur.Add(d)
+		clockMu.Unlock()
+	}
+	r := start(t, home, fake.New(), func(d *Daemon) {
+		d.Now = func() time.Time {
+			clockMu.Lock()
+			defer clockMu.Unlock()
+			return cur
+		}
+	})
+	c, _ := dial(t, home)
+	w := setup(t, r, c)
+	svc := r.d.Service()
+
+	var acRes struct {
+		Enabled  bool `json:"enabled"`
+		AfterSec int  `json:"after_sec"`
+	}
+	if err := call(t, c, "automation.auto_complete", map[string]any{
+		"controller_id": w.tower, "enabled": true, "after_sec": 10,
+	}, &acRes); err != nil {
+		t.Fatalf("automation.auto_complete on: %v", err)
+	}
+	if !acRes.Enabled || acRes.AfterSec != 10 {
+		t.Fatalf("unexpected auto_complete response: %+v", acRes)
+	}
+	if err := svc.SetAutomationPaused(ctx, w.tower, false, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	advance(1 * time.Second)
+	taskA, err := svc.StartTask(ctx, w.tower, w.a, "turn-auto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Register(ctx, w.tower, controller.InstructionRequest{
+		Origin: controller.OriginUserRule, Target: w.b, Condition: controller.AfterTaskCompletion,
+		SourceTaskRunID: taskA, Body: "자동 완료 후 검토",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CaptureReply(ctx, w.tower, taskA, controller.Reply{Content: "작업 결과 본문"}); err != nil {
+		t.Fatal(err)
+	}
+	advance(1 * time.Second)
+	idle(t, r, w, w.a, "a-idle-auto")
+	idle(t, r, w, w.b, "b-idle-auto")
+
+	// Still inside grace window (5s): B must not receive anything yet.
+	advance(5 * time.Second)
+	time.Sleep(150 * time.Millisecond)
+	if r.provider.Received() != 0 {
+		t.Fatalf("delivered before auto-complete grace: %d", r.provider.Received())
+	}
+
+	// Past grace window (+6s -> 11s total idle): daemon auto-completes A and delivers rule to B.
+	advance(6 * time.Second)
+	eventually(t, "auto-complete triggers rule delivery to B", func() bool { return r.provider.Received() == 1 })
+	if got := r.provider.Calls()[0].Payload; !strings.Contains(got, "작업 결과 본문") || !strings.Contains(got, "자동 완료 후 검토") {
+		t.Fatalf("unexpected delivered payload: %q", got)
+	}
+	// Persistent read paths surface completion_estimated = true.
+	snap, err := svc.Snapshot(ctx)
+	if err != nil || !snap.Towers[0].Sessions[0].TaskCompletionEstimated {
+		t.Fatalf("expected SessionSummary.TaskCompletionEstimated=true: %+v err=%v", snap.Towers[0].Sessions[0], err)
+	}
+	reps, err := svc.RecentReplies(ctx, w.tower, w.a.SessionID, 5)
+	if err != nil || len(reps) == 0 || !reps[0].CompletionEstimated {
+		t.Fatalf("expected ReplyRecord.CompletionEstimated=true: %+v err=%v", reps, err)
 	}
 }

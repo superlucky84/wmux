@@ -49,6 +49,13 @@ func New(db *sql.DB) *Service {
 	return &Service{db: db, now: time.Now, newID: randomID}
 }
 
+// SetNow overrides the clock used for timestamps (tests).
+func (s *Service) SetNow(fn func() time.Time) {
+	if fn != nil {
+		s.now = fn
+	}
+}
+
 func randomID(prefix string) string {
 	var b [12]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -524,7 +531,8 @@ WHERE controller_id = ? AND state IN ('registered', 'waiting_condition', 'waitin
 		if _, err := tx.Exec("UPDATE sessions SET retired_at = ? WHERE controller_id = ? AND retired_at IS NULL", now, controllerID); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE controllers SET deleted_at = ?, automation_paused = 1, paused_reason = 'deleted', sharing_enabled = 0
+		if _, err := tx.Exec(`UPDATE controllers SET deleted_at = ?, automation_paused = 1, paused_reason = 'deleted',
+sharing_enabled = 0, main_read_replies = 0, auto_complete = 0, auto_complete_enabled_at = NULL
 WHERE controller_id = ?`, now, controllerID); err != nil {
 			return err
 		}
@@ -635,6 +643,81 @@ paused_at = CASE WHEN ? = 0 THEN NULL WHEN automation_paused = 1 AND paused_at I
 		}
 		return s.event(tx, controllerID, "controller.automation", controllerID, map[string]any{"paused": paused, "reason": reason})
 	})
+}
+
+const (
+	// DefaultAutoCompleteAfterSec is the default continuous post-reply idle grace before opt-in auto-completion.
+	DefaultAutoCompleteAfterSec = 30
+	// MinAutoCompleteAfterSec and MaxAutoCompleteAfterSec bound user-configured idle grace durations.
+	MinAutoCompleteAfterSec = 5
+	MaxAutoCompleteAfterSec = 3600
+)
+
+// SetMainReadReplies toggles opt-in bounded reply sharing with the tower's main agent (default OFF; DESIGN 12.6 #4).
+func (s *Service) SetMainReadReplies(ctx context.Context, controllerID string, enabled bool) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if err := requireController(tx, controllerID); err != nil {
+			return err
+		}
+		flag := 0
+		if enabled {
+			flag = 1
+		}
+		if _, err := tx.Exec("UPDATE controllers SET main_read_replies = ?, policy_generation = policy_generation + 1 WHERE controller_id = ?",
+			flag, controllerID); err != nil {
+			return err
+		}
+		return s.event(tx, controllerID, "controller.main_read_replies", controllerID, map[string]any{"enabled": enabled})
+	})
+}
+
+// SetAutoComplete toggles opt-in estimated auto-completion after continuous post-reply idle (default OFF; DESIGN 16.2).
+// When afterSec is 0, the tower's existing delay (default 30s) is kept. Enabling records auto_complete_enabled_at so
+// tasks whose replies were captured before enabling are never retroactively completed.
+func (s *Service) SetAutoComplete(ctx context.Context, controllerID string, enabled bool, afterSec int) (int, error) {
+	if afterSec < 0 || (afterSec > 0 && (afterSec < MinAutoCompleteAfterSec || afterSec > MaxAutoCompleteAfterSec)) {
+		return 0, fmt.Errorf("%w: 자동 완료 대기 시간은 %d~%d초 범위여야 합니다", ErrInvalid, MinAutoCompleteAfterSec, MaxAutoCompleteAfterSec)
+	}
+	var effective int
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var wasEnabled int
+		var currentAfter int
+		var enabledAt sql.NullString
+		err := tx.QueryRow(`SELECT auto_complete, auto_complete_after_sec, auto_complete_enabled_at
+FROM controllers WHERE controller_id = ? AND deleted_at IS NULL`, controllerID).Scan(&wasEnabled, &currentAfter, &enabledAt)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: controller %q", ErrNotFound, controllerID)
+		}
+		if err != nil {
+			return err
+		}
+		effective = currentAfter
+		if effective <= 0 {
+			effective = DefaultAutoCompleteAfterSec
+		}
+		if afterSec > 0 {
+			effective = afterSec
+		}
+		flag := 0
+		var nextEnabledAt any
+		if enabled {
+			flag = 1
+			if wasEnabled == 1 && enabledAt.Valid && enabledAt.String != "" {
+				nextEnabledAt = enabledAt.String
+			} else {
+				nextEnabledAt = s.stamp()
+			}
+		}
+		if _, err := tx.Exec(`UPDATE controllers SET auto_complete = ?, auto_complete_after_sec = ?, auto_complete_enabled_at = ?,
+policy_generation = policy_generation + 1 WHERE controller_id = ?`, flag, effective, nextEnabledAt, controllerID); err != nil {
+			return err
+		}
+		return s.event(tx, controllerID, "controller.auto_complete", controllerID, map[string]any{
+			"enabled":   enabled,
+			"after_sec": effective,
+		})
+	})
+	return effective, err
 }
 
 // ActivePaneInfo describes the active membership bound to a tmux pane across towers.

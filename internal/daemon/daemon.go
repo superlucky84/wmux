@@ -51,12 +51,15 @@ type Daemon struct {
 	LaunchWait time.Duration
 	// AutoPairBin overrides the wmux binary path invoked when auto-pairing an idle Codex pane (tests).
 	AutoPairBin string
+	// Now overrides the daemon clock for time-based checks such as opt-in auto-completion (tests).
+	Now func() time.Time
 
-	ready    chan struct{}
-	once     sync.Once
-	server   *transport.Server
-	svc      *controller.Service
-	recovery controller.RecoveryReport
+	ready     chan struct{}
+	once      sync.Once
+	server    *transport.Server
+	svc       *controller.Service
+	recovery  controller.RecoveryReport
+	startedAt string
 
 	waitMu  sync.Mutex
 	waiting map[string]string // instruction ID -> why the last pass did not send it (memory only)
@@ -131,6 +134,13 @@ func (d *Daemon) claudeRoot() string {
 	return claude.Root()
 }
 
+func (d *Daemon) now() time.Time {
+	if d.Now != nil {
+		return d.Now()
+	}
+	return time.Now()
+}
+
 // Ready is closed once recovery finished and the socket accepts connections.
 func (d *Daemon) Ready() <-chan struct{} {
 	d.once.Do(func() { d.ready = make(chan struct{}) })
@@ -168,6 +178,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 	}
 	defer db.Close()
 	d.svc = controller.New(db.DB())
+	if d.Now != nil {
+		d.svc.SetNow(d.Now)
+	}
 	d.svc.Undeliverable = d.undeliverable
 	if a, ok := d.Adapters["codex"].(*codex.Adapter); ok && a.Screen == nil {
 		a.Screen = d.memberScreen         // DC-47
@@ -195,6 +208,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	if d.recovery, err = d.svc.Recover(ctx, d.Adapters); err != nil {
 		return fmt.Errorf("recover: %w", err)
 	}
+	d.startedAt = d.now().UTC().Format(controller.StampFormat)
 	d.mainCtx, d.mainCancel = context.WithCancel(context.Background())
 	defer d.mainCancel()
 	h := &handler{d: d}
@@ -242,9 +256,14 @@ func (d *Daemon) Run(ctx context.Context) error {
 			if err != nil {
 				return stop(fmt.Errorf("observe: %w", err))
 			}
-			if expired, err := d.svc.ExpireHeld(pass, time.Now()); err != nil {
+			if expired, err := d.svc.ExpireHeld(pass, d.now()); err != nil {
 				return stop(fmt.Errorf("expire held handoffs: %w", err))
 			} else if expired > 0 {
+				observed = true
+			}
+			if completed, err := d.svc.AutoCompleteReady(pass, d.now(), d.startedAt); err != nil {
+				return stop(fmt.Errorf("auto complete: %w", err))
+			} else if completed > 0 {
 				observed = true
 			}
 			report, err := dispatcher.RunOnce(pass)

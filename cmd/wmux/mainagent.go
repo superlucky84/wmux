@@ -14,6 +14,8 @@ import (
 
 const mainHelp = `  models --provider P  메인으로 고를 수 있는 모델 (codex·antigravity는 목록, claude는 별칭)
   ask --tower ID 내용  메인 에이전트에게 묻기 (답과 제안을 기다려 보여 줌)
+  main-read on|off --tower ID
+                       메인 에이전트의 세션별 최신 답변 읽기 권한(opt-in, 최대 2KB, 기본 끔)
   proposal confirm|reject --tower ID PROPOSAL
                        메인 제안 등록 또는 취소 (등록은 확인한 내용 그대로, 한 번에)`
 
@@ -172,5 +174,42 @@ func runProposal(args []string, out io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(out, "등록했습니다: %s\n", strings.Join(result.Instructions, ", "))
+	return nil
+}
+
+func runMainRead(args []string, out io.Writer) error {
+	if len(args) == 0 || (args[0] != "on" && args[0] != "off") {
+		return fmt.Errorf("main-read on|off --tower ID")
+	}
+	flags := flag.NewFlagSet("main-read", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	tower := flags.String("tower", "", "관제탑 ID")
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	if *tower == "" || flags.NArg() != 0 {
+		return fmt.Errorf("사용법: wmux main-read on|off --tower ID")
+	}
+	home, err := store.DefaultHome()
+	if err != nil {
+		return err
+	}
+	client, err := connect(home)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	enabled := args[0] == "on"
+	if err := callDaemon(client, "main.read_replies", map[string]any{
+		"controller_id": *tower,
+		"enabled":       enabled,
+	}, nil); err != nil {
+		return err
+	}
+	if enabled {
+		fmt.Fprintln(out, "메인 에이전트 답변 읽기를 켰습니다 (세션별 최신 답변 최대 2KB 전달).")
+	} else {
+		fmt.Fprintln(out, "메인 에이전트 답변 읽기를 껐습니다 (답변 원문 비노출).")
+	}
 	return nil
 }

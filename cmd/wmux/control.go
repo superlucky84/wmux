@@ -257,7 +257,18 @@ func printTowers(out io.Writer, towers []controller.TowerSummary) {
 		if t.SharingEnabled {
 			sharing = "공유 켬"
 		}
-		fmt.Fprintf(out, "%s  %s  [%s · %s · 세션 %d · 주의 %d]\n", t.ID, t.Name, state, sharing, len(t.Sessions), t.Attention)
+		extras := ""
+		if t.MainReadReplies {
+			extras += " · 메인읽기 켬"
+		}
+		if t.AutoComplete {
+			sec := t.AutoCompleteAfterSec
+			if sec <= 0 {
+				sec = controller.DefaultAutoCompleteAfterSec
+			}
+			extras += fmt.Sprintf(" · 자동완료 %d초", sec)
+		}
+		fmt.Fprintf(out, "%s  %s  [%s · %s%s · 세션 %d · 주의 %d]\n", t.ID, t.Name, state, sharing, extras, len(t.Sessions), t.Attention)
 		for _, s := range t.Sessions {
 			fmt.Fprintf(out, "    %-6s %-12s %-18s 주의 %d\n", s.Alias, s.Provider, s.Activity, s.Attention)
 		}

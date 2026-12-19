@@ -135,3 +135,38 @@ func TestAttachmentProposalThroughCLI(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+func TestMainReadAutoCompleteAndQueueOrderThroughCLI(t *testing.T) {
+	w, tower, _ := mainWorldTask(t, func(ctx context.Context, r planner.Request) planner.Result {
+		return planner.Result{Plan: &controller.Plan{Reply: "확인"}}
+	})
+	if out, err := w.cli("main-read", "on", "--tower", tower); err != nil || !strings.Contains(out, "답변 읽기를 켰습니다") {
+		t.Fatalf("main-read on: %v %s", err, out)
+	}
+	if out, err := w.cli("automation", "auto-complete", "on", "--after", "45", "--tower", tower); err != nil || !strings.Contains(out, "유휴 45초") {
+		t.Fatalf("automation auto-complete on: %v %s", err, out)
+	}
+	listOut, err := w.cli("tower", "list")
+	if err != nil || !strings.Contains(listOut, "메인읽기 켬") || !strings.Contains(listOut, "자동완료 45초") {
+		t.Fatalf("tower list missing opt-in flags: %v\n%s", err, listOut)
+	}
+	if out, err := w.cli("send", "--tower", tower, "--to", "B", "첫 번째 지시"); err != nil {
+		t.Fatalf("send 1: %v %s", err, out)
+	}
+	qOut, err := w.cli("queue", "--tower", tower, "--to", "B")
+	if err != nil || !strings.Contains(qOut, "정렬: 대상별 순번(#)순") || !strings.Contains(qOut, "#1") || !strings.Contains(qOut, "등록 ") {
+		t.Fatalf("queue output missing sort criteria/position/time: %v\n%s", err, qOut)
+	}
+	if _, err := w.cli("main-read", "on", "--tower", tower, "extra"); err == nil {
+		t.Fatal("main-read accepted unexpected trailing positional argument")
+	}
+	if _, err := w.cli("automation", "auto-complete", "on", "--tower", tower, "45"); err == nil {
+		t.Fatal("automation auto-complete accepted unexpected trailing positional argument")
+	}
+	if out, err := w.cli("main-read", "off", "--tower", tower); err != nil || !strings.Contains(out, "답변 읽기를 껐습니다") {
+		t.Fatalf("main-read off: %v %s", err, out)
+	}
+	if out, err := w.cli("automation", "auto-complete", "off", "--tower", tower); err != nil || !strings.Contains(out, "자동 완료를 껐습니다") {
+		t.Fatalf("automation auto-complete off: %v %s", err, out)
+	}
+}

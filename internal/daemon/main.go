@@ -189,20 +189,27 @@ func (h *handler) ask(ctx context.Context, controllerID, text string) (controlle
 	return message, nil
 }
 
+const (
+	maxMainReplyBytes        = 2000
+	maxMainRepliesTotalBytes = 16000
+)
+
 func (h *handler) mainRequest(ctx context.Context, tower controller.TowerSummary, text string, upTo int64) (planner.Request, error) {
 	r := planner.Request{
-		HandoffsEnabled:  tower.SharingEnabled && !tower.AutomationPaused,
-		SharingEnabled:   tower.SharingEnabled,
-		AutomationPaused: tower.AutomationPaused,
-		PausedReason:     tower.PausedReason,
-		Provider:         tower.MainProvider,
-		Model:            tower.MainModel,
-		Tower:            tower.Name,
-		Text:             text,
-		Dir:              filepath.Join(h.d.Home, "main", tower.ID),
+		HandoffsEnabled:    tower.SharingEnabled && !tower.AutomationPaused,
+		SharingEnabled:     tower.SharingEnabled,
+		ReadRepliesEnabled: tower.MainReadReplies,
+		AutomationPaused:   tower.AutomationPaused,
+		PausedReason:       tower.PausedReason,
+		Provider:           tower.MainProvider,
+		Model:              tower.MainModel,
+		Tower:              tower.Name,
+		Text:               text,
+		Dir:                filepath.Join(h.d.Home, "main", tower.ID),
 	}
 	aliases := map[string]string{}
 	sessionIndex := map[string]int{}
+	replyBudget := maxMainRepliesTotalBytes
 	for i, s := range tower.Sessions {
 		aliases[s.SessionID] = s.Alias
 		sessionIndex[s.SessionID] = i
@@ -236,8 +243,22 @@ func (h *handler) mainRequest(ctx context.Context, tower controller.TowerSummary
 			MissedHandoffIDs:  s.MissedHandoffIDs,
 		}
 		if s.Epoch > 0 {
-			if _, state, err := h.d.svc.CurrentTaskState(ctx, controller.SessionRef{SessionID: s.SessionID, Epoch: s.Epoch}); err == nil {
+			ref := controller.SessionRef{SessionID: s.SessionID, Epoch: s.Epoch}
+			if _, state, err := h.d.svc.CurrentTaskState(ctx, ref); err == nil {
 				view.TaskState = state
+			}
+			if tower.MainReadReplies && s.LastReplyID != "" {
+				if replyBudget < 64 {
+					view.LatestReplyTruncated = true
+				} else if rec, ok, err := h.d.svc.LatestMembershipReply(ctx, tower.ID, ref); err == nil && ok {
+					if trimmed := strings.TrimSpace(rec.Content); trimmed != "" {
+						limit := min(maxMainReplyBytes, replyBudget)
+						body, truncated := controller.TruncateUTF8Bytes(trimmed, limit, "\n…(잘림)")
+						view.LatestReply = body
+						view.LatestReplyTruncated = truncated || rec.Truncated
+						replyBudget -= len(body)
+					}
+				}
 			}
 		}
 		r.Sessions = append(r.Sessions, view)

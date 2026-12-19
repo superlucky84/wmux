@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // Activity is what a session is observed doing (DESIGN section 7).
@@ -415,4 +416,156 @@ func (s *Service) Complete(ctx context.Context, controllerID, taskRunID string, 
 		}
 		return s.fireConditions(tx, controllerID, taskRunID, "after_task_completion", c.ReplyID)
 	})
+}
+
+// AutoCompleteReady completes eligible completion_pending tasks for towers that explicitly opted into auto_complete
+// (DESIGN 16.2). It never runs on paused towers, never retroactively completes replies captured before auto_complete
+// was enabled, requires an unbroken post-reply idle observation of at least auto_complete_after_sec in the same input
+// generation (and observed since daemonStartedAt when provided), leaves user read-tracking untouched, and marks the
+// completion as estimated (completion_estimated = 1) because native background-work proof is unavailable (IC-21).
+func (s *Service) AutoCompleteReady(ctx context.Context, now time.Time, daemonStartedAt string) (int, error) {
+	type candidate struct {
+		controllerID string
+		sessionID    string
+		epoch        int
+		taskRunID    string
+		afterSec     int
+		enabledAt    string
+	}
+	completed := 0
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT c.controller_id, t.session_id, t.membership_epoch, t.task_run_id,
+c.auto_complete_after_sec, c.auto_complete_enabled_at
+FROM task_runs t
+JOIN sessions s ON s.session_id = t.session_id
+JOIN memberships m ON m.session_id = t.session_id AND m.epoch = t.membership_epoch
+JOIN controllers c ON c.controller_id = s.controller_id
+WHERE c.deleted_at IS NULL AND c.auto_complete = 1 AND c.automation_paused = 0
+  AND c.auto_complete_enabled_at IS NOT NULL
+  AND s.retired_at IS NULL AND m.state = 'active'
+  AND t.state = 'completion_pending'
+  AND t.task_run_id = (
+    SELECT t2.task_run_id FROM task_runs t2
+    WHERE t2.session_id = m.session_id AND t2.membership_epoch = m.epoch
+    ORDER BY t2.created_at DESC, t2.rowid DESC LIMIT 1
+  )`)
+		if err != nil {
+			return err
+		}
+		var list []candidate
+		for rows.Next() {
+			var cand candidate
+			if err := rows.Scan(&cand.controllerID, &cand.sessionID, &cand.epoch, &cand.taskRunID, &cand.afterSec, &cand.enabledAt); err != nil {
+				rows.Close()
+				return err
+			}
+			list = append(list, cand)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return err
+		}
+		rows.Close()
+
+		for _, cand := range list {
+			var replyID, capturedAt string
+			var replySeq int64
+			var replyGen int
+			err := tx.QueryRow(`SELECT reply_id, observation_seq, generation, captured_at
+FROM reply_snapshots WHERE task_run_id = ? ORDER BY captured_at DESC, reply_id DESC LIMIT 1`,
+				cand.taskRunID).Scan(&replyID, &replySeq, &replyGen, &capturedAt)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			// Never retroactively complete a reply captured before auto_complete was turned on.
+			if capturedAt < cand.enabledAt {
+				continue
+			}
+			var obsSeq int64
+			var obsActivity Activity
+			var obsGen int
+			var obsAt string
+			err = tx.QueryRow(`SELECT seq, activity, generation, observed_at FROM observations
+WHERE session_id = ? AND membership_epoch = ? ORDER BY seq DESC LIMIT 1`,
+				cand.sessionID, cand.epoch).Scan(&obsSeq, &obsActivity, &obsGen, &obsAt)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if obsActivity != ActivityIdle || obsSeq <= replySeq || obsGen != replyGen {
+				continue
+			}
+			if daemonStartedAt != "" && obsAt < daemonStartedAt {
+				continue
+			}
+			var interrupted int
+			if err := tx.QueryRow(`SELECT count(*) FROM observations
+WHERE session_id = ? AND membership_epoch = ? AND seq > ? AND activity != 'idle'`,
+				cand.sessionID, cand.epoch, replySeq).Scan(&interrupted); err != nil {
+				return err
+			}
+			if interrupted > 0 {
+				continue
+			}
+			var idleSince string
+			if daemonStartedAt != "" {
+				err = tx.QueryRow(`SELECT observed_at FROM observations
+WHERE session_id = ? AND membership_epoch = ? AND seq > ? AND activity = 'idle' AND observed_at >= ?
+ORDER BY seq ASC LIMIT 1`, cand.sessionID, cand.epoch, replySeq, daemonStartedAt).Scan(&idleSince)
+			} else {
+				err = tx.QueryRow(`SELECT observed_at FROM observations
+WHERE session_id = ? AND membership_epoch = ? AND seq > ? AND activity = 'idle'
+ORDER BY seq ASC LIMIT 1`, cand.sessionID, cand.epoch, replySeq).Scan(&idleSince)
+			}
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			idleTime, err := time.Parse(time.RFC3339Nano, idleSince)
+			if err != nil {
+				continue
+			}
+			afterSec := cand.afterSec
+			if afterSec <= 0 {
+				afterSec = DefaultAutoCompleteAfterSec
+			}
+			elapsed := now.UTC().Sub(idleTime.UTC())
+			if elapsed < time.Duration(afterSec)*time.Second {
+				continue
+			}
+			res, err := tx.Exec(`UPDATE task_runs
+SET state = 'completed', completion_basis = ?, completion_reply = ?, completion_estimated = 1, updated_at = ?
+WHERE task_run_id = ? AND state = 'completion_pending'`, BasisReport, replyID, s.stamp(), cand.taskRunID)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				continue
+			}
+			if err := s.event(tx, cand.controllerID, "task.completed", cand.taskRunID, map[string]any{
+				"task_run_id":           cand.taskRunID,
+				"basis":                 BasisReport,
+				"reply_id":              replyID,
+				"auto_completed":        true,
+				"estimated":             true,
+				"idle_seconds":          int(elapsed.Seconds()),
+				"observation_uncertain": false,
+			}); err != nil {
+				return err
+			}
+			if err := s.fireConditions(tx, cand.controllerID, cand.taskRunID, AfterTaskCompletion, replyID); err != nil {
+				return err
+			}
+			completed++
+		}
+		return nil
+	})
+	return completed, err
 }

@@ -324,8 +324,27 @@ func (t *Tower) heading() string {
 		shortAuto = "일시정지"
 	}
 	status := name + "  ·  " + main + "  ·  " + share + "  ·  " + auto
+	var optPlain []string
+	var optStyled []string
+	if t.tower.MainReadReplies {
+		optPlain = append(optPlain, " 메인읽기 ON ")
+		optStyled = append(optStyled, pill("메인읽기 ON", cyan, surface, true))
+	}
+	if t.tower.AutoComplete {
+		sec := t.tower.AutoCompleteAfterSec
+		if sec <= 0 {
+			sec = controller.DefaultAutoCompleteAfterSec
+		}
+		tag := fmt.Sprintf("자동완료 %d초", sec)
+		optPlain = append(optPlain, " "+tag+" ")
+		optStyled = append(optStyled, pill(tag, cyan, surface, true))
+	}
+	fullWithOpts := status
+	if len(optPlain) > 0 {
+		fullWithOpts = status + "  ·  " + strings.Join(optPlain, "  ·  ")
+	}
 	chosen := 0
-	candidates := []string{status, name + " · " + shortMain + " · " + share + " · " + auto,
+	candidates := []string{fullWithOpts, status, name + " · " + shortMain + " · " + share + " · " + auto,
 		shortShare + " · " + shortAuto + " · " + name}
 	for i, candidate := range candidates {
 		status, chosen = candidate, i
@@ -356,7 +375,12 @@ func (t *Tower) heading() string {
 	switch chosen {
 	case 0:
 		styledStatus = nameStyled + sep + dim(main) + sep + shareStyled + sep + autoStyled
+		if len(optStyled) > 0 {
+			styledStatus += sep + strings.Join(optStyled, sep)
+		}
 	case 1:
+		styledStatus = nameStyled + sep + dim(main) + sep + shareStyled + sep + autoStyled
+	case 2:
 		styledStatus = nameStyled + tightSep + dim(shortMain) + tightSep + shareStyled + tightSep + autoStyled
 	default:
 		styledStatus = shortShareStyled + tightSep + shortAutoStyled + tightSep + nameStyled
@@ -985,7 +1009,7 @@ func (t *Tower) detailBody(width, height int) string {
 			return dim("등록한 지시가 없습니다.")
 		}
 		var lines []string
-		lines = append(lines, dim(ansi.Truncate("대상별 순번순 · 동률은 등록 시각, ID순", width, "…")))
+		lines = append(lines, dim(ansi.Truncate("정렬: 대상별 순번(#)순 · 동률은 등록 시각, ID순", width, "…")))
 		cursorLine := 0
 		for i, in := range list {
 			if i == t.queueCursor {
@@ -1006,13 +1030,14 @@ func (t *Tower) detailBody(width, height int) string {
 			} else if in.State == "registered" && in.ConfirmedAt != "" {
 				state = "보내기 확인됨"
 			}
-			clipW := max(24, width-28)
-			label := fmt.Sprintf("%s%s · %s · %s · %s · %s", marker, clock(in.CreatedAt), originLabel(in.Origin), state, conditionLabel(in.Condition), clip(in.Body, clipW))
+			clipW := max(24, width-32)
+			posTag := fmt.Sprintf("#%d", in.Position)
+			label := fmt.Sprintf("%s%s · %s · %s · %s · %s · %s", marker, posTag, clock(in.CreatedAt), originLabel(in.Origin), state, conditionLabel(in.Condition), clip(in.Body, clipW))
 			if in.AttachmentCount > 0 {
-				label = marker + fmt.Sprintf("첨부 %d개 · ", in.AttachmentCount) + strings.TrimPrefix(label, marker)
+				label = fmt.Sprintf("%s%s · 첨부 %d개 · %s · %s · %s · %s · %s", marker, posTag, in.AttachmentCount, clock(in.CreatedAt), originLabel(in.Origin), state, conditionLabel(in.Condition), clip(in.Body, clipW))
 			}
 			if in.Handoff != nil {
-				label = marker + clock(in.CreatedAt) + " · " + clip(ansi.Strip(in.HandoffStatus()), clipW) + " · " + state + " · " + clip(ansi.Strip(in.Body), clipW)
+				label = marker + posTag + " · " + clock(in.CreatedAt) + " · " + clip(ansi.Strip(in.HandoffStatus()), clipW) + " · " + state + " · " + clip(ansi.Strip(in.Body), clipW)
 			}
 			c := text
 			if (in.State == "delivery_unknown" && !held) || in.State == "not_sent" || in.State == "waiting_target" || (in.ConfirmRequested && in.ConfirmedAt == "") || in.MissedHandoff {
@@ -1023,6 +1048,13 @@ func (t *Tower) detailBody(width, height int) string {
 				st = st.Background(surface).Bold(true).Width(width)
 			}
 			lines = append(lines, st.Render(ansi.Truncate(label, width, "…")))
+			if selected {
+				reg := fullClock(in.CreatedAt)
+				if age := relativeAge(in.CreatedAt, nowFunc()); age != "" {
+					reg += " (" + age + ")"
+				}
+				lines = append(lines, dim(ansi.Truncate(fmt.Sprintf("    순번 #%d · 등록 %s · %s", in.Position, reg, conditionLabel(in.Condition)), width, "…")))
+			}
 			if in.Source != nil {
 				lines = append(lines, dim(ansi.Truncate("    "+in.SourceStatus(), width, "…")))
 			}
@@ -1121,7 +1153,7 @@ func (t *Tower) detailBody(width, height int) string {
 		if selected {
 			marker = "› "
 		}
-		summary := ansi.Truncate(fmt.Sprintf("%s%s  %s  %s", marker, clock(r.CapturedAt), taskStateLabel(r.TaskState), clip(r.Content, max(30, width-22))), width, "…")
+		summary := ansi.Truncate(fmt.Sprintf("%s%s  %s  %s", marker, clock(r.CapturedAt), replyTaskStateLabel(r), clip(r.Content, max(30, width-22))), width, "…")
 		st := lipgloss.NewStyle().Foreground(muted)
 		if selected {
 			st = lipgloss.NewStyle().Foreground(text).Background(surface).Bold(true).Width(width)
@@ -1134,7 +1166,7 @@ func (t *Tower) detailBody(width, height int) string {
 			stateColor = cyan
 		}
 		metaHeader := lipgloss.NewStyle().Foreground(keyText).Bold(true).Render("선택한 답변") +
-			"  " + lipgloss.NewStyle().Foreground(stateColor).Render(taskStateLabel(r.TaskState)) +
+			"  " + lipgloss.NewStyle().Foreground(stateColor).Render(replyTaskStateLabel(r)) +
 			"  " + dim(clock(r.CapturedAt))
 		lines = append(lines, hairline(width), metaHeader, "")
 		wrapped := strings.Split(ansi.Hardwrap(r.Content, width, true), "\n")
@@ -1238,6 +1270,7 @@ const helpText = `보내기       Enter (줄바꿈: Shift+Enter · Alt+Enter · 
 슬래시 명령  입력창에 /명령 + Enter (세션에 /명령을 그대로 보내려면 !별칭 /명령)
   /go [별칭] 원래 pane 바로 이동 · /invite 초대 · /launch [서비스] 새 세션 실행 · /resume [별칭] 대화 재개 · /restart [별칭] CLI 재시작
   /rename    [기존] [새별칭] 이름 변경 · /refresh 상태 갱신 · /list 목록 · /pause 자동 전달 일시정지·재개 · /share 공유 · /timing 시점 · /exclude [별칭] 제외
+  /main-read [on|off] 메인 답변 읽기(opt-in) · /auto-complete [on [초]|off] 유휴 자동 완료(opt-in)
   /detail    상세 탭 전환 · /panel 상세 접기·펴기 · /notify 알림 설정 · /diag 진단 · /proposal 메인 제안 · /delete-tower 탑 삭제 · /help 도움말
 세션 목록    ↑↓ / j·k / 1-9 선택 · n 다음 새 응답 · Enter / g pane 이동 · Space / Esc 입력창
              i 초대 · l 새 세션 실행 · u 대화 재개 · U CLI 재시작 · r 이름 변경 · R 상태 강제 갱신 · w 목록 · x 제외/삭제 · p 일시정지 · a 공유 · t 시점 · v 진단 · ? 도움말

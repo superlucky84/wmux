@@ -351,6 +351,11 @@ type PromoteResult struct {
 	Truncated         bool   `json:"truncated,omitempty"`
 }
 
+// TruncateUTF8Bytes truncates s to at most maxBytes on a valid UTF-8 boundary, appending suffix when truncated.
+func TruncateUTF8Bytes(s string, maxBytes int, suffix string) (string, bool) {
+	return truncateUTF8Bytes(s, maxBytes, suffix)
+}
+
 func truncateUTF8Bytes(s string, maxBytes int, suffix string) (string, bool) {
 	if len(s) <= maxBytes {
 		return s, false

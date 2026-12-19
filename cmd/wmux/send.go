@@ -207,7 +207,7 @@ func runQueue(args []string, out io.Writer) error {
 	if len(list) == 0 {
 		fmt.Fprintln(out, "대기열이 비어 있습니다.")
 	}
-	fmt.Fprintln(out, "대상별 순번순 · 동률은 등록 시각, ID순")
+	fmt.Fprintln(out, "정렬: 대상별 순번(#)순 · 동률은 등록 시각, ID순")
 	aliases := map[string]string{}
 	var towers []controller.TowerSummary
 	if callDaemon(client, "tower.list", struct{}{}, &towers) == nil {
@@ -221,7 +221,7 @@ func runQueue(args []string, out io.Writer) error {
 		}
 	}
 	for _, in := range list {
-		fmt.Fprintf(out, "%s  %-16s %-22s %s\n", in.ID, in.State, in.Condition, strings.Join(strings.Fields(in.Body), " "))
+		fmt.Fprintf(out, "#%-3d %s  %-16s %-22s %s\n", in.Position, in.ID, in.State, in.Condition, strings.Join(strings.Fields(in.Body), " "))
 		fmt.Fprintln(out, "    등록", in.CreatedAt, in.SourceStatus())
 		if in.AttachmentCount > 0 {
 			fmt.Fprintf(out, "    첨부 답변 %d개\n", in.AttachmentCount)
@@ -300,7 +300,11 @@ func runReplies(args []string, out io.Writer) error {
 		fmt.Fprintln(out, "저장된 답변이 없습니다.")
 	}
 	for i, r := range list {
-		fmt.Fprintf(out, "%d. %s  %s  %s\n", i+1, r.CapturedAt, r.TaskState, strings.Join(strings.Fields(r.Content), " "))
+		state := string(r.TaskState)
+		if r.TaskState == controller.TaskCompleted && r.CompletionEstimated {
+			state += "(estimated)"
+		}
+		fmt.Fprintf(out, "%d. %s  %s  %s\n", i+1, r.CapturedAt, state, strings.Join(strings.Fields(r.Content), " "))
 	}
 	return nil
 }

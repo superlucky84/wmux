@@ -133,6 +133,14 @@ func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) 
 			FromAlias:         "A",
 			ToAlias:           "B",
 		}
+	case "main.read_replies":
+		result = map[string]any{"enabled": p["enabled"]}
+	case "automation.auto_complete":
+		sec := controller.DefaultAutoCompleteAfterSec
+		if v, ok := p["after_sec"].(float64); ok && v > 0 {
+			sec = int(v)
+		}
+		result = map[string]any{"enabled": p["enabled"], "after_sec": sec}
 	case "main.proposal":
 		result = controller.Proposal{ID: fmt.Sprint(p["proposal_id"]), ControllerID: "c1", State: "proposed", Actions: []controller.ResolvedAction{
 			{Type: "send", TargetAlias: "B", Target: controller.SessionRef{SessionID: "sb", Epoch: 1}, Body: "A 결과로 테스트를 작성해 줘",

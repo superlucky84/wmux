@@ -252,6 +252,15 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		}
 		store.Drafts(h.d.Home).Delete(p.ControllerID)
 		return map[string]any{"deleted": true, "excluded_sessions": excluded}, nil
+	case "main.read_replies":
+		var p struct {
+			towerParams
+			Enabled bool `json:"enabled"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return map[string]any{"enabled": p.Enabled}, svc.SetMainReadReplies(ctx, p.ControllerID, p.Enabled)
 	case "automation.pause", "automation.resume":
 		var p struct {
 			towerParams
@@ -261,6 +270,17 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 			return nil, err
 		}
 		return struct{}{}, svc.SetAutomationPaused(ctx, p.ControllerID, method == "automation.pause", p.Reason)
+	case "automation.auto_complete":
+		var p struct {
+			towerParams
+			Enabled  bool `json:"enabled"`
+			AfterSec int  `json:"after_sec"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		effective, err := svc.SetAutoComplete(ctx, p.ControllerID, p.Enabled, p.AfterSec)
+		return map[string]any{"enabled": p.Enabled, "after_sec": effective}, err
 	case "agent.receive":
 		return h.receive(ctx, params)
 	case "agent.peers", "agent.tell", "agent.inbox", "agent.handoff", "agent.report":

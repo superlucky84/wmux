@@ -21,13 +21,17 @@ type Event struct {
 // TowerSummary is one tower in the list layer: its settings and the minimum metadata of its member sessions.
 type TowerSummary struct {
 	Controller
-	AutomationPaused bool             `json:"automation_paused"`
-	PausedReason     string           `json:"paused_reason,omitempty"`
-	SharingEnabled   bool             `json:"sharing_enabled"`
-	PolicyGeneration int              `json:"policy_generation"`
-	Sessions         []SessionSummary `json:"sessions"`
-	Attention        int              `json:"attention"`
-	Unread           int              `json:"unread,omitempty"`
+	AutomationPaused     bool             `json:"automation_paused"`
+	PausedReason         string           `json:"paused_reason,omitempty"`
+	SharingEnabled       bool             `json:"sharing_enabled"`
+	MainReadReplies      bool             `json:"main_read_replies,omitempty"`
+	AutoComplete         bool             `json:"auto_complete,omitempty"`
+	AutoCompleteAfterSec int              `json:"auto_complete_after_sec,omitempty"`
+	AutoCompleteSince    string           `json:"auto_complete_since,omitempty"`
+	PolicyGeneration     int              `json:"policy_generation"`
+	Sessions             []SessionSummary `json:"sessions"`
+	Attention            int              `json:"attention"`
+	Unread               int              `json:"unread,omitempty"`
 }
 
 // SessionSummary is what the list layer shows for a session. It carries no conversation content.
@@ -37,9 +41,10 @@ type SessionSummary struct {
 	Provider    string    `json:"provider"`
 	ProjectRoot string    `json:"project_root,omitempty"`
 	Epoch       int       `json:"epoch,omitempty"` // 0 when not a member
-	Activity    Activity  `json:"activity"`
-	IdleSince   string    `json:"idle_since,omitempty"`
-	TaskState   TaskState `json:"task_state,omitempty"`
+	Activity                Activity  `json:"activity"`
+	IdleSince               string    `json:"idle_since,omitempty"`
+	TaskState               TaskState `json:"task_state,omitempty"`
+	TaskCompletionEstimated bool      `json:"task_completion_estimated,omitempty"`
 	// PairingPending marks a Codex membership whose issued code has not been verified yet.
 	PairingPending bool `json:"pairing_pending,omitempty"`
 	// PairingCode holds the active one-time join code while PairingPending is true, cleared once verified.
@@ -78,7 +83,8 @@ func (s *Service) Towers(ctx context.Context) ([]TowerSummary, error) {
 
 func towersTx(tx *sql.Tx) ([]TowerSummary, error) {
 	rows, err := tx.Query(`SELECT controller_id, name, coalesce(main_provider, ''), coalesce(main_model, ''), coalesce(tmux_server, ''),
-automation_paused, coalesce(paused_reason, ''), sharing_enabled, policy_generation FROM controllers WHERE deleted_at IS NULL
+automation_paused, coalesce(paused_reason, ''), sharing_enabled, main_read_replies, auto_complete, auto_complete_after_sec,
+coalesce(auto_complete_enabled_at, ''), policy_generation FROM controllers WHERE deleted_at IS NULL
 ORDER BY created_at, controller_id`)
 	if err != nil {
 		return nil, err
@@ -86,13 +92,15 @@ ORDER BY created_at, controller_id`)
 	var towers []TowerSummary
 	for rows.Next() {
 		var t TowerSummary
-		var paused, sharing int
+		var paused, sharing, mainRead, autoComplete int
 		if err := rows.Scan(&t.ID, &t.Name, &t.MainProvider, &t.MainModel, &t.TmuxServer, &paused, &t.PausedReason, &sharing,
-			&t.PolicyGeneration); err != nil {
+			&mainRead, &autoComplete, &t.AutoCompleteAfterSec, &t.AutoCompleteSince, &t.PolicyGeneration); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		t.AutomationPaused, t.SharingEnabled, t.Sessions = paused == 1, sharing == 1, []SessionSummary{}
+		t.AutomationPaused, t.SharingEnabled = paused == 1, sharing == 1
+		t.MainReadReplies, t.AutoComplete = mainRead == 1, autoComplete == 1
+		t.Sessions = []SessionSummary{}
 		towers = append(towers, t)
 	}
 	rows.Close()
@@ -104,6 +112,8 @@ coalesce((SELECT o.observed_at FROM observations o WHERE o.session_id = s.sessio
  ORDER BY o.seq ASC LIMIT 1), ''),
 coalesce((SELECT t.state FROM task_runs t WHERE t.session_id = s.session_id AND t.membership_epoch = m.epoch
  ORDER BY t.created_at DESC, t.rowid DESC LIMIT 1), ''),
+coalesce((SELECT t.completion_estimated FROM task_runs t WHERE t.session_id = s.session_id AND t.membership_epoch = m.epoch
+ ORDER BY t.created_at DESC, t.rowid DESC LIMIT 1), 0),
 (s.provider = 'codex' AND `+pairingPendingSQL+`),
 CASE WHEN (s.provider = 'codex' AND `+pairingPendingSQL+`) THEN coalesce(m.pairing_code, '') ELSE '' END,
 coalesce((SELECT r.reply_id FROM reply_snapshots r JOIN task_runs t ON t.task_run_id = r.task_run_id
@@ -124,12 +134,14 @@ WHERE s.controller_id = ? AND s.retired_at IS NULL ORDER BY s.created_at, s.sess
 		for sessions.Next() {
 			var item SessionSummary
 			var seenReplyID string
+			var taskEstimated int
 			if err := sessions.Scan(&item.SessionID, &item.Alias, &item.Provider, &item.ProjectRoot, &item.Epoch,
-				&item.Activity, &item.IdleSince, &item.TaskState, &item.PairingPending, &item.PairingCode,
+				&item.Activity, &item.IdleSince, &item.TaskState, &taskEstimated, &item.PairingPending, &item.PairingCode,
 				&item.LastReplyID, &item.LastReplyAt, &seenReplyID, &item.Attention); err != nil {
 				sessions.Close()
 				return nil, err
 			}
+			item.TaskCompletionEstimated = taskEstimated == 1
 			if item.Epoch == 0 {
 				item.Activity = ActivityUnknown
 			}

@@ -104,6 +104,9 @@ func sessionActivityLabel(s controller.SessionSummary) string {
 			return "새 응답"
 		}
 		if s.TaskState == controller.TaskCompleted {
+			if s.TaskCompletionEstimated {
+				return "작업 완료(추정)"
+			}
 			return "작업 완료"
 		}
 		return "대기"
@@ -207,6 +210,14 @@ func clock(stamp string) string {
 	return t.Local().Format("15:04:05")
 }
 
+func fullClock(stamp string) string {
+	t, err := time.Parse(time.RFC3339Nano, stamp)
+	if err != nil {
+		return stamp
+	}
+	return t.Local().Format("2006-01-02 15:04:05")
+}
+
 // eventNames resolves IDs in event bodies to what the user knows: aliases, instruction text, and reply previews.
 type eventNames struct {
 	aliases      map[string]string // session_id -> alias
@@ -308,6 +319,23 @@ func (n eventNames) describe(e controller.Event) string {
 		} else {
 			line = fmt.Sprintf("공유 끔 · 넘기지 않은 자율 메시지 %d개 취소", sh.Cancelled)
 		}
+	case "controller.main_read_replies":
+		if b.Enabled {
+			line = "메인 답변 읽기 켬 · 세션별 최신 답변 요약(최대 2KB)을 메인에 전달"
+		} else {
+			line = "메인 답변 읽기 끔 · 답변 원문 비노출"
+		}
+	case "controller.auto_complete":
+		var ac struct {
+			Enabled  bool `json:"enabled"`
+			AfterSec int  `json:"after_sec"`
+		}
+		json.Unmarshal(e.Body, &ac)
+		if ac.Enabled {
+			line = fmt.Sprintf("자동 완료 켬 · 응답 후 유휴 %d초 지속 시 추정 완료 (기존 대기 작업 미소급)", ac.AfterSec)
+		} else {
+			line = "자동 완료 끔 · 수동 완료 확인(y)만 사용"
+		}
 	case "controller.autonomy_limit":
 		var l struct {
 			Limit int `json:"limit"`
@@ -380,7 +408,20 @@ func (n eventNames) describe(e controller.Event) string {
 			}
 		}
 	case "task.completed":
+		var tc struct {
+			AutoCompleted bool `json:"auto_completed"`
+			Estimated     bool `json:"estimated"`
+			IdleSeconds   int  `json:"idle_seconds"`
+		}
+		json.Unmarshal(e.Body, &tc)
 		line = task() + " 작업 완료"
+		if tc.Estimated || tc.AutoCompleted {
+			line += " · 자동 완료(추정"
+			if tc.IdleSeconds > 0 {
+				line += fmt.Sprintf(" · 유휴 %d초", tc.IdleSeconds)
+			}
+			line += ")"
+		}
 	case "instruction.registered":
 		id := b.InstructionID
 		if id == "" {
@@ -467,6 +508,13 @@ func (n eventNames) describe(e controller.Event) string {
 		line = e.Kind
 	}
 	return clock(e.CreatedAt) + "  " + line
+}
+
+func replyTaskStateLabel(r controller.ReplyRecord) string {
+	if r.TaskState == controller.TaskCompleted && r.CompletionEstimated {
+		return "완료(추정)"
+	}
+	return taskStateLabel(r.TaskState)
 }
 
 func taskStateLabel(s controller.TaskState) string {

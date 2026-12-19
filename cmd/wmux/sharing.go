@@ -19,6 +19,8 @@ const sharingHelp = `  sharing on|off|reset|limit N --tower ID
                        에이전트끼리의 공유(기본 끔), 멈춘 자율 대화 다시 열기, 왕복 한도(기본 5, 0은 없음)
   automation pause|resume --tower ID
                        자동 전달 일시정지·재개 (지금 보내는 직접 지시는 일시정지 중에도 나감)
+  automation auto-complete on|off [--after 30] --tower ID
+                       유휴 자동 완료(opt-in, 기본 끔 · 기존 대기 작업 미소급 · 추정 완료 표시)
   receive [--wait 5m]  Antigravity 대화에서 관제 지시 한 건을 기다려 수신
 에이전트가 자기 셸에서 쓰는 명령 (공유 켬·일시정지 아님일 때):
   peers [--json]       같은 관제탑의 다른 세션과 상태
@@ -687,8 +689,49 @@ func runSharing(args []string, out io.Writer) error {
 }
 
 func runAutomation(args []string, out io.Writer) error {
-	if len(args) == 0 || (args[0] != "pause" && args[0] != "resume") {
-		return fmt.Errorf("automation pause|resume --tower ID")
+	if len(args) == 0 {
+		return fmt.Errorf("automation pause|resume|auto-complete --tower ID")
+	}
+	if args[0] == "auto-complete" {
+		if len(args) < 2 || (args[1] != "on" && args[1] != "off") {
+			return fmt.Errorf("automation auto-complete on|off [--after 30] --tower ID")
+		}
+		flags := flag.NewFlagSet("automation auto-complete", flag.ContinueOnError)
+		flags.SetOutput(io.Discard)
+		tower := flags.String("tower", "", "관제탑 ID")
+		after := flags.Int("after", 0, "응답 후 유휴 대기 시간(초, 5~3600, 생략 시 현재/기본 30초)")
+		if err := flags.Parse(args[2:]); err != nil {
+			return err
+		}
+		if *tower == "" || flags.NArg() != 0 {
+			return fmt.Errorf("사용법: wmux automation auto-complete on|off [--after 30] --tower ID")
+		}
+		client, err := agentClient()
+		if err != nil {
+			return err
+		}
+		defer client.Close()
+		enabled := args[1] == "on"
+		var res struct {
+			Enabled  bool `json:"enabled"`
+			AfterSec int  `json:"after_sec"`
+		}
+		if err := callDaemon(client, "automation.auto_complete", map[string]any{
+			"controller_id": *tower,
+			"enabled":       enabled,
+			"after_sec":     *after,
+		}, &res); err != nil {
+			return err
+		}
+		if enabled {
+			fmt.Fprintf(out, "자동 완료를 켰습니다 (응답 후 유휴 %d초 지속 시 추정 완료 · 기존 대기 작업 미소급).\n", res.AfterSec)
+		} else {
+			fmt.Fprintln(out, "자동 완료를 껐습니다 (수동 완료 확인 y만 사용).")
+		}
+		return nil
+	}
+	if args[0] != "pause" && args[0] != "resume" {
+		return fmt.Errorf("automation pause|resume|auto-complete --tower ID")
 	}
 	flags := flag.NewFlagSet("automation", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

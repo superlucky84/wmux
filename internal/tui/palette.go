@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -39,6 +40,20 @@ func (t *Tower) paletteItems() []paletteItem {
 	shareTitle, shareDetail := "에이전트 공유 켜기", "세션끼리 wmux peers·tell·handoff·report·inbox 사용 허용"
 	if t.tower.SharingEnabled {
 		shareTitle, shareDetail = "에이전트 공유 끄기", "넘기지 않은 자율 메시지를 취소하고 공유 해제"
+	}
+	mainReadTitle, mainReadDetail := "메인 답변 읽기 켜기 (opt-in)", "세션별 최신 답변(최대 2KB)을 메인 에이전트에 전달 · 기본 꺼짐"
+	if t.tower.MainReadReplies {
+		mainReadTitle, mainReadDetail = "메인 답변 읽기 끄기", "메인 에이전트에 세션 답변 원문을 전달하지 않음"
+	}
+	autoCompSec := t.tower.AutoCompleteAfterSec
+	if autoCompSec <= 0 {
+		autoCompSec = controller.DefaultAutoCompleteAfterSec
+	}
+	autoCompTitle := "작업 자동 완료 켜기 (opt-in)"
+	autoCompDetail := fmt.Sprintf("응답 후 유휴 %d초 지속 시 추정 완료 처리 · 기본 꺼짐 · 기존 대기 작업 미소급", autoCompSec)
+	if t.tower.AutoComplete {
+		autoCompTitle = fmt.Sprintf("작업 자동 완료 끄기 (현재 유휴 %d초)", autoCompSec)
+		autoCompDetail = "수동 완료 확인(y)만 사용하도록 전환"
 	}
 	detailName := map[detailMode]string{detailReplies: "답변", detailQueue: "대기열", detailPreview: "미리보기"}[t.detail]
 	detailFoldTitle := "상세 패널 접기"
@@ -105,6 +120,14 @@ func (t *Tower) paletteItems() []paletteItem {
 		{
 			action: "sharing", title: shareTitle, detail: shareDetail,
 			slash: "/share", keywords: "share sharing peers tell inbox 공유 자율 협업",
+		},
+		{
+			action: "main_read_replies", title: mainReadTitle, detail: mainReadDetail,
+			slash: "/main-read", keywords: "main read replies optin opt-in privacy 메인 답변 읽기 권한",
+		},
+		{
+			action: "auto_complete", title: autoCompTitle, detail: autoCompDetail,
+			slash: "/auto-complete", keywords: "auto complete autocomplete idle optin opt-in 자동 완료 추정 유휴",
 		},
 		{
 			action: "exclude", title: excludeTitle, detail: excludeDetail,
@@ -425,6 +448,67 @@ func (t *Tower) trySlashCommand(text string) (tea.Cmd, bool) {
 		action = "pause"
 	case "a", "share", "sharing", "공유", "ㅁ":
 		action = "sharing"
+	case "main-read", "mainread", "read-replies", "메인읽기", "답변읽기":
+		switch len(fields) {
+		case 1:
+			action = "main_read_replies"
+		case 2:
+			switch strings.ToLower(fields[1]) {
+			case "on", "켬", "켜기", "true", "1":
+				clearCmd := t.clearInput()
+				return tea.Batch(clearCmd, t.setMainReadReplies(true)), true
+			case "off", "끔", "끄기", "false", "0":
+				clearCmd := t.clearInput()
+				return tea.Batch(clearCmd, t.setMainReadReplies(false)), true
+			default:
+				t.setNotice("사용법: /main-read [on|off]", true)
+				return nil, true
+			}
+		default:
+			t.setNotice("사용법: /main-read [on|off]", true)
+			return nil, true
+		}
+	case "auto-complete", "autocomplete", "자동완료":
+		switch len(fields) {
+		case 1:
+			action = "auto_complete"
+		case 2:
+			sub := strings.ToLower(fields[1])
+			switch sub {
+			case "on", "켬", "켜기":
+				clearCmd := t.clearInput()
+				return tea.Batch(clearCmd, t.setAutoComplete(true, 0)), true
+			case "off", "끔", "끄기":
+				clearCmd := t.clearInput()
+				return tea.Batch(clearCmd, t.setAutoComplete(false, 0)), true
+			default:
+				raw := strings.TrimSuffix(strings.TrimSuffix(sub, "s"), "초")
+				sec, err := strconv.Atoi(raw)
+				if err != nil || sec < controller.MinAutoCompleteAfterSec || sec > controller.MaxAutoCompleteAfterSec {
+					t.setNotice(fmt.Sprintf("사용법: /auto-complete [on|off|%d~%d]", controller.MinAutoCompleteAfterSec, controller.MaxAutoCompleteAfterSec), true)
+					return nil, true
+				}
+				clearCmd := t.clearInput()
+				return tea.Batch(clearCmd, t.setAutoComplete(true, sec)), true
+			}
+		case 3:
+			sub := strings.ToLower(fields[1])
+			if sub != "on" && sub != "켬" && sub != "켜기" {
+				t.setNotice(fmt.Sprintf("사용법: /auto-complete on [%d~%d] 또는 /auto-complete off", controller.MinAutoCompleteAfterSec, controller.MaxAutoCompleteAfterSec), true)
+				return nil, true
+			}
+			raw := strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(fields[2]), "s"), "초")
+			sec, err := strconv.Atoi(raw)
+			if err != nil || sec < controller.MinAutoCompleteAfterSec || sec > controller.MaxAutoCompleteAfterSec {
+				t.setNotice(fmt.Sprintf("자동 완료 대기 시간은 %d~%d초 범위여야 합니다.", controller.MinAutoCompleteAfterSec, controller.MaxAutoCompleteAfterSec), true)
+				return nil, true
+			}
+			clearCmd := t.clearInput()
+			return tea.Batch(clearCmd, t.setAutoComplete(true, sec)), true
+		default:
+			t.setNotice(fmt.Sprintf("사용법: /auto-complete [on [초]|off|%d~%d]", controller.MinAutoCompleteAfterSec, controller.MaxAutoCompleteAfterSec), true)
+			return nil, true
+		}
 	case "t", "timing", "시점", "ㅅ":
 		action = "timing"
 	case "d", "detail", "상세", "ㅇ":

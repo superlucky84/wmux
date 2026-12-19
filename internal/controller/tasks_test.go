@@ -3,6 +3,7 @@ package controller
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 func (f *fixture) observe(controllerID string, ref SessionRef, event string, activity Activity, task string, newInput bool) bool {
@@ -242,5 +243,132 @@ func TestSnapshotUnreadReplyAndMarkSessionSeen(t *testing.T) {
 	snap, _ = f.svc.Snapshot(f.ctx)
 	if snap.Towers[0].Sessions[0].UnreadReply || snap.Towers[0].Unread != 0 {
 		t.Fatalf("expected direct send to mark r2 seen: %+v", snap.Towers[0])
+	}
+}
+
+func TestAutoCompleteOptInAndSafetyGuards(t *testing.T) {
+	f := newFixture(t)
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	f.svc.SetNow(func() time.Time { return now })
+
+	tower := f.tower("auth")
+	a := f.invite(tower, "A")
+	b := f.invite(tower, "B")
+
+	// Validation of delay bounds.
+	if _, err := f.svc.SetAutoComplete(f.ctx, tower, true, 2); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("too-short afterSec accepted: %v", err)
+	}
+	if _, err := f.svc.SetAutoComplete(f.ctx, tower, true, 4000); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("too-long afterSec accepted: %v", err)
+	}
+
+	// Default OFF: even after 60s of idle, nothing auto-completes.
+	tOld := f.start(tower, a)
+	f.capture(tower, tOld, "r-old", "기존 답변")
+	now = now.Add(1 * time.Second)
+	f.observe(tower, a, "idle-old", ActivityIdle, "", false)
+	if n, err := f.svc.AutoCompleteReady(f.ctx, now.Add(60*time.Second), ""); err != nil || n != 0 {
+		t.Fatalf("auto-complete ran while OFF: n=%d err=%v", n, err)
+	}
+
+	// Enable auto-complete (10s). Pre-existing reply must NOT be retroactively completed.
+	now = now.Add(5 * time.Second)
+	eff, err := f.svc.SetAutoComplete(f.ctx, tower, true, 10)
+	if err != nil || eff != 10 {
+		t.Fatalf("SetAutoComplete: eff=%d err=%v", eff, err)
+	}
+	if n, err := f.svc.AutoCompleteReady(f.ctx, now.Add(60*time.Second), ""); err != nil || n != 0 {
+		t.Fatalf("retroactive auto-complete occurred: n=%d err=%v", n, err)
+	}
+
+	// New task captured after enabling + waiting rule on B.
+	now = now.Add(1 * time.Second)
+	t1 := f.start(tower, a)
+	ruleID, err := f.svc.Register(f.ctx, tower, InstructionRequest{
+		Origin: OriginUserRule, Target: b, Condition: AfterTaskCompletion, SourceTaskRunID: t1, Body: "완료 후 검토",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.capture(tower, t1, "r1", "새 답변")
+	now = now.Add(1 * time.Second)
+	f.observe(tower, a, "idle-1", ActivityIdle, "", false)
+
+	// Before grace period (9s): not yet.
+	if n, err := f.svc.AutoCompleteReady(f.ctx, now.Add(9*time.Second), ""); err != nil || n != 0 {
+		t.Fatalf("completed before grace: n=%d err=%v", n, err)
+	}
+
+	// While paused: never auto-completes even past grace.
+	if err := f.svc.SetAutomationPaused(f.ctx, tower, true, "user"); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := f.svc.AutoCompleteReady(f.ctx, now.Add(20*time.Second), ""); err != nil || n != 0 {
+		t.Fatalf("completed while paused: n=%d err=%v", n, err)
+	}
+	if err := f.svc.SetAutomationPaused(f.ctx, tower, false, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	// Restart guard: if daemonStartedAt is after idle-1, require a fresh idle observation after restart.
+	restartStamp := now.Add(2 * time.Second).UTC().Format(StampFormat)
+	if n, err := f.svc.AutoCompleteReady(f.ctx, now.Add(20*time.Second), restartStamp); err != nil || n != 0 {
+		t.Fatalf("completed across restart without fresh observation: n=%d err=%v", n, err)
+	}
+
+	// With continuous idle in current run (>= 10s), completes as estimated, fires rule, and keeps UnreadReply true.
+	if n, err := f.svc.AutoCompleteReady(f.ctx, now.Add(10*time.Second), ""); err != nil || n != 1 {
+		t.Fatalf("expected auto-complete at 10s: n=%d err=%v", n, err)
+	}
+	if got := f.taskState(t1); got != TaskCompleted {
+		t.Fatalf("task state = %s, want completed", got)
+	}
+	var estimated int
+	if err := f.db.DB().QueryRow("SELECT completion_estimated FROM task_runs WHERE task_run_id = ?", t1).Scan(&estimated); err != nil || estimated != 1 {
+		t.Fatalf("completion_estimated = %d (err=%v), want 1", estimated, err)
+	}
+	var evBody string
+	if err := f.db.DB().QueryRow("SELECT body FROM events WHERE kind = 'task.completed' AND subject_id = ?", t1).Scan(&evBody); err != nil {
+		t.Fatal(err)
+	}
+	if !contains(evBody, `"auto_completed":true`) || !contains(evBody, `"estimated":true`) {
+		t.Fatalf("unexpected task.completed body: %s", evBody)
+	}
+	snap, err := f.svc.Snapshot(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !snap.Towers[0].Sessions[0].UnreadReply {
+		t.Fatal("auto-complete unexpectedly marked session reply as seen")
+	}
+	var ruleState, matReply string
+	if err := f.db.DB().QueryRow("SELECT state, coalesce(material_reply_id, '') FROM instructions WHERE instruction_id = ?", ruleID).Scan(&ruleState, &matReply); err != nil {
+		t.Fatal(err)
+	}
+	if ruleState != "registered" || matReply != "r1" {
+		t.Fatalf("rule not fired: state=%s material=%s", ruleState, matReply)
+	}
+
+	// Interrupting non-idle observation after reply blocks auto-completion even if idle later resumes.
+	now = now.Add(20 * time.Second)
+	t2 := f.start(tower, a)
+	f.capture(tower, t2, "r2", "두 번째 답변")
+	now = now.Add(1 * time.Second)
+	f.observe(tower, a, "wait-perm", ActivityWaitingPermission, "", false)
+	now = now.Add(1 * time.Second)
+	f.observe(tower, a, "idle-after-wait", ActivityIdle, "", false)
+	if n, err := f.svc.AutoCompleteReady(f.ctx, now.Add(60*time.Second), ""); err != nil || n != 0 {
+		t.Fatalf("completed despite post-reply wait: n=%d err=%v", n, err)
+	}
+
+	// Direct user input after reply blocks auto-completion.
+	now = now.Add(20 * time.Second)
+	t3 := f.start(tower, a)
+	f.capture(tower, t3, "r3", "세 번째 답변")
+	now = now.Add(1 * time.Second)
+	f.observe(tower, a, "user-input-after-r3", ActivityIdle, "", true)
+	if n, err := f.svc.AutoCompleteReady(f.ctx, now.Add(60*time.Second), ""); err != nil || n != 0 {
+		t.Fatalf("completed despite new direct input: n=%d err=%v", n, err)
 	}
 }

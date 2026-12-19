@@ -10,14 +10,15 @@ import (
 
 // ReplyRecord is one captured reply of a session, for picking it to copy or relay.
 type ReplyRecord struct {
-	ReplyID    string    `json:"reply_id"`
-	TaskRunID  string    `json:"task_run_id"`
-	SessionID  string    `json:"session_id,omitempty"`
-	Epoch      int       `json:"epoch"`
-	TaskState  TaskState `json:"task_state"`
-	Content    string    `json:"content"`
-	Truncated  bool      `json:"truncated"`
-	CapturedAt string    `json:"captured_at"`
+	ReplyID             string    `json:"reply_id"`
+	TaskRunID           string    `json:"task_run_id"`
+	SessionID           string    `json:"session_id,omitempty"`
+	Epoch               int       `json:"epoch"`
+	TaskState           TaskState `json:"task_state"`
+	CompletionEstimated bool      `json:"completion_estimated,omitempty"`
+	Content             string    `json:"content"`
+	Truncated           bool      `json:"truncated"`
+	CapturedAt          string    `json:"captured_at"`
 }
 
 // RecentReplies lists a session's latest reply snapshots, newest first. When sessionID is empty, it returns the
@@ -34,14 +35,14 @@ func (s *Service) RecentReplies(ctx context.Context, controllerID, sessionID str
 			if err := requireController(tx, controllerID); err != nil {
 				return err
 			}
-			rows, err = tx.Query(`SELECT r.reply_id, r.task_run_id, t.session_id, t.membership_epoch, t.state, r.content, r.truncated, r.captured_at
+			rows, err = tx.Query(`SELECT r.reply_id, r.task_run_id, t.session_id, t.membership_epoch, t.state, t.completion_estimated, r.content, r.truncated, r.captured_at
 FROM reply_snapshots r JOIN task_runs t ON t.task_run_id = r.task_run_id JOIN sessions s ON s.session_id = t.session_id
 WHERE s.controller_id = ? ORDER BY r.captured_at DESC, r.reply_id DESC LIMIT ?`, controllerID, limit)
 		} else {
 			if err := sessionScope(tx, controllerID, sessionID); err != nil {
 				return err
 			}
-			rows, err = tx.Query(`SELECT r.reply_id, r.task_run_id, t.session_id, t.membership_epoch, t.state, r.content, r.truncated, r.captured_at
+			rows, err = tx.Query(`SELECT r.reply_id, r.task_run_id, t.session_id, t.membership_epoch, t.state, t.completion_estimated, r.content, r.truncated, r.captured_at
 FROM reply_snapshots r JOIN task_runs t ON t.task_run_id = r.task_run_id WHERE t.session_id = ?
 ORDER BY r.captured_at DESC, r.reply_id DESC LIMIT ?`, sessionID, limit)
 		}
@@ -51,10 +52,11 @@ ORDER BY r.captured_at DESC, r.reply_id DESC LIMIT ?`, sessionID, limit)
 		defer rows.Close()
 		for rows.Next() {
 			var r ReplyRecord
-			var truncated int
-			if err := rows.Scan(&r.ReplyID, &r.TaskRunID, &r.SessionID, &r.Epoch, &r.TaskState, &r.Content, &truncated, &r.CapturedAt); err != nil {
+			var estimated, truncated int
+			if err := rows.Scan(&r.ReplyID, &r.TaskRunID, &r.SessionID, &r.Epoch, &r.TaskState, &estimated, &r.Content, &truncated, &r.CapturedAt); err != nil {
 				return err
 			}
+			r.CompletionEstimated = estimated == 1
 			r.Truncated = truncated == 1
 			list = append(list, r)
 		}
@@ -176,4 +178,32 @@ ORDER BY created_at DESC, rowid DESC LIMIT 1`, ref.SessionID, ref.Epoch).Scan(&i
 		return "", "", nil
 	}
 	return id, state, err
+}
+
+// LatestMembershipReply returns the latest captured reply snapshot for an active membership of controllerID.
+func (s *Service) LatestMembershipReply(ctx context.Context, controllerID string, ref SessionRef) (ReplyRecord, bool, error) {
+	var r ReplyRecord
+	var found bool
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if err := requireActive(tx, controllerID, ref); err != nil {
+			return err
+		}
+		var estimated, truncated int
+		err := tx.QueryRow(`SELECT r.reply_id, r.task_run_id, t.session_id, t.membership_epoch, t.state, t.completion_estimated, r.content, r.truncated, r.captured_at
+FROM reply_snapshots r JOIN task_runs t ON t.task_run_id = r.task_run_id
+WHERE t.session_id = ? AND t.membership_epoch = ?
+ORDER BY r.captured_at DESC, r.reply_id DESC LIMIT 1`, ref.SessionID, ref.Epoch).Scan(
+			&r.ReplyID, &r.TaskRunID, &r.SessionID, &r.Epoch, &r.TaskState, &estimated, &r.Content, &truncated, &r.CapturedAt)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		r.CompletionEstimated = estimated == 1
+		r.Truncated = truncated == 1
+		found = true
+		return nil
+	})
+	return r, found, err
 }

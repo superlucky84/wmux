@@ -82,6 +82,8 @@ func runWithIO(args []string, in io.Reader, out io.Writer) error {
 		return runModels(args[1:], out)
 	case "ask":
 		return runAsk(args[1:], out)
+	case "main-read":
+		return runMainRead(args[1:], out)
 	case "proposal":
 		return runProposal(args[1:], out)
 	case "peers":

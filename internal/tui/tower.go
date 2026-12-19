@@ -1458,6 +1458,10 @@ func (t *Tower) execAction(action string) tea.Cmd {
 		return t.togglePause()
 	case "sharing":
 		return t.toggleSharing()
+	case "main_read_replies":
+		return t.setMainReadReplies(!t.tower.MainReadReplies)
+	case "auto_complete":
+		return t.setAutoComplete(!t.tower.AutoComplete, 0)
 	case "proposal":
 		if t.proposal != nil {
 			t.scroll = 0
@@ -1588,14 +1592,56 @@ func (t *Tower) togglePause() tea.Cmd {
 
 func (t *Tower) toggleSharing() tea.Cmd {
 	enable := !t.tower.SharingEnabled
+	backend, towerID := t.backend, t.towerID
 	return func() tea.Msg {
 		var out map[string]int
-		err := call(t.backend, 10*time.Second, "sharing.set", map[string]any{"controller_id": t.towerID, "enabled": enable}, &out)
+		err := call(backend, 10*time.Second, "sharing.set", map[string]any{"controller_id": towerID, "enabled": enable}, &out)
 		notice := "공유를 켰습니다. 에이전트가 wmux peers·tell·handoff·report·inbox를 쓸 수 있습니다"
 		if !enable {
 			notice = "공유를 껐습니다. 넘기지 않은 자율 메시지 " + itoa(out["cancelled_autonomous"]) + "개를 취소했습니다"
 		}
 		return doneMsg{notice: notice, err: err}
+	}
+}
+
+func (t *Tower) setMainReadReplies(enable bool) tea.Cmd {
+	backend, towerID := t.backend, t.towerID
+	return func() tea.Msg {
+		err := call(backend, 10*time.Second, "main.read_replies", map[string]any{
+			"controller_id": towerID,
+			"enabled":       enable,
+		}, nil)
+		if err != nil {
+			return doneMsg{notice: "메인 답변 읽기 설정", err: err}
+		}
+		notice := "메인 에이전트 답변 읽기를 켰습니다 (세션별 최신 답변 최대 2KB 전달)"
+		if !enable {
+			notice = "메인 에이전트 답변 읽기를 껐습니다 (답변 원문 비노출)"
+		}
+		return doneMsg{notice: notice}
+	}
+}
+
+func (t *Tower) setAutoComplete(enable bool, afterSec int) tea.Cmd {
+	backend, towerID := t.backend, t.towerID
+	return func() tea.Msg {
+		var out struct {
+			Enabled  bool `json:"enabled"`
+			AfterSec int  `json:"after_sec"`
+		}
+		err := call(backend, 10*time.Second, "automation.auto_complete", map[string]any{
+			"controller_id": towerID,
+			"enabled":       enable,
+			"after_sec":     afterSec,
+		}, &out)
+		if err != nil {
+			return doneMsg{notice: "자동 완료 설정", err: err}
+		}
+		notice := fmt.Sprintf("자동 완료를 켰습니다 (응답 후 유휴 %d초 지속 시 추정 완료 · 기존 대기 작업 미소급)", out.AfterSec)
+		if !enable {
+			notice = "자동 완료를 껐습니다 (수동 완료 확인 y만 사용)"
+		}
+		return doneMsg{notice: notice}
 	}
 }
 
