@@ -263,6 +263,8 @@ func (t *Tower) paletteText() string {
 func (t *Tower) clearInput() tea.Cmd {
 	t.input.Reset()
 	t.restored = false
+	t.resetInputHistoryNav()
+	t.completion = nil
 	hadSaved := t.draftSaved != ""
 	t.draftSaved = ""
 	if !hadSaved {
@@ -473,32 +475,17 @@ func (t *Tower) slashHint() string {
 	if !strings.HasPrefix(typed, "/") || strings.Contains(typed, "\n") {
 		return ""
 	}
-	q := strings.ToLower(strings.TrimPrefix(strings.Fields(typed)[0], "/"))
-	all := []struct{ cmd, label string }{
-		{"/go", "pane이동"},
-		{"/invite", "초대"},
-		{"/launch", "새세션실행"},
-		{"/resume", "대화재개"},
-		{"/restart", "CLI재시작"},
-		{"/rename", "이름변경"},
-		{"/refresh", "상태갱신"},
-		{"/list", "목록"},
-		{"/pause", "자동화정지·재개"},
-		{"/share", "공유"},
-		{"/timing", "시점"},
-		{"/panel", "상세 접기·펴기"},
-		{"/notify", "알림설정"},
-		{"/exclude", "제외"},
-		{"/help", "도움말"},
+	specs := matchingSlashCommands(strings.Fields(typed)[0])
+	parts := make([]string, 0, len(specs))
+	for _, c := range specs {
+		parts = append(parts, c.cmd+" "+c.label)
 	}
-	var parts []string
-	for _, c := range all {
-		if q == "" || strings.HasPrefix(strings.TrimPrefix(c.cmd, "/"), q) || strings.Contains(c.label, q) {
-			parts = append(parts, c.cmd+" "+c.label)
-		}
+	badge := ""
+	if t.completion != nil && t.completion.kind == "slash" && len(t.completion.candidates) > 1 {
+		badge = fmt.Sprintf(" [%d/%d]", t.completion.index+1, len(t.completion.candidates))
 	}
 	if len(parts) == 0 {
-		return "명령  ·  Enter 실행 · Ctrl+K 전체 명령 · 세션에 보내려면 !별칭 /명령"
+		return "명령" + badge + "  ·  Enter 실행 · Ctrl+K 전체 명령 · 세션에 보내려면 !별칭 /명령"
 	}
-	return "명령  ·  " + strings.Join(parts, " · ")
+	return "명령" + badge + " (Tab 완성)  ·  " + strings.Join(parts, " · ")
 }

@@ -160,11 +160,15 @@ type Tower struct {
 	history       historyViewport
 	repliesLoaded map[string]bool
 
-	input      textarea.Model
-	restored   bool
-	draftSaved string
-	draftDirty time.Time
-	timing     controller.ConditionKind
+	input        textarea.Model
+	restored     bool
+	draftSaved   string
+	draftDirty   time.Time
+	inputHistory map[string][]string // tower_id -> sent instructions (oldest..newest)
+	histIdx      int                 // -1 when not browsing history
+	histDraft    string              // unsent draft stashed while browsing history
+	completion   *completionState    // active Tab completion cycle in focusInput
+	timing       controller.ConditionKind
 	focus      focusArea
 	detail     detailMode
 	// detailHidden folds the detail column on wide screens so the activity log, the main agent conversation,
@@ -287,6 +291,8 @@ func (t *Tower) switchTower(id, session string) tea.Cmd {
 	t.repliesLoaded = map[string]bool{}
 	t.input.Reset()
 	t.restored, t.draftSaved, t.draftDirty = false, "", time.Time{}
+	t.resetInputHistoryNav()
+	t.completion = nil
 	t.selected, t.selEpoch, t.sessionTop, t.relay, t.notice = session, 0, 0, nil, ""
 	t.replies, t.repliesFor, t.preview, t.previewFor, t.queueCursor, t.replyCursor = nil, "", nil, "", 0, 0
 	t.applySnapshot(t.snap)
@@ -316,6 +322,7 @@ func NewTower(b Backend, towerID string, width, height int) *Tower {
 	input.SetVirtualCursor(false)
 	input.Focus()
 	t := &Tower{backend: b, towerID: towerID, input: input, timing: controller.Immediate, detailHidden: true,
+		histIdx: -1, inputHistory: map[string][]string{},
 		repliesLoaded: map[string]bool{},
 		names: eventNames{aliases: map[string]string{}, instructions: map[string]controller.Instruction{},
 			taskSession: map[string]string{}, replies: map[string]controller.ReplyRecord{}}}
@@ -798,17 +805,50 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			t.invite = nil
 		}
 		return t, loadSnapshot(t.backend)
+	case batchDoneMsg:
+		t.setNotice(msg.notice, msg.isErr)
+		cmds := []tea.Cmd{loadSnapshot(t.backend)}
+		sameTower := msg.towerID == "" || msg.towerID == t.towerID
+		if sameTower {
+			for _, sid := range msg.seenIDs {
+				if seen := t.markSessionSeen(sid); seen != nil {
+					cmds = append(cmds, seen)
+				}
+			}
+		}
+		if msg.clear {
+			if sameTower {
+				t.input.Reset()
+				t.restored = false
+				t.draftSaved = ""
+				t.resetInputHistoryNav()
+				t.completion = nil
+			}
+			id := msg.towerID
+			if id == "" {
+				id = t.towerID
+			}
+			cmds = append(cmds, func() tea.Msg {
+				call(t.backend, 5*time.Second, "draft.delete", map[string]any{"controller_id": id}, nil)
+				return nil
+			})
+		}
+		return t, tea.Batch(cmds...)
 	case doneMsg:
 		if msg.err != nil {
 			t.setNotice(msg.notice+" 실패: "+msg.err.Error(), true)
 			return t, nil
 		}
-		t.setNotice(msg.notice, false)
+		if msg.notice != "" {
+			t.setNotice(msg.notice, false)
+		}
 		cmds := []tea.Cmd{loadSnapshot(t.backend)}
 		if msg.clear {
 			t.input.Reset()
 			t.restored = false
 			t.draftSaved = ""
+			t.resetInputHistoryNav()
+			t.completion = nil
 			cmds = append(cmds, request(t.backend, "draft.delete", map[string]any{"controller_id": t.towerID}, msg.notice, false))
 		}
 		return t, tea.Batch(cmds...)
@@ -1007,6 +1047,8 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if t.input.Value() != before {
 		t.restored = false
 		t.draftDirty = time.Now()
+		t.completion = nil
+		t.resetInputHistoryNav()
 	}
 	return t, cmd
 }
@@ -1278,6 +1320,9 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		}
 		return nil, true
 	}
+	if t.focus == focusInput && s != "tab" && s != "shift+tab" {
+		t.completion = nil
+	}
 	if t.focus == focusInput && isNewlineKey(k) {
 		before := t.input.Value()
 		var cmd tea.Cmd
@@ -1285,6 +1330,7 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		if t.input.Value() != before {
 			t.restored = false
 			t.draftDirty = time.Now()
+			t.resetInputHistoryNav()
 		}
 		return cmd, true
 	}
@@ -1295,6 +1341,26 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	}
 	if action != "" {
 		return t.execAction(action), true
+	}
+	if t.focus == focusInput && t.editing == nil && t.relay == nil {
+		switch s {
+		case "tab", "shift+tab":
+			if t.tryComplete(s == "shift+tab") {
+				return nil, true
+			}
+		case "ctrl+p":
+			if t.browseInputHistory(-1) {
+				return nil, true
+			}
+		case "up":
+			if t.input.Line() == 0 && t.browseInputHistory(-1) {
+				return nil, true
+			}
+		case "down":
+			if t.histIdx >= 0 && t.input.Line() >= t.inputLineCount()-1 && t.browseInputHistory(1) {
+				return nil, true
+			}
+		}
 	}
 	switch s {
 	case "tab", "shift+tab":
@@ -1330,6 +1396,8 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		if t.editing != nil {
 			t.editing = nil
 			t.input.Reset()
+			t.resetInputHistoryNav()
+			t.completion = nil
 			t.setNotice("수정을 취소했습니다.", false)
 			return nil, true
 		}
@@ -1780,6 +1848,8 @@ func (t *Tower) detailKey(s string) tea.Cmd {
 			edit := in
 			t.editing = &edit
 			t.input.SetValue(in.Body)
+			t.resetInputHistoryNav()
+			t.completion = nil
 			t.focus = focusInput
 			t.setNotice("지시 "+in.ID+"를 고칩니다. Enter 저장 · Esc 취소", false)
 			return tea.Batch(load, t.input.Focus())
@@ -1852,41 +1922,13 @@ func (t *Tower) refreshDetail(user bool) tea.Cmd {
 	return nil
 }
 
-// target resolves where the input goes: `!A text` or `!1 text` names a session by alias or 1-based list number,
-// `!! text` explicitly targets the currently selected session (even when a main agent is configured), and plain text
-// targets the selected session. The membership epoch is checked against what the user chose, so a restarted or
-// rejoined session is never written to by surprise.
+// target resolves a single target for backward-compatible callers and tests.
 func (t *Tower) target(text string) (controller.SessionSummary, string, string) {
-	selectedTarget := func(body string) (controller.SessionSummary, string, string) {
-		s, ok := t.session(t.selected)
-		switch {
-		case !ok:
-			return s, "", "대상을 목록에서 고르거나 !별칭·!번호로 지정하세요."
-		case s.Epoch == 0:
-			return s, "", s.Alias + "는 지금 관제 대상이 아닙니다(제외됨)."
-		case s.Epoch != t.selEpoch:
-			was := t.selEpoch
-			t.selEpoch = s.Epoch
-			return s, "", s.Alias + "가 다시 시작되거나 다시 참여해 가입 세대가 바뀌었습니다(" + itoa(was) + "→" + itoa(s.Epoch) +
-				"). 보내지 않았습니다. 확인한 뒤 다시 보내세요."
-		}
-		return s, body, ""
+	list, body, problem := t.resolveTargets(text)
+	if problem != "" || len(list) == 0 {
+		return controller.SessionSummary{}, "", problem
 	}
-	if strings.HasPrefix(text, "!") {
-		token, body := splitBangTarget(text)
-		if token == "!" {
-			return selectedTarget(body)
-		}
-		s, ok := t.byAlias(token)
-		if !ok {
-			return s, "", "관제탑에 별칭 또는 번호 " + token + "인 세션이 없습니다."
-		}
-		if s.Epoch == 0 {
-			return s, "", s.Alias + "는 지금 관제 대상이 아닙니다(제외됨)."
-		}
-		return s, body, ""
-	}
-	return selectedTarget(text)
+	return list[0], body, ""
 }
 
 func (t *Tower) submit() tea.Cmd {
@@ -1912,11 +1954,14 @@ func (t *Tower) submit() tea.Cmd {
 	}
 	if !strings.HasPrefix(text, "!") && t.hasMain() {
 		// Plain text is for the main agent; it answers with a proposal the user confirms (DESIGN 10.2).
+		t.recordInputHistory(text)
+		t.resetInputHistoryNav()
+		t.completion = nil
 		t.mainBusy = true
 		t.setNotice("메인에게 보냈습니다. 답을 기다리는 중…", false)
 		return request(t.backend, "main.ask", map[string]any{"controller_id": t.towerID, "text": text}, "메인에게 보냈습니다. 답을 기다리는 중…", true)
 	}
-	s, body, problem := t.target(text)
+	targets, body, problem := t.resolveTargets(text)
 	if problem != "" {
 		t.setNotice(problem, true)
 		return nil
@@ -1925,6 +1970,14 @@ func (t *Tower) submit() tea.Cmd {
 		t.setNotice("보낼 내용이 비어 있습니다.", true)
 		return nil
 	}
+	t.recordInputHistory(text)
+	t.resetInputHistoryNav()
+	t.completion = nil
+	if len(targets) > 1 {
+		source, hasSource := t.session(t.selected)
+		return sendBatch(t.backend, t.towerID, targets, body, t.timing, source, hasSource)
+	}
+	s := targets[0]
 	ref := controller.SessionRef{SessionID: s.SessionID, Epoch: s.Epoch}
 	offer := offerState{alias: s.Alias, sessionID: s.SessionID, provider: s.Provider, text: body}
 	if t.timing == controller.Immediate {

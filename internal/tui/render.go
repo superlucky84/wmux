@@ -374,39 +374,17 @@ func (t *Tower) heading() string {
 		}
 	}
 	typed := strings.TrimSpace(t.input.Value())
+	targetColor := accent
 	if strings.HasPrefix(typed, "!") {
-		token, _ := splitBangTarget(typed)
-		projHint = ""
-		switch {
-		case token == "!":
-			if s, ok := t.session(t.selected); ok {
-				target = "대상 !! → " + s.Alias + " (" + providerLabel(s.Provider) + ")"
-				if p := shortProject(s.ProjectRoot); p != "" {
-					projHint = " · " + p
-				}
-			} else {
-				target = "대상 !! (선택 없음)"
-			}
-		case token == "":
-			target = "대상 ! (별칭·번호 또는 !! 입력)"
-		default:
-			if s, ok := t.byAlias(token); ok {
-				if token != s.Alias {
-					target = "대상 !" + token + " → " + s.Alias + " (" + providerLabel(s.Provider) + ")"
-				} else {
-					target = "대상 !" + s.Alias + " (" + providerLabel(s.Provider) + ")"
-				}
-				if p := shortProject(s.ProjectRoot); p != "" {
-					projHint = " · " + p
-				}
-			} else {
-				target = "대상 !" + token + " (세션 없음)"
-			}
+		var highlightGold bool
+		target, projHint, highlightGold = t.previewBangTarget(typed)
+		if highlightGold {
+			targetColor = gold
 		}
 	}
 	timing := "시점 " + conditionLabel(t.timing)
 	line2Plain := target + "  ·  " + timing + projHint
-	line2 := lipgloss.NewStyle().Foreground(accent).Bold(true).Render(target) + sep +
+	line2 := lipgloss.NewStyle().Foreground(targetColor).Bold(true).Render(target) + sep +
 		lipgloss.NewStyle().Foreground(keyText).Render(timing) + dim(projHint)
 	if t.hasMain() && !strings.HasPrefix(typed, "!") {
 		line2Plain = "메인에게  ·  !지시 " + timing + "  ·  고른 세션 " + strings.TrimPrefix(target, "대상 ") + projHint
@@ -671,8 +649,8 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 	}
 	before := lipgloss.JoinVertical(lipgloss.Left, l.heading, body)
 	title := lipgloss.NewStyle().Foreground(keyText).Bold(true).Render("메시지") + "  " +
-		dim("!별칭·!번호·!! 직접 지시 · /명령 · Shift+Enter 줄바꿈")
-	if hint := t.slashHint(); hint != "" && t.editing == nil && t.relay == nil {
+		dim("!별칭·!1,2·!*·!! 직접 지시 · /명령 (Tab 자동완성 · ↑↓ 히스토리 · Shift+Enter 줄바꿈)")
+	if hint := t.inputHint(); hint != "" && t.editing == nil && t.relay == nil {
 		title = lipgloss.NewStyle().Foreground(cyan).Render(hint)
 	} else if t.restored {
 		title = lipgloss.NewStyle().Foreground(gold).Render("메시지 (저장된 초안을 복원했습니다 · 자동 전송 안 함)")
@@ -1233,7 +1211,8 @@ func (t *Tower) diagnosticsText() string {
 }
 
 const helpText = `보내기       Enter (줄바꿈: Shift+Enter · Alt+Enter · Ctrl+J · 붙여넣기는 제출 안 함)
-대상         !별칭 / !번호 내용 (직접 지시) · !! 내용 (선택 세션에 직접 지시) · 그 밖의 글은 메인 에이전트에게 (메인이 없으면 고른 세션)
+대상         !별칭 / !번호 내용 (단일) · !1,2 / !A,B 내용 (다중) · !* 내용 (활성 전체 브로드캐스트) · !! 내용 (선택 세션)
+             그 밖의 글은 메인 에이전트에게 (메인이 없으면 고른 세션) · ! / 뒤에서 Tab 자동완성 · ↑↓ / Ctrl+P 입력 히스토리
 한 번에 실행 (입력창에서도 바로 동작 · 초안 유지)
   Ctrl+K     명령 팔레트 (모든 기능을 검색하고 Enter로 실행)
   Ctrl+O     선택한 세션의 원래 pane으로 바로 이동 (팝업 없이 1-step 이동)

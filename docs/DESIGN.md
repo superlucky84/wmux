@@ -940,6 +940,10 @@ DC-49에 따라 현재 기본 호출은 tmux의 `prefix + v`다. 11.1절의 2026
 - **TUI 세션 실행·재개·재시작(`internal/tui/launch.go`, `internal/tui/invite.go`, `internal/tui/palette.go`, `internal/tui/tower.go`, 이슈 #3, 2026-12-19)**:
   - `Ctrl+N` 초대 모달의 `n` 키(후보가 비었거나 오류일 때도 표시), `/launch [claude|codex|antigravity]`(`/new`·`/실행`), 명령 팔레트(`Ctrl+K`), 세션 목록 `l`에서 새 세션 실행 모달(`launchForm`)을 연다. 서비스(`Claude`·`Codex`·`Antigravity`), 프로젝트 경로(선택 세션→탑 세션→현재 pane CWD→작업 디렉터리 순 기본값, `~` 확장 및 절대 경로 검증), 별칭(경로 기반 자동 제안), 배치 방식(`window` 새 창 / `split` 분할)을 선택해 기존 `session.launch` RPC(`launches` 기록·`@wmux_launch` 마크, 60초 타임아웃)를 호출한다. Codex 페어링 코드가 반환되면 연결 명령 화면(`c` 복사·`g` 복사 후 이동)을 유지하고 연결 완료 스냅샷에서 자동 닫힘된다.
   - `/resume [별칭|번호]`(세션 목록 `u`, 팔레트)와 `/restart [별칭|번호]`(세션 목록 `U`, 팔레트)로 기존 `session.resume`·`session.restart` RPC를 호출한다. 실행 중인 CLI에 `SIGTERM`을 보내는 `restart`는 항상 경고 문구와 `Enter`/`y` 명시적 확인 모달(`confirm: true`)을 거치며, 제외된 세션(`Epoch == 0`)의 `restart`는 거절하고 `/resume`을 안내한다. `resume`에서 `agent_running`이 반환되면 `R`로 `restart` 확인 모달로 전환(자동 실행 금지)하고, `restart`에서 `agent_gone`이 반환되면 `u`로 `resume`으로 전환할 수 있다. 기존 자동화 일시정지 토글은 `/pause`로 유지하고, 모든 모달은 열기·닫기 중 입력창 초안을 보존한다.
+- **관제탑 입력창 UX 고도화(`internal/tui/composer.go`, `internal/tui/tower.go`, `internal/tui/palette.go`, `internal/tui/render.go`, 이슈 #5, 2026-12-19)**:
+  - **다중 대상 직접 지시 및 브로드캐스트**: `!1,2,3 내용`·`!A,B 내용`·`!1,B 내용`으로 복수 활성 세션에 동시 등록하고, `!* 내용`으로 현재 관제탑의 활성(`Epoch > 0`) 세션 전체에 브로드캐스트한다(정확한 별칭 일치 우선, 중복 대상 자동 제거, 제외/미존재 대상이 하나라도 있으면 전체 전송 거절). 헤더 2행에 `대상 !1,2 → 2개 (A, B)`·`대상 !* → 전체 활성 N개 (A, B, C)`를 실시간 표시해 오발송을 방지하고, 배치 등록 결과를 단일 알림(`batchDoneMsg`)으로 보고한다(부분 실패 시 성공한 세션만 읽음 처리 및 중복 발송 방지를 위해 입력창 정리, 전체 실패 시 입력창 보존).
+  - **관제탑별 입력 히스토리**: 관제탑별로 최근 50건의 전송 지시를 메모리에 보관(연속 중복 제외, 슬래시 명령 제외)하며, 입력창 첫 줄(`Line() == 0`)에서 `↑` 또는 `Ctrl+P`로 이전 지시를 불러오고, 탐색 중 마지막 줄에서 `↓`로 최신 방향 탐색 및 작성 중이던 미전송 초안을 복원한다(`Ctrl+N`은 기존 세션 초대 단축키 유지).
+  - **`!` · `/` `Tab` 자동완성**: 입력창 첫 줄에서 `!`·`!접두`·`!A,` 뒤 `Tab`/`Shift+Tab`으로 활성 세션 별칭을 순환·완성하고(이미 선택한 별칭 제외), `/`·`/접두` 뒤 `Tab`/`Shift+Tab`으로 슬래시 명령을 순환·완성한다. 본문 공백 이후나 일반 텍스트에서는 기존 `Tab` 포커스 순환(`입력창 → 세션 → 상세`)을 그대로 유지한다.
 
 ## 12. 데이터와 복구
 
