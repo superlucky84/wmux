@@ -173,9 +173,10 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 	case "main.ask", "main.confirm", "main.reject", "main.history", "main.proposal":
 		var p struct {
 			towerParams
-			Text       string `json:"text"`
-			ProposalID string `json:"proposal_id"`
-			Limit      int    `json:"limit"`
+			Text       string                      `json:"text"`
+			ProposalID string                      `json:"proposal_id"`
+			Limit      int                         `json:"limit"`
+			Actions    []controller.ActionOverride `json:"actions,omitempty"`
 		}
 		if err := decode(params, &p); err != nil {
 			return nil, err
@@ -184,7 +185,7 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		case "main.ask":
 			return h.ask(ctx, p.ControllerID, p.Text)
 		case "main.confirm":
-			ids, err := h.confirm(ctx, p.ControllerID, p.ProposalID)
+			ids, err := h.confirm(ctx, p.ControllerID, p.ProposalID, p.Actions)
 			return map[string]any{"instructions": ids}, err
 		case "main.reject":
 			if err := svc.RejectProposal(ctx, p.ControllerID, p.ProposalID, "user declined"); err != nil {
@@ -501,6 +502,24 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 			"session_id": p.SessionID,
 			"old_alias":  oldAlias,
 			"alias":      strings.TrimSpace(p.Alias),
+		}, nil
+	case "session.role":
+		var p struct {
+			towerParams
+			SessionID string `json:"session_id"`
+			Role      string `json:"role"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		alias, role, err := svc.SetSessionRole(ctx, p.ControllerID, p.SessionID, p.Role)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]string{
+			"session_id": p.SessionID,
+			"alias":      alias,
+			"role":       role,
 		}, nil
 	case "session.exclude":
 		var p struct {

@@ -231,6 +231,7 @@ func (h *handler) mainRequest(ctx context.Context, tower controller.TowerSummary
 		view := planner.SessionView{
 			Number:            i + 1,
 			Alias:             s.Alias,
+			Role:              s.Role,
 			Provider:          s.Provider,
 			Member:            s.Epoch > 0,
 			Activity:          string(s.Activity),
@@ -349,9 +350,10 @@ func (d *Daemon) answer(ctx context.Context, controllerID string, result planner
 	}
 }
 
-// confirm registers a proposal the user accepted. A proposal that no longer fits the state is dropped with the reason.
-func (h *handler) confirm(ctx context.Context, controllerID, proposalID string) ([]string, error) {
-	ids, err := h.d.svc.ConfirmProposal(ctx, controllerID, proposalID)
+// confirm registers a proposal (or a selected/edited subset of its actions) the user accepted. A proposal that no
+// longer fits the state is dropped with the reason.
+func (h *handler) confirm(ctx context.Context, controllerID, proposalID string, actions []controller.ActionOverride) ([]string, error) {
+	ids, err := h.d.svc.ConfirmProposalWith(ctx, controllerID, proposalID, actions)
 	if errors.Is(err, controller.ErrProposalChanged) {
 		h.d.svc.RejectProposal(ctx, controllerID, proposalID, err.Error())
 		h.d.svc.AddMainMessage(ctx, controllerID, "system", "상태가 바뀌어 제안을 등록하지 않았습니다: "+err.Error(), proposalID)
@@ -360,6 +362,10 @@ func (h *handler) confirm(ctx context.Context, controllerID, proposalID string) 
 	if err != nil {
 		return nil, err
 	}
-	h.d.svc.AddMainMessage(ctx, controllerID, "system", "등록했습니다: "+strings.Join(ids, ", "), proposalID)
+	msg := "등록했습니다: " + strings.Join(ids, ", ")
+	if len(ids) == 0 {
+		msg = "선택한 취소 동작을 처리했습니다."
+	}
+	h.d.svc.AddMainMessage(ctx, controllerID, "system", msg, proposalID)
 	return ids, nil
 }

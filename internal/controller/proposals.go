@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -281,12 +282,25 @@ func loadProposal(tx *sql.Tx, controllerID, id string) (Proposal, error) {
 	return p, nil
 }
 
+// ActionOverride selects one action from a pending proposal and optionally replaces its send body before confirming.
+type ActionOverride struct {
+	Index    int    `json:"index"`
+	EditBody bool   `json:"edit_body,omitempty"`
+	Body     string `json:"body,omitempty"`
+}
+
 // ErrProposalChanged reports a proposal that no longer matches the state; nothing of it was registered.
 var ErrProposalChanged = errors.New("the proposal no longer matches the current state")
 
 // ConfirmProposal registers every step of a proposal in one transaction, after checking each again against the
 // state: the memberships and source tasks must be the ones the user saw. Any failure registers nothing.
 func (s *Service) ConfirmProposal(ctx context.Context, controllerID, id string) ([]string, error) {
+	return s.ConfirmProposalWith(ctx, controllerID, id, nil)
+}
+
+// ConfirmProposalWith registers either all steps (when overrides is nil) or the selected/edited subset of a proposal
+// in one atomic transaction, preserving all live-state, attachment, and handoff checks.
+func (s *Service) ConfirmProposalWith(ctx context.Context, controllerID, id string, overrides []ActionOverride) ([]string, error) {
 	var registered []string
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		p, err := loadProposal(tx, controllerID, id)
@@ -296,8 +310,60 @@ func (s *Service) ConfirmProposal(ctx context.Context, controllerID, id string) 
 		if p.State != "proposed" {
 			return fmt.Errorf("%w: proposal is %s", ErrInvalid, p.State)
 		}
-		for i, a := range p.Actions {
-			step := fmt.Sprintf("%d번째 동작", i+1)
+		total := len(p.Actions)
+		type selectedAction struct {
+			origIndex  int
+			action     ResolvedAction
+			bodyEdited bool
+		}
+		chosen := make([]selectedAction, 0, total)
+		edited := false
+		if overrides == nil {
+			for i, a := range p.Actions {
+				chosen = append(chosen, selectedAction{origIndex: i, action: a})
+			}
+		} else {
+			if len(overrides) == 0 {
+				return fmt.Errorf("%w: 승인할 동작을 하나 이상 선택해 주세요", ErrInvalid)
+			}
+			ordered := slices.Clone(overrides)
+			slices.SortFunc(ordered, func(a, b ActionOverride) int { return a.Index - b.Index })
+			seenIdx := map[int]bool{}
+			for _, ov := range ordered {
+				if ov.Index < 0 || ov.Index >= total {
+					return fmt.Errorf("%w: 잘못된 동작 번호입니다(%d)", ErrInvalid, ov.Index+1)
+				}
+				if seenIdx[ov.Index] {
+					return fmt.Errorf("%w: 중복된 동작 번호입니다(%d)", ErrInvalid, ov.Index+1)
+				}
+				seenIdx[ov.Index] = true
+				a := p.Actions[ov.Index]
+				bodyEdited := false
+				if ov.EditBody || ov.Body != "" {
+					if a.Type != "send" {
+						return fmt.Errorf("%w: %d번째 동작(%s)의 본문은 수정할 수 없습니다", ErrInvalid, ov.Index+1, a.Type)
+					}
+					body := strings.TrimSpace(ov.Body)
+					if body == "" {
+						return fmt.Errorf("%w: %d번째 동작의 본문이 비어 있습니다", ErrInvalid, ov.Index+1)
+					}
+					if len(body) > MaxPlanBody {
+						return fmt.Errorf("%w: %d번째 동작의 본문이 %d바이트를 넘습니다", ErrInvalid, ov.Index+1, MaxPlanBody)
+					}
+					if body != a.Body {
+						a.Body = body
+						bodyEdited = true
+						edited = true
+					}
+				}
+				chosen = append(chosen, selectedAction{origIndex: ov.Index, action: a, bodyEdited: bodyEdited})
+			}
+		}
+		storedActions := make([]ResolvedAction, 0, len(chosen))
+		for _, item := range chosen {
+			a := item.action
+			storedActions = append(storedActions, a)
+			step := fmt.Sprintf("%d번째 동작", item.origIndex+1)
 			switch a.Type {
 			case "send":
 				now, err := memberByAliasTx(tx, controllerID, a.TargetAlias)
@@ -317,7 +383,7 @@ func (s *Service) ConfirmProposal(ctx context.Context, controllerID, id string) 
 				if err != nil {
 					return fmt.Errorf("%w: %s: %v", ErrProposalChanged, step, err)
 				}
-				if err := storeAttachments(tx, controllerID, instruction, a); err != nil {
+				if err := storeAttachments(tx, controllerID, instruction, a, item.bodyEdited); err != nil {
 					return err
 				}
 				registered = append(registered, instruction)
@@ -336,11 +402,18 @@ func (s *Service) ConfirmProposal(ctx context.Context, controllerID, id string) 
 			}
 		}
 		encoded, _ := json.Marshal(registered)
-		if _, err := tx.Exec("UPDATE proposals SET state = 'confirmed', instructions = ?, decided_at = ? WHERE proposal_id = ?",
-			string(encoded), s.stamp(), id); err != nil {
+		actionsJSON, _ := json.Marshal(storedActions)
+		if _, err := tx.Exec("UPDATE proposals SET state = 'confirmed', actions = ?, instructions = ?, decided_at = ? WHERE proposal_id = ?",
+			string(actionsJSON), string(encoded), s.stamp(), id); err != nil {
 			return err
 		}
-		return s.event(tx, controllerID, "main.confirmed", id, map[string]any{"proposal_id": id, "instructions": registered})
+		body := map[string]any{"proposal_id": id, "instructions": registered}
+		if len(chosen) < total || edited {
+			body["selected_count"] = len(chosen)
+			body["total_count"] = total
+			body["edited"] = edited
+		}
+		return s.event(tx, controllerID, "main.confirmed", id, body)
 	})
 	if err != nil {
 		return nil, err

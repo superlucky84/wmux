@@ -193,6 +193,7 @@ type Tower struct {
 	launch       *launchForm
 	cont         *continueForm
 	rename       *renameForm
+	role         *roleForm
 	notify       *notifyForm
 	prefix       bool
 	offer        *offerState
@@ -209,6 +210,7 @@ type Tower struct {
 	paletteCursor int
 	deleteTower   *controller.TowerSummary
 	proposal      *controller.Proposal // the latest proposal still waiting
+	propState     *proposalEditorState
 
 	mainBusy    bool
 	editing     *controller.Instruction // the queue item whose body is in the input
@@ -295,6 +297,10 @@ func (t *Tower) switchTower(id, session string) tea.Cmd {
 	t.completion = nil
 	t.selected, t.selEpoch, t.sessionTop, t.relay, t.notice = session, 0, 0, nil, ""
 	t.replies, t.repliesFor, t.preview, t.previewFor, t.queueCursor, t.replyCursor = nil, "", nil, "", 0, 0
+	t.proposal, t.propState, t.role = nil, nil, nil
+	if t.overlay == overlayProposal {
+		t.overlay = overlayNone
+	}
 	t.applySnapshot(t.snap)
 	if s, ok := t.session(session); ok {
 		t.selEpoch = s.Epoch
@@ -574,6 +580,12 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if t.cont != nil {
 			t.cont.projectRoot.SetWidth(max(16, min(64, t.width-24)))
 		}
+		if t.role != nil {
+			t.role.input.SetWidth(max(16, min(56, t.width-20)))
+		}
+		if t.proposalEditing() {
+			t.propState.input.SetWidth(max(16, t.width-16))
+		}
 		return t, nil
 	case snapshotMsg:
 		if msg.err != nil {
@@ -622,6 +634,7 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "main.confirmed", "main.rejected":
 				if t.proposal != nil && t.proposal.ID == msg.event.Subject {
 					t.proposal = nil
+					t.propState = nil
 					if t.overlay == overlayProposal {
 						t.overlay = overlayNone
 					}
@@ -955,6 +968,54 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		t.rename = nil
 		t.setNotice(fmt.Sprintf("세션 이름을 바꿨습니다: %s → %s", msg.oldAlias, msg.newAlias), false)
 		return t, tea.Batch(loadSnapshot(t.backend), loadHistory(t.backend, t.towerID))
+	case sessionRoleMsg:
+		matchingForm := t.role != nil && t.role.submitting && t.role.sessionID == msg.sessionID
+		if msg.err != nil {
+			if matchingForm {
+				t.role.submitting = false
+				t.role.err = "역할을 저장하지 못했습니다: " + msg.err.Error()
+			} else {
+				t.setNotice("역할을 저장하지 못했습니다: "+msg.err.Error(), true)
+			}
+			return t, nil
+		}
+		if matchingForm {
+			t.role = nil
+		}
+		if msg.role == "" {
+			t.setNotice(msg.alias+" 세션의 역할을 해제했습니다.", false)
+		} else {
+			t.setNotice(fmt.Sprintf("%s 세션의 역할을 [%s](으)로 설정했습니다.", msg.alias, msg.role), false)
+		}
+		return t, tea.Batch(loadSnapshot(t.backend), loadHistory(t.backend, t.towerID))
+	case proposalDecidedMsg:
+		if msg.err != nil {
+			if t.propState != nil && t.propState.proposalID == msg.proposalID {
+				t.propState.submitting = false
+				if isProposalTerminalError(msg.err) {
+					t.overlay = overlayNone
+					t.proposal = nil
+					t.propState = nil
+					t.setNotice(msg.notice+" 실패: "+msg.err.Error(), true)
+				} else {
+					t.propState.err = msg.err.Error()
+				}
+			} else {
+				t.setNotice(msg.notice+" 실패: "+msg.err.Error(), true)
+			}
+			return t, loadSnapshot(t.backend)
+		}
+		if t.proposal != nil && t.proposal.ID == msg.proposalID {
+			t.proposal = nil
+		}
+		if t.propState != nil && t.propState.proposalID == msg.proposalID {
+			t.propState = nil
+		}
+		if t.overlay == overlayProposal {
+			t.overlay = overlayNone
+		}
+		t.setNotice(msg.notice, false)
+		return t, loadSnapshot(t.backend)
 	case notifyLoadedMsg:
 		if t.notify != msg.form {
 			return t, nil
@@ -1021,6 +1082,12 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if t.rename != nil {
 			return t, t.renameKey(msg)
+		}
+		if t.role != nil {
+			return t, t.roleKey(msg)
+		}
+		if t.proposalEditing() {
+			return t, t.proposalEditMsg(msg)
 		}
 		if t.notify != nil {
 			return t, nil
@@ -1091,8 +1158,14 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	if t.rename != nil {
 		return t.renameKey(k), true
 	}
+	if t.role != nil {
+		return t.roleKey(k), true
+	}
 	if t.notify != nil {
 		return t.notifyKey(k), true
+	}
+	if t.proposalEditing() {
+		return t.proposalEditMsg(k), true
 	}
 	action := legacyTowerKeys[s]
 	if t.prefix {
@@ -1110,7 +1183,7 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	} else if a := singleStrokeTowerAction(k); a != "" {
 		action = a
 	}
-	if t.overlay == overlayProposal || t.overlay == overlaySource {
+	if t.overlay == overlaySource {
 		switch s {
 		case "up", "k", "down", "j":
 			lines, height := t.overlayLines()
@@ -1290,26 +1363,7 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		}
 		return nil, true
 	case overlayProposal:
-		p := t.proposal
-		if action == "proposal" {
-			s = "n"
-		}
-		switch s {
-		case "enter":
-			t.overlay = overlayNone
-			if p != nil {
-				return request(t.backend, "main.confirm", map[string]any{"controller_id": t.towerID, "proposal_id": p.ID}, "제안을 등록했습니다", false), true
-			}
-		case "esc", "x":
-			t.overlay = overlayNone
-			if p != nil {
-				return request(t.backend, "main.reject", map[string]any{"controller_id": t.towerID, "proposal_id": p.ID}, "제안을 취소했습니다", false), true
-			}
-		case "n":
-			t.overlay = overlayNone
-			t.setNotice("Ctrl+K 또는 /proposal로 대기 중인 제안을 다시 열 수 있습니다.", false)
-		}
-		return nil, true
+		return t.proposalKey(k, s, action), true
 	case overlayRelay:
 		switch s {
 		case "enter":
@@ -1446,6 +1500,8 @@ func (t *Tower) execAction(action string) tea.Cmd {
 		return t.openContinue(t.selected, true)
 	case "rename":
 		return t.openRename(t.selected)
+	case "role":
+		return t.openRole(t.selected)
 	case "refresh_sessions":
 		return t.refreshSessions()
 	case "goto":
@@ -1742,6 +1798,8 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 		return t.jumpToSession(list[index].SessionID)
 	case "r":
 		return t.openRename(list[index].SessionID)
+	case "e":
+		return t.openRole(list[index].SessionID)
 	case "u":
 		return t.openContinue(list[index].SessionID, false)
 	case "U":

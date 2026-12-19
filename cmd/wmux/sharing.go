@@ -525,7 +525,11 @@ func runPeers(args []string, out io.Writer) error {
 		if task == "" {
 			task = "-"
 		}
-		fmt.Fprintf(out, "%s  %s  상태 %s  현재 작업 %s\n", p.Alias, p.Provider, p.Activity, task)
+		roleTag := ""
+		if p.Role != "" {
+			roleTag = "  역할 " + p.Role
+		}
+		fmt.Fprintf(out, "%s  %s  상태 %s  현재 작업 %s%s\n", p.Alias, p.Provider, p.Activity, task, roleTag)
 	}
 	return nil
 }

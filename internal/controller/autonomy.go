@@ -15,6 +15,7 @@ import (
 // Peer is what an agent learns about another member: no conversation content.
 type Peer struct {
 	Alias     string   `json:"alias"`
+	Role      string   `json:"role,omitempty"`
 	Provider  string   `json:"provider"`
 	Activity  Activity `json:"activity"`
 	TaskState string   `json:"current_task_state,omitempty"`
@@ -149,7 +150,7 @@ func (s *Service) Peers(ctx context.Context, controllerID string, from SessionRe
 				if m.SessionID == from.SessionID || m.Epoch == 0 {
 					continue
 				}
-				p := Peer{Alias: m.Alias, Provider: m.Provider, Activity: m.Activity}
+				p := Peer{Alias: m.Alias, Role: m.Role, Provider: m.Provider, Activity: m.Activity}
 				tx.QueryRow(`SELECT state FROM task_runs WHERE session_id = ? AND membership_epoch = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`,
 					m.SessionID, m.Epoch).Scan(&p.TaskState)
 				list = append(list, p)

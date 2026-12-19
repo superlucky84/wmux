@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -92,6 +93,10 @@ func (t *Tower) paletteItems() []paletteItem {
 		{
 			action: "rename", title: "세션 별칭(이름) 변경", detail: "대상: " + selAlias + " (CLI·대화·대기열 유지)",
 			slash: "/rename", keywords: "rename alias name session 이름 별칭 변경 바꾸기",
+		},
+		{
+			action: "role", title: "세션 역할(Role) 태그 설정", detail: "대상: " + selAlias + " (메인 에이전트 역할 라우팅·세션 카드 표시)",
+			slash: "/role", keywords: "role tag memo backend reviewer docs 역할 태그 메모 담당",
 		},
 		{
 			action: "refresh_sessions", title: "세션 상태 강제 갱신", detail: "실행 중인 CLI의 현재 상태(준비·작업 중·대기)를 즉시 다시 확인",
@@ -427,6 +432,70 @@ func (t *Tower) trySlashCommand(text string) (tea.Cmd, bool) {
 		default:
 			t.setNotice("사용법: /rename [기존별칭] 새별칭 (공백 없이)", true)
 			return nil, true
+		}
+	case "role", "역할":
+		validateRole := func(raw string) (string, bool) {
+			if raw == "-" || strings.EqualFold(raw, "clear") || raw == "해제" {
+				return "", true
+			}
+			norm := strings.Join(strings.Fields(raw), " ")
+			if strings.ContainsFunc(norm, unicode.IsControl) {
+				t.setNotice("역할 태그에는 제어 문자를 포함할 수 없습니다.", true)
+				return "", false
+			}
+			if utf8.RuneCountInString(norm) > controller.MaxSessionRoleLen {
+				t.setNotice(fmt.Sprintf("역할 태그는 %d자 이내로 입력하세요.", controller.MaxSessionRoleLen), true)
+				return "", false
+			}
+			return norm, true
+		}
+		switch len(fields) {
+		case 1:
+			action = "role"
+		case 2:
+			if s, ok := t.byAlias(arg); ok {
+				clearCmd := t.clearInput()
+				return tea.Batch(clearCmd, t.openRole(s.SessionID)), true
+			}
+			if strings.HasPrefix(fields[1], "!") {
+				t.setNotice("별칭 "+arg+"인 세션이 없습니다.", true)
+				return nil, true
+			}
+			s, ok := t.session(t.selected)
+			if !ok {
+				t.setNotice("역할을 설정할 세션을 먼저 고르세요.", true)
+				return nil, true
+			}
+			roleVal, ok := validateRole(fields[1])
+			if !ok {
+				return nil, true
+			}
+			clearCmd := t.clearInput()
+			return tea.Batch(clearCmd, t.setSessionRoleCmd(s.SessionID, s.Alias, roleVal)), true
+		default:
+			var target controller.SessionSummary
+			var rawRole string
+			if s, ok := t.byAlias(arg); ok {
+				target = s
+				rawRole = strings.Join(fields[2:], " ")
+			} else if strings.HasPrefix(fields[1], "!") {
+				t.setNotice("별칭 "+arg+"인 세션이 없습니다.", true)
+				return nil, true
+			} else {
+				s, ok := t.session(t.selected)
+				if !ok {
+					t.setNotice("역할을 설정할 세션을 먼저 고르세요.", true)
+					return nil, true
+				}
+				target = s
+				rawRole = strings.Join(fields[1:], " ")
+			}
+			roleVal, ok := validateRole(rawRole)
+			if !ok {
+				return nil, true
+			}
+			clearCmd := t.clearInput()
+			return tea.Batch(clearCmd, t.setSessionRoleCmd(target.SessionID, target.Alias, roleVal)), true
 		}
 	case "refresh", "resync", "sync", "갱신", "새로고침", "상태갱신":
 		action = "refresh_sessions"

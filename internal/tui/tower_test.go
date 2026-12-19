@@ -121,6 +121,20 @@ func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) 
 		result = map[string]any{"session_id": sid, "epoch": 2, "pairing_code": code}
 	case "session.rename":
 		result = map[string]any{"session_id": fmt.Sprint(p["session_id"]), "old_alias": "A", "alias": fmt.Sprint(p["alias"])}
+	case "session.role":
+		role := strings.Join(strings.Fields(fmt.Sprint(p["role"])), " ")
+		if p["role"] == nil {
+			role = ""
+		}
+		alias := "A"
+		for _, tw := range snap.Towers {
+			for _, s := range tw.Sessions {
+				if s.SessionID == fmt.Sprint(p["session_id"]) {
+					alias = s.Alias
+				}
+			}
+		}
+		result = map[string]any{"session_id": fmt.Sprint(p["session_id"]), "alias": alias, "role": role}
 	case "session.refresh":
 		result = map[string]int{"refreshed": 2}
 	case "instruction.direct", "instruction.rule", "instruction.relay":

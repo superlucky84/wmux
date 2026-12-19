@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 var (
@@ -347,6 +348,50 @@ func (s *Service) RenameSession(ctx context.Context, controllerID, sessionID, ne
 		})
 	})
 	return oldAlias, err
+}
+
+// MaxSessionRoleLen bounds the rune length of a session's short role tag/note.
+const MaxSessionRoleLen = 80
+
+// SetSessionRole sets or clears (empty string) a live session's short role tag/note without affecting its
+// membership, native conversation binding, or queue.
+func (s *Service) SetSessionRole(ctx context.Context, controllerID, sessionID, role string) (alias, normalized string, err error) {
+	normalized = strings.Join(strings.Fields(role), " ")
+	if strings.ContainsFunc(normalized, unicode.IsControl) {
+		return "", "", fmt.Errorf("%w: 역할 태그에는 제어 문자를 포함할 수 없습니다", ErrInvalid)
+	}
+	if utf8.RuneCountInString(normalized) > MaxSessionRoleLen {
+		return "", "", fmt.Errorf("%w: 역할 태그는 %d자 이내로 입력하세요", ErrInvalid, MaxSessionRoleLen)
+	}
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		if err := requireController(tx, controllerID); err != nil {
+			return err
+		}
+		var owner string
+		var oldRole, retired sql.NullString
+		err := tx.QueryRow("SELECT controller_id, alias, role, retired_at FROM sessions WHERE session_id = ?", sessionID).Scan(&owner, &alias, &oldRole, &retired)
+		if errors.Is(err, sql.ErrNoRows) || retired.Valid {
+			return fmt.Errorf("%w: session %q", ErrNotFound, sessionID)
+		}
+		if err != nil {
+			return err
+		}
+		if owner != controllerID {
+			return ErrOutOfScope
+		}
+		if oldRole.String == normalized {
+			return nil
+		}
+		if _, err := tx.Exec("UPDATE sessions SET role = ? WHERE session_id = ?", nullable(normalized), sessionID); err != nil {
+			return err
+		}
+		return s.event(tx, controllerID, "session.role_updated", sessionID, map[string]any{
+			"session_id": sessionID,
+			"alias":      alias,
+			"role":       normalized,
+		})
+	})
+	return alias, normalized, err
 }
 
 // TransferSession atomically excludes and retires an active session from fromControllerID and invites the

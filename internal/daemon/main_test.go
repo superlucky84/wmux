@@ -575,11 +575,85 @@ func TestDaemonAutoCompleteEndToEnd(t *testing.T) {
 	}
 	// Persistent read paths surface completion_estimated = true.
 	snap, err := svc.Snapshot(ctx)
-	if err != nil || !snap.Towers[0].Sessions[0].TaskCompletionEstimated {
-		t.Fatalf("expected SessionSummary.TaskCompletionEstimated=true: %+v err=%v", snap.Towers[0].Sessions[0], err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var foundA *controller.SessionSummary
+	for i := range snap.Towers[0].Sessions {
+		if snap.Towers[0].Sessions[i].SessionID == w.a.SessionID {
+			foundA = &snap.Towers[0].Sessions[i]
+			break
+		}
+	}
+	if foundA == nil || !foundA.TaskCompletionEstimated {
+		t.Fatalf("expected SessionSummary.TaskCompletionEstimated=true for A: %+v", foundA)
 	}
 	reps, err := svc.RecentReplies(ctx, w.tower, w.a.SessionID, 5)
 	if err != nil || len(reps) == 0 || !reps[0].CompletionEstimated {
 		t.Fatalf("expected ReplyRecord.CompletionEstimated=true: %+v err=%v", reps, err)
+	}
+}
+
+func TestSessionRoleRPCAndPartialProposalConfirmRPC(t *testing.T) {
+	ctx := context.Background()
+	home := shortHome(t)
+	r := start(t, home, fake.New())
+	c, _ := dial(t, home)
+	w := setup(t, r, c)
+	svc := r.d.Service()
+
+	var roleRes map[string]string
+	if err := call(t, c, "session.role", map[string]any{
+		"controller_id": w.tower, "session_id": w.a.SessionID, "role": "backend",
+	}, &roleRes); err != nil || roleRes["role"] != "backend" {
+		t.Fatalf("session.role A: %+v err=%v", roleRes, err)
+	}
+	if err := call(t, c, "session.role", map[string]any{
+		"controller_id": w.tower, "session_id": w.b.SessionID, "role": "reviewer",
+	}, &roleRes); err != nil || roleRes["role"] != "reviewer" {
+		t.Fatalf("session.role B: %+v err=%v", roleRes, err)
+	}
+
+	snap, err := svc.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := (&handler{d: r.d}).mainRequest(ctx, snap.Towers[0], "백엔드 구현 끝나면 리뷰어에게 넘겨줘", 10000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.Sessions[0].Role != "backend" || req.Sessions[1].Role != "reviewer" {
+		t.Fatalf("mainRequest missing roles: %+v", req.Sessions)
+	}
+	prompt := planner.Prompt(req)
+	if !strings.Contains(prompt, `"role": "backend"`) || !strings.Contains(prompt, `"role": "reviewer"`) {
+		t.Fatalf("planner prompt missing roles:\n%s", prompt)
+	}
+
+	prop, err := svc.Propose(ctx, w.tower, controller.Plan{Actions: []controller.PlanAction{
+		{Type: "send", Target: "A", When: "now", Body: "원본 지시 1"},
+		{Type: "send", Target: "B", When: "now", Body: "제외할 지시 2"},
+	}})
+	if err != nil || prop.Proposal == nil {
+		t.Fatalf("propose: %+v %v", prop, err)
+	}
+	var confirmed struct {
+		Instructions []string `json:"instructions"`
+	}
+	if err := call(t, c, "main.confirm", map[string]any{
+		"controller_id": w.tower,
+		"proposal_id":   prop.Proposal.ID,
+		"actions": []controller.ActionOverride{
+			{Index: 0, EditBody: true, Body: "인라인 수정 지시 1"},
+		},
+	}, &confirmed); err != nil {
+		t.Fatalf("partial main.confirm RPC failed: %v", err)
+	}
+	if len(confirmed.Instructions) != 1 {
+		t.Fatalf("expected 1 instruction, got %v", confirmed.Instructions)
+	}
+	queue, err := svc.Queue(ctx, w.tower, "")
+	if err != nil || len(queue) != 1 || queue[0].Body != "인라인 수정 지시 1" {
+		t.Fatalf("unexpected queue after partial confirm: %+v err=%v", queue, err)
 	}
 }

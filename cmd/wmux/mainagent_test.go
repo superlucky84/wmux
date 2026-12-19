@@ -170,3 +170,63 @@ func TestMainReadAutoCompleteAndQueueOrderThroughCLI(t *testing.T) {
 		t.Fatalf("automation auto-complete off: %v %s", err, out)
 	}
 }
+
+func TestSessionRoleAndProposalPartialConfirmThroughCLI(t *testing.T) {
+	w, tower, _ := mainWorldTask(t, func(ctx context.Context, r planner.Request) planner.Result {
+		return planner.Result{Plan: &controller.Plan{
+			Reply: "두 작업을 제안합니다",
+			Actions: []controller.PlanAction{
+				{Type: "send", Target: "A", When: "now", Body: "첫 번째 작업"},
+				{Type: "send", Target: "B", When: "now", Body: "두 번째 작업"},
+			},
+		}}
+	})
+	towers, _ := w.d.Service().Towers(context.Background())
+	var sessAID string
+	for _, tw := range towers {
+		if tw.ID == tower {
+			sessAID = tw.Sessions[0].SessionID
+		}
+	}
+	if out, err := w.cli("session", "role", "--tower", tower, "--session", sessAID, "backend"); err != nil || !strings.Contains(out, "[backend]") {
+		t.Fatalf("session role set: %v %s", err, out)
+	}
+	if _, err := w.cli("session", "role", "--tower", tower, "--session", sessAID, "--clear", "backend"); err == nil {
+		t.Fatal("session role accepted --clear with role value")
+	}
+	if _, err := w.cli("session", "role", "--tower", tower, "--session", sessAID, "--role", "a", "b"); err == nil {
+		t.Fatal("session role accepted --role with positional value")
+	}
+	if out, err := w.cli("tower", "list"); err != nil || !strings.Contains(out, "[backend]") {
+		t.Fatalf("tower list missing role: %v\n%s", err, out)
+	}
+	if out, err := w.cli("session", "role", "--tower", tower, "--session", sessAID, "--clear"); err != nil || !strings.Contains(out, "역할을 해제했습니다") {
+		t.Fatalf("session role clear: %v %s", err, out)
+	}
+
+	askOut, err := w.cli("ask", "--tower", tower, "둘 다 계획해 줘")
+	if err != nil {
+		t.Fatalf("ask: %v %s", err, askOut)
+	}
+	match := regexp.MustCompile(`제안 (prp_[A-Za-z0-9]+)`).FindStringSubmatch(askOut)
+	if len(match) != 2 {
+		t.Fatalf("missing proposal ID in %q", askOut)
+	}
+	if _, err := w.cli("proposal", "confirm", "--tower", tower, "--only", "", match[1]); err == nil {
+		t.Fatal("proposal confirm accepted empty --only")
+	}
+	if _, err := w.cli("proposal", "confirm", "--tower", tower, "--only", "0", match[1]); err == nil {
+		t.Fatal("proposal confirm accepted --only 0")
+	}
+	if _, err := w.cli("proposal", "reject", "--tower", tower, "--only", "1", match[1]); err == nil {
+		t.Fatal("proposal reject accepted --only")
+	}
+	if out, err := w.cli("proposal", "confirm", "--tower", tower, "--only", "1", match[1]); err != nil || !strings.Contains(out, "등록했습니다: ins_") {
+		t.Fatalf("proposal confirm --only 1: %v %s", err, out)
+	}
+	qA, _ := w.cli("queue", "--tower", tower, "--to", "A")
+	qB, _ := w.cli("queue", "--tower", tower, "--to", "B")
+	if !strings.Contains(qA, "첫 번째 작업") || !strings.Contains(qB, "대기열이 비어 있습니다") {
+		t.Fatalf("expected only action #1 registered:\nA=%s\nB=%s", qA, qB)
+	}
+}

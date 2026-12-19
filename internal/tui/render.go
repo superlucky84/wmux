@@ -528,6 +528,9 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 	if t.rename != nil {
 		return t.overlayPanel("세션 이름 변경", t.renameText()), nil
 	}
+	if t.role != nil {
+		return t.overlayPanel("세션 역할(Role) 설정", t.roleText()), nil
+	}
 	if t.notify != nil {
 		return t.overlayBox("알림 설정", t.notifyText()), nil
 	}
@@ -557,7 +560,11 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 		}
 		return t.overlayBox("기준 답변 · ↑↓ 이동", t.rule.SourceStatus()+"\n"+hint+"\n"+t.scrollText()), nil
 	case overlayProposal:
-		return t.overlayPanel("메인 제안 · ↑↓ 이동 · Enter 등록 · Esc 취소 · n 나중에", t.scrollText()), nil
+		title := "메인 제안 · ↑↓ 이동 · Space 선택 · e 수정 · Enter 승인 · n 나중에 · Esc 거절"
+		if t.proposalEditing() {
+			title = "메인 제안 · 본문 수정 (Enter 저장 · Shift+Enter 줄바꿈 · Esc 편집 취소)"
+		}
+		return t.overlayPanel(title, t.scrollText()), nil
 	case overlayExclude:
 		if s, ok := t.session(t.selected); ok {
 			if s.Epoch == 0 {
@@ -685,7 +692,7 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 	case t.prefix:
 		footStr = keyHint("Ctrl+G", "대기", "g", "pane이동", "i", "초대", "x", "제외", "w", "목록", "d", "상세", "t", "시점", "p", "정지", "a", "공유", "?", "도움말", "Esc", "취소")
 	case t.focus == focusSessions:
-		footStr = keyHint("↑↓/1-9", "선택", "n", "다음새응답", "Enter/g", "pane이동", "Space/Esc", "입력", "i", "초대", "l", "새세션", "u/U", "재개·재시작", "r", "이름변경", "R", "상태갱신", "x", "제외", "Ctrl+K", "명령")
+		footStr = keyHint("↑↓/1-9", "선택", "n", "다음새응답", "Enter/g", "pane이동", "Space/Esc", "입력", "i", "초대", "l", "새세션", "u/U", "재개·재시작", "r", "이름", "e", "역할", "R", "상태갱신", "x", "제외", "Ctrl+K", "명령")
 	case t.focus == focusDetail:
 		footStr = keyHint("1", "답변", "2", "대기열", "3", "미리보기", "g", "pane이동", "Esc", "입력", "Tab", "포커스", "Ctrl+D", "상세 접기", "Ctrl+K", "명령", "Ctrl+C", "종료")
 	default:
@@ -820,6 +827,9 @@ func (t *Tower) sessionListView(width, height int) (content string, above, below
 			card += "\n" + joinSt.Render(ansi.Truncate("  !wmux join --code "+s.PairingCode, width, "…"))
 		}
 		var meta []string
+		if s.Role != "" {
+			meta = append(meta, "["+s.Role+"]")
+		}
 		if waiting > 0 {
 			meta = append(meta, fmt.Sprintf("예약 %d", waiting))
 		}
@@ -941,9 +951,12 @@ func (t *Tower) detailTitle() string {
 	if n := len(t.instructions()); n > 0 {
 		qLabel += "(" + itoa(n) + ")"
 	}
-	statusBadge, provTag := "", ""
+	statusBadge, provTag, roleTag := "", "", ""
 	if s, ok := t.session(t.selected); ok {
 		provTag = " " + providerTag(s.Provider)
+		if s.Role != "" {
+			roleTag = " " + lipgloss.NewStyle().Foreground(cyan).Render("["+s.Role+"]")
+		}
 		icon, c := activityStyle(s)
 		st := lipgloss.NewStyle().Foreground(c)
 		if isUnreadReply(s) || needsAttention(s.Activity) {
@@ -951,7 +964,7 @@ func (t *Tower) detailTitle() string {
 		}
 		statusBadge = "   " + st.Render(icon+" "+sessionActivityDisplay(s))
 	}
-	return lipgloss.NewStyle().Foreground(text).Bold(true).Render(alias) + provTag + "  " +
+	return lipgloss.NewStyle().Foreground(text).Bold(true).Render(alias) + provTag + roleTag + "  " +
 		tab("답변", t.detail == detailReplies) + " " +
 		tab(qLabel, t.detail == detailQueue) + " " +
 		tab("미리보기", t.detail == detailPreview) + statusBadge
@@ -1181,40 +1194,6 @@ func (t *Tower) detailBody(width, height int) string {
 	return strings.Join(lines, "\n")
 }
 
-func (t *Tower) proposalText() string {
-	p := t.proposal
-	if p == nil {
-		return dim("확인을 기다리는 제안이 없습니다.")
-	}
-	width := max(10, t.width-12)
-	var lines []string
-	for i, a := range p.Actions {
-		switch a.Type {
-		case "send":
-			when := conditionLabel(a.Condition)
-			if a.Condition != controller.Immediate {
-				when = a.SourceAlias + "의 현재 작업 " + map[controller.ConditionKind]string{"after_response": "응답 후",
-					"after_task_completion": "완료 후(그 작업의 마지막 답변을 함께 보냄)"}[a.Condition]
-			}
-			lines = append(lines, lipgloss.NewStyle().Foreground(accent).Bold(true).Render(fmt.Sprintf("%d. %s에 보내기", i+1, a.TargetAlias))+" "+dim("· "+when))
-			for _, l := range strings.Split(ansi.Hardwrap(a.Body, width, true), "\n") {
-				lines = append(lines, "     "+l)
-			}
-			for _, item := range a.Attachments {
-				lines = append(lines, "     첨부 · "+item.Alias+" · "+clock(item.CapturedAt)+" · "+ansi.Strip(item.Preview))
-			}
-			for _, step := range a.Handoffs {
-				lines = append(lines, ansi.Hardwrap("     → "+step.Target+"에 인계 · "+step.Body, width, true))
-			}
-		case "cancel":
-			lines = append(lines, fmt.Sprintf("%d. 지시 %s 취소", i+1, a.InstructionID))
-		}
-	}
-	lines = append(lines, "", dim("등록하면 같은 내용 그대로 한 번에 등록합니다. 그사이 상태가 바뀌었으면 아무것도 등록하지 않습니다."),
-		dim("전달은 서비스의 전달 수준을 따릅니다(지금 보내기는 limited에서도, 조건부는 verified에서만)."))
-	return strings.Join(lines, "\n")
-}
-
 func (t *Tower) relayText() string {
 	r := t.relay
 	if r == nil {
@@ -1269,11 +1248,11 @@ const helpText = `보내기       Enter (줄바꿈: Shift+Enter · Alt+Enter · 
   Esc        입력창 ↔ 세션 목록 전환 (세션 목록에서는 아래 한 글자 키를 바로 누름)
 슬래시 명령  입력창에 /명령 + Enter (세션에 /명령을 그대로 보내려면 !별칭 /명령)
   /go [별칭] 원래 pane 바로 이동 · /invite 초대 · /launch [서비스] 새 세션 실행 · /resume [별칭] 대화 재개 · /restart [별칭] CLI 재시작
-  /rename    [기존] [새별칭] 이름 변경 · /refresh 상태 갱신 · /list 목록 · /pause 자동 전달 일시정지·재개 · /share 공유 · /timing 시점 · /exclude [별칭] 제외
+  /rename    [기존] [새별칭] 이름 변경 · /role [세션] [역할] 역할 태그 설정 · /refresh 상태 갱신 · /list 목록 · /pause 일시정지·재개 · /share 공유 · /timing 시점 · /exclude [별칭] 제외
   /main-read [on|off] 메인 답변 읽기(opt-in) · /auto-complete [on [초]|off] 유휴 자동 완료(opt-in)
-  /detail    상세 탭 전환 · /panel 상세 접기·펴기 · /notify 알림 설정 · /diag 진단 · /proposal 메인 제안 · /delete-tower 탑 삭제 · /help 도움말
+  /detail    상세 탭 전환 · /panel 상세 접기·펴기 · /notify 알림 설정 · /diag 진단 · /proposal 메인 제안(부분 승인·수정) · /delete-tower 탑 삭제 · /help 도움말
 세션 목록    ↑↓ / j·k / 1-9 선택 · n 다음 새 응답 · Enter / g pane 이동 · Space / Esc 입력창
-             i 초대 · l 새 세션 실행 · u 대화 재개 · U CLI 재시작 · r 이름 변경 · R 상태 강제 갱신 · w 목록 · x 제외/삭제 · p 일시정지 · a 공유 · t 시점 · v 진단 · ? 도움말
+             i 초대 · l 새 세션 실행 · u 대화 재개 · U CLI 재시작 · r 이름 변경 · e 역할 설정 · R 상태 강제 갱신 · w 목록 · x 제외/삭제 · p 일시정지 · a 공유 · t 시점 · v 진단 · ? 도움말
 상세 패널    Tab 전환 · 1 답변 · 2 대기열 · 3 미리보기 · [ / ] 탭 순환 · g pane 이동 · Esc 입력
   답변       ↑↓ 고르기, c 복사, m 중계, y 작업 완료 확인, r 새로 고침
   대기열     o 기준 답변, b 최신 작업으로 이동, h 인계·보고 재요청, p 마지막 답변 승격, s 지금 보내기(확인 필요), e 고치기, x 취소, t 다시 보내기, a 받음 / n 안 받음, K/J 순서
@@ -1297,17 +1276,21 @@ func RenderOnce(t *Tower) string {
 }
 
 func (t *Tower) overlayLines() ([]string, int) {
-	body, reserved := ansi.Strip(t.ruleReply.Content), 10
 	if t.overlay == overlayProposal {
-		body, reserved = t.proposalText(), 8
+		lines, _, _ := t.proposalRendered()
+		return lines, max(1, t.height-8)
 	}
+	body := ansi.Strip(t.ruleReply.Content)
 	lines := strings.Split(ansi.Hardwrap(body, max(1, t.width-12), true), "\n")
-	height := max(1, t.height-reserved)
-	return lines, height
+	return lines, max(1, t.height-10)
 }
 
 func (t *Tower) scrollText() string {
 	lines, height := t.overlayLines()
-	top := min(t.scroll, max(0, len(lines)-height))
+	maxTop := max(0, len(lines)-height)
+	top := min(t.scroll, maxTop)
+	if t.proposalEditing() {
+		top = maxTop
+	}
 	return strings.Join(lines[top:min(top+height, len(lines))], "\n")
 }

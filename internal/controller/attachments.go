@@ -9,6 +9,8 @@ import (
 
 const maxAttachedPayload = 64 << 10
 
+var errAttachmentTooLarge = errors.New("첨부한 지시가 64 KiB를 넘습니다. 출처를 줄여 주세요")
+
 // Attachment is the fixed source the user sees when reviewing a proposal.
 type Attachment struct {
 	Alias      string     `json:"alias"`
@@ -50,9 +52,6 @@ func resolveAttachments(tx *sql.Tx, cid, body string, aliases []string) ([]Attac
 			return nil, fmt.Errorf("%s의 답변이 비었거나 일부만 저장되었습니다", alias)
 		}
 		size += len(attachmentHeader(alias)) + len(content)
-		if size > maxAttachedPayload {
-			return nil, fmt.Errorf("첨부한 지시가 64 KiB를 넘습니다. 출처를 줄여 주세요")
-		}
 		preview := []rune(strings.Join(strings.Fields(content), " "))
 		if len(preview) > 120 {
 			preview = append(preview[:120], '…')
@@ -60,10 +59,13 @@ func resolveAttachments(tx *sql.Tx, cid, body string, aliases []string) ([]Attac
 		item.Preview = string(preview)
 		list = append(list, item)
 	}
+	if size > maxAttachedPayload {
+		return list, errAttachmentTooLarge
+	}
 	return list, nil
 }
 
-func storeAttachments(tx *sql.Tx, cid, id string, a ResolvedAction) error {
+func storeAttachments(tx *sql.Tx, cid, id string, a ResolvedAction, bodyEdited bool) error {
 	if len(a.Attachments) == 0 {
 		return nil
 	}
@@ -73,6 +75,18 @@ func storeAttachments(tx *sql.Tx, cid, id string, a ResolvedAction) error {
 	}
 	current, err := resolveAttachments(tx, cid, a.Body, aliases)
 	if err != nil {
+		if bodyEdited && errors.Is(err, errAttachmentTooLarge) && len(current) == len(a.Attachments) {
+			same := true
+			for i, item := range a.Attachments {
+				if current[i] != item {
+					same = false
+					break
+				}
+			}
+			if same {
+				return fmt.Errorf("%w: %v", ErrInvalid, err)
+			}
+		}
 		return fmt.Errorf("%w: %v", ErrProposalChanged, err)
 	}
 	for i, item := range a.Attachments {

@@ -25,6 +25,7 @@ var slashCommands = []slashCommandSpec{
 	{"/resume", "대화재개"},
 	{"/restart", "CLI재시작"},
 	{"/rename", "이름변경"},
+	{"/role", "역할태그"},
 	{"/refresh", "상태갱신"},
 	{"/list", "목록"},
 	{"/pause", "자동화정지·재개"},

@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,8 +17,8 @@ const mainHelp = `  models --provider P  메인으로 고를 수 있는 모델 (
   ask --tower ID 내용  메인 에이전트에게 묻기 (답과 제안을 기다려 보여 줌)
   main-read on|off --tower ID
                        메인 에이전트의 세션별 최신 답변 읽기 권한(opt-in, 최대 2KB, 기본 끔)
-  proposal confirm|reject --tower ID PROPOSAL
-                       메인 제안 등록 또는 취소 (등록은 확인한 내용 그대로, 한 번에)`
+  proposal confirm|reject --tower ID [--only 1,3] PROPOSAL
+                       메인 제안 등록(전체 또는 --only로 일부 동작 선택) 또는 취소`
 
 func runModels(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("models", flag.ContinueOnError)
@@ -145,9 +146,16 @@ func runProposal(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("proposal", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	tower := flags.String("tower", "", "관제탑 ID")
+	only := flags.String("only", "", "부분 승인할 동작 번호 목록 (1부터 시작, 예: 1,3)")
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
 	}
+	onlySet := false
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "only" {
+			onlySet = true
+		}
+	})
 	if *tower == "" || flags.NArg() != 1 {
 		return fmt.Errorf("--tower와 제안 ID를 지정해 주세요")
 	}
@@ -161,17 +169,43 @@ func runProposal(args []string, out io.Writer) error {
 	}
 	defer client.Close()
 	if args[0] == "reject" {
+		if onlySet {
+			return fmt.Errorf("--only는 proposal confirm에서만 사용할 수 있습니다")
+		}
 		if err := callDaemon(client, "main.reject", map[string]any{"controller_id": *tower, "proposal_id": flags.Arg(0)}, nil); err != nil {
 			return err
 		}
 		fmt.Fprintln(out, "제안을 취소했습니다.")
 		return nil
 	}
+	params := map[string]any{"controller_id": *tower, "proposal_id": flags.Arg(0)}
+	if onlySet {
+		if strings.TrimSpace(*only) == "" {
+			return fmt.Errorf("--only에 승인할 동작 번호를 지정하세요 (예: --only 1,3)")
+		}
+		var overrides []controller.ActionOverride
+		for _, tok := range strings.Split(*only, ",") {
+			tok = strings.TrimSpace(tok)
+			if tok == "" {
+				return fmt.Errorf("--only 형식을 확인하세요 (예: --only 1,3)")
+			}
+			n, err := strconv.Atoi(tok)
+			if err != nil || n < 1 {
+				return fmt.Errorf("--only 동작 번호는 1 이상의 숫자여야 합니다: %q", tok)
+			}
+			overrides = append(overrides, controller.ActionOverride{Index: n - 1})
+		}
+		params["actions"] = overrides
+	}
 	var result struct {
 		Instructions []string `json:"instructions"`
 	}
-	if err := callDaemon(client, "main.confirm", map[string]any{"controller_id": *tower, "proposal_id": flags.Arg(0)}, &result); err != nil {
+	if err := callDaemon(client, "main.confirm", params, &result); err != nil {
 		return err
+	}
+	if len(result.Instructions) == 0 {
+		fmt.Fprintln(out, "선택한 취소 동작을 처리했습니다.")
+		return nil
 	}
 	fmt.Fprintf(out, "등록했습니다: %s\n", strings.Join(result.Instructions, ", "))
 	return nil

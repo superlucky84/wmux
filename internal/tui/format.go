@@ -363,6 +363,21 @@ func (n eventNames) describe(e controller.Event) string {
 		} else {
 			line = who + " 이름 변경"
 		}
+	case "session.role_updated":
+		var sr struct {
+			Alias string `json:"alias"`
+			Role  string `json:"role"`
+		}
+		json.Unmarshal(e.Body, &sr)
+		name := sr.Alias
+		if name == "" {
+			name = who
+		}
+		if sr.Role == "" {
+			line = name + " 역할 해제"
+		} else {
+			line = name + " 역할 설정: [" + sr.Role + "]"
+		}
 	case "session.excluded":
 		line = fmt.Sprintf("%s 관제에서 제외 · 보류한 지시 %d", who, b.Held)
 	case "session.retired":
@@ -496,7 +511,23 @@ func (n eventNames) describe(e controller.Event) string {
 	case "main.proposed":
 		line = "메인 제안 " + e.Subject + " · 확인을 기다립니다 (Ctrl+G, m)"
 	case "main.confirmed":
+		var mc struct {
+			SelectedCount int  `json:"selected_count"`
+			TotalCount    int  `json:"total_count"`
+			Edited        bool `json:"edited"`
+		}
+		json.Unmarshal(e.Body, &mc)
 		line = "제안 " + e.Subject + " 등록"
+		if mc.TotalCount > 0 && (mc.SelectedCount < mc.TotalCount || mc.Edited) {
+			var tags []string
+			if mc.SelectedCount < mc.TotalCount {
+				tags = append(tags, fmt.Sprintf("%d/%d개 선택", mc.SelectedCount, mc.TotalCount))
+			}
+			if mc.Edited {
+				tags = append(tags, "수정 포함")
+			}
+			line += " (" + strings.Join(tags, " · ") + ")"
+		}
 	case "main.rejected":
 		line = "제안 " + e.Subject + " 취소"
 	case "launch.requested":

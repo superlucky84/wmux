@@ -270,7 +270,11 @@ func printTowers(out io.Writer, towers []controller.TowerSummary) {
 		}
 		fmt.Fprintf(out, "%s  %s  [%s · %s%s · 세션 %d · 주의 %d]\n", t.ID, t.Name, state, sharing, extras, len(t.Sessions), t.Attention)
 		for _, s := range t.Sessions {
-			fmt.Fprintf(out, "    %-6s %-12s %-18s 주의 %d\n", s.Alias, s.Provider, s.Activity, s.Attention)
+			roleTag := ""
+			if s.Role != "" {
+				roleTag = " [" + s.Role + "]"
+			}
+			fmt.Fprintf(out, "    %-6s %-12s %-18s 주의 %d%s\n", s.Alias, s.Provider, s.Activity, s.Attention, roleTag)
 		}
 	}
 }
@@ -293,6 +297,8 @@ const sessionHelp = `  join --tower ID --alias A [--session S] | join --code COD
                        제외된 세션을 목록에서 완전히 삭제 (별칭 재사용 가능, CLI는 유지)
   session rename --tower ID --session S --alias A
                        초대된 세션의 별칭(이름) 변경
+  session role --tower ID --session S [--clear | --role 역할 | 역할]
+                       세션 역할(Role) 태그 설정 또는 해제 (메인 에이전트 역할 라우팅에 활용)
   providers [--json]   서비스별 기능 수준(전달·중단·재개·재시작)과 로그인 상태`
 
 // nativeEnvKeys are the only environment values a join passes on: the conversation IDs agent CLIs give their
@@ -379,6 +385,8 @@ func runSession(args []string, out io.Writer) error {
 	target := flags.String("target", "", "새 창을 열 tmux session, 또는 나눌 pane")
 	split := flags.Bool("split", false, "target pane을 나눠서 실행")
 	sessionID := flags.String("session", "", "세션 ID")
+	role := flags.String("role", "", "세션 역할 태그 (session role)")
+	clearRole := flags.Bool("clear", false, "세션 역할 태그 해제 (session role)")
 	confirm := flags.Bool("confirm", false, "실행 중인 CLI 종료에 동의 (restart)")
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
@@ -492,6 +500,39 @@ func runSession(args []string, out io.Writer) error {
 			return err
 		}
 		fmt.Fprintf(out, "세션 이름을 바꿨습니다: %s → %s\n", result.OldAlias, result.Alias)
+		return nil
+	case "role":
+		if *sessionID == "" {
+			return fmt.Errorf("--session ID를 지정해 주세요")
+		}
+		roleVal := strings.TrimSpace(*role)
+		if flags.NArg() > 0 {
+			if roleVal != "" {
+				return fmt.Errorf("--role과 위치 인자를 함께 지정할 수 없습니다")
+			}
+			roleVal = strings.TrimSpace(strings.Join(flags.Args(), " "))
+		}
+		if *clearRole {
+			if roleVal != "" {
+				return fmt.Errorf("--clear와 역할 값을 함께 지정할 수 없습니다")
+			}
+		} else if roleVal == "" {
+			return fmt.Errorf("역할 태그를 지정하거나 --clear로 해제하세요 (예: wmux session role --tower ID --session S backend)")
+		}
+		var result struct {
+			Alias string `json:"alias"`
+			Role  string `json:"role"`
+		}
+		if err := callDaemon(client, "session.role", map[string]any{
+			"controller_id": *tower, "session_id": *sessionID, "role": roleVal,
+		}, &result); err != nil {
+			return err
+		}
+		if result.Role == "" {
+			fmt.Fprintf(out, "%s 세션의 역할을 해제했습니다.\n", result.Alias)
+		} else {
+			fmt.Fprintf(out, "%s 세션의 역할을 [%s](으)로 설정했습니다.\n", result.Alias, result.Role)
+		}
 		return nil
 	case "invite":
 		var result daemon.AttachResult

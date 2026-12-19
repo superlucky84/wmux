@@ -36,9 +36,10 @@ type TowerSummary struct {
 
 // SessionSummary is what the list layer shows for a session. It carries no conversation content.
 type SessionSummary struct {
-	SessionID   string    `json:"session_id"`
-	Alias       string    `json:"alias"`
-	Provider    string    `json:"provider"`
+	SessionID               string    `json:"session_id"`
+	Alias                   string    `json:"alias"`
+	Role                    string    `json:"role,omitempty"`
+	Provider                string    `json:"provider"`
 	ProjectRoot string    `json:"project_root,omitempty"`
 	Epoch       int       `json:"epoch,omitempty"` // 0 when not a member
 	Activity                Activity  `json:"activity"`
@@ -105,7 +106,7 @@ ORDER BY created_at, controller_id`)
 	}
 	rows.Close()
 	for i := range towers {
-		sessions, err := tx.Query(`SELECT s.session_id, s.alias, s.provider, coalesce(s.project_root, ''), coalesce(m.epoch, 0),
+		sessions, err := tx.Query(`SELECT s.session_id, s.alias, coalesce(s.role, ''), s.provider, coalesce(s.project_root, ''), coalesce(m.epoch, 0),
 coalesce((SELECT o.activity FROM observations o WHERE o.session_id = s.session_id AND o.membership_epoch = m.epoch ORDER BY o.seq DESC LIMIT 1), 'unknown'),
 coalesce((SELECT o.observed_at FROM observations o WHERE o.session_id = s.session_id AND o.membership_epoch = m.epoch AND o.activity = 'idle'
  AND o.seq > coalesce((SELECT max(o2.seq) FROM observations o2 WHERE o2.session_id = s.session_id AND o2.membership_epoch = m.epoch AND o2.activity != 'idle'), 0)
@@ -135,7 +136,7 @@ WHERE s.controller_id = ? AND s.retired_at IS NULL ORDER BY s.created_at, s.sess
 			var item SessionSummary
 			var seenReplyID string
 			var taskEstimated int
-			if err := sessions.Scan(&item.SessionID, &item.Alias, &item.Provider, &item.ProjectRoot, &item.Epoch,
+			if err := sessions.Scan(&item.SessionID, &item.Alias, &item.Role, &item.Provider, &item.ProjectRoot, &item.Epoch,
 				&item.Activity, &item.IdleSince, &item.TaskState, &taskEstimated, &item.PairingPending, &item.PairingCode,
 				&item.LastReplyID, &item.LastReplyAt, &seenReplyID, &item.Attention); err != nil {
 				sessions.Close()
