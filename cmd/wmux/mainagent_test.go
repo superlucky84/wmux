@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/daemon"
@@ -228,5 +229,48 @@ func TestSessionRoleAndProposalPartialConfirmThroughCLI(t *testing.T) {
 	qB, _ := w.cli("queue", "--tower", tower, "--to", "B")
 	if !strings.Contains(qA, "첫 번째 작업") || !strings.Contains(qB, "대기열이 비어 있습니다") {
 		t.Fatalf("expected only action #1 registered:\nA=%s\nB=%s", qA, qB)
+	}
+}
+
+func TestTowerSortCLIAndTmuxSessionRecording(t *testing.T) {
+	w, tower, _ := mainWorldTask(t, func(ctx context.Context, r planner.Request) planner.Result {
+		return planner.Result{Plan: &controller.Plan{Reply: "ok"}}
+	})
+	// Invited panes on the isolated tmux server automatically record their tmux session name.
+	listOut, err := w.cli("tower", "list")
+	if err != nil || !strings.Contains(listOut, "tmux:") {
+		t.Fatalf("tower list missing recorded tmux session: %v\n%s", err, listOut)
+	}
+	if _, err := w.cli("tower", "sort", "badmode", "--tower", tower); err == nil {
+		t.Fatal("tower sort accepted invalid mode")
+	}
+	if out, err := w.cli("tower", "sort", "tmux", "--tower", tower); err != nil || !strings.Contains(out, "tmux") {
+		t.Fatalf("tower sort tmux: %v %s", err, out)
+	}
+	listOut, err = w.cli("tower", "list")
+	if err != nil || !strings.Contains(listOut, "정렬:tmux") {
+		t.Fatalf("tower list missing 정렬:tmux: %v\n%s", err, listOut)
+	}
+	if out, err := w.cli("tower", "sort", "project", "--tower", tower); err != nil || !strings.Contains(out, "project") {
+		t.Fatalf("tower sort project: %v %s", err, out)
+	}
+	if out, err := w.cli("tower", "sort", "created", "--tower", tower); err != nil || !strings.Contains(out, "created") {
+		t.Fatalf("tower sort created: %v %s", err, out)
+	}
+	// Verify live tmux session rename syncs without breaking membership Verify().
+	w.tmux("rename-session", "renamed-live")
+	deadline := time.Now().Add(4 * time.Second)
+	synced := false
+	for time.Now().Before(deadline) {
+		out, err := w.cli("tower", "list")
+		if err == nil && strings.Contains(out, "tmux:renamed-live") {
+			synced = true
+			break
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	if !synced {
+		out, _ := w.cli("tower", "list")
+		t.Fatalf("expected renamed tmux session to sync into tower list:\n%s", out)
 	}
 }

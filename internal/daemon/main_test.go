@@ -657,3 +657,56 @@ func TestSessionRoleRPCAndPartialProposalConfirmRPC(t *testing.T) {
 		t.Fatalf("unexpected queue after partial confirm: %+v err=%v", queue, err)
 	}
 }
+
+func TestTowerSortAndSessionMoveRPCsSyncPlannerNumbers(t *testing.T) {
+	ctx := context.Background()
+	home := shortHome(t)
+	r := start(t, home, fake.New())
+	c, _ := dial(t, home)
+	w := setup(t, r, c)
+	svc := r.d.Service()
+
+	if _, err := svc.SetSessionTmuxName(ctx, w.tower, w.a.SessionID, "zeta"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SetSessionTmuxName(ctx, w.tower, w.b.SessionID, "alpha"); err != nil {
+		t.Fatal(err)
+	}
+	if err := call(t, c, "tower.sort", map[string]any{
+		"controller_id": w.tower, "session_sort": "tmux",
+	}, nil); err != nil {
+		t.Fatalf("tower.sort tmux: %v", err)
+	}
+	snap, err := svc.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Towers[0].SessionSort != controller.SessionSortTmux ||
+		snap.Towers[0].Sessions[0].Alias != "B" || snap.Towers[0].Sessions[1].Alias != "A" {
+		t.Fatalf("unexpected tmux-sorted snapshot: %+v", snap.Towers[0])
+	}
+	req, err := (&handler{d: r.d}).mainRequest(ctx, snap.Towers[0], "1번 상태 알려줘", 10000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.Sessions[0].Alias != "B" || req.Sessions[0].Number != 1 || req.Sessions[1].Alias != "A" || req.Sessions[1].Number != 2 {
+		t.Fatalf("planner numbers out of sync with sorted sessions: %+v", req.Sessions)
+	}
+
+	var moved struct {
+		Alias string `json:"alias"`
+		Index int    `json:"index"`
+	}
+	if err := call(t, c, "session.move", map[string]any{
+		"controller_id": w.tower, "session_id": w.a.SessionID, "index": 0,
+	}, &moved); err != nil || moved.Alias != "A" || moved.Index != 0 {
+		t.Fatalf("session.move A->0: %+v err=%v", moved, err)
+	}
+	snap, err = svc.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Towers[0].SessionSort != controller.SessionSortManual || snap.Towers[0].Sessions[0].Alias != "A" {
+		t.Fatalf("unexpected manual-sorted snapshot: %+v", snap.Towers[0])
+	}
+}

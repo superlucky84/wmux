@@ -193,6 +193,59 @@ func providerLabel(p string) string {
 	return p
 }
 
+func sessionSortLabel(mode controller.SessionSort) string {
+	switch mode {
+	case controller.SessionSortTmux:
+		return "tmux 세션별"
+	case controller.SessionSortProject:
+		return "프로젝트별"
+	case controller.SessionSortManual:
+		return "수동 순서"
+	default:
+		return "초대순"
+	}
+}
+
+func sessionSortShortLabel(mode controller.SessionSort) string {
+	switch mode {
+	case controller.SessionSortTmux:
+		return "tmux별"
+	case controller.SessionSortProject:
+		return "프로젝트별"
+	case controller.SessionSortManual:
+		return "수동순"
+	default:
+		return "초대순"
+	}
+}
+
+func nextSessionSort(mode controller.SessionSort) controller.SessionSort {
+	switch mode {
+	case controller.SessionSortCreated, "":
+		return controller.SessionSortTmux
+	case controller.SessionSortTmux:
+		return controller.SessionSortProject
+	case controller.SessionSortProject:
+		return controller.SessionSortManual
+	default:
+		return controller.SessionSortCreated
+	}
+}
+
+func parseSessionSort(raw string) (controller.SessionSort, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "created", "default", "초대", "초대순", "기본":
+		return controller.SessionSortCreated, true
+	case "tmux", "session", "세션", "세션별", "tmux별":
+		return controller.SessionSortTmux, true
+	case "project", "proj", "dir", "프로젝트", "프로젝트별":
+		return controller.SessionSortProject, true
+	case "manual", "custom", "수동", "수동순", "직접":
+		return controller.SessionSortManual, true
+	}
+	return "", false
+}
+
 func clip(s string, n int) string {
 	s = strings.Join(strings.Fields(s), " ")
 	if utf8.RuneCountInString(s) <= n {
@@ -336,6 +389,12 @@ func (n eventNames) describe(e controller.Event) string {
 		} else {
 			line = "자동 완료 끔 · 수동 완료 확인(y)만 사용"
 		}
+	case "controller.session_sort":
+		var ss struct {
+			Mode controller.SessionSort `json:"session_sort"`
+		}
+		json.Unmarshal(e.Body, &ss)
+		line = "세션 목록 정렬 변경: " + sessionSortLabel(ss.Mode)
 	case "controller.autonomy_limit":
 		var l struct {
 			Limit int `json:"limit"`
@@ -378,6 +437,17 @@ func (n eventNames) describe(e controller.Event) string {
 		} else {
 			line = name + " 역할 설정: [" + sr.Role + "]"
 		}
+	case "session.moved":
+		var sm struct {
+			Alias string `json:"alias"`
+			Index int    `json:"index"`
+		}
+		json.Unmarshal(e.Body, &sm)
+		name := sm.Alias
+		if name == "" {
+			name = who
+		}
+		line = fmt.Sprintf("%s 세션 위치 이동 (#%d)", name, sm.Index+1)
 	case "session.excluded":
 		line = fmt.Sprintf("%s 관제에서 제외 · 보류한 지시 %d", who, b.Held)
 	case "session.retired":

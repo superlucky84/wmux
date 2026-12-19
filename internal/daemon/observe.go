@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,6 +31,9 @@ func (d *Daemon) observe(ctx context.Context) (bool, error) {
 	if err != nil {
 		return changed, err
 	}
+	if synced := d.syncTmuxSessionNames(ctx, members); synced {
+		changed = true
+	}
 	for _, m := range members {
 		did, err := d.observeMember(ctx, m)
 		if errors.Is(err, controller.ErrStaleMembership) {
@@ -41,6 +45,68 @@ func (d *Daemon) observe(ctx context.Context) (bool, error) {
 		changed = changed || did
 	}
 	return changed, nil
+}
+
+// syncTmuxSessionNames refreshes cached tmux session names for active memberships in one batched query per tmux
+// server so upgraded sessions and renamed tmux sessions stay accurately grouped when session_sort is "tmux".
+func (d *Daemon) syncTmuxSessionNames(ctx context.Context, members []controller.Member) bool {
+	if len(members) == 0 {
+		return false
+	}
+	now := d.now()
+	if !d.lastTmuxSync.IsZero() && now.Sub(d.lastTmuxSync) < 2*time.Second {
+		return false
+	}
+	d.lastTmuxSync = now
+	bySocket := map[string][]controller.Member{}
+	for _, m := range members {
+		if m.Binding.TmuxServer == "" || m.Binding.PaneID == "" {
+			continue
+		}
+		socket := strings.SplitN(m.Binding.TmuxServer, "|", 2)[0]
+		if socket == "" {
+			continue
+		}
+		bySocket[socket] = append(bySocket[socket], m)
+	}
+	type paneMeta struct {
+		pid     int
+		session string
+	}
+	changed := false
+	for socket, list := range bySocket {
+		tctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		out, err := tmux.Client{Socket: socket}.Run(tctx, "list-panes", "-a", "-F", "#{pane_id}\t#{pane_pid}\t#{session_name}")
+		cancel()
+		if err != nil {
+			continue
+		}
+		panes := map[string]paneMeta{}
+		for _, line := range strings.Split(strings.TrimRight(out, "\r\n"), "\n") {
+			parts := strings.SplitN(line, "\t", 3)
+			if len(parts) != 3 || parts[0] == "" || parts[2] == "" {
+				continue
+			}
+			pid, err := strconv.Atoi(parts[1])
+			if err != nil {
+				continue
+			}
+			panes[parts[0]] = paneMeta{pid: pid, session: parts[2]}
+		}
+		for _, m := range list {
+			meta, ok := panes[m.Binding.PaneID]
+			if !ok || meta.session == "" {
+				continue
+			}
+			if m.Binding.PanePID > 0 && meta.pid != m.Binding.PanePID {
+				continue
+			}
+			if updated, err := d.svc.SetSessionTmuxName(ctx, m.ControllerID, m.Ref.SessionID, meta.session); err == nil && updated {
+				changed = true
+			}
+		}
+	}
+	return changed
 }
 
 // observeMember records what changed for one active membership.

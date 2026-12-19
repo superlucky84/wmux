@@ -341,7 +341,7 @@ func (t *Tower) Init() tea.Cmd {
 		waitEvent(t.backend), tick())
 }
 
-// sessions of this tower in creation order (never re-sorted, DESIGN 11.1).
+// sessions of this tower ordered according to tower.SessionSort.
 func (t *Tower) sessions() []controller.SessionSummary { return t.tower.Sessions }
 
 func (t *Tower) session(id string) (controller.SessionSummary, bool) {
@@ -439,6 +439,9 @@ func (t *Tower) appendEntry(line string) {
 }
 
 func (t *Tower) appendEvent(e controller.Event) {
+	if e.Kind == "session.tmux_updated" {
+		return // internal metadata sync; triggers snapshot refresh without timeline noise
+	}
 	t.names.learn(e)
 	t.rawEvents = append(t.rawEvents, e)
 	t.appendEntry(t.names.describe(e))
@@ -1502,6 +1505,8 @@ func (t *Tower) execAction(action string) tea.Cmd {
 		return t.openRename(t.selected)
 	case "role":
 		return t.openRole(t.selected)
+	case "sort":
+		return t.setSessionSort(nextSessionSort(t.tower.SessionSort))
 	case "refresh_sessions":
 		return t.refreshSessions()
 	case "goto":
@@ -1702,11 +1707,47 @@ func (t *Tower) setAutoComplete(enable bool, afterSec int) tea.Cmd {
 }
 
 func (t *Tower) refreshSessions() tea.Cmd {
-	towerID := t.towerID
+	backend, towerID := t.backend, t.towerID
 	return func() tea.Msg {
 		var out map[string]int
-		err := call(t.backend, 10*time.Second, "session.refresh", map[string]any{"controller_id": towerID}, &out)
+		err := call(backend, 10*time.Second, "session.refresh", map[string]any{"controller_id": towerID}, &out)
 		return doneMsg{notice: "세션 상태 " + itoa(out["refreshed"]) + "개를 다시 확인했습니다", err: err}
+	}
+}
+
+func (t *Tower) setSessionSort(mode controller.SessionSort) tea.Cmd {
+	backend, towerID := t.backend, t.towerID
+	return func() tea.Msg {
+		err := call(backend, 10*time.Second, "tower.sort", map[string]any{
+			"controller_id": towerID,
+			"session_sort":  mode,
+		}, nil)
+		if err != nil {
+			return doneMsg{notice: "세션 정렬 변경", err: err}
+		}
+		return doneMsg{notice: "세션 목록 정렬을 '" + sessionSortLabel(mode) + "'(으)로 바꿨습니다."}
+	}
+}
+
+func (t *Tower) moveSession(sessionID, alias string, targetIndex int) tea.Cmd {
+	backend, towerID := t.backend, t.towerID
+	return func() tea.Msg {
+		var out struct {
+			Alias string `json:"alias"`
+			Index int    `json:"index"`
+		}
+		err := call(backend, 10*time.Second, "session.move", map[string]any{
+			"controller_id": towerID,
+			"session_id":    sessionID,
+			"index":         targetIndex,
+		}, &out)
+		if err != nil {
+			return doneMsg{notice: "세션 순서 변경", err: err}
+		}
+		if out.Alias != "" {
+			alias = out.Alias
+		}
+		return doneMsg{notice: fmt.Sprintf("%s 세션을 #%d 위치로 옮겼습니다 (수동 순서).", alias, out.Index+1)}
 	}
 }
 
@@ -1716,6 +1757,8 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 		return t.openInvite()
 	case "l":
 		return t.openLaunch("")
+	case "s":
+		return t.setSessionSort(nextSessionSort(t.tower.SessionSort))
 	case "p":
 		return t.togglePause()
 	case "a":
@@ -1800,6 +1843,16 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 		return t.openRename(list[index].SessionID)
 	case "e":
 		return t.openRole(list[index].SessionID)
+	case "K":
+		if index > 0 {
+			return t.moveSession(list[index].SessionID, list[index].Alias, index-1)
+		}
+		return nil
+	case "J":
+		if index+1 < len(list) {
+			return t.moveSession(list[index].SessionID, list[index].Alias, index+1)
+		}
+		return nil
 	case "u":
 		return t.openContinue(list[index].SessionID, false)
 	case "U":

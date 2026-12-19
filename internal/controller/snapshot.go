@@ -1,9 +1,13 @@
 package controller
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
+	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/superlucky84/wmux/internal/providers"
 )
@@ -18,6 +22,25 @@ type Event struct {
 	CreatedAt    string          `json:"created_at"`
 }
 
+// SessionSort controls how a tower orders and groups its member sessions.
+type SessionSort string
+
+const (
+	SessionSortCreated SessionSort = "created"
+	SessionSortTmux    SessionSort = "tmux"
+	SessionSortProject SessionSort = "project"
+	SessionSortManual  SessionSort = "manual"
+)
+
+// ValidSessionSort reports whether mode is a supported session list sort mode.
+func ValidSessionSort(mode SessionSort) bool {
+	switch mode {
+	case SessionSortCreated, SessionSortTmux, SessionSortProject, SessionSortManual:
+		return true
+	}
+	return false
+}
+
 // TowerSummary is one tower in the list layer: its settings and the minimum metadata of its member sessions.
 type TowerSummary struct {
 	Controller
@@ -28,6 +51,7 @@ type TowerSummary struct {
 	AutoComplete         bool             `json:"auto_complete,omitempty"`
 	AutoCompleteAfterSec int              `json:"auto_complete_after_sec,omitempty"`
 	AutoCompleteSince    string           `json:"auto_complete_since,omitempty"`
+	SessionSort          SessionSort      `json:"session_sort,omitempty"`
 	PolicyGeneration     int              `json:"policy_generation"`
 	Sessions             []SessionSummary `json:"sessions"`
 	Attention            int              `json:"attention"`
@@ -40,8 +64,10 @@ type SessionSummary struct {
 	Alias                   string    `json:"alias"`
 	Role                    string    `json:"role,omitempty"`
 	Provider                string    `json:"provider"`
-	ProjectRoot string    `json:"project_root,omitempty"`
-	Epoch       int       `json:"epoch,omitempty"` // 0 when not a member
+	ProjectRoot             string    `json:"project_root,omitempty"`
+	TmuxSession             string    `json:"tmux_session,omitempty"`
+	SortOrder               int       `json:"sort_order,omitempty"`
+	Epoch                   int       `json:"epoch,omitempty"` // 0 when not a member
 	Activity                Activity  `json:"activity"`
 	IdleSince               string    `json:"idle_since,omitempty"`
 	TaskState               TaskState `json:"task_state,omitempty"`
@@ -71,7 +97,8 @@ type Snapshot struct {
 	Instructions []Instruction  `json:"instructions"`
 }
 
-// Towers lists every tower with its sessions in creation order. Towers with the same name or project are never merged.
+// Towers lists every tower with its sessions ordered by each tower's session_sort mode. Towers with the same name
+// or project are never merged.
 func (s *Service) Towers(ctx context.Context) ([]TowerSummary, error) {
 	var towers []TowerSummary
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -85,7 +112,7 @@ func (s *Service) Towers(ctx context.Context) ([]TowerSummary, error) {
 func towersTx(tx *sql.Tx) ([]TowerSummary, error) {
 	rows, err := tx.Query(`SELECT controller_id, name, coalesce(main_provider, ''), coalesce(main_model, ''), coalesce(tmux_server, ''),
 automation_paused, coalesce(paused_reason, ''), sharing_enabled, main_read_replies, auto_complete, auto_complete_after_sec,
-coalesce(auto_complete_enabled_at, ''), policy_generation FROM controllers WHERE deleted_at IS NULL
+coalesce(auto_complete_enabled_at, ''), coalesce(session_sort, 'created'), policy_generation FROM controllers WHERE deleted_at IS NULL
 ORDER BY created_at, controller_id`)
 	if err != nil {
 		return nil, err
@@ -94,19 +121,25 @@ ORDER BY created_at, controller_id`)
 	for rows.Next() {
 		var t TowerSummary
 		var paused, sharing, mainRead, autoComplete int
+		var sortMode string
 		if err := rows.Scan(&t.ID, &t.Name, &t.MainProvider, &t.MainModel, &t.TmuxServer, &paused, &t.PausedReason, &sharing,
-			&mainRead, &autoComplete, &t.AutoCompleteAfterSec, &t.AutoCompleteSince, &t.PolicyGeneration); err != nil {
+			&mainRead, &autoComplete, &t.AutoCompleteAfterSec, &t.AutoCompleteSince, &sortMode, &t.PolicyGeneration); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		t.AutomationPaused, t.SharingEnabled = paused == 1, sharing == 1
 		t.MainReadReplies, t.AutoComplete = mainRead == 1, autoComplete == 1
+		t.SessionSort = SessionSort(sortMode)
+		if !ValidSessionSort(t.SessionSort) {
+			t.SessionSort = SessionSortCreated
+		}
 		t.Sessions = []SessionSummary{}
 		towers = append(towers, t)
 	}
 	rows.Close()
 	for i := range towers {
-		sessions, err := tx.Query(`SELECT s.session_id, s.alias, coalesce(s.role, ''), s.provider, coalesce(s.project_root, ''), coalesce(m.epoch, 0),
+		sessions, err := tx.Query(`SELECT s.session_id, s.alias, coalesce(s.role, ''), s.provider, coalesce(s.project_root, ''),
+coalesce(s.tmux_session, ''), s.sort_order, coalesce(m.epoch, 0),
 coalesce((SELECT o.activity FROM observations o WHERE o.session_id = s.session_id AND o.membership_epoch = m.epoch ORDER BY o.seq DESC LIMIT 1), 'unknown'),
 coalesce((SELECT o.observed_at FROM observations o WHERE o.session_id = s.session_id AND o.membership_epoch = m.epoch AND o.activity = 'idle'
  AND o.seq > coalesce((SELECT max(o2.seq) FROM observations o2 WHERE o2.session_id = s.session_id AND o2.membership_epoch = m.epoch AND o2.activity != 'idle'), 0)
@@ -136,7 +169,8 @@ WHERE s.controller_id = ? AND s.retired_at IS NULL ORDER BY s.created_at, s.sess
 			var item SessionSummary
 			var seenReplyID string
 			var taskEstimated int
-			if err := sessions.Scan(&item.SessionID, &item.Alias, &item.Role, &item.Provider, &item.ProjectRoot, &item.Epoch,
+			if err := sessions.Scan(&item.SessionID, &item.Alias, &item.Role, &item.Provider, &item.ProjectRoot,
+				&item.TmuxSession, &item.SortOrder, &item.Epoch,
 				&item.Activity, &item.IdleSince, &item.TaskState, &taskEstimated, &item.PairingPending, &item.PairingCode,
 				&item.LastReplyID, &item.LastReplyAt, &seenReplyID, &item.Attention); err != nil {
 				sessions.Close()
@@ -163,8 +197,76 @@ WHERE s.controller_id = ? AND s.retired_at IS NULL ORDER BY s.created_at, s.sess
 		if err := enrichTowerHandoffsTx(tx, &towers[i]); err != nil {
 			return nil, err
 		}
+		sortTowerSessions(towers[i].SessionSort, towers[i].Sessions)
 	}
 	return towers, nil
+}
+
+func cleanProjectRoot(root string) string {
+	root = strings.TrimSpace(root)
+	if root == "" {
+		return ""
+	}
+	return filepath.Clean(root)
+}
+
+func projectSortKey(root string) string {
+	clean := cleanProjectRoot(root)
+	if clean == "" {
+		return ""
+	}
+	base := filepath.Base(clean)
+	if base == "." || base == "/" {
+		return clean
+	}
+	return base
+}
+
+// sortTowerSessions orders sessions stably from their base (created_at, session_id) order according to mode.
+func sortTowerSessions(mode SessionSort, sessions []SessionSummary) {
+	switch mode {
+	case SessionSortTmux:
+		slices.SortStableFunc(sessions, func(a, b SessionSummary) int {
+			aEmpty, bEmpty := a.TmuxSession == "", b.TmuxSession == ""
+			if aEmpty != bEmpty {
+				if aEmpty {
+					return 1
+				}
+				return -1
+			}
+			if c := strings.Compare(strings.ToLower(a.TmuxSession), strings.ToLower(b.TmuxSession)); c != 0 {
+				return c
+			}
+			return strings.Compare(a.TmuxSession, b.TmuxSession)
+		})
+	case SessionSortProject:
+		slices.SortStableFunc(sessions, func(a, b SessionSummary) int {
+			aClean, bClean := cleanProjectRoot(a.ProjectRoot), cleanProjectRoot(b.ProjectRoot)
+			aKey, bKey := projectSortKey(aClean), projectSortKey(bClean)
+			aEmpty, bEmpty := aKey == "", bKey == ""
+			if aEmpty != bEmpty {
+				if aEmpty {
+					return 1
+				}
+				return -1
+			}
+			if c := strings.Compare(strings.ToLower(aKey), strings.ToLower(bKey)); c != 0 {
+				return c
+			}
+			return strings.Compare(aClean, bClean)
+		})
+	case SessionSortManual:
+		slices.SortStableFunc(sessions, func(a, b SessionSummary) int {
+			aSet, bSet := a.SortOrder > 0, b.SortOrder > 0
+			if aSet != bSet {
+				if aSet {
+					return -1
+				}
+				return 1
+			}
+			return cmp.Compare(a.SortOrder, b.SortOrder)
+		})
+	}
 }
 
 func isMissedHandoff(in Instruction, s SessionSummary) bool {

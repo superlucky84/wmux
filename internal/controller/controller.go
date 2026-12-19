@@ -394,6 +394,173 @@ func (s *Service) SetSessionRole(ctx context.Context, controllerID, sessionID, r
 	return alias, normalized, err
 }
 
+// SetSessionTmuxName caches the live tmux session name for a session when it changes (no timeline noise).
+func (s *Service) SetSessionTmuxName(ctx context.Context, controllerID, sessionID, tmuxSession string) (bool, error) {
+	tmuxSession = strings.TrimSpace(tmuxSession)
+	changed := false
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if err := sessionScope(tx, controllerID, sessionID); err != nil {
+			return err
+		}
+		var current sql.NullString
+		if err := tx.QueryRow("SELECT tmux_session FROM sessions WHERE session_id = ?", sessionID).Scan(&current); err != nil {
+			return err
+		}
+		if current.String == tmuxSession {
+			return nil
+		}
+		if _, err := tx.Exec("UPDATE sessions SET tmux_session = ? WHERE session_id = ?", nullable(tmuxSession), sessionID); err != nil {
+			return err
+		}
+		changed = true
+		return s.event(tx, controllerID, "session.tmux_updated", sessionID, map[string]any{
+			"session_id":   sessionID,
+			"tmux_session": tmuxSession,
+		})
+	})
+	return changed, err
+}
+
+func loadLiveTowerSessionsTx(tx *sql.Tx, controllerID string) (SessionSort, []SessionSummary, error) {
+	var sortMode string
+	err := tx.QueryRow("SELECT coalesce(session_sort, 'created') FROM controllers WHERE controller_id = ? AND deleted_at IS NULL",
+		controllerID).Scan(&sortMode)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil, fmt.Errorf("%w: controller %q", ErrNotFound, controllerID)
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	mode := SessionSort(sortMode)
+	if !ValidSessionSort(mode) {
+		mode = SessionSortCreated
+	}
+	rows, err := tx.Query(`SELECT session_id, alias, coalesce(project_root, ''), coalesce(tmux_session, ''), sort_order
+FROM sessions WHERE controller_id = ? AND retired_at IS NULL ORDER BY created_at, session_id`, controllerID)
+	if err != nil {
+		return "", nil, err
+	}
+	defer rows.Close()
+	var list []SessionSummary
+	for rows.Next() {
+		var item SessionSummary
+		if err := rows.Scan(&item.SessionID, &item.Alias, &item.ProjectRoot, &item.TmuxSession, &item.SortOrder); err != nil {
+			return "", nil, err
+		}
+		list = append(list, item)
+	}
+	if err := rows.Err(); err != nil {
+		return "", nil, err
+	}
+	sortTowerSessions(mode, list)
+	return mode, list, nil
+}
+
+// SetSessionSort updates how a tower orders and groups its session list. Switching into manual mode for the first
+// time seeds dense sort_order values from the current displayed order so the list does not jump; if a manual order
+// already exists, it is preserved and newly invited sessions are appended at the end.
+func (s *Service) SetSessionSort(ctx context.Context, controllerID string, mode SessionSort) error {
+	if !ValidSessionSort(mode) {
+		return fmt.Errorf("%w: 지원하지 않는 정렬 모드입니다: %q (created, tmux, project, manual)", ErrInvalid, mode)
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		curMode, list, err := loadLiveTowerSessionsTx(tx, controllerID)
+		if err != nil {
+			return err
+		}
+		if curMode == mode {
+			return nil
+		}
+		if mode == SessionSortManual {
+			maxOrder := 0
+			for _, item := range list {
+				if item.SortOrder > maxOrder {
+					maxOrder = item.SortOrder
+				}
+			}
+			if maxOrder == 0 {
+				// First time entering manual mode: seed 1..N from the current displayed order so the list does not jump.
+				for i, item := range list {
+					if _, err := tx.Exec("UPDATE sessions SET sort_order = ? WHERE session_id = ?", i+1, item.SessionID); err != nil {
+						return err
+					}
+				}
+			} else {
+				// Preserve existing manual order and append only newly invited sessions without a sort_order yet.
+				next := maxOrder + 1
+				for _, item := range list {
+					if item.SortOrder <= 0 {
+						if _, err := tx.Exec("UPDATE sessions SET sort_order = ? WHERE session_id = ?", next, item.SessionID); err != nil {
+							return err
+						}
+						next++
+					}
+				}
+			}
+		}
+		if _, err := tx.Exec("UPDATE controllers SET session_sort = ? WHERE controller_id = ?", string(mode), controllerID); err != nil {
+			return err
+		}
+		return s.event(tx, controllerID, "controller.session_sort", controllerID, map[string]any{"session_sort": mode})
+	})
+}
+
+// MoveSession repositions a live session to 0-based index within its tower and switches the tower to manual sort.
+func (s *Service) MoveSession(ctx context.Context, controllerID, sessionID string, index int) (alias string, newIndex int, err error) {
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		if err := sessionScope(tx, controllerID, sessionID); err != nil {
+			return err
+		}
+		curMode, list, err := loadLiveTowerSessionsTx(tx, controllerID)
+		if err != nil {
+			return err
+		}
+		from := -1
+		for i, item := range list {
+			if item.SessionID == sessionID {
+				from = i
+				alias = item.Alias
+				break
+			}
+		}
+		if from < 0 {
+			return fmt.Errorf("%w: session %q", ErrNotFound, sessionID)
+		}
+		if index < 0 {
+			index = 0
+		}
+		if index >= len(list) {
+			index = len(list) - 1
+		}
+		newIndex = index
+		if from == index && curMode == SessionSortManual {
+			return nil
+		}
+		moved := list[from]
+		without := append(append([]SessionSummary{}, list[:from]...), list[from+1:]...)
+		reordered := make([]SessionSummary, 0, len(list))
+		reordered = append(reordered, without[:index]...)
+		reordered = append(reordered, moved)
+		reordered = append(reordered, without[index:]...)
+		for i, item := range reordered {
+			if _, err := tx.Exec("UPDATE sessions SET sort_order = ? WHERE session_id = ?", i+1, item.SessionID); err != nil {
+				return err
+			}
+		}
+		if curMode != SessionSortManual {
+			if _, err := tx.Exec("UPDATE controllers SET session_sort = 'manual' WHERE controller_id = ?", controllerID); err != nil {
+				return err
+			}
+		}
+		return s.event(tx, controllerID, "session.moved", sessionID, map[string]any{
+			"session_id": sessionID,
+			"alias":      alias,
+			"index":      index,
+		})
+	})
+	return alias, newIndex, err
+}
+
 // TransferSession atomically excludes and retires an active session from fromControllerID and invites the
 // same live pane into toControllerID as a new session. If any precondition fails (dispatching instruction in
 // flight, target alias already in use, stale membership), the transaction rolls back and the source tower is untouched.

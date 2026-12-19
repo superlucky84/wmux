@@ -242,6 +242,18 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		return svc.Attempts(ctx, p.ControllerID, p.InstructionID)
 	case "tower.list":
 		return svc.Towers(ctx)
+	case "tower.sort":
+		var p struct {
+			towerParams
+			SessionSort controller.SessionSort `json:"session_sort"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		if err := svc.SetSessionSort(ctx, p.ControllerID, p.SessionSort); err != nil {
+			return nil, err
+		}
+		return map[string]any{"session_sort": p.SessionSort}, nil
 	case "tower.delete":
 		var p towerParams
 		if err := decode(params, &p); err != nil {
@@ -520,6 +532,24 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 			"session_id": p.SessionID,
 			"alias":      alias,
 			"role":       role,
+		}, nil
+	case "session.move":
+		var p struct {
+			towerParams
+			SessionID string `json:"session_id"`
+			Index     int    `json:"index"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		alias, index, err := svc.MoveSession(ctx, p.ControllerID, p.SessionID, p.Index)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"session_id": p.SessionID,
+			"alias":      alias,
+			"index":      index,
 		}, nil
 	case "session.exclude":
 		var p struct {

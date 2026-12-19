@@ -135,6 +135,22 @@ func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) 
 			}
 		}
 		result = map[string]any{"session_id": fmt.Sprint(p["session_id"]), "alias": alias, "role": role}
+	case "tower.sort":
+		result = map[string]any{"session_sort": fmt.Sprint(p["session_sort"])}
+	case "session.move":
+		idx := 0
+		if v, ok := p["index"].(float64); ok {
+			idx = int(v)
+		}
+		alias := "A"
+		for _, tw := range snap.Towers {
+			for _, s := range tw.Sessions {
+				if s.SessionID == fmt.Sprint(p["session_id"]) {
+					alias = s.Alias
+				}
+			}
+		}
+		result = map[string]any{"session_id": fmt.Sprint(p["session_id"]), "alias": alias, "index": idx}
 	case "session.refresh":
 		result = map[string]int{"refreshed": 2}
 	case "instruction.direct", "instruction.rule", "instruction.relay":

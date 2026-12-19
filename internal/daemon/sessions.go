@@ -385,6 +385,9 @@ func (h *handler) attach(ctx context.Context, p sessionParams, joining bool) (At
 
 // Antigravity pairs from a model tool with wmux receive. Its interactive shell has no conversation ID.
 func (h *handler) attachResult(ctx context.Context, tower string, ref controller.SessionRef, pane boundPane) (AttachResult, error) {
+	if pane.pane.SessionName != "" {
+		_, _ = h.d.svc.SetSessionTmuxName(ctx, tower, ref.SessionID, pane.pane.SessionName)
+	}
 	result := AttachResult{SessionRef: ref, Provider: string(pane.agent.Provider)}
 	var err error
 	if pane.binding.NativeConversationID == "" && pane.agent.Provider != tmux.Antigravity {

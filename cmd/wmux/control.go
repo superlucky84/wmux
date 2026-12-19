@@ -32,6 +32,8 @@ const controlHelp = `  setup [--json]       상태 폴더·tmux 3.4+·CLI 버전
   tower create NAME [--main-provider P] [--main-model M] [--tmux-socket S]
                        관제탑 만들기
   tower list [--json]  관제탑과 소속 세션 목록
+  tower sort created|tmux|project|manual --tower ID
+                       관제탑 내 세션 목록 정렬·그룹화 모드 변경 (기본: created)
   tower delete ID      관제탑 삭제 (소속 세션의 원래 CLI와 대화는 유지)`
 
 func runDaemon(args []string, out io.Writer) error {
@@ -148,6 +150,36 @@ func runTower(args []string, out io.Writer) error {
 			return writeJSON(out, towers)
 		}
 		printTowers(out, towers)
+		return nil
+	case "sort":
+		if len(args) < 2 {
+			return fmt.Errorf("사용법: wmux tower sort created|tmux|project|manual --tower ID")
+		}
+		mode := controller.SessionSort(strings.ToLower(strings.TrimSpace(args[1])))
+		if !controller.ValidSessionSort(mode) {
+			return fmt.Errorf("지원하지 않는 정렬 모드입니다: %q (created, tmux, project, manual)", args[1])
+		}
+		flags := flag.NewFlagSet("tower sort", flag.ContinueOnError)
+		flags.SetOutput(io.Discard)
+		tower := flags.String("tower", "", "관제탑 ID")
+		if err := flags.Parse(args[2:]); err != nil {
+			return err
+		}
+		if *tower == "" || flags.NArg() != 0 {
+			return fmt.Errorf("사용법: wmux tower sort created|tmux|project|manual --tower ID")
+		}
+		client, err := connect(home)
+		if err != nil {
+			return err
+		}
+		defer client.Close()
+		if err := callDaemon(client, "tower.sort", map[string]any{
+			"controller_id": *tower,
+			"session_sort":  mode,
+		}, nil); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "관제탑 %s의 세션 목록 정렬을 %s(으)로 변경했습니다.\n", *tower, mode)
 		return nil
 	case "delete":
 		flags := flag.NewFlagSet("tower delete", flag.ContinueOnError)
@@ -268,13 +300,19 @@ func printTowers(out io.Writer, towers []controller.TowerSummary) {
 			}
 			extras += fmt.Sprintf(" · 자동완료 %d초", sec)
 		}
+		if t.SessionSort != "" && t.SessionSort != controller.SessionSortCreated {
+			extras += " · 정렬:" + string(t.SessionSort)
+		}
 		fmt.Fprintf(out, "%s  %s  [%s · %s%s · 세션 %d · 주의 %d]\n", t.ID, t.Name, state, sharing, extras, len(t.Sessions), t.Attention)
 		for _, s := range t.Sessions {
-			roleTag := ""
+			meta := ""
 			if s.Role != "" {
-				roleTag = " [" + s.Role + "]"
+				meta += " [" + s.Role + "]"
 			}
-			fmt.Fprintf(out, "    %-6s %-12s %-18s 주의 %d%s\n", s.Alias, s.Provider, s.Activity, s.Attention, roleTag)
+			if s.TmuxSession != "" {
+				meta += " tmux:" + s.TmuxSession
+			}
+			fmt.Fprintf(out, "    %-6s %-12s %-18s 주의 %d%s\n", s.Alias, s.Provider, s.Activity, s.Attention, meta)
 		}
 	}
 }

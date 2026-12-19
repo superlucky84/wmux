@@ -68,6 +68,7 @@ type Daemon struct {
 	agyEndpoints   map[controller.SessionRef]antigravity.LiveEndpoint // memory-only ConversationService endpoints
 	agyReceiveWait map[controller.SessionRef]time.Time                // last empty receive poll per membership
 	agyScreenAct   map[controller.SessionRef]controller.Activity      // debounce repeated screen-based busy ticks
+	lastTmuxSync   time.Time                                          // last pass that synced live tmux session names
 }
 
 func (d *Daemon) agyScreenChanged(ref controller.SessionRef, act controller.Activity) bool {
