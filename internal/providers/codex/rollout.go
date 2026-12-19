@@ -238,15 +238,89 @@ func (s State) Marks() []string {
 	return marks
 }
 
-// Shows reports whether a screen shows any of the marks (compared as letters and digits only).
+// Shows reports whether the current Codex session portion of a screen shows any of the marks (compared as letters and
+// digits only). When Codex runs with `alternate_screen = "never"`, output from previously exited Codex sessions stays
+// visible above the current session's startup banner; currentSessionScreen trims those stale lines so neither pairing
+// nor DC-47 delivery checks mistake a previous session's scrollback for the live conversation.
 func Shows(screen string, marks []string) bool {
-	text := alnum(screen)
+	return showsAlnum(alnum(currentSessionScreen(screen)), marks)
+}
+
+func showsAlnum(text string, marks []string) bool {
 	for _, m := range marks {
 		if strings.Contains(text, m) {
 			return true
 		}
 	}
 	return false
+}
+
+// currentSessionScreen returns the ANSI-stripped lines belonging to the latest Codex session visible in screen.
+// If a Codex startup banner (`>_ OpenAI Codex (v...)`) or a previous session's exit footer (`To reconnect, run:` /
+// `To continue this session, run` with `codex resume <uuid>`) appears, everything at or above the last such
+// boundary is discarded so stale output from an exited session in `alternate_screen = "never"` mode cannot match.
+func currentSessionScreen(screen string) string {
+	plain := stripANSI(screen)
+	lines := strings.Split(plain, "\n")
+	cut := -1
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if isCodexBannerLine(trimmed) || isCodexExitResumeLine(lines, i) {
+			cut = i
+		}
+	}
+	if cut < 0 {
+		return plain
+	}
+	return strings.Join(lines[cut+1:], "\n")
+}
+
+func isCodexBannerLine(trimmed string) bool {
+	if strings.HasPrefix(trimmed, ">_ OpenAI Codex (v") {
+		return true
+	}
+	if strings.HasPrefix(trimmed, "│") && strings.HasSuffix(trimmed, "│") && strings.Contains(trimmed, ">_ OpenAI Codex (v") {
+		return true
+	}
+	return false
+}
+
+func isCodexExitResumeLine(lines []string, idx int) bool {
+	trimmed := strings.TrimSpace(lines[idx])
+	// Single-line form: "To continue this session, run codex resume <uuid>" or "To reconnect, run: codex resume <uuid>".
+	for _, prefix := range []string{"To continue this session, run", "To reconnect, run:"} {
+		if after, ok := strings.CutPrefix(trimmed, prefix); ok {
+			after = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(after), ":"))
+			if hasResumeUUID(after) {
+				return true
+			}
+		}
+	}
+	// Two-line form: exit header on a preceding non-empty line, followed by "codex resume <uuid>".
+	if !hasResumeUUID(trimmed) {
+		return false
+	}
+	seen := 0
+	for j := idx - 1; j >= 0 && seen < 2; j-- {
+		prev := strings.TrimSpace(lines[j])
+		if prev == "" {
+			continue
+		}
+		seen++
+		if prev == "To reconnect, run:" || strings.HasPrefix(prev, "To continue this session, run") {
+			return true
+		}
+	}
+	return false
+}
+
+func hasResumeUUID(s string) bool {
+	rest, ok := strings.CutPrefix(s, "codex resume ")
+	if !ok {
+		return false
+	}
+	fields := strings.Fields(rest)
+	return len(fields) > 0 && uuidPattern.MatchString(fields[0])
 }
 
 func alnum(s string) string {

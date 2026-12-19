@@ -135,7 +135,7 @@ func (h *handler) nativeID(ctx context.Context, b boundPane, env map[string]stri
 		return identity.SessionID, nil
 	case tmux.Codex:
 		if !joining {
-			return h.autoMatchCodex(ctx, b), nil
+			return h.autoMatchCodex(ctx, b, false), nil
 		}
 		id, err := codex.ThreadFromEnv(env)
 		if err != nil {
@@ -178,9 +178,10 @@ func (h *handler) autoMatchAntigravity(ctx context.Context, b boundPane) string 
 }
 
 // autoMatchCodex attempts to bind an existing Codex pane without a manual pairing code by matching its CWD and
-// visible screen text against unbound recent rollouts. Returns "" whenever there is no unique match, falling back
-// cleanly to the one-time pairing code.
-func (h *handler) autoMatchCodex(ctx context.Context, b boundPane) string {
+// visible screen text against unbound recent rollouts. When allowOlder is false (normal invite), rollouts last
+// modified before the current Codex process started are ignored so a fresh launch never silently binds to a dead
+// thread. Returns "" whenever there is no unique match, falling back cleanly to the one-time pairing code.
+func (h *handler) autoMatchCodex(ctx context.Context, b boundPane, allowOlder bool) string {
 	adapter, ok := h.d.Adapters["codex"].(*codex.Adapter)
 	if !ok || adapter.Home == "" || b.pane.CWD == "" {
 		return ""
@@ -201,7 +202,13 @@ func (h *handler) autoMatchCodex(ctx context.Context, b boundPane) string {
 			}
 		}
 	}
-	if id, matched := codex.MatchScreenThread(adapter.Home, b.pane.CWD, screen, exclude); matched {
+	var minModTime time.Time
+	if !allowOlder {
+		if started, ok := b.agent.Process.StartTime(); ok {
+			minModTime = started.Add(-2 * time.Second)
+		}
+	}
+	if id, matched := codex.MatchScreenThreadSince(adapter.Home, b.pane.CWD, screen, exclude, minModTime); matched {
 		return id
 	}
 	return ""

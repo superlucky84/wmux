@@ -349,6 +349,16 @@ func TestMarksRecogniseTheConversationOnScreen(t *testing.T) {
 	if Shows(fresh, marks) {
 		t.Fatalf("a new conversation was taken for the joined one: %v", marks)
 	}
+	// In alternate_screen = "never" mode, old marks sitting above a newer OpenAI Codex banner (/new or restart) must not count.
+	restarted := shown + "\nDisconnected. No turn is running.\nTo reconnect, run:\n  codex resume 019ab000-0000-7000-8000-00000000c0de\n\n  >_ OpenAI Codex (v0.179.0)\n     ~/proj\n\n› Ask Codex to do anything\n"
+	if Shows(restarted, marks) {
+		t.Fatalf("old marks above a new Codex banner were treated as active: %v", marks)
+	}
+	// Normal markdown table or ANSI-styled text mentioning OpenAI Codex must NOT cut off the live reply.
+	withTableAndANSI := "\x1b[32m• 수정했습니다.\x1b[0m\n  go test ./... 통과\n| >_ OpenAI Codex | notes |\n› \n"
+	if !Shows(withTableAndANSI, marks) {
+		t.Fatalf("live reply with markdown table / ANSI escapes was falsely discarded: %v", marks)
+	}
 	// Right after joining, only the join command is on screen.
 	var joined State
 	joined.Apply(ParseLine(0, []byte(`{"type":"response_item","payload":{"type":"message","role":"user","content":[{"text":"<user_shell_command><command>WMUX_HOME=/tmp/h /x/wmux join --code AB12-CD34</command></user_shell_command>"}]}}`)))

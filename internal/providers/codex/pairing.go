@@ -101,7 +101,19 @@ func sameDir(a, b string) bool {
 // pairing. It returns ("", false) whenever zero or more than one rollout matches, forcing a safe fallback to
 // the one-time pairing code.
 func MatchScreenThread(home, paneCWD, screen string, exclude map[string]bool) (string, bool) {
+	return MatchScreenThreadSince(home, paneCWD, screen, exclude, time.Time{})
+}
+
+// MatchScreenThreadSince behaves like MatchScreenThread, and when minModTime is non-zero it ignores rollouts
+// whose last modification time is strictly before minModTime. Passing the live Codex process start time (with a
+// small grace window) prevents a newly launched Codex process from ever silently matching an older exited thread
+// in the same directory before its own rollout is created.
+func MatchScreenThreadSince(home, paneCWD, screen string, exclude map[string]bool, minModTime time.Time) (string, bool) {
 	if home == "" || paneCWD == "" || strings.TrimSpace(screen) == "" {
+		return "", false
+	}
+	screenAlnum := alnum(currentSessionScreen(screen))
+	if screenAlnum == "" {
 		return "", false
 	}
 	paths, err := filepath.Glob(filepath.Join(home, "sessions", "*", "*", "*", "rollout-*.jsonl"))
@@ -122,6 +134,9 @@ func MatchScreenThread(home, paneCWD, screen string, exclude map[string]bool) (s
 		}
 		info, err := os.Stat(p)
 		if err != nil || info.IsDir() || info.Size() == 0 || info.ModTime().Before(cutoff) {
+			continue
+		}
+		if !minModTime.IsZero() && info.ModTime().Before(minModTime) {
 			continue
 		}
 		list = append(list, candidate{path: p, thread: thread, modTime: info.ModTime()})
@@ -145,7 +160,7 @@ func MatchScreenThread(home, paneCWD, screen string, exclude map[string]bool) (s
 			state.Apply(e)
 		}
 		marks := state.Marks()
-		if len(marks) == 0 || !Shows(screen, marks) {
+		if len(marks) == 0 || !showsAlnum(screenAlnum, marks) {
 			continue
 		}
 		if matched != "" {

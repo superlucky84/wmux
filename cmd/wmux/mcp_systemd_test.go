@@ -135,6 +135,9 @@ func TestMCPConfigAndEnglishLocaleCLI(t *testing.T) {
 	if !strings.Contains(out.String(), `claude mcp add wmux -- '/opt/o'\''neil dir/wmux' mcp`) {
 		t.Fatalf("shell quoting wrong:\n%s", out.String())
 	}
+	if !strings.Contains(out.String(), "~/.gemini/config/mcp_config.json") {
+		t.Fatalf("antigravity config path wrong:\n%s", out.String())
+	}
 	// Verify JSON section is valid JSON.
 	if idx := strings.Index(out.String(), "{\n"); idx >= 0 {
 		var parsed map[string]any

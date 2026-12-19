@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"testing"
+	"time"
 )
 
 func TestParseKeepsSpacesInTheExecutablePath(t *testing.T) {
@@ -67,5 +68,26 @@ func TestStartTimeTellsAGoneProcessFromAnUnansweredPS(t *testing.T) {
 	}
 	if Started(cancelled, os.Getpid()) != "" {
 		t.Fatal("Started without an answer")
+	}
+}
+
+func TestProcessStartTimeParsesLocaleCLStart(t *testing.T) {
+	got, ok := (Process{Started: "Sun Dec 20 00:49:02 2026"}).StartTime()
+	if !ok || got.Year() != 2026 || got.Month() != time.December || got.Day() != 20 || got.Hour() != 0 || got.Minute() != 49 || got.Second() != 2 {
+		t.Fatalf("double-digit day = (%v, %v)", got, ok)
+	}
+	got2, ok2 := (Process{Started: "Fri Dec  5 09:00:01 2026"}).StartTime()
+	if !ok2 || got2.Day() != 5 || got2.Hour() != 9 || got2.Second() != 1 {
+		t.Fatalf("single-digit day (two spaces) = (%v, %v)", got2, ok2)
+	}
+	got3, ok3 := (Process{Started: "Fri Dec 5 09:00:01 2026"}).StartTime()
+	if !ok3 || got3.Day() != 5 || got3.Hour() != 9 || got3.Second() != 1 {
+		t.Fatalf("single-digit day (normalized single space) = (%v, %v)", got3, ok3)
+	}
+	if _, ok := (Process{Started: ""}).StartTime(); ok {
+		t.Fatal("empty Started should not parse")
+	}
+	if _, ok := (Process{Started: "synthetic"}).StartTime(); ok {
+		t.Fatal("synthetic Started should not parse")
 	}
 }

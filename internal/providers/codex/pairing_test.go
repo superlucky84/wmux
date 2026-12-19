@@ -94,3 +94,88 @@ func TestMatchScreenThreadUniquelyMatchesAndFallsBackWhenAmbiguous(t *testing.T)
 		t.Fatalf("empty screen matched %q", got)
 	}
 }
+
+func TestMatchScreenThreadIgnoresStaleSessionAboveBannerAndOlderRollouts(t *testing.T) {
+	home, paneDir := t.TempDir(), t.TempDir()
+	oldThread := "01a28efb-60b3-7522-9d88-75e0c734a863"
+	newThread := "01a28efe-096d-7de2-93f8-90c3c4952fb0"
+	dir := filepath.Join(home, "sessions", "2026", "12", "20")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeRollout := func(name, id, userMsg, reply string, mod time.Time) {
+		p := filepath.Join(dir, name)
+		meta, _ := json.Marshal(map[string]any{"type": "session_meta", "payload": map[string]string{"id": id, "cwd": paneDir}})
+		u, _ := json.Marshal(map[string]any{"type": "event_msg", "payload": map[string]string{"type": "user_message", "message": userMsg}})
+		r, _ := json.Marshal(map[string]any{"type": "event_msg", "payload": map[string]any{"type": "task_complete", "turn_id": "t1", "last_agent_message": reply}})
+		if err := os.WriteFile(p, []byte(string(meta)+"\n"+string(u)+"\n"+string(r)+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, mod, mod); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().Truncate(time.Second)
+	oldTime := now.Add(-3 * time.Minute)
+	procStart := now.Add(-30 * time.Second)
+
+	writeRollout("rollout-2026-12-20T00-46-08-"+oldThread+".jsonl", oldThread,
+		"wmux 연결되나?",
+		"wmux 도구는 응답하지만 현재 세션이 미참여예요.\n\n`wmux join` 또는 TUI의 `Ctrl+N`으로 이 세션을 초대해 주세요.",
+		oldTime)
+
+	// 1) alternate_screen = "never": old exited session sits above a brand-new empty Codex banner.
+	// Must NOT match the dead oldThread!
+	altOffFresh := `• wmux 도구는 응답하지만 현재 세션이 미참여예요.
+
+  wmux join 또는 TUI의 Ctrl+N으로 이 세션을 초대해 주세요.
+
+  Worked for 14s • 12:46 AM
+Disconnected. No turn is running.
+To reconnect, run:
+  codex resume ` + oldThread + `
+Token usage: total=17,162
+❯ codex
+
+  >_ OpenAI Codex (v0.179.0)
+     ~/project/wmux
+
+  Tip: Codex supports key chords.
+
+› Ask Codex to do anything
+`
+	if got, ok := MatchScreenThread(home, paneDir, altOffFresh, nil); ok {
+		t.Fatalf("stale session above OpenAI Codex banner falsely matched %q", got)
+	}
+
+	// 2) Same with boxed banner format (`│ >_ OpenAI Codex ... │`) and exit footer only.
+	boxedFresh := "• wmux join 또는 TUI의 Ctrl+N으로 이 세션을 초대해 주세요.\n│ >_ OpenAI Codex (v0.172.0) │\n› Ask Codex to do anything\n"
+	if got, ok := MatchScreenThread(home, paneDir, boxedFresh, nil); ok {
+		t.Fatalf("stale session above boxed banner falsely matched %q", got)
+	}
+	exitFooterOnly := "• wmux join 또는 TUI의 Ctrl+N으로 이 세션을 초대해 주세요.\nTo reconnect, run:\n  codex resume " + oldThread + "\n› Ask Codex to do anything\n"
+	if got, ok := MatchScreenThread(home, paneDir, exitFooterOnly, nil); ok {
+		t.Fatalf("stale session above exit footer falsely matched %q", got)
+	}
+	singleLineExitFooter := "• wmux join 또는 TUI의 Ctrl+N으로 이 세션을 초대해 주세요.\nTo continue this session, run codex resume " + oldThread + "\n› Ask Codex to do anything\n"
+	if got, ok := MatchScreenThread(home, paneDir, singleLineExitFooter, nil); ok {
+		t.Fatalf("stale session above single-line exit footer falsely matched %q", got)
+	}
+
+	// 3) Once the new Codex session writes its own rollout sharing the same closing line,
+	// MatchScreenThreadSince filters out the older rollout (modTime < procStart) and uniquely matches newThread!
+	writeRollout("rollout-2026-12-20T00-49-02-"+newThread+".jsonl", newThread,
+		"wmux 되나?",
+		"wmux 도구 호출은 됩니다.\n\n`wmux join` 또는 TUI의 `Ctrl+N`으로 이 세션을 초대해 주세요.",
+		now)
+	altOffActive := altOffFresh + "\n› wmux 되나?\n• wmux 도구 호출은 됩니다.\n  wmux join 또는 TUI의 Ctrl+N으로 이 세션을 초대해 주세요.\n› Ask Codex to do anything\n"
+	got, ok := MatchScreenThreadSince(home, paneDir, altOffActive, nil, procStart.Add(-2*time.Second))
+	if !ok || got != newThread {
+		t.Fatalf("expected unique match for newThread %s, got (%q, %v)", newThread, got, ok)
+	}
+
+	// 4) Even if the old text somehow remained without a banner, MatchScreenThreadSince ignores rollouts older than procStart.
+	if got, ok := MatchScreenThreadSince(home, paneDir, "• wmux 도구는 응답하지만 현재 세션이 미참여예요.\n› ", nil, procStart.Add(-2*time.Second)); ok {
+		t.Fatalf("rollout older than process start matched %q", got)
+	}
+}

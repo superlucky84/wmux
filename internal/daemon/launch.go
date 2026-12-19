@@ -158,7 +158,7 @@ func (h *handler) finishLaunch(ctx context.Context, l controller.Launch, socket 
 	if l.Provider == "codex" {
 		h.waitCodexLaunchReady(ctx, socket, bound, deadline)
 		if l.How != "" && l.NativeID != "" {
-			if matched := h.autoMatchCodex(ctx, bound); matched == l.NativeID {
+			if matched := h.autoMatchCodex(ctx, bound, true); matched == l.NativeID {
 				bound.binding.NativeConversationID = matched
 			}
 		}

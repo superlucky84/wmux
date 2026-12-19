@@ -93,7 +93,7 @@ func writeMCPConfigSnippets(out io.Writer, bin string) error {
 		"[mcp_servers.wmux]\n"+
 		"command = %s\n"+
 		"args = [\"mcp\"]\n\n"+
-		"# Antigravity (~/.gemini/antigravity/mcp_config.json):\n"+
+		"# Antigravity (~/.gemini/config/mcp_config.json):\n"+
 		"%s\n", claudeHdr, shellBin, string(jsonBin), string(agyJSON))
 	return nil
 }

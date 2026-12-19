@@ -11,18 +11,40 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Process is one row of the process table.
 type Process struct {
 	PID     int    `json:"pid"`
 	PPID    int    `json:"ppid"`
-	Started string `json:"started"` // ps lstart in the C locale; compared for equality only
+	Started string `json:"started"` // ps lstart in the C locale; compared for equality and parsed by StartTime
 	Exe     string `json:"exe"`     // ps comm: the executable path or name
 }
 
 // Name is the executable base name.
 func (p Process) Name() string { return filepath.Base(strings.TrimPrefix(p.Exe, "-")) }
+
+// StartTime parses the C-locale ps lstart timestamp in the local timezone.
+// Returns the zero time and false when Started is empty or synthetic (e.g. in tests).
+func (p Process) StartTime() (time.Time, bool) {
+	if p.Started == "" {
+		return time.Time{}, false
+	}
+	// Normalize multiple spaces (e.g. single-digit day "Dec  5") for time.ANSIC.
+	fields := strings.Fields(p.Started)
+	if len(fields) != 5 {
+		return time.Time{}, false
+	}
+	if len(fields[2]) == 1 {
+		fields[2] = " " + fields[2]
+	}
+	t, err := time.ParseInLocation(time.ANSIC, strings.Join(fields, " "), time.Local)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return t, true
+}
 
 // Table is a snapshot of the process table.
 type Table map[int]Process
