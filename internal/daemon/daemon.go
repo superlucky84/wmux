@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -53,6 +54,11 @@ type Daemon struct {
 	LaunchWait time.Duration
 	// AutoPairBin overrides the wmux binary path invoked when auto-pairing an idle Codex pane (tests).
 	AutoPairBin string
+	// AutoBindBin is the wmux binary path used to auto-restore tmux popup keys after reboot/tmux restart
+	// (set by `wmux daemon run`; empty disables automatic binding in tests).
+	AutoBindBin string
+	// AutoBindSockets overrides target tmux sockets for auto-binding (tests).
+	AutoBindSockets []string
 	// Now overrides the daemon clock for time-based checks such as opt-in auto-completion (tests).
 	Now func() time.Time
 
@@ -71,6 +77,7 @@ type Daemon struct {
 	agyReceiveWait map[controller.SessionRef]time.Time                // last empty receive poll per membership
 	agyScreenAct   map[controller.SessionRef]controller.Activity      // debounce repeated screen-based busy ticks
 	lastTmuxSync   time.Time                                          // last pass that synced live tmux session names
+	lastKeySync    time.Time                                          // last pass that checked/restored tmux popup keys
 
 	gitMu    sync.Mutex
 	gitCache map[string]gitCacheEntry
@@ -82,6 +89,70 @@ type gitCacheEntry struct {
 }
 
 const gitCacheTTL = 5 * time.Second
+const keySyncInterval = 10 * time.Second
+
+func (d *Daemon) ensurePopupKeys(ctx context.Context) {
+	if strings.TrimSpace(d.AutoBindBin) == "" {
+		return
+	}
+	now := d.now()
+	if !d.lastKeySync.IsZero() && now.Sub(d.lastKeySync) < keySyncInterval {
+		return
+	}
+	d.lastKeySync = now
+
+	ks, _, err := store.LoadKeySettings(d.Home)
+	if err != nil || !ks.AutoBindEnabled() {
+		return
+	}
+	key := ks.EffectiveKey(tmux.DefaultPopupKey)
+	homeEnv := os.Getenv(store.HomeEnv)
+
+	var sockets []string
+	seen := map[string]bool{}
+	addSock := func(s string) {
+		if !seen[s] {
+			seen[s] = true
+			sockets = append(sockets, s)
+		}
+	}
+	if len(d.AutoBindSockets) > 0 {
+		for _, s := range d.AutoBindSockets {
+			addSock(s)
+		}
+	} else {
+		if homeEnv == "" {
+			// Default tmux server for normal user launches (e.g. brew services start wmux).
+			addSock("")
+		}
+		if d.svc != nil {
+			if towers, err := d.svc.Towers(ctx); err == nil {
+				for _, tw := range towers {
+					if sock := socketPathOf(tw.TmuxServer); sock != "" {
+						addSock(sock)
+					}
+				}
+			}
+		}
+	}
+	for _, sock := range sockets {
+		kctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		_, _ = tmux.EnsureAutoPopupKey(kctx, tmux.KeyConfig{
+			Socket:            sock,
+			Home:              d.Home,
+			Key:               key,
+			Binary:            d.AutoBindBin,
+			HomeEnv:           homeEnv,
+			AllowStaleRefresh: homeEnv == "",
+		})
+		cancel()
+	}
+}
+
+func socketPathOf(tmuxServer string) string {
+	sock, _, _ := strings.Cut(strings.TrimSpace(tmuxServer), "|")
+	return sock
+}
 
 func (d *Daemon) gitInfo(root string) gitinfo.Info {
 	root = strings.TrimSpace(root)
@@ -326,6 +397,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 				server.Notify()
 			}
 			d.notifyNew(pass)
+			d.ensurePopupKeys(ctx)
 		}
 	}
 }

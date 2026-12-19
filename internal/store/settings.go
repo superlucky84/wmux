@@ -172,3 +172,65 @@ func SaveNotifySettings(home string, s NotifySettings) (NotifySettings, error) {
 	}
 	return normalized, nil
 }
+
+// KeySettings stores the user's tmux popup key preference in settings.json.
+type KeySettings struct {
+	Key      string `json:"key,omitempty"`
+	AutoBind *bool  `json:"auto_bind,omitempty"`
+}
+
+// EffectiveKey returns the saved popup key or defaultKey when unset.
+func (k KeySettings) EffectiveKey(defaultKey string) string {
+	if s := strings.TrimSpace(k.Key); s != "" {
+		return s
+	}
+	return defaultKey
+}
+
+// AutoBindEnabled reports whether the daemon and UI should automatically restore the popup key
+// on tmux servers where it is currently unbound (defaults to true until `wmux keys remove`).
+func (k KeySettings) AutoBindEnabled() bool {
+	return k.AutoBind == nil || *k.AutoBind
+}
+
+// LoadKeySettings reads tmux popup key settings from settings.json.
+func LoadKeySettings(home string) (KeySettings, bool, error) {
+	var file struct {
+		Keys *KeySettings `json:"keys"`
+	}
+	found, err := ReadPrivateJSON(SettingsPath(home), &file)
+	if err != nil {
+		return KeySettings{}, false, err
+	}
+	if !found || file.Keys == nil {
+		return KeySettings{}, false, nil
+	}
+	return *file.Keys, true, nil
+}
+
+// SaveKeySettings atomically updates only the "keys" entry in settings.json (0600).
+func SaveKeySettings(home string, s KeySettings) (KeySettings, error) {
+	s.Key = strings.TrimSpace(s.Key)
+	if s.Key != "" {
+		if len(s.Key) > 32 || strings.HasPrefix(s.Key, "-") || strings.ContainsAny(s.Key, " \t\r\n\x00#;{}'\"\\$`") {
+			return KeySettings{}, fmt.Errorf("유효하지 않은 tmux 키 이름: %q", s.Key)
+		}
+	}
+	path := SettingsPath(home)
+	raw := map[string]json.RawMessage{}
+	if _, err := ReadPrivateJSON(path, &raw); err != nil {
+		return KeySettings{}, err
+	}
+	if raw == nil {
+		raw = map[string]json.RawMessage{}
+	}
+	encoded, err := json.Marshal(s)
+	if err != nil {
+		return KeySettings{}, err
+	}
+	raw["keys"] = encoded
+	if err := WritePrivateJSON(path, raw); err != nil {
+		return KeySettings{}, err
+	}
+	return s, nil
+}

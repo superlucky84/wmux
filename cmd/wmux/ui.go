@@ -25,8 +25,8 @@ const uiHelp = `  ui [--tower ID]      관제탑 화면 (생략 시 마지막으
                        지금 tmux pane 옆에 관제탑 화면을 좁게 연다 (같은 화면·상태)
   pick ...             목록 레이어 (팝업이 부름)
   popup ...            tmux 키가 부르는 팝업 실행부
-  keys status|install|remove [--key v] [--socket S] [--yes]
-                       tmux 호출 키 (사용자 설정 파일은 바꾸지 않음)`
+  keys status|install|remove [--key v] [--socket S] [--yes] [--persist]
+                       tmux 호출 키 (데몬이 재부팅 시 빈 키 자동 복구 · --persist로 ~/.tmux.conf에 영구 등록)`
 
 // runUI opens one tower's screen. Its pane carries @wmux_tower so the list layer can come back to it.
 func runUI(args []string, out io.Writer) error {
@@ -80,7 +80,24 @@ func runUI(args []string, out io.Writer) error {
 		return nil
 	}
 	tui.SaveLastTower(home, *towerID)
-	if pane := os.Getenv("TMUX_PANE"); pane != "" {
+	if socket, pane := tui.CurrentPane(); socket != "" && pane != "" {
+		if ks, _, kerr := store.LoadKeySettings(home); kerr == nil && ks.AutoBindEnabled() {
+			if self, serr := os.Executable(); serr == nil && self != "" {
+				kctx, kcancel := context.WithTimeout(context.Background(), 2*time.Second)
+				_, _ = tmux.EnsureAutoPopupKey(kctx, tmux.KeyConfig{
+					Socket:            socket,
+					Home:              home,
+					Key:               ks.EffectiveKey(tmux.DefaultPopupKey),
+					Binary:            self,
+					HomeEnv:           os.Getenv(store.HomeEnv),
+					AllowStaleRefresh: os.Getenv(store.HomeEnv) == "",
+				})
+				kcancel()
+			}
+		}
+		exec.Command("tmux", "set-option", "-p", "-t", pane, "@wmux_tower", *towerID).Run()
+		defer exec.Command("tmux", "set-option", "-p", "-u", "-t", pane, "@wmux_tower").Run()
+	} else if pane := os.Getenv("TMUX_PANE"); pane != "" {
 		exec.Command("tmux", "set-option", "-p", "-t", pane, "@wmux_tower", *towerID).Run()
 		defer exec.Command("tmux", "set-option", "-p", "-u", "-t", pane, "@wmux_tower").Run()
 	}

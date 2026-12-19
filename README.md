@@ -16,7 +16,7 @@ tmux 안에서 돌아가는 여러 AI 에이전트 CLI 세션(Codex CLI, Claude 
 - **공유(선택)**: 켜면 같은 관제탑의 에이전트가 `wmux peers`·`tell`·`inbox`로 서로의 상태를 보고 메시지를 주고받습니다. `peers`·`inbox`·`tell`·`handoff`·`report` 모두 `--json` 구조화 출력(실패 시 `code`·`reason`·`pending_ids`·`suggested_action` 포함)을 지원하며, `tell`·`handoff`·`report`는 `--stdin`·`--body-file <경로>`로 여러 줄 마크다운·코드 블록을 셸 이스케이프 없이 전달할 수 있습니다. 왕복 한도와 일시정지로 멈출 수 있습니다.
 - **서비스마다 다른 전달**: Codex는 `verified` 경로로 지시·규칙·자율 메시지를 전달하며, 초대 시 화면 흔적으로 자동 결합(모호할 때만 일회용 코드 폴백)합니다. Claude와 Antigravity는 `limited` 경로로 지금 보낸 지시와 대기열에서 `s`(지금 보내기)로 확인한 조건부 지시를 전달합니다. Antigravity는 `transcript.jsonl`로 상태·답변을 자동 관측하고, `wmux receive`가 대기 중이면 우선 전달하며 아닐 때는 가드된 tmux 붙여넣기로 전달합니다.
 - **알림 설정 (`/notify` · `wmux notify`)**: 질문·권한·조건 확인 대기(`waiting`), 응답 종료(`response`), 최종 보고 도착(`report`), 오류(`error`), 전달 결과 불명(`unknown`) 알림을 관제탑 tmux 메시지(기본 켬)와 macOS 데스크톱 알림(기본 끔)으로 받습니다. 관제 화면의 `/notify`(또는 `Ctrl+K` 명령 팔레트)와 셸의 `wmux notify status|on|off|reset`으로 바로 켜고 끌 수 있으며, 알림에는 세션과 사건만 표시하고 답변·보고 원문은 포함하지 않습니다.
-- **안전 장치**: 결과를 모르는 전달은 다시 보내지 않습니다. 재시작하면 자동화가 일시정지로 열립니다. 대상 pane이 바뀌면 보내지 않습니다. 사용자 tmux·CLI 설정 파일은 고치지 않습니다.
+- **안전 장치**: 결과를 모르는 전달은 다시 보내지 않습니다. 재시작하면 자동화가 일시정지로 열립니다. 대상 pane이 바뀌면 보내지 않습니다. 기본적으로 사용자 tmux·CLI 설정 파일은 고치지 않습니다.
 
 ## 작업 인계
 
@@ -55,12 +55,15 @@ macOS와 tmux 3.4 이상이 필요합니다.
 
 ```sh
 brew install superlucky84/tap/wmux
-brew services start wmux     # 관제 데몬(launchd). 직접 띄우려면 wmux daemon run
-wmux setup                   # tmux·CLI 버전·로그인과 Codex 인계 규칙 확인 (설정은 바꾸지 않음)
-wmux keys install            # tmux 목록 키 (prefix + v, 다른 키는 --key)
+brew services start wmux     # 관제 데몬(launchd). 실행 중이면 재부팅 후에도 빈 prefix + v 자동 복구
+wmux setup                   # (선택) tmux·CLI 버전·로그인과 Codex 인계 규칙 확인 (읽기 전용)
+wmux setup --apply-codex-rules   # (선택) 누락된 Codex allow 규칙을 ~/.codex/rules/wmux.rules에 자동 추가
+wmux keys install            # (선택) 즉시 등록·다른 키(--key)·~/.tmux.conf 영구 추가(--persist)
 ```
 
-Codex 세션이 승인 없이 인계·보고하려면 `wmux setup`이 안내하는 두 줄을 `~/.codex/rules/wmux.rules`에 넣으세요. Codex 샌드박스가 wmux 데몬 소켓을 막아, 규칙이 없으면 인계할 때마다 Codex가 승인을 묻습니다(관제 화면에는 "권한 대기"로 보입니다).
+`brew services start wmux`로 데몬이 실행 중이면, 사용자가 `wmux keys remove`로 명시 해제하지 않은 한 새 tmux 서버(재부팅 포함)에서 `prefix + v`가 비어 있고 `~/.tmux.conf`와 충돌이 없을 때 자동으로 키를 등록합니다(`wmux ui` 실행 시에도 즉시 보강). `~/.tmux.conf`에 영구 등록하고 싶다면 `wmux keys install --persist`를 실행하세요(`wmux keys remove` 시 자동 복구 해제와 함께 해당 줄도 정리합니다).
+
+Codex 세션이 승인 없이 인계·보고하려면 `wmux setup --apply-codex-rules`를 한 번 실행하거나 `wmux setup`이 안내하는 두 줄을 `~/.codex/rules/wmux.rules`에 넣으세요. Codex 샌드박스가 wmux 데몬 소켓을 막아, 규칙이 없으면 인계할 때마다 Codex가 승인을 묻습니다(관제 화면에는 "권한 대기"로 보입니다).
 
 tmux를 이미 brew로 쓰고 있고 버전이 최신이 아니면 `brew install`이 tmux도 함께 올립니다. 지금 버전을 그대로 두려면 `brew install --ignore-dependencies superlucky84/tap/wmux`로 설치하세요(tmux 3.4 이상이면 됩니다).
 

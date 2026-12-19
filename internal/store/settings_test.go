@@ -163,6 +163,32 @@ func TestNotifySettingsHandEditedNormalizationEmptyEventsAndSecurity(t *testing.
 	}
 }
 
+func TestKeySettingsLoadSavePreservesNotifications(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "state")
+	// Default before any settings file exists: auto-bind enabled, effective key falls back to default.
+	ks, found, err := LoadKeySettings(home)
+	if err != nil || found || !ks.AutoBindEnabled() || ks.EffectiveKey("v") != "v" {
+		t.Fatalf("default LoadKeySettings = (%+v, %v, %v)", ks, found, err)
+	}
+	// Save notifications first, then save KeySettings and verify both coexist.
+	wantNotify := NotifySettings{Enabled: true, Tmux: true, MacOS: true, Events: []string{"waiting", "error"}}
+	if _, err := SaveNotifySettings(home, wantNotify); err != nil {
+		t.Fatal(err)
+	}
+	f := false
+	if _, err := SaveKeySettings(home, KeySettings{Key: "F12", AutoBind: &f}); err != nil {
+		t.Fatal(err)
+	}
+	gotKey, found, err := LoadKeySettings(home)
+	if err != nil || !found || gotKey.EffectiveKey("v") != "F12" || gotKey.AutoBindEnabled() {
+		t.Fatalf("LoadKeySettings = (%+v, %v, %v)", gotKey, found, err)
+	}
+	gotNotify, foundN, err := LoadNotifySettings(home)
+	if err != nil || !foundN || !gotNotify.MacOS || len(gotNotify.Events) != 2 {
+		t.Fatalf("notifications clobbered: (%+v, %v, %v)", gotNotify, foundN, err)
+	}
+}
+
 func containsSubstr(s, sub string) bool {
 	return len(sub) == 0 || (len(s) >= len(sub) && indexSubstr(s, sub) >= 0)
 }

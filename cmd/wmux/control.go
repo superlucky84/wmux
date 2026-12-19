@@ -25,7 +25,8 @@ import (
 	"github.com/superlucky84/wmux/internal/tui"
 )
 
-const controlHelp = `  setup [--json]       상태 폴더·tmux 3.4+·CLI 버전과 로그인 확인 (설정은 바꾸지 않음)
+const controlHelp = `  setup [--json] [--apply-codex-rules]
+                       상태 폴더·tmux 3.4+·CLI 버전과 로그인 확인 (기본 읽기 전용 · --apply-codex-rules로 Codex 규칙 추가)
   daemon run           관제 데몬을 전경에서 실행 (Ctrl+C로 종료)
   daemon status [--json]
                        데몬 상태와 관제탑 요약
@@ -54,7 +55,8 @@ func runDaemon(args []string, out io.Writer) error {
 		defer stop()
 		codexAdapter := codex.New()
 		defer codexAdapter.Close()
-		d := &daemon.Daemon{Home: home, Version: version, Adapters: map[string]controller.Adapter{
+		self, _ := os.Executable()
+		d := &daemon.Daemon{Home: home, Version: version, AutoBindBin: self, Adapters: map[string]controller.Adapter{
 			"codex": codexAdapter, "claude": claude.New(), "antigravity": antigravity.New()}}
 		go func() {
 			select {
