@@ -12,6 +12,7 @@ import (
 
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/daemon"
+	"github.com/superlucky84/wmux/internal/i18n"
 	"github.com/superlucky84/wmux/internal/store"
 	"github.com/superlucky84/wmux/internal/transport"
 	"github.com/superlucky84/wmux/internal/tui"
@@ -169,8 +170,10 @@ func runStatus(args []string, out io.Writer) error {
 		}
 		return nil
 	}
-	fmt.Fprintf(out, "wmux · 관제탑 %d · 활성 세션 %d · 작업 중 %d · 주의 %d · 새 응답 %d\n",
-		sum.Towers, sum.Sessions, sum.Working, sum.Attention, sum.Unread)
+	fmt.Fprintf(out, i18n.T(
+		"wmux · 관제탑 %d · 활성 세션 %d · 작업 중 %d · 주의 %d · 새 응답 %d\n",
+		"wmux · towers %d · active sessions %d · working %d · attention %d · unread %d\n",
+	), sum.Towers, sum.Sessions, sum.Working, sum.Attention, sum.Unread)
 	return nil
 }
 

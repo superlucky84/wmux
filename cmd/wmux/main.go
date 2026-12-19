@@ -10,8 +10,45 @@ import (
 	"os"
 	"time"
 
+	"github.com/superlucky84/wmux/internal/i18n"
 	"github.com/superlucky84/wmux/internal/probe"
 )
+
+const helpEn = `  setup [--json] [--apply-codex-rules]
+                       Check state folder, tmux 3.4+, CLI versions/logins, and Codex/Claude rules
+  daemon run           Run the control-plane daemon in foreground (Ctrl+C to stop)
+  daemon status [--json]
+                       Show daemon status and tower summary
+  daemon service print|install|remove [--enable]
+                       Generate or manage a Linux systemd --user service unit
+  tower create|list|sort|delete
+                       Manage control towers and session list sorting
+  session candidates|invite|launch|resume|restart|rename|role|move|exclude|remove
+                       Manage tower member sessions
+  join --tower ID [--alias A]
+                       Join a control tower from inside a running agent CLI
+  ui [--tower ID]      Open the control-tower TUI
+  keys status|install|remove [--key v] [--persist]
+                       Manage tmux popup key (auto-restored by daemon on reboot)
+  status [--tmux] [--tower ID] [--json]
+                       One-line summary for tmux status-right or JSON
+  jump --attention [--tower ID] [--pick]
+                       Jump to highest-priority session needing attention
+  export --tower ID [--kind reply|report|log] [--to A] [--out FILE] [--copy]
+                       Export reply, final report, or activity log as Markdown
+  sharing on|off|reset|limit N --tower ID
+                       Control peer sharing and autonomous turn limits
+  automation pause|resume|auto-complete --tower ID
+                       Control automation pause/resume and opt-in idle auto-complete
+  notify status|on|off|reset
+                       Configure tmux and desktop notifications
+  providers [--json]   Show detected CLI providers and capability levels
+  mcp [config]         Run stdio MCP server (wmux_peers/tell/handoff/report/inbox/receive) or print setup snippets
+  peers|tell|handoff|report|inbox|receive
+                       Agent CLI coordination commands (--json, --stdin, --body-file)
+  version [--short]    Show version, build info, and supported environments
+
+Set WMUX_LANG=ko for Korean output or WMUX_LANG=en for English output.`
 
 // reportedError marks an error already written to stdout (such as a structured --json failure) so main exits
 // non-zero without appending a duplicate plain-text error line.
@@ -44,12 +81,18 @@ func run(args []string, out io.Writer) error {
 
 func runWithIO(args []string, in io.Reader, out io.Writer) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
-		_, err := fmt.Fprintln(out, "wmux "+version+"\n\n"+controlHelp+"\n"+sessionHelp+"\n"+uiHelp+"\n"+statusHelp+"\n"+sendHelp+"\n"+mainHelp+"\n"+sharingHelp+"\n"+notifyHelp+"\n\n  doctor [--json]       실행 파일과 연동 후보 확인\n  probe codex          초기화·모델 목록 프로토콜 확인 (모델 실행 없음)\n  probe tmux           격리된 합성 입력으로 tmux 입력 충돌 실증\n  probe codex-live --project DIR --allow-model-calls\n                       격리 app-server·tmux에서 실제 Codex TUI와 네이티브 대기열 실증 (모델 호출 있음)\n  probe codex-shared --project DIR --allow-model-calls\n                       실행 중인 공유 daemon과 격리 테스트 pane 두 개의 대응·대기열 확인 (모델 약 3회)\n  version [--short]    버전·빌드 정보·지원 환경")
+		if i18n.IsEnglish() {
+			_, err := fmt.Fprintln(out, "wmux "+version+" — Human-Approved Multi-Agent Handoff & Fan-In Control Tower\n\n"+helpEn)
+			return err
+		}
+		_, err := fmt.Fprintln(out, "wmux "+version+"\n\n"+controlHelp+"\n"+sessionHelp+"\n"+uiHelp+"\n"+statusHelp+"\n"+sendHelp+"\n"+mainHelp+"\n"+sharingHelp+"\n"+mcpHelp+"\n"+notifyHelp+"\n\n  doctor [--json]       실행 파일과 연동 후보 확인\n  probe codex          초기화·모델 목록 프로토콜 확인 (모델 실행 없음)\n  probe tmux           격리된 합성 입력으로 tmux 입력 충돌 실증\n  probe codex-live --project DIR --allow-model-calls\n                       격리 app-server·tmux에서 실제 Codex TUI와 네이티브 대기열 실증 (모델 호출 있음)\n  probe codex-shared --project DIR --allow-model-calls\n                       실행 중인 공유 daemon과 격리 테스트 pane 두 개의 대응·대기열 확인 (모델 약 3회)\n  version [--short]    버전·빌드 정보·지원 환경\n\n  (영어 출력: WMUX_LANG=en)")
 		return err
 	}
 	switch args[0] {
 	case "daemon":
 		return runDaemon(args[1:], out)
+	case "mcp":
+		return runMCP(args[1:], in, out)
 	case "tower":
 		return runTower(args[1:], out)
 	case "join":

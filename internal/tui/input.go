@@ -3,7 +3,9 @@ package tui
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -147,7 +149,8 @@ func isSubmitKey(key tea.KeyPressMsg) bool {
 	return ctrlLetter(key, 's', 'ㄴ', 'ᄂ')
 }
 
-// Copier writes text to the clipboards (DESIGN 11.2): the tmux buffer without OSC 52, and the macOS clipboard.
+// Copier writes text to the clipboards (DESIGN 11.2): the tmux buffer without OSC 52, plus the OS clipboard
+// (pbcopy on macOS, or wl-copy / xclip / xsel on Linux).
 var Copier = func(ctx context.Context, text string) (string, error) {
 	var done []string
 	var failed []error
@@ -156,13 +159,36 @@ var Copier = func(ctx context.Context, text string) (string, error) {
 	} else {
 		failed = append(failed, err)
 	}
-	if path, err := exec.LookPath("pbcopy"); err == nil {
-		cmd := exec.CommandContext(ctx, path)
-		cmd.Stdin = strings.NewReader(text)
-		if err := cmd.Run(); err == nil {
-			done = append(done, "macOS 클립보드")
-		} else {
-			failed = append(failed, err)
+	type osClipper struct {
+		bin    string
+		args   []string
+		label  string
+		envReq string
+	}
+	var clippers []osClipper
+	switch runtime.GOOS {
+	case "darwin":
+		clippers = []osClipper{{bin: "pbcopy", label: "macOS 클립보드"}}
+	case "linux":
+		clippers = []osClipper{
+			{bin: "wl-copy", label: "Wayland 클립보드", envReq: "WAYLAND_DISPLAY"},
+			{bin: "xclip", args: []string{"-selection", "clipboard"}, label: "X11 클립보드", envReq: "DISPLAY"},
+			{bin: "xsel", args: []string{"--clipboard", "--input"}, label: "X11 클립보드", envReq: "DISPLAY"},
+		}
+	}
+	for _, c := range clippers {
+		if c.envReq != "" && strings.TrimSpace(os.Getenv(c.envReq)) == "" {
+			continue
+		}
+		if path, err := exec.LookPath(c.bin); err == nil {
+			cmd := exec.CommandContext(ctx, path, c.args...)
+			cmd.Stdin = strings.NewReader(text)
+			if err := cmd.Run(); err == nil {
+				done = append(done, c.label)
+				break
+			} else {
+				failed = append(failed, err)
+			}
 		}
 	}
 	if len(done) == 0 {

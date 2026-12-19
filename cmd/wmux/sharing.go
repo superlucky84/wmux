@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/i18n"
 	"github.com/superlucky84/wmux/internal/store"
 	"github.com/superlucky84/wmux/internal/transport"
 )
@@ -110,36 +111,69 @@ func isUnknownLongFlag(arg string) bool {
 func defaultSuggestedAction(code string) string {
 	switch code {
 	case "not_member":
-		return "사용자에게 이 세션을 관제탑에 초대(wmux join 또는 TUI Ctrl+N)해 달라고 요청하세요"
+		return i18n.T(
+			"사용자에게 이 세션을 관제탑에 초대(wmux join 또는 TUI Ctrl+N)해 달라고 요청하세요",
+			"Ask the operator to invite this session to a control tower (wmux join or TUI Ctrl+N).",
+		)
 	case "stale_membership":
-		return "현재 세션이 관제탑에서 제외되었거나 재참여되었습니다. 사용자에게 세션 상태를 확인해 달라고 요청하세요"
+		return i18n.T(
+			"현재 세션이 관제탑에서 제외되었거나 재참여되었습니다. 사용자에게 세션 상태를 확인해 달라고 요청하세요",
+			"This session was excluded or re-joined under a new epoch. Ask the operator to check session status.",
+		)
 	case "sharing_disabled":
-		return "사용자에게 관제탑에서 공유를 켜 달라고 요청하세요 (TUI Ctrl+K → 공유 켜기 또는 wmux sharing on --tower <ID>)"
+		return i18n.T(
+			"사용자에게 관제탑에서 공유를 켜 달라고 요청하세요 (TUI Ctrl+K → 공유 켜기 또는 wmux sharing on --tower <ID>)",
+			"Ask the operator to enable sharing on the tower (TUI /share or wmux sharing on --tower <ID>).",
+		)
 	case "automation_paused":
-		return "사용자에게 자동 전달 재개를 요청하세요 (TUI /pause 또는 wmux automation resume --tower <ID>)"
+		return i18n.T(
+			"사용자에게 자동 전달 재개를 요청하세요 (TUI /pause 또는 wmux automation resume --tower <ID>)",
+			"Ask the operator to resume automation (TUI /pause or wmux automation resume --tower <ID>).",
+		)
 	case "conversation_limit":
-		return "사용자에게 자율 대화를 다시 열어 달라고 요청하세요 (wmux sharing reset --tower <ID>)"
+		return i18n.T(
+			"사용자에게 자율 대화를 다시 열어 달라고 요청하세요 (wmux sharing reset --tower <ID>)",
+			"Ask the operator to reset the autonomous conversation limit (wmux sharing reset --tower <ID>).",
+		)
 	case "policy":
-		return "사용자에게 관제탑의 공유 및 자동 전달 상태를 확인해 달라고 요청하세요"
+		return i18n.T(
+			"사용자에게 관제탑의 공유 및 자동 전달 상태를 확인해 달라고 요청하세요",
+			"Ask the operator to check sharing and automation status on the tower.",
+		)
 	case "not_found", "instruction_not_found":
-		return "지시 ID를 확인하거나 wmux inbox --json 으로 수신함을 확인하세요"
+		return i18n.T(
+			"지시 ID를 확인하거나 wmux inbox --json 으로 수신함을 확인하세요",
+			"Verify the instruction ID or check pending items with wmux inbox --json (or wmux_inbox).",
+		)
 	case "out_of_scope":
-		return "이 세션에 배정된 지시 ID인지 확인하세요"
+		return i18n.T(
+			"이 세션에 배정된 지시 ID인지 확인하세요",
+			"Verify that the instruction ID belongs to this session.",
+		)
 	case "transition", "not_awaiting_handoff":
-		return "현재 인계 또는 보고 대기 중인 지시가 맞는지 확인하세요"
+		return i18n.T(
+			"현재 인계 또는 보고 대기 중인 지시가 맞는지 확인하세요",
+			"Verify that the instruction is currently awaiting handoff or report.",
+		)
 	case "proposal_changed":
-		return "다음 담당자 세션이 변경되었습니다. 사용자에게 관제탑에서 대상 세션 상태를 확인해 달라고 요청하세요"
+		return i18n.T(
+			"다음 담당자 세션이 변경되었습니다. 사용자에게 관제탑에서 대상 세션 상태를 확인해 달라고 요청하세요",
+			"The next target session changed. Ask the operator to check the target session in the tower.",
+		)
 	case "daemon_unavailable":
-		return "사용자에게 wmux 데몬 실행(brew services start wmux 또는 wmux daemon run)을 요청하세요"
+		return i18n.T(
+			"사용자에게 wmux 데몬 실행(brew services start wmux, systemctl --user start wmux 또는 wmux daemon run)을 요청하세요",
+			"Ask the operator to start the wmux daemon (brew services start wmux, systemctl --user start wmux, or wmux daemon run).",
+		)
 	default:
-		return "오류 내용을 확인한 뒤 다시 실행하세요"
+		return i18n.T(
+			"오류 내용을 확인한 뒤 다시 실행하세요",
+			"Inspect the error reason and retry.",
+		)
 	}
 }
 
-func failAgentCommand(out io.Writer, asJSON bool, err error) error {
-	if !asJSON {
-		return err
-	}
+func buildAgentErrorPayload(err error) agentErrorOutput {
 	payload := agentErrorOutput{
 		OK:         false,
 		Code:       "internal",
@@ -181,7 +215,14 @@ func failAgentCommand(out io.Writer, asJSON bool, err error) error {
 	if payload.SuggestedAction == "" {
 		payload.SuggestedAction = defaultSuggestedAction(payload.Code)
 	}
-	_ = writeJSON(out, payload)
+	return payload
+}
+
+func failAgentCommand(out io.Writer, asJSON bool, err error) error {
+	if !asJSON {
+		return err
+	}
+	_ = writeJSON(out, buildAgentErrorPayload(err))
 	return reportedError{err: err}
 }
 

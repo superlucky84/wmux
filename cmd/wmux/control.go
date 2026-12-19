@@ -26,10 +26,12 @@ import (
 )
 
 const controlHelp = `  setup [--json] [--apply-codex-rules]
-                       상태 폴더·tmux 3.4+·CLI 버전과 로그인 확인 (기본 읽기 전용 · --apply-codex-rules로 Codex 규칙 추가)
+                       상태 폴더·tmux 3.4+·CLI 버전과 로그인·Codex/Claude 규칙 확인 (기본 읽기 전용)
   daemon run           관제 데몬을 전경에서 실행 (Ctrl+C로 종료)
   daemon status [--json]
                        데몬 상태와 관제탑 요약
+  daemon service print|install|remove [--enable]
+                       Linux systemd 사용자 서비스 유닛 출력·설치·제거
   tower create NAME [--main-provider P] [--main-model M] [--tmux-socket S]
                        관제탑 만들기
   tower list [--json]  관제탑과 소속 세션 목록
@@ -91,6 +93,8 @@ func runDaemon(args []string, out io.Writer) error {
 		}
 		printTowers(out, view.Towers)
 		return nil
+	case "service":
+		return runDaemonService(args[1:], out)
 	default:
 		return fmt.Errorf("알 수 없는 daemon 명령: %s", args[0])
 	}
@@ -215,7 +219,11 @@ func runTower(args []string, out io.Writer) error {
 }
 
 func connect(home string) (*transport.Client, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	return connectContext(context.Background(), home)
+}
+
+func connectContext(parent context.Context, home string) (*transport.Client, error) {
+	ctx, cancel := context.WithTimeout(parent, 3*time.Second)
 	defer cancel()
 	client, hello, err := transport.Dial(ctx, home, 0, "wmux-cli")
 	if err != nil {
@@ -231,12 +239,16 @@ func connect(home string) (*transport.Client, error) {
 }
 
 func callDaemon(client *transport.Client, method string, params, out any) error {
-	return callDaemonFor(client, 10*time.Second, method, params, out)
+	return callDaemonContext(context.Background(), client, 10*time.Second, method, params, out)
 }
 
 // callDaemonFor waits longer for requests that start a CLI.
 func callDaemonFor(client *transport.Client, timeout time.Duration, method string, params, out any) error {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	return callDaemonContext(context.Background(), client, timeout, method, params, out)
+}
+
+func callDaemonContext(parent context.Context, client *transport.Client, timeout time.Duration, method string, params, out any) error {
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	return client.Call(ctx, method, params, out)
 }

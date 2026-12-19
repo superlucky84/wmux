@@ -1,5 +1,7 @@
 # wmux
 
+> [English README](README.en.md) · **기존 CLI 위에 얹는 사람 승인 기반 멀티에이전트 인계·취합 관제탑**
+
 tmux 안에서 돌아가는 여러 AI 에이전트 CLI 세션(Codex CLI, Claude Code, Antigravity)을 한 곳에서 지휘하는 관제 도구입니다. 원래 CLI는 그대로 쓰고, 관제탑에서 세션 상태를 보고 지시를 보내고 답변을 넘기며, 필요하면 원래 pane으로 바로 이동합니다.
 
 > 상태: `0.x` 사전 공개입니다. 첫 대체 판정(1.0)은 실제 사용 환경 확인 뒤에 합니다. 서비스별 지원 수준은 아래 표와 `wmux providers`로 확인하세요.
@@ -13,9 +15,9 @@ tmux 안에서 돌아가는 여러 AI 에이전트 CLI 세션(Codex CLI, Claude 
 - **다중 초대·새 세션 실행·재개·재시작·빠른 정리**: `Ctrl+N` 초대 화면에서 `Space`/`a`로 미참여 pane을 한 번에 초대하거나 `n`(또는 `/launch`)으로 Claude·Codex·Antigravity 새 세션을 바로 실행할 수 있고, 다른 관제탑에 속한 pane도 `[다른 탑: …]` 표시를 보고 직접 선택하면 기존 탑에서 자동 제외·삭제 후 안전하게 옮겨옵니다. 제외·종료된 세션은 `/resume`(세션 목록 `u`)으로 원래 대화를 복구하고, 실행 중인 유휴 CLI는 `/restart`(세션 목록 `U`)로 확인 모달을 거쳐 안전하게 재시작합니다. 세션 목록 `r` 또는 `/rename [기존] 새별칭`으로 이름을 바꿀 수 있으며, 활성 세션 제외 확인 창에서는 `Enter`/`y`로 제외와 동시에 목록에서 정리합니다(`e`는 제외만).
 - **답변 중계와 완료 확인**: 한 세션의 답변을 골라 다른 세션에 추가 지시와 함께 넘기고, 응답이 끝난 작업을 그 답변으로 완료 확인합니다.
 - **메인 에이전트**: 관제탑마다 고른 서비스·모델에 자연어로 맡기면 계획을 **제안**만 합니다. 사용자가 확인해야 등록되며, 제안 창에서 `↑`/`↓`로 동작을 이동하고 `Space`로 개별 동작을 포함·제외하거나 `e`로 본문을 인라인 수정한 뒤 선택 승인할 수 있습니다(CLI `wmux proposal confirm --only 1,3`). 각 세션에 `/role [세션] 역할`(세션 목록 `e`·`wmux session role`)로 역할 태그(예: `backend`, `reviewer`, `docs`)를 달아 두면 세션 카드·`wmux peers`에 표시되고 메인 에이전트가 역할 기반 자연어를 정확히 해석합니다. 기본은 답변 원문 비노출이며, 필요하면 관제탑별로 `/main-read`(또는 `wmux main-read on --tower ID`)를 켜서 세션별 최신 답변(최대 2KB, 총 16KB 한도)을 메인이 직접 읽고 비교·요약하게 할 수 있습니다.
-- **공유(선택)**: 켜면 같은 관제탑의 에이전트가 `wmux peers`·`tell`·`inbox`로 서로의 상태를 보고 메시지를 주고받습니다. `peers`·`inbox`·`tell`·`handoff`·`report` 모두 `--json` 구조화 출력(실패 시 `code`·`reason`·`pending_ids`·`suggested_action` 포함)을 지원하며, `tell`·`handoff`·`report`는 `--stdin`·`--body-file <경로>`로 여러 줄 마크다운·코드 블록을 셸 이스케이프 없이 전달할 수 있습니다. 왕복 한도와 일시정지로 멈출 수 있습니다.
+- **공유(선택) & MCP 서버 (`wmux mcp`)**: 켜면 같은 관제탑의 에이전트가 `wmux peers`·`tell`·`inbox`·`handoff`·`report`로 서로의 상태를 보고 메시지를 주고받습니다. `peers`·`inbox`·`tell`·`handoff`·`report` 모두 `--json` 구조화 출력(실패 시 `code`·`reason`·`pending_ids`·`suggested_action` 포함)을 지원하며, `tell`·`handoff`·`report`는 `--stdin`·`--body-file <경로>`로 여러 줄 마크다운·코드 블록을 셸 이스케이프 없이 전달할 수 있습니다. 셸 승인·이스케이프 마찰을 없애려면 `wmux mcp`(stdio MCP 서버: `wmux_peers`, `wmux_tell`, `wmux_handoff`, `wmux_report`, `wmux_inbox`, `wmux_receive` + 구조화 필드 `summary`/`files`/`verified`/`risks`)를 등록할 수 있습니다(`wmux mcp config`로 Claude·Codex·Antigravity 스니펫 출력). 왕복 한도와 일시정지로 멈출 수 있습니다.
 - **서비스마다 다른 전달**: Codex는 `verified` 경로로 지시·규칙·자율 메시지를 전달하며, 초대 시 화면 흔적으로 자동 결합(모호할 때만 일회용 코드 폴백)합니다. Claude와 Antigravity는 `limited` 경로로 지금 보낸 지시와 대기열에서 `s`(지금 보내기)로 확인한 조건부 지시를 전달합니다. Antigravity는 `transcript.jsonl`로 상태·답변을 자동 관측하고, `wmux receive`가 대기 중이면 우선 전달하며 아닐 때는 가드된 tmux 붙여넣기로 전달합니다.
-- **알림 설정 (`/notify` · `wmux notify`)**: 질문·권한·조건 확인 대기(`waiting`), 응답 종료(`response`), 최종 보고 도착(`report`), 오류(`error`), 전달 결과 불명(`unknown`) 알림을 관제탑 tmux 메시지(기본 켬)와 macOS 데스크톱 알림(기본 끔)으로 받습니다. 관제 화면의 `/notify`(또는 `Ctrl+K` 명령 팔레트)와 셸의 `wmux notify status|on|off|reset`으로 바로 켜고 끌 수 있으며, 알림에는 세션과 사건만 표시하고 답변·보고 원문은 포함하지 않습니다.
+- **알림 설정 (`/notify` · `wmux notify`)**: 질문·권한·조건 확인 대기(`waiting`), 응답 종료(`response`), 최종 보고 도착(`report`), 오류(`error`), 전달 결과 불명(`unknown`) 알림을 관제탑 tmux 메시지(기본 켬)와 macOS/Linux 데스크톱 알림(기본 끔)으로 받습니다. 관제 화면의 `/notify`(또는 `Ctrl+K` 명령 팔레트)와 셸의 `wmux notify status|on|off|reset`으로 바로 켜고 끌 수 있으며, 알림에는 세션과 사건만 표시하고 답변·보고 원문은 포함하지 않습니다.
 - **안전 장치**: 결과를 모르는 전달은 다시 보내지 않습니다. 재시작하면 자동화가 일시정지로 열립니다. 대상 pane이 바뀌면 보내지 않습니다. 기본적으로 사용자 tmux·CLI 설정 파일은 고치지 않습니다.
 
 ## 작업 인계
@@ -51,14 +53,19 @@ tmux 안에서 돌아가는 여러 AI 에이전트 CLI 세션(Codex CLI, Claude 
 
 ## 설치
 
-macOS와 tmux 3.4 이상이 필요합니다.
+macOS 또는 Linux와 tmux 3.4 이상이 필요합니다. (`WMUX_LANG=en`으로 영문 CLI 출력을 사용할 수 있습니다.)
 
 ```sh
+# macOS (Homebrew + launchd)
 brew install superlucky84/tap/wmux
 brew services start wmux     # 관제 데몬(launchd). 실행 중이면 재부팅 후에도 빈 prefix + v 자동 복구
 wmux setup                   # (선택) tmux·CLI 버전·로그인과 Codex·Claude 인계 규칙 확인 (읽기 전용)
 wmux setup --apply-codex-rules   # (선택) 누락된 Codex allow 규칙을 ~/.codex/rules/wmux.rules에 자동 추가
 wmux keys install            # (선택) 즉시 등록·다른 키(--key)·~/.tmux.conf 영구 추가(--persist)
+wmux mcp config              # (선택) Claude·Codex·Antigravity용 stdio MCP 서버 등록 스니펫 출력
+
+# Linux (systemd --user)
+wmux daemon service install --enable   # ~/.config/systemd/user/wmux.service 생성 및 시작 (print/remove 지원)
 ```
 
 `brew services start wmux`로 데몬이 실행 중이면, 사용자가 `wmux keys remove`로 명시 해제하지 않은 한 새 tmux 서버(재부팅 포함)에서 `prefix + v`가 비어 있고 `~/.tmux.conf`와 충돌이 없을 때 자동으로 키를 등록합니다(`wmux ui` 실행 시에도 즉시 보강). `~/.tmux.conf`에 영구 등록하고 싶다면 `wmux keys install --persist`를 실행하세요(`wmux keys remove` 시 자동 복구 해제와 함께 해당 줄도 정리합니다).

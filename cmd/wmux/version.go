@@ -5,6 +5,8 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strings"
+
+	"github.com/superlucky84/wmux/internal/i18n"
 )
 
 // Set by the release build (scripts/release.sh) with -ldflags "-X main.version=... -X main.commit=... -X main.date=...".
@@ -15,7 +17,8 @@ var (
 )
 
 // SupportedEnvironment is what this build is tested for (DESIGN 5.9, DC-13).
-const SupportedEnvironment = "macOS · tmux 3.4 이상 · 선택: Codex CLI, Claude Code, Antigravity CLI"
+const SupportedEnvironment = "macOS · Linux (systemd) · tmux 3.4 이상 · 선택: Codex CLI, Claude Code, Antigravity CLI"
+const SupportedEnvironmentEn = "macOS · Linux (systemd) · tmux 3.4+ · optional: Codex CLI, Claude Code, Antigravity CLI"
 
 // buildInfo fills the commit and date from Go's build record when the release build did not set them.
 func buildInfo() (string, string, bool) {
@@ -58,5 +61,8 @@ func versionText(short bool) string {
 		parts = append(parts, "built "+d)
 	}
 	parts = append(parts, runtime.Version(), runtime.GOOS+"/"+runtime.GOARCH)
+	if i18n.IsEnglish() {
+		return fmt.Sprintf("wmux %s\n  %s\n  Supported: %s", version, strings.Join(parts, " · "), SupportedEnvironmentEn)
+	}
 	return fmt.Sprintf("wmux %s\n  %s\n  지원 환경: %s", version, strings.Join(parts, " · "), SupportedEnvironment)
 }

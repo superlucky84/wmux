@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"runtime"
 	"slices"
 	"time"
 
@@ -40,12 +41,19 @@ func defaultNotifier(ctx context.Context, n Notice, s NotifySettings, socket str
 		}
 	}
 	if s.MacOS {
-		exec.CommandContext(ctx, "osascript",
-			"-e", "on run argv",
-			"-e", `display notification (item 1 of argv) with title "wmux"`,
-			"-e", "end run",
-			"--", n.Text,
-		).Run()
+		switch runtime.GOOS {
+		case "darwin":
+			exec.CommandContext(ctx, "osascript",
+				"-e", "on run argv",
+				"-e", `display notification (item 1 of argv) with title "wmux"`,
+				"-e", "end run",
+				"--", n.Text,
+			).Run()
+		case "linux":
+			if path, err := exec.LookPath("notify-send"); err == nil {
+				exec.CommandContext(ctx, path, "--", "wmux", n.Text).Run()
+			}
+		}
 	}
 }
 
