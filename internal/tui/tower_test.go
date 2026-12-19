@@ -16,6 +16,7 @@ import (
 
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/providers"
+	"github.com/superlucky84/wmux/internal/store"
 	"github.com/superlucky84/wmux/internal/transport"
 )
 
@@ -35,6 +36,7 @@ type fakeBackend struct {
 	snap       controller.Snapshot
 	replies    map[string][]controller.ReplyRecord
 	candidates []inviteCandidate
+	notify     *store.NotifySettings
 	calls      []fakeCall
 	fail       map[string]error
 }
@@ -114,6 +116,27 @@ func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) 
 		result = map[string]string{"ins-1": "target not ready: Codex 화면에 이 대화가 보이지 않습니다"}
 	case "instruction.attempts":
 		result = []controller.AttemptRecord{{AttemptID: "att-1", State: "delivery_unknown", Reason: "no receipt", StartedAt: time.Now().Format(time.RFC3339Nano)}}
+	case "notify.get":
+		f.mu.Lock()
+		if f.notify == nil {
+			def := store.DefaultNotifySettings()
+			f.notify = &def
+		}
+		result = *f.notify
+		f.mu.Unlock()
+	case "notify.set":
+		var next store.NotifySettings
+		if err := json.Unmarshal(data, &next); err != nil {
+			return err
+		}
+		norm, err := store.NormalizeNotifySettings(next)
+		if err != nil {
+			return err
+		}
+		f.mu.Lock()
+		f.notify = &norm
+		f.mu.Unlock()
+		result = norm
 	}
 	encoded, _ := json.Marshal(result)
 	if out != nil {

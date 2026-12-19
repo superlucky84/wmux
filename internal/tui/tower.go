@@ -187,6 +187,7 @@ type Tower struct {
 	overlay      overlayKind
 	invite       *inviteForm
 	rename       *renameForm
+	notify       *notifyForm
 	prefix       bool
 	offer        *offerState
 	diag         []providerStatus
@@ -837,6 +838,39 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		t.rename = nil
 		t.setNotice(fmt.Sprintf("세션 이름을 바꿨습니다: %s → %s", msg.oldAlias, msg.newAlias), false)
 		return t, tea.Batch(loadSnapshot(t.backend), loadHistory(t.backend, t.towerID))
+	case notifyLoadedMsg:
+		if t.notify != msg.form {
+			return t, nil
+		}
+		t.notify.loading = false
+		if msg.err != nil {
+			t.notify.loaded = false
+			t.notify.err = "알림 설정을 읽지 못했습니다: " + msg.err.Error()
+			return t, nil
+		}
+		t.notify.loaded = true
+		t.notify.err = ""
+		t.notify.settings = msg.settings
+		return t, nil
+	case notifySavedMsg:
+		if t.notify != msg.form {
+			if msg.err != nil {
+				t.setNotice("알림 설정을 저장하지 못했습니다: "+msg.err.Error(), true)
+			} else {
+				t.setNotice(notifySummaryNotice(msg.settings), false)
+			}
+			return t, nil
+		}
+		t.notify.saving = false
+		if msg.err != nil {
+			t.notify.err = "알림 설정을 저장하지 못했습니다: " + msg.err.Error()
+			return t, nil
+		}
+		t.notify.err = ""
+		t.notify.settings = msg.settings
+		t.notify.status = msg.label + " (settings.json 저장)"
+		t.setNotice(notifySummaryNotice(msg.settings), false)
+		return t, nil
 	case waitingMsg:
 		t.waiting = msg
 		return t, nil
@@ -864,6 +898,9 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if t.rename != nil {
 			return t, t.renameKey(msg)
+		}
+		if t.notify != nil {
+			return t, nil
 		}
 		if t.overlay == overlayPalette {
 			t.paletteQuery += strings.ReplaceAll(msg.Content, "\n", " ")
@@ -922,6 +959,9 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	}
 	if t.rename != nil {
 		return t.renameKey(k), true
+	}
+	if t.notify != nil {
+		return t.notifyKey(k), true
 	}
 	action := legacyTowerKeys[s]
 	if t.prefix {
@@ -1237,6 +1277,8 @@ func (t *Tower) execAction(action string) tea.Cmd {
 	case "diagnostics":
 		t.overlay, t.diag, t.diagErr = overlayDiagnostics, nil, ""
 		return loadDiagnostics(t.backend)
+	case "notify":
+		return t.openNotify()
 	case "invite":
 		return t.openInvite()
 	case "rename":

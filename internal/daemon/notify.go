@@ -3,10 +3,9 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os/exec"
-	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/superlucky84/wmux/internal/controller"
@@ -16,15 +15,10 @@ import (
 )
 
 // NotifySettings is the notification part of settings.json (DESIGN 11.2, DC-37 recommendation).
-type NotifySettings struct {
-	Enabled bool     `json:"enabled"`
-	Tmux    bool     `json:"tmux"`
-	MacOS   bool     `json:"macos"`
-	Events  []string `json:"events"` // waiting, response, error, unknown
-}
+type NotifySettings = store.NotifySettings
 
 // DefaultNotify is on, through the tower's tmux clients, for every kind.
-var DefaultNotify = NotifySettings{Enabled: true, Tmux: true, Events: []string{"waiting", "response", "error", "unknown"}}
+var DefaultNotify = store.DefaultNotifySettings()
 
 // Notice is one notification. It names the session and what happened, never reply content.
 type Notice struct {
@@ -46,19 +40,37 @@ func defaultNotifier(ctx context.Context, n Notice, s NotifySettings, socket str
 		}
 	}
 	if s.MacOS {
-		script := `display notification "` + strings.ReplaceAll(strings.ReplaceAll(n.Text, `\`, ``), `"`, `'`) + `" with title "wmux"`
-		exec.CommandContext(ctx, "osascript", "-e", script).Run()
+		exec.CommandContext(ctx, "osascript",
+			"-e", "on run argv",
+			"-e", `display notification (item 1 of argv) with title "wmux"`,
+			"-e", "end run",
+			"--", n.Text,
+		).Run()
 	}
 }
 
 func (d *Daemon) notifySettings() NotifySettings {
-	var file struct {
-		Notifications *NotifySettings `json:"notifications"`
-	}
-	if found, err := store.ReadPrivateJSON(filepath.Join(d.Home, "settings.json"), &file); err != nil || !found || file.Notifications == nil {
+	s, _, err := store.LoadNotifySettings(d.Home)
+	if err != nil {
 		return DefaultNotify
 	}
-	return *file.Notifications
+	return s
+}
+
+func (d *Daemon) getNotifySettings() (NotifySettings, error) {
+	d.notifyMu.Lock()
+	defer d.notifyMu.Unlock()
+	s, _, err := store.LoadNotifySettings(d.Home)
+	return s, err
+}
+
+func (d *Daemon) setNotifySettings(s NotifySettings) (NotifySettings, error) {
+	if _, err := store.NormalizeNotifySettings(s); err != nil {
+		return NotifySettings{}, fmt.Errorf("%w: %v", controller.ErrInvalid, err)
+	}
+	d.notifyMu.Lock()
+	defer d.notifyMu.Unlock()
+	return store.SaveNotifySettings(d.Home, s)
 }
 
 // notice turns an event into a notice, or reports that it is not one.
@@ -88,6 +100,9 @@ func (d *Daemon) notice(ctx context.Context, e controller.Event) (Notice, bool) 
 	case e.Kind == "task.response_ready":
 		session, _ := d.svc.TaskSession(ctx, e.Subject)
 		n.Kind, n.Text = "response", alias(session)+" 응답 종료 · 완료 확인 대기"
+	case e.Kind == "handoff.reported":
+		session, _ := d.svc.InstructionSession(ctx, e.Subject)
+		n.Kind, n.Text = "report", alias(session)+" 최종 보고 도착 · 관제탑 대기열에서 확인해 주세요"
 	case e.Kind == "instruction.confirm_needed":
 		n.Kind, n.Text = "waiting", alias(b.Target.SessionID)+"에 보낼 조건부 지시의 조건이 맞았습니다 · 관제탑 대기열에서 s(지금 보내기)"
 	case e.Kind == "dispatch.settled" && b.State == "delivery_unknown" && b.Reason == providers.HeldReason:

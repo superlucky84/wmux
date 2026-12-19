@@ -106,6 +106,10 @@ func (t *Tower) paletteItems() []paletteItem {
 			action: "diagnostics", title: "진단 (로그인 · 서비스 기능 수준)", detail: "Codex·Claude·Antigravity 상태 확인",
 			slash: "/diag", keywords: "diagnostics doctor status login 진단 상태 로그인",
 		},
+		{
+			action: "notify", title: "알림 설정 (tmux · macOS · 사건 필터)", detail: "질문/권한 대기·응답 종료·최종 보고·오류·결과 불명 알림 켜기/끄기",
+			slash: "/notify", keywords: "notify notification alert macos tmux report 알림 소리 메시지 보고",
+		},
 	}
 	if t.proposal != nil || t.hasMain() {
 		detail := "확인을 기다리는 메인 제안이 없습니다"
@@ -356,6 +360,25 @@ func (t *Tower) trySlashCommand(text string) (tea.Cmd, bool) {
 		action = "toggle_detail"
 	case "v", "diag", "diagnostics", "진단", "ㅍ":
 		action = "diagnostics"
+	case "notify", "notifications", "알림":
+		if len(fields) == 1 {
+			action = "notify"
+		} else {
+			sub := strings.ToLower(fields[1])
+			switch sub {
+			case "on", "off":
+				return t.quickNotifyCmd(sub, fields[2:]), true
+			case "reset":
+				if len(fields) > 2 {
+					t.setNotice("사용법: /notify [on|off [대상...]|reset]", true)
+					return nil, true
+				}
+				return t.quickNotifyCmd("reset", nil), true
+			default:
+				t.setNotice("사용법: /notify 또는 /notify on|off [tmux|macos|waiting|response|report|error|unknown|all] 또는 /notify reset", true)
+				return nil, true
+			}
+		}
 	case "m", "proposal", "제안", "ㅡ":
 		action = "proposal"
 	case "?", "h", "help", "도움", "도움말", "ㅗ":
@@ -390,6 +413,7 @@ func (t *Tower) slashHint() string {
 		{"/share", "공유"},
 		{"/timing", "시점"},
 		{"/panel", "상세 접기·펴기"},
+		{"/notify", "알림설정"},
 		{"/exclude", "제외"},
 		{"/help", "도움말"},
 	}

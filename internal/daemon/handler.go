@@ -145,6 +145,14 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		return h.snapshot(ctx)
 	case "daemon.status":
 		return h.status(), nil
+	case "notify.get":
+		return h.d.getNotifySettings()
+	case "notify.set":
+		var p NotifySettings
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return h.d.setNotifySettings(p)
 	case "tower.create":
 		var p controller.Controller
 		if err := decode(params, &p); err != nil {

@@ -520,6 +520,9 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 	if t.rename != nil {
 		return t.overlayPanel("세션 이름 변경", t.renameText()), nil
 	}
+	if t.notify != nil {
+		return t.overlayBox("알림 설정", t.notifyText()), nil
+	}
 	switch t.overlay {
 	case overlayPalette:
 		return t.overlayBox("명령 팔레트", t.paletteText()), nil
@@ -1234,7 +1237,7 @@ const helpText = `보내기       Enter (줄바꿈: Shift+Enter · Alt+Enter · 
 슬래시 명령  입력창에 /명령 + Enter (세션에 /명령을 그대로 보내려면 !별칭 /명령)
   /go [별칭] 원래 pane 바로 이동 · /invite 초대 · /rename [기존] [새별칭] 이름 변경 · /refresh 상태 갱신 · /list 목록
   /pause     자동 전달 일시정지·재개 · /share 공유 켜기·끄기 · /timing 전달 시점 전환 · /exclude [별칭] 제외
-  /detail    상세 탭 전환 · /panel 상세 접기·펴기 · /diag 진단 · /proposal 메인 제안 · /delete-tower 탑 삭제 · /help 도움말
+  /detail    상세 탭 전환 · /panel 상세 접기·펴기 · /notify 알림 설정 · /diag 진단 · /proposal 메인 제안 · /delete-tower 탑 삭제 · /help 도움말
 세션 목록    ↑↓ / j·k / 1-9 선택 · n 다음 새 응답 · Enter / g pane 이동 · Space / Esc 입력창
              i 초대 · r 이름 변경 · R 상태 강제 갱신 · w 목록 · x 제외/삭제 · p 일시정지 · a 공유 · t 시점 · v 진단 · ? 도움말
 상세 패널    Tab 전환 · 1 답변 · 2 대기열 · 3 미리보기 · [ / ] 탭 순환 · g pane 이동 · Esc 입력

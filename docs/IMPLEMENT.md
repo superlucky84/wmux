@@ -1246,6 +1246,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- 이슈 #4 알림 설정 노출 및 최종 보고 알림(2026-12-19, RQ-52·DC-59·M-44): 기능별 문서 세트를 [`docs/notifications/`](notifications/IMPLEMENT.md)로 분리해 구현·리뷰·자동 검증 완료.
 - v0.1.8 공개(2026-12-15, 사용자 요청). 태그 `v0.1.8`(`bb31a2e`, 8H1~8N 포함)를 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/49325528675), 대기 포함 9m08s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, `go1.27.4` 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.1.8)(사전 공개), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신(`baf1384`) 완료.
 - 0.1.8 이후(2026-12-15, 사용자 보고): 업그레이드 뒤에도 `prefix+v`가 예전 개발 빌드(`bin/wmux`)를 띄워 새 화면이 보이지 않았다. `keys install`이 이미 wmux 바인딩이면 경로를 비교하지 않고 끝냈기 때문이다. 이제 다른 실행 파일을 가리키는 wmux 바인딩은 지금 실행 파일로 바꾼다(`cmd/wmux/keys.go`, `TestPopupKeyMovesTheCallingClientToTheChosenSession`, DESIGN 11.1). 다음 배포에 포함된다.
 - 0.1.8 이후(2026-12-15, 사용자 보고): Claude → Codex → Antigravity 3단계 인계에서 마지막 단계가 `not_sent`("입력창에 작성 중인 글")로 끝났다. 원인 두 가지: Antigravity가 Auto 모드를 기본으로 바꾸며 빈 입력줄에 띄운 안내 문구를 글로 읽었고, idle 대상도 작업 중 전달 경로로 보내 일반 준비 확인에 없던 입력줄 검사로 거절됐다. 모드 안내 문구를 빈 입력줄로 보고(`ScreenDraftReason`, 1.5.30에서 네 모드 실측), 작업 중 경로는 그 확인이 통과할 때만 쓴다(`Dispatcher.RunOnce`, `TestIdleTargetTakesTheMidTurnPathOnlyWhenItsCheckPasses`, DESIGN 16.5). 다음 배포에 포함된다.

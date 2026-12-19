@@ -45,6 +45,7 @@ type Daemon struct {
 	// Notices delivers notices (tests); nil uses the tower's tmux clients and settings.json.
 	Notices  Notifier
 	notified int64
+	notifyMu sync.Mutex
 	// Launch overrides the command line of new sessions (tests); LaunchWait bounds waiting for the CLI to start.
 	Launch     LaunchCommand
 	LaunchWait time.Duration

@@ -1,0 +1,73 @@
+# 알림 설정 노출 및 최종 보고 알림 설계 (이슈 #4)
+
+- 기준 요구사항: [REQUIREMENTS.md](REQUIREMENTS.md) (`RQ-52`)
+- 상위 기준 문서: [전체 설계 11.2절](../DESIGN.md#112-phase-3-화면-계약) (DC-37)
+
+## 결정 체크리스트
+
+- [x] **DC-59. 최종 보고 알림 사건 분류 및 CLI 실행 경로**
+  - **사건 이름**: `handoff.reported`는 기존 `response`에 합치지 않고 독립 사건 키 `"report"`로 분리한다. 이유: 일반 턴 응답 종료(`response`)는 잦아 끄고 싶더라도 인계 체인 최종 보고 도착(`report`)은 따로 켜 둘 수 있어야 한다. 기본값(`DefaultNotifySettings`)에는 5종(`waiting`, `response`, `report`, `error`, `unknown`)을 모두 포함한다.
+  - **CLI 저장 경로**: `wmux notify`는 데몬 실행 여부와 무관하게 `internal/store`의 원자적 `SaveNotifySettings`로 `settings.json`(0600)을 직접 갱신한다. 이유: 데몬(`notifyNew`)이 매 이벤트 배치마다 `settings.json`을 읽으므로 실행 중 데몬에도 즉시 반영되며, 데몬 기동 전 초기 설정도 가능하다. TUI는 기존 아키텍처 원칙(화면이 상태 파일을 직접 쓰지 않음)에 따라 데몬 RPC(`notify.get`, `notify.set`)를 경유한다.
+  - **기존 `settings.json` 호환**: `settings.json`의 `notifications` 외 최상위 키는 `map[string]json.RawMessage`로 읽어 보존한다. `events`가 빈 배열이면 JSON에 `null` 대신 `[]`로 직렬화하고, 저장 시 정규 순서(`waiting`, `response`, `report`, `error`, `unknown`)로 중복 제거·정렬한다.
+
+## 아키텍처 및 계약
+
+### 1. 공유 저장 계약 (`internal/store/settings.go`)
+
+```go
+var NotifyEventKinds = []string{"waiting", "response", "report", "error", "unknown"}
+
+type NotifySettings struct {
+    Enabled bool     `json:"enabled"`
+    Tmux    bool     `json:"tmux"`
+    MacOS   bool     `json:"macos"`
+    Events  []string `json:"events"`
+}
+```
+
+- `DefaultNotifySettings()`: `Enabled: true, Tmux: true, MacOS: false, Events: ["waiting", "response", "report", "error", "unknown"]`.
+- `NormalizeNotifySettings(s)`: 소문자/공백 정리, 알 수 없는 사건명 거절, 중복 제거 및 정규 순서 정렬.
+- `ApplyNotifyToggle(s, on, targets)`:
+  - `targets`가 비면 마스터 `Enabled = on`.
+  - `tmux` / `macos`는 해당 채널 토글, `all`은 5개 사건 전체 켜기/끄기, 개별 사건 키는 해당 사건 추가/제거.
+- `LoadNotifySettings(home)` / `SaveNotifySettings(home, s)`: `ReadPrivateJSON`·`WritePrivateJSON` 사용(0600, 임시 파일 + `Sync` + `Rename`), 미지정 최상위 키 보존.
+
+### 2. 데몬 알림 및 RPC (`internal/daemon/notify.go`, `handler.go`, `daemon.go`)
+
+- `daemon.NotifySettings`는 `store.NotifySettings`의 타입 별칭으로 유지해 기존 호출부 호환성을 보존한다.
+- `Daemon.notice()`에 `handoff.reported` 분기 추가:
+  - `d.svc.InstructionSession(ctx, e.Subject)`로 보고 세션 별칭 조회.
+  - `Kind = "report"`, `Text = alias(session) + " 최종 보고 도착 · 관제탑 대기열에서 확인해 주세요"` (원문 비노출).
+  - macOS 알림(`osascript`)은 문자열 보간 대신 `on run argv` 인자 전달로 개행·따옴표·특수문자에 안전하게 실행한다.
+- RPC 메서드 2종 추가(`Daemon.notifyMu`로 동시 쓰기 직렬화):
+  - `notify.get` → `NotifySettings`
+  - `notify.set` (`NotifySettings`) → 검증 실패 시 `controller.ErrInvalid`(`invalid`), 성공 시 정규화 후 저장된 `NotifySettings` 반환.
+
+### 3. CLI (`cmd/wmux/notify.go`, `main.go`)
+
+- `wmux notify [status] [--json]`: 텍스트 모드에서 현재 설정(전체·채널·사건별 켬/끔·설정 파일 경로·기본값/저장 여부)을 출력하고, 전체 알림이 꺼져 있거나 켜진 채널이 없으면 안내 문구를 표시한다. `--json` 모드는 `on|off|reset --json` 및 `notify.get`/`notify.set` RPC와 동일한 평탄한 `NotifySettings` JSON을 출력한다.
+- `wmux notify on|off [대상...] [--json]`: `ApplyNotifyToggle` 적용 후 저장. `--json` 위치는 인자 앞/뒤 모두 허용.
+- `wmux notify reset [--json]`: `DefaultNotifySettings()`로 복원.
+
+### 4. TUI (`internal/tui/notify.go`, `palette.go`, `tower.go`, `render.go`)
+
+- 진입 경로:
+  - `/notify` (`/notifications`, `/알림`): 인터랙티브 알림 설정 오버레이 열기.
+  - `/notify on|off [대상...]`, `/notify reset`: RPC(`notify.get` → `ApplyNotifyToggle` → `notify.set`)로 즉시 변경 후 상단 알림줄에 요약 표시.
+  - `Ctrl+K` 명령 팔레트 항목 `"알림 설정 (tmux · macOS · 사건 필터)"` (`/notify`), 슬래시 힌트 및 `/help` 반영.
+- 인터랙티브 오버레이:
+  - 8개 토글 항목: 전체 알림 / 채널(`tmux 메시지`, `macOS 알림`) / 사건 5종(`질문·권한·조건 확인 대기`, `응답 종료`, `최종 보고 도착`, `오류`, `전달 결과 불명`).
+  - 로드 실패 시 기본값으로 덮어쓰지 않도록 토글을 막고 `r`로 재조회할 수 있으며, 저장 진행 중 모달을 닫아도 결과/오류를 상단 알림줄에 표시한다.
+  - 조작: `↑↓`/`j·k`/`Tab` 이동, `Space`/`Enter` 즉시 토글 및 `notify.set` 저장, `r` 기본값 복원(로드 실패 시 재조회), `Esc`/`q` 닫기(한글 자판 `commandKey` 호환).
+  - `/notify on|off|reset` 단축 입력은 저장 성공 시에만 입력창을 비워 오타 수정이 용이하다.
+  - 좁은/낮은 터미널(26행·22행 미만)에서는 여백을 줄이고 경고·상태·푸터에 말줄임 처리를 적용한다.
+  - `Ctrl+K`를 통한 열기/닫기에서 입력창 초안을 보존.
+
+## 검증 연결
+
+| 결정/요구 | 자동 테스트 | 수동 검증 |
+| --- | --- | --- |
+| RQ-52 · DC-59 저장·정규화·키 보존 | `internal/store/settings_test.go` | M-44 |
+| RQ-52 · DC-59 `handoff.reported` 비노출 알림 및 RPC | `internal/daemon/notify_test.go` | M-44 |
+| RQ-52 · DC-59 CLI `wmux notify` | `cmd/wmux/notify_test.go` | M-44 |
+| RQ-52 · DC-59 TUI `/notify`·팔레트·초안 보존 | `internal/tui/notify_test.go` | M-44 |
