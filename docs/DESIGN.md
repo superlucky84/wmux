@@ -1270,3 +1270,10 @@ Phase 8H1에서 구현했다. 16.1절의 기준 작업 이동과 16.3절의 첨�
 - **opt-in 영구 설정 (`wmux keys install --persist`, `wmux setup --apply-codex-rules`)**:
   - `wmux keys install --persist`는 `tmux.PersistConfigLine`으로 `~/.tmux.conf`(또는 `~/.config/tmux/tmux.conf`, 테스트 시 `WMUX_TMUX_CONFIG_FILES`)에 공백 경로를 안전하게 감싼 `source-file -q '<경로>' # wmux-popup` 1줄을 멱등하게 추가·갱신한다(심볼릭 링크·비정규 파일은 거절해 dotfiles 보호). `wmux keys remove`는 해당 마커 줄도 함께 정리한다. 수동 안내 문구도 동일한 `tmux.SourceLine`을 사용해 공백 경로 문제를 해소했다.
   - `wmux setup --apply-codex-rules`는 누락된 Codex `wmux handoff`·`wmux report` allow 규칙만 `<CODEX_HOME>/rules/wmux.rules`에 `O_NOFOLLOW`·`0600`으로 안전하게 추가한다. 기본 `wmux setup`은 기존과 동일하게 읽기 전용이다.
+
+## 19. 이슈 #8 — `wmux setup` Claude Code 승인 없는 인계 설정(`permissions.allow`) 점검·가이드
+
+2026-12-19 구현 기준. Claude Code 세션에서 `wmux handoff`·`wmux report` 실행 시 반복되는 Bash 권한 승인 마찰을 줄이기 위해 `wmux setup`에 읽기 전용 점검과 복사 가능한 스니펫 안내를 추가한다.
+
+- **읽기 전용 설정 점검 (`cmd/wmux/setup.go` `claudeRulesCheck`)**: `claude` CLI가 설치된 경우 `$CLAUDE_CONFIG_DIR`(미설정 시 `~/.claude`)의 `settings.json`과 `settings.local.json`을 `O_NONBLOCK`·일반 파일 검증(1 MiB 상한)으로 읽기 전용 조회한다. Claude Code의 평가 순서(`permissions.deny` → `permissions.ask` → `permissions.allow`)에 따라 `allow`는 리터럴 공백을 보존해 엄격히 판정하고(`Bash`, `Bash(*)`, `Bash(wmux:*)`, `Bash(wmux *)`, `Bash(wmux handoff:*)`, `Bash(wmux handoff *)` 등), `deny`·`ask`는 광범위 글롭(`Bash(wmux*)`, `Bash(wmux handoff*)`) 및 하위 플래그 규칙(`Bash(wmux handoff --for *)`)까지 보수적으로 차단/확인 대상으로 감지한다.
+- **출력 및 `--json` 계약**: `claude rules` 항목(`ok` 또는 `missing`)을 일반 출력과 `wmux setup --json`에 함께 포함한다. 누락 또는 차단 시 Claude 설정 파일은 직접 수정하지 않고, 필요한 경우에만 `permissions.allow`에 붙여 넣을 JSON 스니펫(`Bash(wmux handoff:*)`, `Bash(wmux report:*)`)·선택적 공유 명령(`peers`·`inbox`·`tell`) 및 `permissions.deny`/`permissions.ask` 해소 안내를 출력한다.

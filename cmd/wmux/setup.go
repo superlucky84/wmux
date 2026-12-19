@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -114,6 +115,11 @@ func runSetup(args []string, out io.Writer) error {
 		}
 		checks = append(checks, check)
 	}
+	var claudeRes claudeCheckResult
+	if _, ok := versions["claude"]; ok {
+		claudeRes = claudeRulesCheck(claudeHome())
+		checks = append(checks, claudeRes.check)
+	}
 	if *asJSON {
 		if err := writeJSON(out, checks); err != nil {
 			return err
@@ -131,6 +137,24 @@ func runSetup(args []string, out io.Writer) error {
 				fmt.Fprintln(out, "  "+r)
 			}
 		}
+		if len(claudeRes.missingAllow) > 0 || len(claudeRes.denied) > 0 || len(claudeRes.asked) > 0 {
+			settingsPath := "~/.claude/settings.json"
+			if ch := claudeHome(); ch != "" {
+				settingsPath = filepath.Join(ch, "settings.json")
+			}
+			fmt.Fprintf(out, "\nClaude Code는 셸 명령 실행 시 매번 권한 승인을 물을 수 있습니다.\n")
+			if len(claudeRes.denied) > 0 {
+				fmt.Fprintf(out, "먼저 %s(또는 settings.local.json)의 permissions.deny에서 wmux %s 차단 규칙을 제거하세요.\n", settingsPath, strings.Join(claudeRes.denied, "·"))
+			}
+			if len(claudeRes.asked) > 0 {
+				fmt.Fprintf(out, "먼저 %s(또는 settings.local.json)의 permissions.ask에서 wmux %s 확인 규칙을 제거하세요.\n", settingsPath, strings.Join(claudeRes.asked, "·"))
+			}
+			if len(claudeRes.missingAllow) > 0 {
+				fmt.Fprintf(out, "승인 없이 인계·보고하려면 %s의 permissions.allow에 다음 항목을 추가하세요:\n", settingsPath)
+				fmt.Fprintln(out, formatClaudeAllowSnippet(claudeRes.missingAllow))
+				fmt.Fprintln(out, `  (공유 명령 wmux peers·inbox·tell도 승인 없이 쓰려면 "Bash(wmux peers:*)", "Bash(wmux inbox:*)", "Bash(wmux tell:*)"를 함께 추가하세요)`)
+			}
+		}
 		if appliedRulesPath == "" {
 			fmt.Fprintln(out, "\n설정 파일은 바꾸지 않았습니다. 로그인은 각 CLI에서 직접 해 주세요.")
 		} else {
@@ -143,10 +167,9 @@ func runSetup(args []string, out io.Writer) error {
 	return nil
 }
 
-// codexAgentCommands are the wmux commands an agent runs from inside its CLI that reach the daemon socket. Codex's
-// sandbox blocks the socket, so without an allow rule each one waits for an approval (measured on 0.177.4,
-// 2026-12-15: with the rule the command runs outside the sandbox at once, without asking).
-var codexAgentCommands = []string{"handoff", "report"}
+// agentHandoffCommands are the wmux commands an agent runs from inside its CLI that reach the daemon socket.
+// Without explicit allow rules, Codex's sandbox blocks the socket and Claude Code asks for Bash approval.
+var agentHandoffCommands = []string{"handoff", "report"}
 
 func codexHome() string {
 	if h := strings.TrimSpace(os.Getenv("CODEX_HOME")); h != "" {
@@ -159,18 +182,56 @@ func codexHome() string {
 	return filepath.Join(home, ".codex")
 }
 
+func claudeHome() string {
+	if h := strings.TrimSpace(os.Getenv("CLAUDE_CONFIG_DIR")); h != "" {
+		return h
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || strings.TrimSpace(home) == "" {
+		return ""
+	}
+	return filepath.Join(home, ".claude")
+}
+
+// readSmallRegularFile reads a regular file non-blockingly up to 1 MiB (never hangs on FIFOs/devices).
+func readSmallRegularFile(path string) ([]byte, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("일반 파일이 아닙니다: %s", path)
+	}
+	const limit = 1 << 20
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > limit {
+		return nil, fmt.Errorf("파일이 너무 큽니다: %s", path)
+	}
+	return data, nil
+}
+
 // codexRulesCheck reads Codex's rule files (read only) and returns the allow rules for codexAgentCommands that are
 // missing, ready to paste.
 func codexRulesCheck(home string) (SetupCheck, []string) {
 	var text strings.Builder
-	files, _ := filepath.Glob(filepath.Join(home, "rules", "*.rules"))
-	for _, f := range files {
-		if data, err := os.ReadFile(f); err == nil {
-			text.WriteString(strings.Join(strings.Fields(string(data)), "") + "\n")
+	if strings.TrimSpace(home) != "" {
+		files, _ := filepath.Glob(filepath.Join(home, "rules", "*.rules"))
+		for _, f := range files {
+			if data, err := readSmallRegularFile(f); err == nil {
+				text.WriteString(strings.Join(strings.Fields(string(data)), "") + "\n")
+			}
 		}
 	}
 	var missing []string
-	for _, cmd := range codexAgentCommands {
+	for _, cmd := range agentHandoffCommands {
 		rule := fmt.Sprintf(`prefix_rule(pattern=["wmux", %q], decision="allow")`, cmd)
 		if !strings.Contains(text.String(), strings.Join(strings.Fields(rule), "")) {
 			missing = append(missing, rule)
@@ -180,6 +241,161 @@ func codexRulesCheck(home string) (SetupCheck, []string) {
 		return SetupCheck{"codex rules", "ok", "wmux handoff·report는 승인 없이 실행됩니다"}, nil
 	}
 	return SetupCheck{"codex rules", "missing", "wmux handoff·report마다 Codex 승인 창이 뜹니다 (아래 안내)"}, missing
+}
+
+type claudeCheckResult struct {
+	check        SetupCheck
+	missingAllow []string
+	denied       []string
+	asked        []string
+}
+
+// claudeRulesCheck reads Claude Code's user settings (settings.json and settings.local.json, read only) and
+// evaluates permissions in Claude Code's deny -> ask -> allow order for `wmux handoff` and `wmux report`.
+func claudeRulesCheck(home string) claudeCheckResult {
+	var allowed, asked, denied []string
+	var fileErrs []string
+	if strings.TrimSpace(home) != "" {
+		for _, name := range []string{"settings.json", "settings.local.json"} {
+			p := filepath.Join(home, name)
+			data, err := readSmallRegularFile(p)
+			if err != nil {
+				if !os.IsNotExist(err) {
+					fileErrs = append(fileErrs, fmt.Sprintf("%s 읽기 실패", name))
+				}
+				continue
+			}
+			var cfg struct {
+				Permissions struct {
+					Allow []string `json:"allow"`
+					Ask   []string `json:"ask"`
+					Deny  []string `json:"deny"`
+				} `json:"permissions"`
+			}
+			if err := json.Unmarshal(data, &cfg); err != nil {
+				fileErrs = append(fileErrs, fmt.Sprintf("%s JSON 파싱 실패", name))
+				continue
+			}
+			allowed = append(allowed, cfg.Permissions.Allow...)
+			asked = append(asked, cfg.Permissions.Ask...)
+			denied = append(denied, cfg.Permissions.Deny...)
+		}
+	}
+	var res claudeCheckResult
+	for _, cmd := range agentHandoffCommands {
+		isDenied := false
+		for _, d := range denied {
+			if claudeRuleBlocks(d, cmd) {
+				isDenied = true
+				break
+			}
+		}
+		if isDenied {
+			res.denied = append(res.denied, cmd)
+		}
+		isAsked := false
+		if !isDenied {
+			for _, a := range asked {
+				if claudeRuleBlocks(a, cmd) {
+					isAsked = true
+					break
+				}
+			}
+			if isAsked {
+				res.asked = append(res.asked, cmd)
+			}
+		}
+		isAllowed := false
+		for _, a := range allowed {
+			if claudeAllowCovers(a, cmd) {
+				isAllowed = true
+				break
+			}
+		}
+		if !isAllowed {
+			res.missingAllow = append(res.missingAllow, fmt.Sprintf("Bash(wmux %s:*)", cmd))
+		}
+	}
+	if len(res.missingAllow) == 0 && len(res.denied) == 0 && len(res.asked) == 0 {
+		detail := "wmux handoff·report는 승인 없이 실행됩니다"
+		if len(fileErrs) > 0 {
+			detail += fmt.Sprintf(" (참고: %s)", strings.Join(fileErrs, ", "))
+		}
+		res.check = SetupCheck{"claude rules", "ok", detail}
+		return res
+	}
+	var reasons []string
+	if len(fileErrs) > 0 {
+		reasons = append(reasons, strings.Join(fileErrs, ", "))
+	}
+	if len(res.denied) > 0 {
+		reasons = append(reasons, fmt.Sprintf("permissions.deny가 wmux %s 실행을 차단하고 있습니다", strings.Join(res.denied, "·")))
+	}
+	if len(res.asked) > 0 {
+		reasons = append(reasons, fmt.Sprintf("permissions.ask가 wmux %s 실행마다 승인을 요구합니다", strings.Join(res.asked, "·")))
+	}
+	if len(res.missingAllow) > 0 {
+		reasons = append(reasons, "wmux handoff·report마다 Claude 권한 승인 창이 뜰 수 있습니다")
+	}
+	res.check = SetupCheck{"claude rules", "missing", strings.Join(reasons, " · ") + " (아래 안내)"}
+	return res
+}
+
+// claudeAllowCovers reports strictly whether a Claude Code permissions.allow rule pre-approves `wmux <cmd> ...`.
+// Literal whitespace is preserved (extra spaces or space before `:*` do not match `wmux <cmd>` at runtime).
+func claudeAllowCovers(pattern, cmd string) bool {
+	p := strings.TrimSpace(pattern)
+	if p == "Bash" {
+		return true
+	}
+	if !strings.HasPrefix(p, "Bash(") || !strings.HasSuffix(p, ")") {
+		return false
+	}
+	inner := p[len("Bash(") : len(p)-1]
+	if inner == "*" || inner == ":*" {
+		return true
+	}
+	if strings.HasSuffix(inner, ":*") {
+		prefix := strings.TrimSuffix(inner, ":*")
+		return prefix == "wmux" || prefix == "wmux "+cmd
+	}
+	if strings.HasSuffix(inner, " *") {
+		prefix := strings.TrimSuffix(inner, " *")
+		return prefix == "wmux" || prefix == "wmux "+cmd
+	}
+	return false
+}
+
+// claudeRuleBlocks reports conservatively whether a Claude Code permissions.deny or permissions.ask rule can
+// block or prompt on `wmux <cmd> ...`, including broader globs (`Bash(wmux*)`, `Bash(wmux <cmd>*)`) and
+// narrower subcommand/flag patterns (`Bash(wmux <cmd> --for *)`).
+func claudeRuleBlocks(pattern, cmd string) bool {
+	if claudeAllowCovers(pattern, cmd) {
+		return true
+	}
+	p := strings.TrimSpace(pattern)
+	if !strings.HasPrefix(p, "Bash(") || !strings.HasSuffix(p, ")") {
+		return false
+	}
+	inner := strings.TrimSpace(p[len("Bash(") : len(p)-1])
+	if inner == "wmux*" || inner == "wmux "+cmd+"*" || inner == "wmux "+cmd {
+		return true
+	}
+	return strings.HasPrefix(inner, "wmux "+cmd+" ")
+}
+
+func formatClaudeAllowSnippet(missing []string) string {
+	payload := struct {
+		Permissions struct {
+			Allow []string `json:"allow"`
+		} `json:"permissions"`
+	}{}
+	payload.Permissions.Allow = missing
+	raw, err := json.MarshalIndent(payload, "  ", "  ")
+	if err != nil {
+		return ""
+	}
+	return "  " + string(raw)
 }
 
 // applyCodexRules safely appends missing wmux allow rules to <codexHome>/rules/wmux.rules (0600, symlink/FIFO-safe, no O_TRUNC).

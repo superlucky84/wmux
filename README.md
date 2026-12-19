@@ -56,14 +56,14 @@ macOS와 tmux 3.4 이상이 필요합니다.
 ```sh
 brew install superlucky84/tap/wmux
 brew services start wmux     # 관제 데몬(launchd). 실행 중이면 재부팅 후에도 빈 prefix + v 자동 복구
-wmux setup                   # (선택) tmux·CLI 버전·로그인과 Codex 인계 규칙 확인 (읽기 전용)
+wmux setup                   # (선택) tmux·CLI 버전·로그인과 Codex·Claude 인계 규칙 확인 (읽기 전용)
 wmux setup --apply-codex-rules   # (선택) 누락된 Codex allow 규칙을 ~/.codex/rules/wmux.rules에 자동 추가
 wmux keys install            # (선택) 즉시 등록·다른 키(--key)·~/.tmux.conf 영구 추가(--persist)
 ```
 
 `brew services start wmux`로 데몬이 실행 중이면, 사용자가 `wmux keys remove`로 명시 해제하지 않은 한 새 tmux 서버(재부팅 포함)에서 `prefix + v`가 비어 있고 `~/.tmux.conf`와 충돌이 없을 때 자동으로 키를 등록합니다(`wmux ui` 실행 시에도 즉시 보강). `~/.tmux.conf`에 영구 등록하고 싶다면 `wmux keys install --persist`를 실행하세요(`wmux keys remove` 시 자동 복구 해제와 함께 해당 줄도 정리합니다).
 
-Codex 세션이 승인 없이 인계·보고하려면 `wmux setup --apply-codex-rules`를 한 번 실행하거나 `wmux setup`이 안내하는 두 줄을 `~/.codex/rules/wmux.rules`에 넣으세요. Codex 샌드박스가 wmux 데몬 소켓을 막아, 규칙이 없으면 인계할 때마다 Codex가 승인을 묻습니다(관제 화면에는 "권한 대기"로 보입니다).
+Codex 세션이 승인 없이 인계·보고하려면 `wmux setup --apply-codex-rules`를 한 번 실행하거나 `wmux setup`이 안내하는 두 줄을 `~/.codex/rules/wmux.rules`에 넣으세요. Codex 샌드박스가 wmux 데몬 소켓을 막아, 규칙이 없으면 인계할 때마다 Codex가 승인을 묻습니다(관제 화면에는 "권한 대기"로 보입니다). Claude Code 역시 `wmux setup`이 `~/.claude/settings.json`(`settings.local.json` 포함)을 읽기 전용으로 점검해 `permissions.allow`에 넣을 `Bash(wmux handoff:*)`·`Bash(wmux report:*)` 스니펫을 안내합니다.
 
 tmux를 이미 brew로 쓰고 있고 버전이 최신이 아니면 `brew install`이 tmux도 함께 올립니다. 지금 버전을 그대로 두려면 `brew install --ignore-dependencies superlucky84/tap/wmux`로 설치하세요(tmux 3.4 이상이면 됩니다).
 
