@@ -65,6 +65,8 @@ type SessionSummary struct {
 	Role                    string    `json:"role,omitempty"`
 	Provider                string    `json:"provider"`
 	ProjectRoot             string    `json:"project_root,omitempty"`
+	GitBranch               string    `json:"git_branch,omitempty"`
+	GitWorktree             bool      `json:"git_worktree,omitempty"`
 	TmuxSession             string    `json:"tmux_session,omitempty"`
 	SortOrder               int       `json:"sort_order,omitempty"`
 	Epoch                   int       `json:"epoch,omitempty"` // 0 when not a member

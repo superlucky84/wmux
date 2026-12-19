@@ -65,6 +65,7 @@ func (h *handler) snapshot(ctx context.Context) (SnapshotView, error) {
 	if err != nil {
 		return SnapshotView{}, err
 	}
+	h.d.enrichTowersGit(snap.Towers)
 	for i := range snap.Instructions {
 		h.annotate(ctx, &snap.Instructions[i])
 	}
@@ -241,7 +242,12 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		}
 		return svc.Attempts(ctx, p.ControllerID, p.InstructionID)
 	case "tower.list":
-		return svc.Towers(ctx)
+		towers, err := svc.Towers(ctx)
+		if err != nil {
+			return nil, err
+		}
+		h.d.enrichTowersGit(towers)
+		return towers, nil
 	case "tower.sort":
 		var p struct {
 			towerParams

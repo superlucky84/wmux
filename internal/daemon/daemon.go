@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/gitinfo"
 	"github.com/superlucky84/wmux/internal/providers"
 	"github.com/superlucky84/wmux/internal/providers/antigravity"
 	"github.com/superlucky84/wmux/internal/providers/claude"
@@ -69,6 +71,53 @@ type Daemon struct {
 	agyReceiveWait map[controller.SessionRef]time.Time                // last empty receive poll per membership
 	agyScreenAct   map[controller.SessionRef]controller.Activity      // debounce repeated screen-based busy ticks
 	lastTmuxSync   time.Time                                          // last pass that synced live tmux session names
+
+	gitMu    sync.Mutex
+	gitCache map[string]gitCacheEntry
+}
+
+type gitCacheEntry struct {
+	info gitinfo.Info
+	at   time.Time
+}
+
+const gitCacheTTL = 5 * time.Second
+
+func (d *Daemon) gitInfo(root string) gitinfo.Info {
+	root = strings.TrimSpace(root)
+	if root == "" {
+		return gitinfo.Info{}
+	}
+	now := d.now()
+	d.gitMu.Lock()
+	if entry, ok := d.gitCache[root]; ok && now.Sub(entry.at) < gitCacheTTL {
+		d.gitMu.Unlock()
+		return entry.info
+	}
+	d.gitMu.Unlock()
+
+	info := gitinfo.Read(root)
+	d.gitMu.Lock()
+	if d.gitCache == nil || len(d.gitCache) >= 256 {
+		d.gitCache = map[string]gitCacheEntry{}
+	}
+	d.gitCache[root] = gitCacheEntry{info: info, at: now}
+	d.gitMu.Unlock()
+	return info
+}
+
+func (d *Daemon) enrichTowersGit(towers []controller.TowerSummary) {
+	for i := range towers {
+		for j := range towers[i].Sessions {
+			root := towers[i].Sessions[j].ProjectRoot
+			if root == "" {
+				continue
+			}
+			info := d.gitInfo(root)
+			towers[i].Sessions[j].GitBranch = info.Branch
+			towers[i].Sessions[j].GitWorktree = info.Worktree
+		}
+	}
 }
 
 func (d *Daemon) agyScreenChanged(ref controller.SessionRef, act controller.Activity) bool {

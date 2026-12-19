@@ -20,6 +20,8 @@ type slashCommandSpec struct {
 
 var slashCommands = []slashCommandSpec{
 	{"/go", "pane이동"},
+	{"/attention", "주의세션이동"},
+	{"/export", "마크다운내보내기"},
 	{"/invite", "초대"},
 	{"/launch", "새세션실행"},
 	{"/resume", "대화재개"},

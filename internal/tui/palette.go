@@ -75,6 +75,14 @@ func (t *Tower) paletteItems() []paletteItem {
 			shortcut: "Ctrl+O", slash: "/go", keywords: "goto jump pane move open 이동 점프 바로가기",
 		},
 		{
+			action: "attention", title: "주의·새 응답 세션으로 이동", detail: "권한 대기 → 질문 대기 → 오류 → 인계/주의 → 새 응답 순 우선 선택",
+			slash: "/attention", keywords: "attention jump urgent permission input error unread 주의 우선 이동 긴급 권한 질문",
+		},
+		{
+			action: "export", title: "마크다운 내보내기 (클립보드 복사)", detail: "현재 답변·최종 보고·활동 로그 복사 (/export [reply|report|log] [파일])",
+			slash: "/export", keywords: "export markdown copy save reply report log pr 내보내기 마크다운 복사 저장 답변 보고 로그",
+		},
+		{
 			action: "invite", title: "세션 초대", detail: "실행 중인 tmux pane을 이 관제탑에 추가 (안에서 n으로 새 세션 실행)",
 			shortcut: "Ctrl+N", slash: "/invite", keywords: "invite add session pane 초대 추가",
 		},
@@ -341,6 +349,40 @@ func (t *Tower) trySlashCommand(text string) (tea.Cmd, bool) {
 			return tea.Batch(clearCmd, t.jumpToSession(s.SessionID)), true
 		}
 		action = "goto"
+	case "attention", "urgent", "주의", "긴급":
+		if len(fields) > 1 {
+			t.setNotice("사용법: /attention", true)
+			return nil, true
+		}
+		action = "attention"
+	case "export", "내보내기":
+		trimmed := strings.TrimSpace(firstLine)
+		restArg := strings.TrimSpace(strings.TrimPrefix(trimmed, fields[0]))
+		kind, outPath := "", ""
+		if restArg != "" {
+			idx := strings.IndexFunc(restArg, unicode.IsSpace)
+			firstTok := restArg
+			afterTok := ""
+			if idx >= 0 {
+				firstTok = restArg[:idx]
+				afterTok = strings.TrimSpace(restArg[idx:])
+			}
+			if parsed, ok := ParseExportKind(firstTok); ok {
+				kind = parsed
+				outPath = afterTok
+			} else if afterTok == "" && strings.ContainsAny(firstTok, "/.~\\") {
+				outPath = firstTok
+			} else {
+				t.setNotice("사용법: /export [reply|report|log] [파일경로]", true)
+				return nil, true
+			}
+		}
+		clearCmd := t.clearInput()
+		expCmd := t.exportMarkdown(kind, outPath)
+		if expCmd == nil {
+			return clearCmd, true
+		}
+		return tea.Batch(clearCmd, expCmd), true
 	case "i", "invite", "초대", "ㅑ":
 		action = "invite"
 	case "launch", "new", "실행", "새세션":

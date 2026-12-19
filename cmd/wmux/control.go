@@ -312,6 +312,12 @@ func printTowers(out io.Writer, towers []controller.TowerSummary) {
 			if s.TmuxSession != "" {
 				meta += " tmux:" + s.TmuxSession
 			}
+			if s.GitBranch != "" {
+				meta += " git:" + s.GitBranch
+				if s.GitWorktree {
+					meta += "(wt)"
+				}
+			}
 			fmt.Fprintf(out, "    %-6s %-12s %-18s 주의 %d%s\n", s.Alias, s.Provider, s.Activity, s.Attention, meta)
 		}
 	}

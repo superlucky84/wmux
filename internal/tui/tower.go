@@ -1511,6 +1511,10 @@ func (t *Tower) execAction(action string) tea.Cmd {
 		return t.refreshSessions()
 	case "goto":
 		return t.jumpToSession(t.selected)
+	case "attention":
+		return t.jumpAttention()
+	case "export":
+		return t.exportMarkdown("", "")
 	case "exclude", "remove_session":
 		return t.openExclude()
 	case "delete_tower":
@@ -1751,8 +1755,49 @@ func (t *Tower) moveSession(sessionID, alias string, targetIndex int) tea.Cmd {
 	}
 }
 
+func (t *Tower) jumpAttention() tea.Cmd {
+	match, ok := controller.PickAttentionSession([]controller.TowerSummary{t.tower}, t.towerID)
+	if !ok {
+		t.setNotice("주의가 필요하거나 확인하지 않은 새 응답 세션이 없습니다.", false)
+		return nil
+	}
+	if match.Kind == "missed_handoff" || match.Kind == "attention" {
+		t.detail = detailQueue
+	} else {
+		t.detail = detailReplies
+	}
+	t.showDetail()
+	if t.width < 120 {
+		t.focus = focusDetail
+		if t.narrow() {
+			t.tab = 2
+		}
+		t.input.Blur()
+	}
+	target := match.Session
+	t.setNotice(fmt.Sprintf("주의 세션 %s로 이동했습니다 (%s) · Ctrl+O / g로 원래 pane 이동", target.Alias, match.Reason), false)
+	var cmds []tea.Cmd
+	if target.SessionID != t.selected {
+		t.selected, t.selEpoch = target.SessionID, target.Epoch
+		t.replies, t.repliesFor, t.replyCursor, t.preview, t.previewFor, t.queueCursor = nil, "", 0, nil, "", 0
+		if cmd := t.refreshDetail(false); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	} else if cmd := t.refreshDetail(true); cmd != nil {
+		cmds = append(cmds, cmd)
+	}
+	if match.Kind == "unread" {
+		if seen := t.markSessionSeen(target.SessionID); seen != nil {
+			cmds = append(cmds, seen)
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
 func (t *Tower) sessionKey(s string) tea.Cmd {
 	switch s {
+	case "A":
+		return t.jumpAttention()
 	case "i":
 		return t.openInvite()
 	case "l":

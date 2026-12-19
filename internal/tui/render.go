@@ -696,7 +696,7 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 	case t.prefix:
 		footStr = keyHint("Ctrl+G", "대기", "g", "pane이동", "i", "초대", "x", "제외", "w", "목록", "d", "상세", "t", "시점", "p", "정지", "a", "공유", "?", "도움말", "Esc", "취소")
 	case t.focus == focusSessions:
-		footStr = keyHint("↑↓/1-9", "선택", "n", "새응답", "Enter/g", "이동", "s", "정렬", "K/J", "순서", "i", "초대", "l", "실행", "r", "이름", "e", "역할", "x", "제외", "Ctrl+K", "명령")
+		footStr = keyHint("↑↓/1-9", "선택", "A", "주의", "n", "새응답", "Enter/g", "이동", "s", "정렬", "K/J", "순서", "i", "초대", "l", "실행", "r", "이름", "e", "역할", "x", "제외", "Ctrl+K", "명령")
 	case t.focus == focusDetail:
 		footStr = keyHint("1", "답변", "2", "대기열", "3", "미리보기", "g", "pane이동", "Esc", "입력", "Tab", "포커스", "Ctrl+D", "상세 접기", "Ctrl+K", "명령", "Ctrl+C", "종료")
 	default:
@@ -882,6 +882,9 @@ func (t *Tower) sessionListView(width, height int) (content string, above, below
 		if s.Role != "" {
 			meta = append(meta, "["+s.Role+"]")
 		}
+		if br := gitBranchLabel(s); br != "" {
+			meta = append(meta, br)
+		}
 		if mode != controller.SessionSortTmux && s.TmuxSession != "" {
 			meta = append(meta, "tmux:"+s.TmuxSession)
 		}
@@ -1010,6 +1013,16 @@ func (t *Tower) historyText(height int) string {
 	return strings.Join(lines, "\n")
 }
 
+func gitBranchLabel(s controller.SessionSummary) string {
+	if s.GitBranch == "" {
+		return ""
+	}
+	if s.GitWorktree {
+		return "⎇ " + s.GitBranch + "(wt)"
+	}
+	return "⎇ " + s.GitBranch
+}
+
 func (t *Tower) detailTitle() string {
 	alias := t.names.alias(t.selected)
 	tab := func(label string, on bool) string {
@@ -1022,11 +1035,14 @@ func (t *Tower) detailTitle() string {
 	if n := len(t.instructions()); n > 0 {
 		qLabel += "(" + itoa(n) + ")"
 	}
-	statusBadge, provTag, roleTag := "", "", ""
+	statusBadge, provTag, roleTag, gitTag := "", "", "", ""
 	if s, ok := t.session(t.selected); ok {
 		provTag = " " + providerTag(s.Provider)
 		if s.Role != "" {
 			roleTag = " " + lipgloss.NewStyle().Foreground(cyan).Render("["+s.Role+"]")
+		}
+		if br := gitBranchLabel(s); br != "" {
+			gitTag = "  " + dim(clip(br, 20))
 		}
 		icon, c := activityStyle(s)
 		st := lipgloss.NewStyle().Foreground(c)
@@ -1038,7 +1054,7 @@ func (t *Tower) detailTitle() string {
 	return lipgloss.NewStyle().Foreground(text).Bold(true).Render(alias) + provTag + roleTag + "  " +
 		tab("답변", t.detail == detailReplies) + " " +
 		tab(qLabel, t.detail == detailQueue) + " " +
-		tab("미리보기", t.detail == detailPreview) + statusBadge
+		tab("미리보기", t.detail == detailPreview) + statusBadge + gitTag
 }
 
 func (t *Tower) detailFooter(width int) string {
@@ -1318,11 +1334,12 @@ const helpText = `보내기       Enter (줄바꿈: Shift+Enter · Alt+Enter · 
   Ctrl+D     상세 패널(답변·대기열·미리보기) 접기·펴기 (접으면 활동 로그가 넓어짐 · 입력창의 앞 글자 지우기는 Delete 키)
   Esc        입력창 ↔ 세션 목록 전환 (세션 목록에서는 아래 한 글자 키를 바로 누름)
 슬래시 명령  입력창에 /명령 + Enter (세션에 /명령을 그대로 보내려면 !별칭 /명령)
-  /go [별칭] 원래 pane 바로 이동 · /invite 초대 · /launch [서비스] 새 세션 실행 · /resume [별칭] 대화 재개 · /restart [별칭] CLI 재시작
+  /go [별칭] 원래 pane 바로 이동 · /attention 주의 세션 우선 이동 · /export [reply|report|log] [파일] 마크다운 내보내기
+  /invite    초대 · /launch [서비스] 새 세션 실행 · /resume [별칭] 대화 재개 · /restart [별칭] CLI 재시작
   /rename    [기존] [새별칭] 이름 변경 · /role [세션] [역할] 역할 태그 설정 · /sort [created|tmux|project|manual] 세션 정렬 · /refresh 상태 갱신 · /list 목록
   /pause     자동화 일시정지·재개 · /share 공유 · /timing 시점 · /exclude [별칭] 제외 · /main-read [on|off] 메인 답변 읽기 · /auto-complete [on [초]|off] 유휴 자동 완료
   /detail    상세 탭 전환 · /panel 상세 접기·펴기 · /notify 알림 설정 · /diag 진단 · /proposal 메인 제안(부분 승인·수정) · /delete-tower 탑 삭제 · /help 도움말
-세션 목록    ↑↓ / j·k / 1-9 선택 · n 다음 새 응답 · Enter / g pane 이동 · Space / Esc 입력창
+세션 목록    ↑↓ / j·k / 1-9 선택 · A 주의 세션 우선 이동 · n 다음 새 응답 · Enter / g pane 이동 · Space / Esc 입력창
              s 정렬 전환 · K/J 수동 순서 이동 · i 초대 · l 새 세션 실행 · u 재개 · U 재시작 · r 이름 변경 · e 역할 설정 · R 상태 갱신 · w 목록 · x 제외/삭제 · p 일시정지 · a 공유 · t 시점 · v 진단 · ? 도움말
 상세 패널    Tab 전환 · 1 답변 · 2 대기열 · 3 미리보기 · [ / ] 탭 순환 · g pane 이동 · Esc 입력
   답변       ↑↓ 고르기, c 복사, m 중계, y 작업 완료 확인, r 새로 고침
