@@ -535,6 +535,13 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 	if t.notify != nil {
 		return t.overlayBox("알림 설정", t.notifyText()), nil
 	}
+	if t.tmpl != nil {
+		title := "워크플로우 프리셋 · /run"
+		if t.tmpl.confirmName != "" {
+			title = "프리셋 세션 실행 확인"
+		}
+		return t.overlayBox(title, t.templateText()), nil
+	}
 	switch t.overlay {
 	case overlayPalette:
 		return t.overlayBox("명령 팔레트", t.paletteText()), nil
@@ -1335,6 +1342,7 @@ const helpText = `보내기       Enter (줄바꿈: Shift+Enter · Alt+Enter · 
   Esc        입력창 ↔ 세션 목록 전환 (세션 목록에서는 아래 한 글자 키를 바로 누름)
 슬래시 명령  입력창에 /명령 + Enter (세션에 /명령을 그대로 보내려면 !별칭 /명령)
   /go [별칭] 원래 pane 바로 이동 · /attention 주의 세션 우선 이동 · /export [reply|report|log] [파일] 마크다운 내보내기
+  /run       [프리셋] [변수=값...] 워크플로우·세션 세트 프리셋 실행 (제안 확인 후 등록)
   /invite    초대 · /launch [서비스] 새 세션 실행 · /resume [별칭] 대화 재개 · /restart [별칭] CLI 재시작
   /rename    [기존] [새별칭] 이름 변경 · /role [세션] [역할] 역할 태그 설정 · /sort [created|tmux|project|manual] 세션 정렬 · /refresh 상태 갱신 · /list 목록
   /pause     자동화 일시정지·재개 · /share 공유 · /timing 시점 · /exclude [별칭] 제외 · /main-read [on|off] 메인 답변 읽기 · /auto-complete [on [초]|off] 유휴 자동 완료

@@ -83,6 +83,10 @@ func (t *Tower) paletteItems() []paletteItem {
 			slash: "/export", keywords: "export markdown copy save reply report log pr 내보내기 마크다운 복사 저장 답변 보고 로그",
 		},
 		{
+			action: "templates", title: "워크플로우 프리셋 실행", detail: "세션 세트·인계 체인 템플릿 목록 보기 및 제안 생성 (/run <이름> [변수=값])",
+			slash: "/run", keywords: "run template preset workflow chain handoff 프리셋 템플릿 워크플로우 체인 실행",
+		},
+		{
 			action: "invite", title: "세션 초대", detail: "실행 중인 tmux pane을 이 관제탑에 추가 (안에서 n으로 새 세션 실행)",
 			shortcut: "Ctrl+N", slash: "/invite", keywords: "invite add session pane 초대 추가",
 		},
@@ -383,6 +387,20 @@ func (t *Tower) trySlashCommand(text string) (tea.Cmd, bool) {
 			return clearCmd, true
 		}
 		return tea.Batch(clearCmd, expCmd), true
+	case "run", "template", "templates", "preset", "프리셋", "템플릿":
+		trimmed := strings.TrimSpace(firstLine)
+		restArg := strings.TrimSpace(strings.TrimPrefix(trimmed, fields[0]))
+		if restArg == "" {
+			action = "templates"
+		} else {
+			name, vars, err := parseTemplateRunArgs(restArg)
+			if err != nil {
+				t.setNotice(err.Error(), true)
+				return nil, true
+			}
+			clearCmd := t.clearInput()
+			return tea.Batch(clearCmd, t.runTemplate(name, vars)), true
+		}
 	case "i", "invite", "초대", "ㅑ":
 		action = "invite"
 	case "launch", "new", "실행", "새세션":

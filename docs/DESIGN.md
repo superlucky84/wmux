@@ -1285,3 +1285,12 @@ Phase 8H1에서 구현했다. 16.1절의 기준 작업 이동과 16.3절의 첨�
 - **경량 stdio MCP 서버 (`internal/mcp/server.go`, `cmd/wmux/mcp.go`)**: 외부 의존성 없이 JSON-RPC 2.0(줄바꿈 구분, 최대 2 MiB 프레임)으로 `initialize`·`notifications/initialized`·`ping`·`tools/list`·`tools/call`을 처리한다. 6개 도구(`wmux_peers`, `wmux_inbox`, `wmux_tell`, `wmux_handoff`, `wmux_report`, `wmux_receive`)를 기존 데몬 RPC(`agent.*`)와 동일한 `agentEnv()`·`buildAgentErrorPayload` 오류 계약(`isError: true`, `{ok:false, code, reason, pending_ids, suggested_action}`)으로 연결한다. `wmux_handoff`·`wmux_report`는 자유 본문 `body` 외에 구조화 필드(`summary`, `files`, `verified`, `risks`)를 지원하며 알 수 없는 인자는 `DisallowUnknownFields`로 엄격 거절한다. `wmux mcp config`는 Claude Code·Codex·Antigravity용 등록 스니펫만 읽기 전용으로 출력한다.
 - **Linux `systemd` 사용자 서비스 & 플랫폼 호환 (`cmd/wmux/systemd.go`, `internal/tui/input.go`, `internal/daemon/notify.go`, `cmd/wmux/version.go`)**: `wmux daemon service print|install|remove [--enable]`으로 `$XDG_CONFIG_HOME/systemd/user/wmux.service`(기본 `~/.config/systemd/user/wmux.service`)를 `# wmux-systemd` 마커·`UMask=0077`·`0600` 원자적 쓰기로 관리한다(심볼릭 링크·사용자 수동 유닛 덮어쓰기/삭제 거절). Linux에서는 클립보드 `wl-copy`/`xclip`/`xsel`과 데스크톱 알림 `notify-send`를 자동 폴백 지원하며, `GOOS=linux GOARCH=amd64 go build ./...` 크로스 빌드를 유지한다.
 - **다국어 (`internal/i18n/i18n.go`) & 영문 문서 (`README.en.md`)**: `WMUX_LANG=en|ko`(기본 `ko`로 기존 동작·테스트 100% 보존)로 CLI 도움말·버전·상태 요약·에이전트 복구 안내·`daemon service`·`mcp config` 출력을 전환하고, 영문 안내서 `README.en.md`와 상호 링크를 제공한다.
+
+## 21. 이슈 #9 — 워크플로우·인계 체인·세션 세트 프리셋(템플릿)
+
+2026-12-19 구현 기준. 13절(후속 기능의 경계 — 템플릿)에 따라 반복되는 세션 구성과 다단계 인계 체인을 선언적 JSON 프리셋으로 저장·실행하며, 모든 실행은 기존 사람 승인 관문을 그대로 거친다.
+
+- **프리셋 스키마·저장·탐색 (`internal/templates/templates.go`)**: 전역 `<home>/templates/<name>.json`(원자적 `0600`, `O_NOFOLLOW`·비정규 파일 거절), 프로젝트별 `.wmux/templates/<name>.json`(읽기 전용), 내장 스타터(`impl-review-docs`, `impl-review`)를 `project > global > builtin` 우선순위로 로드한다. 이름(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`), 변수명, `DisallowUnknownFields`, 단방향 1-pass `{{var}}` 치환(치환된 값 재확장 금지), 역할(`role`)·별칭(`target`) 단일 매칭을 엄격 검증한다.
+- **사람 승인 관문 보존 (`internal/daemon/template.go`, `cmd/wmux/template.go`, `internal/tui/template.go`)**:
+  - 워크플로우·인계 체인(`actions`)은 `template.propose`가 `templates.BuildPlan`으로 `controller.Plan`을 조립한 뒤 기존 `Service.Propose`를 호출해 `Proposal`을 생성한다(즉시 등록·전송하지 않음). TUI(`/run <이름> [변수=값...]`)에서는 `overlayProposal`이 열려 항목별 선택·수정 후 승인하고, CLI(`wmux template run`)에서는 `wmux proposal confirm`으로 승인한다.
+  - 세션 세트(`sessions`)는 `template.launch_sessions`의 `dry_run: true` 미리보기를 먼저 거치며, CLI는 `--yes` 플래그, TUI는 확인 모달(`Enter`/`y`)로 사용자 승인 뒤에만 미참여 세션을 실행하고 `role` 태그를 자동 부여한다.

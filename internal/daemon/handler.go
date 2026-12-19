@@ -10,6 +10,7 @@ import (
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/providers"
 	"github.com/superlucky84/wmux/internal/store"
+	"github.com/superlucky84/wmux/internal/templates"
 	"github.com/superlucky84/wmux/internal/tmux"
 	"github.com/superlucky84/wmux/internal/transport"
 )
@@ -154,6 +155,30 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 			return nil, err
 		}
 		return h.d.setNotifySettings(p)
+	case "template.list":
+		var p templateListParams
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return templates.List(h.d.Home, p.ProjectDir)
+	case "template.get":
+		var p templateGetParams
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return templates.Get(h.d.Home, p.ProjectDir, p.Name)
+	case "template.propose":
+		var p templateRunParams
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return h.templatePropose(ctx, p)
+	case "template.launch_sessions":
+		var p templateRunParams
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return h.templateLaunchSessions(ctx, p)
 	case "tower.create":
 		var p controller.Controller
 		if err := decode(params, &p); err != nil {

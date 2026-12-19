@@ -195,6 +195,7 @@ type Tower struct {
 	rename       *renameForm
 	role         *roleForm
 	notify       *notifyForm
+	tmpl         *templateForm
 	prefix       bool
 	offer        *offerState
 	diag         []providerStatus
@@ -297,7 +298,7 @@ func (t *Tower) switchTower(id, session string) tea.Cmd {
 	t.completion = nil
 	t.selected, t.selEpoch, t.sessionTop, t.relay, t.notice = session, 0, 0, nil, ""
 	t.replies, t.repliesFor, t.preview, t.previewFor, t.queueCursor, t.replyCursor = nil, "", nil, "", 0, 0
-	t.proposal, t.propState, t.role = nil, nil, nil
+	t.proposal, t.propState, t.role, t.tmpl = nil, nil, nil, nil
 	if t.overlay == overlayProposal {
 		t.overlay = overlayNone
 	}
@@ -1052,6 +1053,97 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		t.notify.status = msg.label + " (settings.json 저장)"
 		t.setNotice(notifySummaryNotice(msg.settings), false)
 		return t, nil
+	case templatesLoadedMsg:
+		if t.tmpl != msg.form {
+			return t, nil
+		}
+		t.tmpl.loading = false
+		if msg.err != nil {
+			t.tmpl.err = msg.err.Error()
+			return t, nil
+		}
+		t.tmpl.list = msg.list
+		t.tmpl.cursor = 0
+		return t, nil
+	case templatePreparedMsg:
+		if msg.towerID != "" && msg.towerID != t.towerID {
+			return t, nil
+		}
+		if msg.err != nil {
+			t.setNotice("프리셋 실행 실패: "+msg.err.Error(), true)
+			return t, nil
+		}
+		if len(msg.toLaunch) > 0 {
+			t.tmpl = &templateForm{
+				confirmName:       msg.tmpl.Name,
+				confirmVars:       msg.vars,
+				confirmLaunch:     msg.toLaunch,
+				confirmSkipped:    msg.skipped,
+				confirmHasActions: len(msg.tmpl.Actions) > 0,
+			}
+			return t, nil
+		}
+		if len(msg.tmpl.Actions) > 0 {
+			return t, t.proposeTemplateCmd(msg.tmpl.Name, msg.vars, nil)
+		}
+		if len(msg.skipped) > 0 {
+			t.setNotice(fmt.Sprintf("프리셋 '%s'의 모든 세션(%s)이 이미 참여 중입니다.", msg.tmpl.Name, strings.Join(msg.skipped, ", ")), false)
+		} else {
+			t.setNotice(fmt.Sprintf("프리셋 '%s'에 실행할 항목이 없습니다.", msg.tmpl.Name), false)
+		}
+		return t, nil
+	case templateLaunchedMsg:
+		if msg.towerID != "" && msg.towerID != t.towerID {
+			return t, nil
+		}
+		if t.tmpl == msg.form {
+			t.tmpl = nil
+		}
+		if msg.err != nil {
+			t.setNotice("프리셋 세션 실행 실패: "+msg.err.Error(), true)
+			return t, loadSnapshot(t.backend)
+		}
+		if len(msg.failed) > 0 {
+			notice := fmt.Sprintf("프리셋 '%s': %d개 실행, %d개 실패 (%s)", msg.name, msg.launched, len(msg.failed), msg.failed[0])
+			if len(msg.pairings) > 0 {
+				notice += " · Codex 연결: " + strings.Join(msg.pairings, " · ")
+			}
+			t.setNotice(notice, true)
+			return t, tea.Batch(loadSnapshot(t.backend), loadHistory(t.backend, t.towerID))
+		}
+		notice := fmt.Sprintf("프리셋 '%s' 세션 %d개를 실행했습니다.", msg.name, msg.launched)
+		if len(msg.pairings) > 0 {
+			notice += " Codex 연결: " + strings.Join(msg.pairings, " · ")
+		}
+		t.setNotice(notice, false)
+		cmds := []tea.Cmd{loadSnapshot(t.backend), loadHistory(t.backend, t.towerID)}
+		if msg.hasActions {
+			cmds = append(cmds, t.proposeTemplateCmd(msg.name, msg.vars, msg.pairings))
+		}
+		return t, tea.Batch(cmds...)
+	case templateProposedMsg:
+		if msg.towerID != "" && msg.towerID != t.towerID {
+			return t, nil
+		}
+		if msg.err != nil {
+			notice := "프리셋 제안 생성 실패: " + msg.err.Error()
+			if len(msg.pairings) > 0 {
+				notice += " · Codex 연결: " + strings.Join(msg.pairings, " · ")
+			}
+			t.setNotice(notice, true)
+			return t, nil
+		}
+		p := msg.proposal
+		t.proposal = &p
+		t.propState = nil
+		t.scroll = 0
+		t.overlay = overlayProposal
+		notice := fmt.Sprintf("프리셋 '%s' 제안을 열었습니다 (확인 후 승인하세요).", msg.name)
+		if len(msg.pairings) > 0 {
+			notice += " Codex 연결: " + strings.Join(msg.pairings, " · ")
+		}
+		t.setNotice(notice, false)
+		return t, tea.Batch(loadSnapshot(t.backend), loadHistory(t.backend, t.towerID))
 	case waitingMsg:
 		t.waiting = msg
 		return t, nil
@@ -1092,7 +1184,7 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if t.proposalEditing() {
 			return t, t.proposalEditMsg(msg)
 		}
-		if t.notify != nil {
+		if t.notify != nil || t.tmpl != nil {
 			return t, nil
 		}
 		if t.overlay == overlayPalette {
@@ -1166,6 +1258,9 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	}
 	if t.notify != nil {
 		return t.notifyKey(k), true
+	}
+	if t.tmpl != nil {
+		return t.templateKey(k), true
 	}
 	if t.proposalEditing() {
 		return t.proposalEditMsg(k), true
@@ -1515,6 +1610,8 @@ func (t *Tower) execAction(action string) tea.Cmd {
 		return t.jumpAttention()
 	case "export":
 		return t.exportMarkdown("", "")
+	case "templates":
+		return t.openTemplates()
 	case "exclude", "remove_session":
 		return t.openExclude()
 	case "delete_tower":

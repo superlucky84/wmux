@@ -36,6 +36,8 @@ const helpEn = `  setup [--json] [--apply-codex-rules]
                        Jump to highest-priority session needing attention
   export --tower ID [--kind reply|report|log] [--to A] [--out FILE] [--copy]
                        Export reply, final report, or activity log as Markdown
+  template list|show|save|delete|run
+                       Manage workflow & session-set presets (human-approved proposal before execution)
   sharing on|off|reset|limit N --tower ID
                        Control peer sharing and autonomous turn limits
   automation pause|resume|auto-complete --tower ID
@@ -85,7 +87,7 @@ func runWithIO(args []string, in io.Reader, out io.Writer) error {
 			_, err := fmt.Fprintln(out, "wmux "+version+" — Human-Approved Multi-Agent Handoff & Fan-In Control Tower\n\n"+helpEn)
 			return err
 		}
-		_, err := fmt.Fprintln(out, "wmux "+version+"\n\n"+controlHelp+"\n"+sessionHelp+"\n"+uiHelp+"\n"+statusHelp+"\n"+sendHelp+"\n"+mainHelp+"\n"+sharingHelp+"\n"+mcpHelp+"\n"+notifyHelp+"\n\n  doctor [--json]       실행 파일과 연동 후보 확인\n  probe codex          초기화·모델 목록 프로토콜 확인 (모델 실행 없음)\n  probe tmux           격리된 합성 입력으로 tmux 입력 충돌 실증\n  probe codex-live --project DIR --allow-model-calls\n                       격리 app-server·tmux에서 실제 Codex TUI와 네이티브 대기열 실증 (모델 호출 있음)\n  probe codex-shared --project DIR --allow-model-calls\n                       실행 중인 공유 daemon과 격리 테스트 pane 두 개의 대응·대기열 확인 (모델 약 3회)\n  version [--short]    버전·빌드 정보·지원 환경\n\n  (영어 출력: WMUX_LANG=en)")
+		_, err := fmt.Fprintln(out, "wmux "+version+"\n\n"+controlHelp+"\n"+sessionHelp+"\n"+uiHelp+"\n"+statusHelp+"\n"+templateHelp+"\n"+sendHelp+"\n"+mainHelp+"\n"+sharingHelp+"\n"+mcpHelp+"\n"+notifyHelp+"\n\n  doctor [--json]       실행 파일과 연동 후보 확인\n  probe codex          초기화·모델 목록 프로토콜 확인 (모델 실행 없음)\n  probe tmux           격리된 합성 입력으로 tmux 입력 충돌 실증\n  probe codex-live --project DIR --allow-model-calls\n                       격리 app-server·tmux에서 실제 Codex TUI와 네이티브 대기열 실증 (모델 호출 있음)\n  probe codex-shared --project DIR --allow-model-calls\n                       실행 중인 공유 daemon과 격리 테스트 pane 두 개의 대응·대기열 확인 (모델 약 3회)\n  version [--short]    버전·빌드 정보·지원 환경\n\n  (영어 출력: WMUX_LANG=en)")
 		return err
 	}
 	switch args[0] {
@@ -93,6 +95,8 @@ func runWithIO(args []string, in io.Reader, out io.Writer) error {
 		return runDaemon(args[1:], out)
 	case "mcp":
 		return runMCP(args[1:], in, out)
+	case "template":
+		return runTemplate(args[1:], in, out)
 	case "tower":
 		return runTower(args[1:], out)
 	case "join":
