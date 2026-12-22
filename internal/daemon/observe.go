@@ -400,7 +400,8 @@ func (d *Daemon) observeClaude(ctx context.Context, a *claude.Adapter, m control
 		source := fmt.Sprintf("claude-registry:%s:%d", status, at)
 		activity := controller.ActivityUnknown
 		switch status {
-		case "idle":
+		case "idle", "shell":
+			// "shell": the turn ended but a background shell it started is still running (prompt open).
 			activity = controller.ActivityIdle
 			// Reconcile stale working states after transcript lines have been consumed without flashing idle
 			// on the same pass a fresh user prompt was just written before the registry flips to busy.
@@ -891,7 +892,7 @@ func (d *Daemon) probeLiveActivity(ctx context.Context, m controller.Member) (co
 			return "", false
 		}
 		switch status {
-		case "idle":
+		case "idle", "shell": // shell: turn ended, a background shell still runs
 			return controller.ActivityIdle, true
 		case "busy":
 			return controller.ActivityWorking, true

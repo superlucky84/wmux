@@ -51,7 +51,7 @@ func (a *Adapter) Capabilities() map[providers.Capability]providers.Support {
 	evidence := "docs/evidence/phase2/claude-live-peer-current.json"
 	return map[providers.Capability]providers.Support{
 		providers.CapBind:    {Level: providers.Verified, Version: "2.1.326", VerifiedOn: "2026-11-28", Reason: "PID registry; `!` commands run below the CLI with TMUX_PANE"},
-		providers.CapObserve: {Level: providers.Limited, Version: "2.1.326", VerifiedOn: "2026-11-28", Reason: "registry status idle/busy and transcript records; other statuses not checked"},
+		providers.CapObserve: {Level: providers.Limited, Version: "2.1.326", VerifiedOn: "2026-11-28", Reason: "registry status idle/shell/busy/waiting and transcript records; other statuses not checked"},
 		providers.CapSubmit: {Level: providers.Limited, Version: "2.1.326", VerifiedOn: "2026-11-28",
 			Reason: "peer message at idle becomes its own turn with origin.msg_id, draft preserved (" + evidence + "); never sent during a question or permission prompt"},
 		providers.CapReceiptLookup: {Level: providers.Verified, Version: "2.1.326", VerifiedOn: "2026-11-28", Reason: "transcript origin.msg_id"},
@@ -111,6 +111,11 @@ func readPrivate(path string, limit int64) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(file, limit+1))
 }
 
+// promptOpen reports whether the registry status means the turn is over and the prompt is open: "idle", or "shell"
+// when the turn ended while a background shell it started still runs (2.1.345+; live check
+// docs/evidence/phase2/claude-shell-status-current.json).
+func promptOpen(status string) bool { return status == "idle" || status == "shell" }
+
 // Ready implements providers.ReadyChecker: only an idle session takes a peer message. During a question or a
 // permission prompt Claude folds a peer message into the current turn (Phase 0), so those states always wait.
 func (a *Adapter) Ready(ctx context.Context, t providers.Target) (bool, string, error) {
@@ -124,7 +129,7 @@ func (a *Adapter) Ready(ctx context.Context, t providers.Target) (bool, string, 
 	if err != nil {
 		return false, err.Error(), nil
 	}
-	if e.Status != "idle" {
+	if !promptOpen(e.Status) {
 		return false, "session is " + e.Status, nil
 	}
 	return true, "", nil
@@ -144,7 +149,7 @@ func (a *Adapter) ReadyWhileBusy(ctx context.Context, t providers.Target) (bool,
 	if err != nil {
 		return false, err.Error(), nil
 	}
-	if e.Status != "idle" && e.Status != "busy" {
+	if !promptOpen(e.Status) && e.Status != "busy" {
 		return false, "session is " + e.Status, nil
 	}
 	return true, "", nil
@@ -217,7 +222,7 @@ func (a *Adapter) Submit(ctx context.Context, r providers.SubmitRequest) (provid
 	if err != nil {
 		return providers.SubmitResult{Outcome: providers.NotSent, Reason: err.Error()}, nil
 	}
-	if (e.Status != "idle" && !(r.WhileBusy && e.Status == "busy")) || e.PeerProtocol != 1 {
+	if (!promptOpen(e.Status) && !(r.WhileBusy && e.Status == "busy")) || e.PeerProtocol != 1 {
 		return providers.SubmitResult{Outcome: providers.NotSent, Reason: "session not idle before the write"}, nil
 	}
 	digest := sha256.Sum256([]byte(e.MessagingSocketPath))

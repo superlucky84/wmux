@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -191,4 +192,96 @@ func homeless(data []byte) []byte {
 		return data
 	}
 	return bytes.ReplaceAll(data, []byte(home), []byte("~"))
+}
+
+// TestLiveClaudeShellStatusTakesAPeerMessage checks registry status "shell" (a turn ended while a background shell it
+// started still runs): the prompt is open, a peer message becomes its own turn at once, and the shell keeps running.
+func TestLiveClaudeShellStatusTakesAPeerMessage(t *testing.T) {
+	if os.Getenv("WMUX_LIVE_GATES") != "1" {
+		t.Skip("set WMUX_LIVE_GATES=1 (calls the model)")
+	}
+	project := os.Getenv("WMUX_LIVE_CLAUDE_PROJECT")
+	if project == "" {
+		t.Fatal("WMUX_LIVE_CLAUDE_PROJECT must name the test folder")
+	}
+	const sleeper = "sleep 917"
+	t.Cleanup(func() { exec.Command("pkill", "-f", "^"+sleeper+"$").Run() })
+	g := newGateTmux(t, project, "claude", "--tools", "Bash", "--allowedTools", "Bash(sleep:*)", "--strict-mcp-config", "--model", "haiku")
+	if !g.wait("claude ready", 60, func() bool { return strings.Contains(g.screen(), "❯") }) {
+		t.Fatal("claude did not start")
+	}
+	time.Sleep(2 * time.Second)
+	adapter := claude.New()
+	pid := strings.TrimSpace(g.run("display-message", "-p", "-t", "w:0.0", "#{pane_pid}"))
+	var session, version string
+	g.wait("registry", 30, func() bool {
+		data, err := os.ReadFile(filepath.Join(adapter.Root, "sessions", pid+".json"))
+		var e struct {
+			SessionID string `json:"sessionId"`
+			Version   string `json:"version"`
+		}
+		json.Unmarshal(data, &e)
+		session, version = e.SessionID, e.Version
+		return err == nil && session != ""
+	})
+	var statuses []string
+	track := func() string {
+		status, _, _ := adapter.Status(session)
+		if len(statuses) == 0 || statuses[len(statuses)-1] != status {
+			statuses = append(statuses, status)
+		}
+		return status
+	}
+	g.typeLine("Use the Bash tool with run_in_background set to true to run exactly `" + sleeper + "`. Do not wait for it or check on it. Then reply with exactly the word STARTED.")
+	evidence := map[string]any{"claude_code": version}
+	shell := g.wait("shell status", 180, func() bool { return track() == "shell" })
+	time.Sleep(2 * time.Second)
+	track()
+	evidence["shell_status_seen"], evidence["screen_at_shell"] = shell, lastLines(g.screen(), 6)
+	ready, reason, _ := adapter.Ready(context.Background(), providers.Target{NativeID: session})
+	evidence["ready_at_shell"], evidence["ready_reason"] = ready, reason
+	if !shell || !ready {
+		evidence["statuses_seen"] = statuses
+		data, _ := json.MarshalIndent(evidence, "", "  ")
+		t.Fatalf("not in shell status or not ready: %s", homeless(data))
+	}
+	attempt := "live-shell-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	result, err := adapter.Submit(context.Background(), providers.SubmitRequest{AttemptID: attempt, InstructionID: "live-shell",
+		Target:  providers.Target{SessionID: "live", Epoch: 1, NativeID: session},
+		Payload: "Reply with exactly the word WMUXSHELLPEER and nothing else. Do not run any tools."})
+	evidence["submit_outcome"], evidence["submit_reason"] = result.Outcome, result.Reason
+	evidence["receipt_kind"] = strings.SplitN(result.ReceiptID, ":", 2)[0]
+	if err != nil {
+		t.Fatalf("submit: %v", err)
+	}
+	receipt := strings.TrimPrefix(result.ReceiptID, "claude-transcript:")
+	var reply string
+	replied := g.wait("reply", 120, func() bool {
+		track()
+		records, _, _ := adapter.Records(session, 0)
+		after := false
+		for _, rec := range records {
+			if rec.UUID == receipt || (rec.Type == "user" && rec.PeerMessageID == claude.MessageID(attempt)) {
+				after = true
+			}
+			if after && rec.Type == "assistant" && strings.Contains(rec.Text, "WMUXSHELLPEER") {
+				reply = rec.Text
+				return true
+			}
+		}
+		return false
+	})
+	back := g.wait("shell status after the reply", 60, func() bool { return track() == "shell" })
+	stillRunning := exec.Command("pgrep", "-f", "^"+sleeper+"$").Run() == nil
+	evidence["reply"], evidence["shell_after_reply"], evidence["background_shell_still_running"] = reply, back, stillRunning
+	evidence["statuses_seen"], evidence["screen_after_reply"] = statuses, lastLines(g.screen(), 8)
+	data, _ := json.MarshalIndent(evidence, "", "  ")
+	data = homeless(data)
+	t.Logf("%s", data)
+	if path := os.Getenv("WMUX_LIVE_EVIDENCE"); path != "" {
+		os.WriteFile(path, append(data, '\n'), 0o600)
+	}
+	if result.Outcome != providers.Accepted || !replied || !back || !stillRunning {
+		t.Fatalf("evidence %s", data)
+	}
 }

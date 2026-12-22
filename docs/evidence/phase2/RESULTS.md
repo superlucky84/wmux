@@ -31,6 +31,7 @@
 | Codex 실행·재시작 | `session launch` → 짝 맞추기 → idle 관측 → `session restart --confirm` → 같은 pane에서 `codex resume` → 다시 짝 맞추기로 같은 thread, 가입 세대 2를 확인했다. 모델 호출 0회. | [codex-launch-restart](codex-launch-restart-current.json) |
 | Claude peer 전달(탐색) | idle에서 보낸 peer 메시지가 `origin.msg_id`가 같은 별도 turn이 되고 답변이 그 항목을 부모로 이어졌다. 초안이 보존됐다. | [claude-live-peer](claude-live-peer-current.json) |
 | Claude 제품 경로·재시작 | `!wmux join` → 직접 지시 → peer 전달 → transcript 접수 → "시작됨" → 답변 스냅샷 → `completion_pending`. 이어서 idle 재시작(같은 pane, `claude --resume`) 뒤 새 세대에 보낸 지시가 이전 답을 이어 `WMUXLIVEPEER2`로 답했다. | [claude-product-live](claude-product-live-current.json) |
+| Claude `shell` 상태(2026-12-22, 2.1.352) | 백그라운드 셸을 남긴 채 턴이 끝나면 registry status가 `idle` 대신 `shell`이 된다(입력창 열림, 화면 `1 shell still running`). 이 상태에서 보낸 peer 메시지가 바로 별도 turn으로 접수되고 답한 뒤 다시 `shell`로 돌아왔으며 백그라운드 셸은 계속 실행됐다(`idle → busy → shell → busy → shell`). wmux는 `shell`을 idle과 같이 관측·전달한다. | [claude-shell-status](claude-shell-status-current.json) |
 | Antigravity 셸 환경 | `!` 명령은 CLI의 자식이고 `TMUX`·`TMUX_PANE`이 자체 서버를 가리켰다. 대화 ID 변수는 없었다. | [antigravity-shell-env](antigravity-shell-env-current.json) |
 
 ## 자동 검사

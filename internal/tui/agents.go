@@ -91,7 +91,7 @@ func discoveredStatusLabel(status string) string {
 	switch status {
 	case "busy":
 		return activityLabel(controller.ActivityWorking)
-	case "idle":
+	case "idle", "shell":
 		return activityLabel(controller.ActivityIdle)
 	case "waiting":
 		return "입력·권한 대기"

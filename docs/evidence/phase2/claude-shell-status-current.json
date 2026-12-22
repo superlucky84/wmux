@@ -1,0 +1,37 @@
+{
+  "background_shell_still_running": true,
+  "claude_code": "2.1.352",
+  "ready_at_shell": true,
+  "ready_reason": "",
+  "receipt_kind": "claude-transcript",
+  "reply": "WMUXSHELLPEER",
+  "screen_after_reply": [
+    "⏺ WMUXSHELLPEER",
+    "",
+    "✻ Sautéed for 1s · done 1:20 PM · 1 shell still running",
+    "",
+    "──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "❯ ",
+    "──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "  -- INSERT -- ⏵⏵ auto mode on · 1 shell · ← 2 agents                                                                             ◐ medium · /effort"
+  ],
+  "screen_at_shell": [
+    "✻ Cooked for 2s · done 1:20 PM · 1 shell still running",
+    "",
+    "──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "❯ ",
+    "──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "  -- INSERT -- ⏵⏵ auto mode on · 1 shell · ← 2 agents                                                                             ◐ medium · /effort"
+  ],
+  "shell_after_reply": true,
+  "shell_status_seen": true,
+  "statuses_seen": [
+    "idle",
+    "busy",
+    "shell",
+    "busy",
+    "shell"
+  ],
+  "submit_outcome": "accepted",
+  "submit_reason": ""
+}

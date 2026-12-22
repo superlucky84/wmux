@@ -330,6 +330,16 @@ func TestClaudeWaitingStatusAndSplitAssistantReplyAreObserved(t *testing.T) {
 		return len(replies) == 1 && replies[0].Content == "분할된 최종 답변"
 	})
 
+	// A turn that leaves a background shell running ends with the registry on "shell": still idle, not unknown.
+	writeReg("busy", 5)
+	eventually(t, "busy before the shell status", func() bool { a, _ := stateOf(); return a == controller.ActivityWorking })
+	writeReg("shell", 5)
+	eventually(t, "shell status after the turn is idle", func() bool { a, _ := stateOf(); return a == controller.ActivityIdle })
+	if live, ok := r.d.probeLiveActivity(ctx, controller.Member{Provider: "claude", Ref: ref,
+		Binding: controller.Binding{NativeConversationID: session}}); !ok || live != controller.ActivityIdle {
+		t.Fatalf("live activity on shell status = %q (ok=%v), want idle", live, ok)
+	}
+
 	writeReg("waiting", 5)
 	eventually(t, "waiting before dismissal", func() bool { a, _ := stateOf(); return a == controller.ActivityWaitingInput })
 	appendLine(`{"type":"user","uuid":"cancel","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}`)

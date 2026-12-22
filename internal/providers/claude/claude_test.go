@@ -273,3 +273,20 @@ func TestWaitingKindDistinguishesQuestionFromPermissionAndParsesMessageID(t *tes
 		t.Fatalf("records %+v %v", recs, err)
 	}
 }
+
+// A turn that leaves a background shell running ends on registry status "shell": the prompt is open, so it takes a
+// peer message like idle, written as its own turn and accepted with its transcript record.
+func TestShellStatusTakesAPeerMessageLikeIdle(t *testing.T) {
+	w := newWorld(t, "shell")
+	ctx := context.Background()
+	if ready, reason, _ := w.adapter.Ready(ctx, providers.Target{NativeID: session}); !ready {
+		t.Fatalf("shell session not ready: %s", reason)
+	}
+	if ready, reason, _ := w.adapter.ReadyWhileBusy(ctx, providers.Target{NativeID: session}); !ready {
+		t.Fatalf("shell session not ready for a handoff: %s", reason)
+	}
+	result, err := w.adapter.Submit(ctx, submitRequest("att_shell"))
+	if err != nil || result.Outcome != providers.Accepted || result.ReceiptID != "claude-transcript:rec-"+MessageID("att_shell") {
+		t.Fatalf("submit %+v %v", result, err)
+	}
+}

@@ -411,7 +411,7 @@ Antigravity helper의 종료 0만으로 접수를 확정하지 않는다. comman
 | 원래 입력·초안을 보존한 전달 | 확인. wmux가 띄운 stdio app-server의 `thread/queue/add`를 실행 중인 TUI가 가져가 실행했다. 작업 중 넣은 항목은 queue에 남았다가 현재 작업 뒤에 실행됐다. 초안 보존은 `codex queue`·Phase 0 근거. | 확인. idle에서 보낸 peer 메시지가 별도 turn이 되고 초안이 보존됐다. | 불명. 실행 중 TUI로의 로컬 전달 경로가 없다. |
 | 원래 시도의 접수 재관측 | 확인. 시도별 결정적 `clientUserMessageId`를 대기 중에는 `thread/queue/list`, 실행 뒤에는 rollout의 `client_id`로 대조한다. | 확인. 시도별 결정적 `msg_id`를 transcript의 `origin.msg_id`로 대조한다. | 불명. |
 | native 멱등성 | 미지원(근거 없음). wmux는 결과 불명 시도를 다시 보내지 않는다. | 미지원(근거 없음). 같다. | 불명. |
-| 상태 확인과 제출의 원자성 | 제한. idle 확인 뒤 작업이 시작돼도 항목은 queue에 남아 그 뒤에 실행된다(실측). 승인·입력 대기 중의 queue 동작은 불명이라 그 상태에서는 보내지 않는다. | 미지원. 상태를 읽은 뒤 질문·권한 대기로 바뀌면 보낸 메시지가 현재 turn에 흡수된다(Phase 0). registry status가 `idle`일 때만 쓴다. | 불명. |
+| 상태 확인과 제출의 원자성 | 제한. idle 확인 뒤 작업이 시작돼도 항목은 queue에 남아 그 뒤에 실행된다(실측). 승인·입력 대기 중의 queue 동작은 불명이라 그 상태에서는 보내지 않는다. | 미지원. 상태를 읽은 뒤 질문·권한 대기로 바뀌면 보낸 메시지가 현재 turn에 흡수된다(Phase 0). registry status가 `idle`(또는 백그라운드 셸만 남은 `shell`, 2.1.352 실측)일 때만 쓴다. | 불명. |
 | 지시의 답변 결합·업무 완료 | 확인. 실제 TUI에서 지시의 turn 시작, 답변 스냅샷, `completion_pending`까지 확인했다(첫 실행은 계정 사용 한도로 답변 전에 멈췄고 한도가 풀린 뒤 다시 실행). 완료 확정은 사용자 확인이다(7절). 오류로 끝난 turn은 답변 없이 `error`로 기록한다. [근거](evidence/phase2/codex-product-live-current.json). | 확인. 답변 스냅샷과 `completion_pending`까지 확인했다. 완료 확정은 사용자 확인이다(7절). | 불명. |
 | 재개·재시작 | 확인. `codex resume <thread>`를 같은 pane에서 다시 띄우고, 다시 짝을 맞춰 같은 thread를 확인했다(모델 호출 없음). | 확인. 같은 pane에서 `claude --resume`으로 다시 띄웠고, 다음 지시가 이전 turn의 답을 이어서 답했다. | 미지원. 대화 ID를 받지 못해 `--conversation`을 지정할 수 없다. |
 | 로그인 판정 | 확인. `codex login status` 종료 코드. | 확인. `claude auth status`의 `loggedIn`만 읽는다. | 불명. 전용 명령이 없다. |
