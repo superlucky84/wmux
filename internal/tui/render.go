@@ -440,6 +440,8 @@ func (t *Tower) heading() string {
 
 	line3 := ""
 	switch {
+	case t.suggestFirst():
+		line3 = t.suggestLine(w)
 	case t.notice != "":
 		c := green
 		dot := "● "

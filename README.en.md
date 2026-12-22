@@ -18,6 +18,7 @@
   - `wmux jump --attention` (and TUI `/attention` / `A`): 1-step priority jump (`waiting_permission` → `waiting_input` → `error` → `missed_handoff` → `attention` → `unread`).
   - `/export [reply|report|log] [file]` and `wmux export`: Export replies, final reports, or activity logs as Markdown to clipboard or `0600` file.
   - **Workflow & Session-Set Presets (`/run`, `wmux template`)**: Store reusable JSON presets in `<state-dir>/templates/*.json` or `<project>/.wmux/templates/*.json` (plus built-ins `impl-review-docs`, `impl-review`) with `{{var}}` interpolation and role-based routing. Presets always go through human confirmation (`overlayProposal` / `wmux proposal confirm` and launch confirmation) before execution.
+- **Default Tower & Join Suggestions**: The first daemon start makes a `Default` tower (sharing off) when there is none. With a tower screen open, agents newly started in tmux that no tower has show up as `◆ 새 에이전트 N개 · Ctrl+N 추가`; `Ctrl+N` opens the invite screen with them pre-selected and `Enter` invites them all. Nothing joins without that confirmation, and agents already seen are not suggested again.
 - **Safety Guarantees**: Unknown deliveries are never auto-retried; daemon restart opens towers paused; changed/restarted panes block delivery; user config files (`~/.tmux.conf`, CLI configs) are never modified without explicit opt-in flags (`--persist`, `--apply-codex-rules`).
 
 ## Installation

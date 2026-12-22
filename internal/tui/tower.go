@@ -147,6 +147,7 @@ type Tower struct {
 	// Home is the state folder; when set, empty tmux views are cleaned up on the refresh cycle.
 	Home      string
 	lastClean time.Time
+	suggest   suggestState // new agents to suggest for joining (suggest.go)
 
 	width, height int
 	loaded        bool
@@ -202,6 +203,7 @@ type Tower struct {
 	diagErr      string
 	notice       string
 	noticeErr    bool
+	noticeAt     time.Time // when the notice was set: a newer join suggestion shows in its place
 	tab          int // narrow screens: 0 기록, 1 세션, 2 상세
 	quitting     bool
 
@@ -568,7 +570,9 @@ func (t *Tower) loadMissingReplies() []tea.Cmd {
 	return cmds
 }
 
-func (t *Tower) setNotice(text string, isErr bool) { t.notice, t.noticeErr = text, isErr }
+func (t *Tower) setNotice(text string, isErr bool) {
+	t.notice, t.noticeErr, t.noticeAt = text, isErr, time.Now()
+}
 
 func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -747,6 +751,9 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				delete(f.selected, paneID)
 			}
 		}
+		return t, t.preselectSuggested(f)
+	case suggestLoadedMsg:
+		t.applySuggest(msg)
 		return t, nil
 	case agentsLoadedMsg:
 		if t.overlay == overlayList && t.listAgents != nil && t.listAgents == msg.request {
@@ -1152,7 +1159,7 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		t.offer, t.overlay = &offer, overlayOffer
 		return t, nil
 	case tickMsg:
-		cmds := []tea.Cmd{tick(), t.saveDraft(), loadWaiting(t.backend, t.towerID)}
+		cmds := []tea.Cmd{tick(), t.saveDraft(), loadWaiting(t.backend, t.towerID), t.pollSuggest()}
 		if t.Home != "" && time.Since(t.lastClean) > 30*time.Second {
 			t.lastClean = time.Now()
 			home := t.Home

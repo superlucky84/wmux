@@ -16,6 +16,7 @@ import (
 
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/daemon"
+	"github.com/superlucky84/wmux/internal/i18n"
 	"github.com/superlucky84/wmux/internal/providers"
 	"github.com/superlucky84/wmux/internal/providers/antigravity"
 	"github.com/superlucky84/wmux/internal/providers/claude"
@@ -58,7 +59,7 @@ func runDaemon(args []string, out io.Writer) error {
 		codexAdapter := codex.New()
 		defer codexAdapter.Close()
 		self, _ := os.Executable()
-		d := &daemon.Daemon{Home: home, Version: version, AutoBindBin: self, Adapters: map[string]controller.Adapter{
+		d := &daemon.Daemon{Home: home, Version: version, AutoBindBin: self, DefaultTower: i18n.T("기본", "Default"), Adapters: map[string]controller.Adapter{
 			"codex": codexAdapter, "claude": claude.New(), "antigravity": antigravity.New()}}
 		go func() {
 			select {

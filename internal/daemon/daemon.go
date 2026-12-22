@@ -61,6 +61,9 @@ type Daemon struct {
 	AutoBindSockets []string
 	// Now overrides the daemon clock for time-based checks such as opt-in auto-completion (tests).
 	Now func() time.Time
+	// DefaultTower names the tower made at start when there is none (set by `wmux daemon run`; empty makes none,
+	// docs/join-suggestions/DESIGN.md).
+	DefaultTower string
 
 	ready     chan struct{}
 	once      sync.Once
@@ -332,6 +335,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 	d.startedAt = d.now().UTC().Format(controller.StampFormat)
 	d.mainCtx, d.mainCancel = context.WithCancel(context.Background())
 	defer d.mainCancel()
+	if err := d.ensureDefaultTower(ctx); err != nil {
+		return fmt.Errorf("default tower: %w", err)
+	}
 	h := &handler{d: d}
 	if err := h.recoverLaunches(ctx); err != nil {
 		return fmt.Errorf("recover launches: %w", err)
@@ -485,4 +491,18 @@ func (d *Daemon) undeliverable(provider string) string {
 		return support.Reason
 	}
 	return "delivery is " + string(support.Level)
+}
+
+// ensureDefaultTower makes an ordinary tower named d.DefaultTower when there is no tower at all, so a first run has
+// somewhere to invite agents (sharing off, no main, no tmux server: it uses the server its screen opens in).
+func (d *Daemon) ensureDefaultTower(ctx context.Context) error {
+	if d.DefaultTower == "" {
+		return nil
+	}
+	towers, err := d.svc.Towers(ctx)
+	if err != nil || len(towers) > 0 {
+		return err
+	}
+	_, err = d.svc.CreateController(ctx, controller.Controller{Name: d.DefaultTower})
+	return err
 }

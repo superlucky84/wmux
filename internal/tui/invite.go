@@ -49,6 +49,7 @@ type inviteForm struct {
 	candidates    []inviteCandidate
 	index         int
 	selected      map[string]bool
+	fresh         map[string]bool // pane IDs suggested as new agents (suggest.go)
 	alias         *textinput.Model
 	suggested     string
 	loading       bool
@@ -495,6 +496,9 @@ func (t *Tower) inviteText() string {
 			line = fmt.Sprintf("%s%s%s  %s  [%s]  %s", marker, box, candidate.PaneID, providerLabel(candidate.Provider), loc, path)
 		} else {
 			line = fmt.Sprintf("%s%s%s  %s  %s", marker, box, candidate.PaneID, providerLabel(candidate.Provider), path)
+		}
+		if f.fresh[candidate.PaneID] {
+			line += "  [새로 감지]"
 		}
 		if candidate.isOtherTower() {
 			fromName := candidate.JoinedTowerName
