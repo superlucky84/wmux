@@ -145,3 +145,31 @@ func TestSuggestionTakesTheNoticeLineWhenNewer(t *testing.T) {
 		t.Fatalf("suggestion not back after noticeHold:\n%s", screen)
 	}
 }
+
+// A suggestion that arrives while the invite screen is open must not change the user's selection when the list
+// reloads (r, or Esc after an error): it is only labeled new. Otherwise Enter would switch from the single invite
+// with an alias to a batch invite under the user's hands (seen in CI on 2026-12-22).
+func TestReloadedInviteListKeepsTheUsersSelection(t *testing.T) {
+	m, f := newTestTower(t, 130, 34)
+	m.Home = privateHome(t)
+	f.candidates = []inviteCandidate{agentCandidate("%20", "api", 20)}
+
+	ctrl(m, 'n') // opened before any poll: nothing suggested yet, and %20 now counts as seen
+	if m.invite == nil || m.invite.selectedCount() != 0 {
+		t.Fatalf("nothing should be pre-selected: %+v", m.invite)
+	}
+	f.mu.Lock()
+	f.candidates[0] = agentCandidate("%20", "api", 2020) // the CLI in that pane was started again: a new agent
+	f.mu.Unlock()
+	pollNow(t, m)
+	if len(m.suggest.pending) != 1 {
+		t.Fatalf("restarted CLI not suggested: %+v", m.suggest.pending)
+	}
+	letter(m, 'r')
+	if m.invite.selectedCount() != 0 {
+		t.Fatalf("a reload pre-selected a new agent: %+v", m.invite.selected)
+	}
+	if screen := ansi.Strip(m.Render()); !strings.Contains(screen, "[새로 감지]") || strings.Contains(screen, "선택됨") {
+		t.Fatalf("reloaded list should only label the new agent:\n%s", screen)
+	}
+}

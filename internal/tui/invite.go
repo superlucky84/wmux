@@ -50,17 +50,20 @@ type inviteForm struct {
 	index         int
 	selected      map[string]bool
 	fresh         map[string]bool // pane IDs suggested as new agents (suggest.go)
-	alias         *textinput.Model
-	suggested     string
-	loading       bool
-	submitting    bool
-	pairingCode   string
-	invitedID     string
-	invitedAlias  string
-	pairings      []pairingItem
-	pairingIdx    int
-	copiedNote    string
-	err           string
+	// preselected is set after the first candidate load: a reload (r, or Esc after an error) keeps what the user
+	// selected and only labels new agents, so a suggestion arriving mid-flow cannot switch it to a batch invite.
+	preselected  bool
+	alias        *textinput.Model
+	suggested    string
+	loading      bool
+	submitting   bool
+	pairingCode  string
+	invitedID    string
+	invitedAlias string
+	pairings     []pairingItem
+	pairingIdx   int
+	copiedNote   string
+	err          string
 }
 
 func (f *inviteForm) selectedCount() int {

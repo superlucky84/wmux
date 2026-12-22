@@ -143,4 +143,3 @@ func TestAskingHandoffIsSoftAndPromoteWarns(t *testing.T) {
 		t.Fatalf("Esc must close the preview without promoting: overlay=%v calls=%d", m.overlay, len(f.called("instruction.promote_handoff")))
 	}
 }
-

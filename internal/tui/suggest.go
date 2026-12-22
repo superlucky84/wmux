@@ -140,8 +140,9 @@ func (t *Tower) markSeen(list []inviteCandidate) tea.Cmd {
 	}
 }
 
-// preselectSuggested runs when the invite screen gets its candidates: the suggested agents start selected and
-// marked new, the cursor goes to the first one, and every listed unjoined agent counts as seen.
+// preselectSuggested runs when the invite screen gets its candidates: on the screen's first load the suggested agents
+// start selected and marked new and the cursor goes to the first one; later reloads only mark them new. Every listed
+// unjoined agent counts as seen.
 func (t *Tower) preselectSuggested(f *inviteForm) tea.Cmd {
 	fresh := map[string]bool{}
 	for _, c := range t.suggest.pending {
@@ -156,15 +157,19 @@ func (t *Tower) preselectSuggested(f *inviteForm) tea.Cmd {
 		}
 		unjoined = append(unjoined, c)
 		if fresh[candidateKey(c)] {
-			f.selected[c.PaneID], f.fresh[c.PaneID] = true, true
-			if first < 0 {
-				first = i
+			f.fresh[c.PaneID] = true
+			if !f.preselected {
+				f.selected[c.PaneID] = true
+				if first < 0 {
+					first = i
+				}
 			}
 		}
 	}
 	if first >= 0 {
 		f.index = first
 	}
+	f.preselected = true
 	return t.markSeen(unjoined)
 }
 

@@ -170,8 +170,13 @@ func TestLetterShortcutsCreateTowerAndInvitePane(t *testing.T) {
 	}
 	caller.keys("q") // close list overlay
 	capture("대상 없음")
+	// The agent joins no tower yet, so the screen suggests it (RQ-53) and the invite screen opens with it selected.
+	// Waiting for the suggestion keeps this deterministic; Space then leaves the single invite with an alias.
+	capture("새 에이전트 1개")
 	caller.keys("\x07i")
-	capture(agyPane + "  Antigravity")
+	capture("[x] " + agyPane + "  Antigravity")
+	caller.keys(" ")
+	capture("Enter 별칭 입력")
 	caller.keys("\r")
 	capture("Enter 초대")
 	caller.keys("A")
