@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
 	"strings"
 
+	"github.com/superlucky84/wmux/internal/desknotify"
 	"github.com/superlucky84/wmux/internal/store"
 )
 
@@ -14,7 +17,8 @@ const notifyHelp = `  notify [status] [--json]
   notify on|off [대상...] [--json]
                        전체 알림 또는 채널(tmux·macos)·사건(waiting·response·report·error·unknown·all) 켜기·끄기
   notify reset [--json]
-                       알림 설정을 기본값으로 복원`
+                       알림 설정을 기본값으로 복원
+  notify test          데스크톱 알림 한 건 보내기 (처음이면 macOS가 wmux 알림 허용을 묻습니다)`
 
 func runNotify(args []string, out io.Writer) error {
 	asJSON := false
@@ -74,6 +78,11 @@ func runNotify(args []string, out io.Writer) error {
 		}
 		printNotifySettings(out, home, saved, true)
 		return nil
+	case "test":
+		if len(targets) > 0 || asJSON {
+			return fmt.Errorf("notify test는 추가 인자를 받지 않습니다")
+		}
+		return runNotifyTest(out)
 	case "reset":
 		if len(targets) > 0 {
 			return fmt.Errorf("notify reset은 추가 인자를 받지 않습니다")
@@ -89,7 +98,7 @@ func runNotify(args []string, out io.Writer) error {
 		printNotifySettings(out, home, saved, true)
 		return nil
 	default:
-		return fmt.Errorf("알 수 없는 notify 명령: %s (status, on, off, reset 중 하나를 지정해 주세요)", action)
+		return fmt.Errorf("알 수 없는 notify 명령: %s (status, on, off, reset, test 중 하나를 지정해 주세요)", action)
 	}
 }
 
@@ -102,6 +111,9 @@ func printNotifySettings(out io.Writer, home string, s store.NotifySettings, sto
 	}
 	fmt.Fprintf(out, "알림: %s\n", onOff(s.Enabled))
 	fmt.Fprintf(out, "채널: tmux %s · macOS %s\n", onOff(s.Tmux), onOff(s.MacOS))
+	if backend, path := desknotify.Describe(); s.MacOS || backend == desknotify.BackendApp {
+		fmt.Fprintf(out, "데스크톱 알림 방식: %s\n", describeBackend(backend, path))
+	}
 	parts := make([]string, 0, len(store.NotifyEventKinds))
 	for _, k := range store.NotifyEventKinds {
 		parts = append(parts, fmt.Sprintf("%s(%s)", k, onOff(slices.Contains(s.Events, k))))
@@ -117,4 +129,39 @@ func printNotifySettings(out io.Writer, home string, s store.NotifySettings, sto
 	} else if !s.Tmux && !s.MacOS {
 		fmt.Fprintln(out, "참고: 켜진 알림 채널이 없습니다. wmux notify on tmux 또는 wmux notify on macos 로 켜세요.")
 	}
+}
+
+func describeBackend(b desknotify.Backend, path string) string {
+	switch b {
+	case desknotify.BackendApp:
+		return "wmux 앱 (" + path + ")"
+	case desknotify.BackendOSAScript:
+		return "osascript (알림에 '스크립트 편집기'로 표시됩니다)"
+	case desknotify.BackendNotifySend:
+		return "notify-send"
+	}
+	return "없음"
+}
+
+// runNotifyTest posts one desktop notice and waits for the result, so the first run can answer macOS's permission
+// request for wmux. It does not depend on the notification settings.
+func runNotifyTest(out io.Writer) error {
+	backend, path := desknotify.Describe()
+	fmt.Fprintf(out, "데스크톱 알림 방식: %s\n", describeBackend(backend, path))
+	if backend == desknotify.BackendApp {
+		fmt.Fprintln(out, "처음이면 macOS가 wmux 알림 허용을 묻습니다. 허용을 눌러 주세요 (최대 2분 기다립니다).")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), desknotify.AppWait)
+	defer cancel()
+	_, err := desknotify.SendWait(ctx, "wmux", "알림 테스트 · 이 알림이 보이면 설정이 끝났습니다", "wmux-test")
+	switch {
+	case errors.Is(err, desknotify.ErrNotAllowed):
+		return fmt.Errorf("macOS가 wmux 알림을 허용하지 않았습니다. 시스템 설정 → 알림 → wmux에서 알림 허용을 켜 주세요")
+	case errors.Is(err, desknotify.ErrNoBackend):
+		return fmt.Errorf("이 시스템에는 데스크톱 알림을 보낼 방법이 없습니다 (Linux는 notify-send 필요)")
+	case err != nil:
+		return err
+	}
+	fmt.Fprintln(out, "알림을 보냈습니다. 화면 오른쪽 위에 보이지 않으면 시스템 설정 → 알림에서 스타일과 집중 모드를 확인해 주세요.")
+	return nil
 }

@@ -28,6 +28,10 @@ dist=${RELEASE_DIST:-dist/$VERSION}
 formula=${RELEASE_FORMULA:-$dist/wmux.rb}
 rm -rf "$dist"
 mkdir -p "$dist"
+# wmux-notifier.app (universal) posts macOS notifications as wmux; Homebrew installs it in libexec.
+notifier=$(mktemp -d)
+trap 'rm -rf "$notifier"' EXIT
+sh scripts/build-notifier.sh "$notifier" "$VERSION"
 for arch in arm64 amd64; do
   name="wmux_${VERSION}_darwin_${arch}"
   mkdir -p "$dist/$name"
@@ -35,6 +39,7 @@ for arch in arm64 amd64; do
     -ldflags "-s -w -X main.version=$VERSION -X main.commit=$commit -X main.date=$date" \
     -o "$dist/$name/wmux" ./cmd/wmux
   cp LICENSE README.md "$dist/$name/"
+  cp -R "$notifier/wmux-notifier.app" "$dist/$name/"
   tar -C "$dist" -czf "$dist/$name.tar.gz" "$name"
   rm -rf "${dist:?}/$name"
 done
@@ -67,6 +72,8 @@ class Wmux < Formula
 
   def install
     bin.install "wmux"
+    # Posts macOS notifications as wmux; the daemon finds it at ../libexec next to bin/wmux.
+    libexec.install "wmux-notifier.app" if File.directory?("wmux-notifier.app")
   end
 
   def caveats
@@ -74,6 +81,7 @@ class Wmux < Formula
       Start the control daemon (launchd):  brew services start wmux
       Check tmux, the agent CLIs and their logins:  wmux setup
       Add the tmux popup key (prefix + v by default):  wmux keys install
+      Allow wmux's macOS notifications once:  wmux notify on macos && wmux notify test
       wmux never edits your tmux or agent CLI configuration files.
     EOS
   end

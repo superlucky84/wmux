@@ -4,12 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os/exec"
-	"runtime"
 	"slices"
 	"time"
 
 	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/desknotify"
 	"github.com/superlucky84/wmux/internal/providers"
 	"github.com/superlucky84/wmux/internal/store"
 	"github.com/superlucky84/wmux/internal/tmux"
@@ -28,7 +27,8 @@ type Notice struct {
 	Text         string `json:"text"`
 }
 
-// Notifier delivers a notice; the default shows it on the tower's tmux clients and, if enabled, as a macOS notice.
+// Notifier delivers a notice; the default shows it on the tower's tmux clients and, if enabled, as a desktop notice
+// (wmux-notifier.app or osascript on macOS, notify-send on Linux).
 type Notifier func(ctx context.Context, n Notice, s NotifySettings, socket string)
 
 func defaultNotifier(ctx context.Context, n Notice, s NotifySettings, socket string) {
@@ -41,19 +41,8 @@ func defaultNotifier(ctx context.Context, n Notice, s NotifySettings, socket str
 		}
 	}
 	if s.MacOS {
-		switch runtime.GOOS {
-		case "darwin":
-			exec.CommandContext(ctx, "osascript",
-				"-e", "on run argv",
-				"-e", `display notification (item 1 of argv) with title "wmux"`,
-				"-e", "end run",
-				"--", n.Text,
-			).Run()
-		case "linux":
-			if path, err := exec.LookPath("notify-send"); err == nil {
-				exec.CommandContext(ctx, path, "--", "wmux", n.Text).Run()
-			}
-		}
+		// wmux-notifier.app when installed (posts as wmux), else osascript; notify-send on Linux.
+		desknotify.Send(ctx, "wmux", n.Text, n.ControllerID)
 	}
 }
 

@@ -1,8 +1,12 @@
-.PHONY: build test vet demo doctor store-cgo-free
+.PHONY: build notifier test vet demo doctor store-cgo-free
 
 build:
 	go build -o bin/wmux ./cmd/wmux
 	go -C spikes/tui build -o ../../bin/wmux-tui .
+
+# bin/wmux-notifier.app: a development bin/wmux finds it next to itself (needs Xcode's swiftc).
+notifier:
+	scripts/build-notifier.sh bin
 
 test:
 	go test -race ./...

@@ -11,7 +11,7 @@ formula는 사용자의 공개 tap [`superlucky84/homebrew-tap`](https://github.
 1. `main`이 깨끗하고 검사가 통과하는지 확인한다: `go test -race ./...`, `make test vet`.
 2. 태그를 만들고 올린다: `git tag -a v0.1.1 -m "wmux 0.1.1" && git push origin v0.1.1`.
 3. [Release 워크플로](../.github/workflows/release.yml)가 macOS 실행기에서 한다: go1.27.4·tmux 설치, `go vet`, `go test -race`, `scripts/release.sh`, 배포물 확인(버전·go1.27.4·칩), artifact, 이 저장소의 Release(0.x는 사전 공개), tap의 `Formula/wmux.rb` 커밋(`wmux 0.1.1`).
-4. 확인한다: `brew update && brew upgrade wmux`(설치돼 있으면) 또는 `brew install superlucky84/tap/wmux`, `wmux version`, `brew test wmux`.
+4. 확인한다: `brew update && brew upgrade wmux`(설치돼 있으면) 또는 `brew install superlucky84/tap/wmux`, `wmux version`, `brew test wmux`, `wmux notify status`(데스크톱 알림 방식이 `libexec/wmux-notifier.app`인지), `wmux notify test`.
 
 준비: 이 저장소에 `TAP_TOKEN` 시크릿(homebrew-tap에 쓸 수 있는 토큰, portwatch와 같은 값이어도 된다)이 있어야 한다: `gh secret set TAP_TOKEN -R superlucky84/wmux`. 없으면 Release까지만 만들고 tap 단계에서 실패하며, 아래 수동 절차로 마저 한다.
 
@@ -19,7 +19,7 @@ formula는 사용자의 공개 tap [`superlucky84/homebrew-tap`](https://github.
 
 ## 수동 절차 (워크플로를 쓸 수 없을 때)
 
-1. 태그에서 `scripts/release.sh 0.1.1` → `dist/0.1.1/`에 묶음 두 개, `checksums.txt`, `wmux.rb`.
+1. 태그에서 `scripts/release.sh 0.1.1` → `dist/0.1.1/`에 묶음 두 개, `checksums.txt`, `wmux.rb`. 묶음마다 `wmux-notifier.app`(macOS 알림 앱, universal, ad hoc 서명)이 들어가므로 Xcode의 `swiftc`가 필요하다(`scripts/build-notifier.sh`).
 2. `gh release create v0.1.1 dist/0.1.1/*.tar.gz dist/0.1.1/checksums.txt --title "wmux 0.1.1" --prerelease --notes "..."`.
 3. tap 저장소를 받아 `dist/0.1.1/wmux.rb`를 `Formula/wmux.rb`로 복사해 커밋·푸시한다(`wmux 0.1.1`).
 

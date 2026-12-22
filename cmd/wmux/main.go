@@ -42,8 +42,8 @@ const helpEn = `  setup [--json] [--apply-codex-rules]
                        Control peer sharing and autonomous turn limits
   automation pause|resume|auto-complete --tower ID
                        Control automation pause/resume and opt-in idle auto-complete
-  notify status|on|off|reset
-                       Configure tmux and desktop notifications
+  notify status|on|off|reset|test
+                       Configure tmux and desktop notifications (test sends one; macOS asks to allow wmux)
   providers [--json]   Show detected CLI providers and capability levels
   mcp [config]         Run stdio MCP server (wmux_peers/tell/handoff/report/inbox/receive) or print setup snippets
   peers|tell|handoff|report|inbox|receive

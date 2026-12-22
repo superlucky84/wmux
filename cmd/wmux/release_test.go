@@ -80,7 +80,7 @@ func TestReleaseBuildMakesRunnableArchivesAndAMatchingFormula(t *testing.T) {
 		}
 	}
 	for _, want := range []string{`version "0.9.1"`, `license "MIT"`, `depends_on "tmux"`, `run [opt_bin/"wmux", "daemon", "run"]`,
-		"std_service_path_env", "wmux keys install", `shell_output("#{bin}/wmux version --short")`} {
+		"std_service_path_env", "wmux keys install", `libexec.install "wmux-notifier.app"`, "wmux notify test", `shell_output("#{bin}/wmux version --short")`} {
 		if !strings.Contains(string(rb), want) {
 			t.Errorf("formula lacks %q", want)
 		}
@@ -95,9 +95,27 @@ func TestReleaseBuildMakesRunnableArchivesAndAMatchingFormula(t *testing.T) {
 		t.Fatalf("unpack: %v %s", err, out)
 	}
 	dir := filepath.Join(unpack, "wmux_0.9.1_darwin_"+arch)
-	for _, f := range []string{"wmux", "LICENSE", "README.md"} {
+	for _, f := range []string{"wmux", "LICENSE", "README.md", "wmux-notifier.app/Contents/MacOS/wmux-notifier",
+		"wmux-notifier.app/Contents/Resources/AppIcon.icns"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
 			t.Fatalf("archive lacks %s", f)
+		}
+	}
+	// The notifier app: universal, signed (ad hoc), versioned, and named wmux in Notifications.
+	app := filepath.Join(dir, "wmux-notifier.app")
+	if out, err := exec.Command("codesign", "--verify", "--strict", app).CombinedOutput(); err != nil {
+		t.Fatalf("notifier signature: %v %s", err, out)
+	}
+	if out, _ := exec.Command("lipo", "-archs", filepath.Join(app, "Contents", "MacOS", "wmux-notifier")).Output(); !strings.Contains(string(out), "arm64") || !strings.Contains(string(out), "x86_64") {
+		t.Fatalf("notifier architectures %q", out)
+	}
+	if out, _ := exec.Command(filepath.Join(app, "Contents", "MacOS", "wmux-notifier"), "--version").Output(); strings.TrimSpace(string(out)) != "0.9.1" {
+		t.Fatalf("notifier version %q", out)
+	}
+	plist, _ := os.ReadFile(filepath.Join(app, "Contents", "Info.plist"))
+	for _, want := range []string{"com.superlucky84.wmux-notifier", "<string>wmux</string>", "LSUIElement"} {
+		if !strings.Contains(string(plist), want) {
+			t.Fatalf("notifier Info.plist lacks %q", want)
 		}
 	}
 	out, err := exec.Command(filepath.Join(dir, "wmux"), "version", "--short").Output()

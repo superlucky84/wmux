@@ -23,7 +23,7 @@ type notifyRow struct {
 var notifyRows = []notifyRow{
 	{key: "enabled", title: "전체 알림", detail: "모든 알림 켜기·끄기"},
 	{key: "tmux", group: "알림 채널", title: "tmux 메시지", detail: "관제탑 tmux client display-message"},
-	{key: "macos", title: "macOS 알림", detail: "osascript 데스크톱 알림 (원문은 포함하지 않음)"},
+	{key: "macos", title: "macOS 알림", detail: "wmux 앱 알림 (없으면 osascript) · 원문은 포함하지 않음"},
 	{key: "waiting", group: "알림 사건", title: "질문 · 권한 · 조건 확인 대기", detail: "waiting_input · waiting_permission · 조건부 확인 필요"},
 	{key: "response", title: "응답 종료", detail: "작업 응답 종료 · 완료 확인 대기"},
 	{key: "report", title: "최종 보고 도착", detail: "wmux report --for 최종 보고 등록 시"},

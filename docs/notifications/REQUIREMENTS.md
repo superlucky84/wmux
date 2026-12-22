@@ -32,6 +32,6 @@
 
 ## 비목표 (Non-Goals)
 
-- 알림 소리/배너 스타일 커스터마이징이나 macOS `osascript` 외 외부 알림 백엔드(Slack, Webhook, Linux `notify-send`) 추가.
+- 알림 소리/배너 스타일 커스터마이징이나 외부 알림 백엔드(Slack, Webhook) 추가. (macOS 알림 백엔드는 2026-12-22 사용자 요청으로 `wmux-notifier.app`을 추가했다: [설계](DESIGN.md) 2절.)
 - 관제탑별 개별 알림 설정 분리(현재 범위는 상태 폴더 단위 전역 `settings.json`).
 - 답변·보고 원문 일부를 알림 미리보기로 노출하는 기능.

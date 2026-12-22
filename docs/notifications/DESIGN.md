@@ -38,7 +38,11 @@ type NotifySettings struct {
 - `Daemon.notice()`에 `handoff.reported` 분기 추가:
   - `d.svc.InstructionSession(ctx, e.Subject)`로 보고 세션 별칭 조회.
   - `Kind = "report"`, `Text = alias(session) + " 최종 보고 도착 · 관제탑 대기열에서 확인해 주세요"` (원문 비노출).
-  - macOS 알림(`osascript`)은 문자열 보간 대신 `on run argv` 인자 전달로 개행·따옴표·특수문자에 안전하게 실행한다.
+  - macOS 알림은 `internal/desknotify`가 보낸다. `bin/wmux` 옆 `../libexec/wmux-notifier.app`(Homebrew) 또는 `bin/wmux-notifier.app`(개발 빌드, `make notifier`)이 있으면 그 앱으로, 없으면 `osascript`로 보낸다. 어느 쪽이든 문구는 문자열 보간 없이 인자로 넘겨 개행·따옴표·특수문자에 안전하다.
+  - `wmux-notifier.app`(`notifier/main.swift`, 번들 ID `com.superlucky84.wmux-notifier`, 이름 `wmux`, `LSUIElement`)은 `UNUserNotificationCenter`로 알림 한 건을 올리고 끝난다. 그래서 알림에 wmux 이름·아이콘이 붙고 시스템 설정 → 알림에 wmux 항목이 생긴다. `osascript` 알림은 macOS가 스크립트 편집기 이름으로 보여 주고, 스크립트 편집기가 한 번도 알림 허용을 받지 않았으면 조용히 버려진다(2026-12-22 실사용 확인).
+  - 서명은 ad hoc이다(개발자 인증서 없음). 2026-12-22 macOS 15.6.1 실측: ad hoc 앱도 첫 실행에 허용을 받으면 알림이 뜨고 launchd(데몬과 같은 환경)에서도 동작했다. 단 앱이 임시 폴더(`/private/tmp`)에 있으면 macOS가 `Notifications are not allowed for this application`으로 거절한다. 같은 이유로 AppleScript 애플릿(`osacompile`)은 번들 ID를 바꿔도 스크립트 편집기 이름으로 보내져 쓰지 않는다.
+  - 데몬은 알림 앱을 기다리지 않는다(첫 실행은 허용 응답을 최대 2분 기다린다). 앱을 실행하지 못하면 `osascript`로 보낸다. 사용자가 wmux 알림을 거절했으면(종료 코드 2) `osascript`로 우회하지 않는다.
+  - 알림 그룹은 관제탑별(`threadIdentifier` = `controller_id`), 소리는 기본 소리이며 시스템 설정 → 알림 → wmux에서 끌 수 있다.
 - RPC 메서드 2종 추가(`Daemon.notifyMu`로 동시 쓰기 직렬화):
   - `notify.get` → `NotifySettings`
   - `notify.set` (`NotifySettings`) → 검증 실패 시 `controller.ErrInvalid`(`invalid`), 성공 시 정규화 후 저장된 `NotifySettings` 반환.
@@ -48,6 +52,7 @@ type NotifySettings struct {
 - `wmux notify [status] [--json]`: 텍스트 모드에서 현재 설정(전체·채널·사건별 켬/끔·설정 파일 경로·기본값/저장 여부)을 출력하고, 전체 알림이 꺼져 있거나 켜진 채널이 없으면 안내 문구를 표시한다. `--json` 모드는 `on|off|reset --json` 및 `notify.get`/`notify.set` RPC와 동일한 평탄한 `NotifySettings` JSON을 출력한다.
 - `wmux notify on|off [대상...] [--json]`: `ApplyNotifyToggle` 적용 후 저장. `--json` 위치는 인자 앞/뒤 모두 허용.
 - `wmux notify reset [--json]`: `DefaultNotifySettings()`로 복원.
+- `wmux notify test`: 설정과 무관하게 데스크톱 알림 한 건을 보내고 결과를 기다린다. 첫 실행에서 macOS의 wmux 알림 허용 요청에 답하게 하는 용도이며, 거절되면 시스템 설정 → 알림 → wmux를 안내한다. `notify status`는 macOS 알림 채널이 켜져 있으면 쓰이는 방식(wmux 앱 경로 또는 `osascript`)을 함께 보여 준다.
 
 ### 4. TUI (`internal/tui/notify.go`, `palette.go`, `tower.go`, `render.go`)
 
