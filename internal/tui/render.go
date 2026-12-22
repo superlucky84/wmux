@@ -575,6 +575,8 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 			title = "메인 제안 · 본문 수정 (Enter 저장 · Shift+Enter 줄바꿈 · Esc 편집 취소)"
 		}
 		return t.overlayPanel(title, t.scrollText()), nil
+	case overlayPromote:
+		return t.promoteView(), nil
 	case overlayExclude:
 		if s, ok := t.session(t.selected); ok {
 			if s.Epoch == 0 {
@@ -872,12 +874,12 @@ func (t *Tower) sessionListView(width, height int) (content string, above, below
 			}
 		}
 		card := label + "\n" + statusLine
-		if s.MissedHandoff {
-			missSt := lipgloss.NewStyle().Foreground(gold).Bold(true)
+		if line, c := handoffCardLine(s); line != "" {
+			missSt := lipgloss.NewStyle().Foreground(c).Bold(c == gold)
 			if selected {
 				missSt = missSt.Background(surface).Width(width)
 			}
-			card += "\n" + missSt.Render(ansi.Truncate("   ⚠ 인계 대기 (대기열 p 승격)", width, "…"))
+			card += "\n" + missSt.Render(ansi.Truncate(line, width, "…"))
 		}
 		if s.PairingPending && s.PairingCode != "" {
 			// The pairing command stays visible here even while the detail column is folded.
@@ -1151,6 +1153,8 @@ func (t *Tower) detailBody(width, height int) string {
 			c := text
 			if (in.State == "delivery_unknown" && !held) || in.State == "not_sent" || in.State == "waiting_target" || (in.ConfirmRequested && in.ConfirmedAt == "") || in.MissedHandoff {
 				c = gold
+			} else if in.HandoffAsking {
+				c = cyan
 			}
 			st := lipgloss.NewStyle().Foreground(c)
 			if selected {
@@ -1186,6 +1190,8 @@ func (t *Tower) detailBody(width, height int) string {
 				lineSt := lipgloss.NewStyle().Foreground(gold)
 				if in.MissedHandoff {
 					lineSt = lineSt.Bold(true)
+				} else if in.HandoffAsking {
+					lineSt = lipgloss.NewStyle().Foreground(cyan)
 				}
 				lines = append(lines, lineSt.Render(ansi.Truncate("    "+attr.Line, width, "…")))
 			}
@@ -1391,4 +1397,18 @@ func (t *Tower) scrollText() string {
 		top = maxTop
 	}
 	return strings.Join(lines[top:min(top+height, len(lines))], "\n")
+}
+
+// handoffCardLine is the session card's line for a handoff or report that is not moving (DC-61): which signal seems
+// missing (a handoff to whom, or the final report), or that the agent stopped to ask the user, which is softer.
+func handoffCardLine(s controller.SessionSummary) (string, color.Color) {
+	switch {
+	case s.MissedHandoff && s.MissedHandoffTo != "":
+		return "   ⚠ 인계 누락? → " + s.MissedHandoffTo + " (대기열 h 재요청 · p 승격)", gold
+	case s.MissedHandoff:
+		return "   ⚠ 보고 누락? (대기열 h 재요청 · p 승격)", gold
+	case s.HandoffAsking:
+		return "   ? 응답 대기 — 사용자에게 묻고 멈춤 (pane에서 답하면 이어서 진행)", cyan
+	}
+	return "", nil
 }

@@ -88,6 +88,12 @@ type SessionSummary struct {
 	// MissedHandoff marks that the session returned to idle after finishing a turn without calling wmux handoff/report.
 	MissedHandoff    bool     `json:"missed_handoff,omitempty"`
 	MissedHandoffIDs []string `json:"missed_handoff_ids,omitempty"`
+	// MissedHandoffTo names the next holder of the first missed handoff; empty when the first missed one is a final
+	// report, so the card can say which signal is missing (DC-61).
+	MissedHandoffTo string `json:"missed_handoff_to,omitempty"`
+	// HandoffAsking marks a session that ended its turn asking the user while a handoff or report waits on it.
+	HandoffAsking    bool     `json:"handoff_asking,omitempty"`
+	HandoffAskingIDs []string `json:"handoff_asking_ids,omitempty"`
 	// Attention counts what needs the user: a wait for input or permission, an unknown delivery, a missed handoff, and so on.
 	Attention int `json:"attention"`
 }
@@ -291,6 +297,12 @@ ORDER BY queue_position, created_at, instruction_id`, tower.ID)
 		return err
 	}
 	defer rows.Close()
+	// Replies are read after the rows are drained: one transaction cannot run a second query while this one is open.
+	type awaiting struct {
+		in Instruction
+		s  *SessionSummary
+	}
+	var pending []awaiting
 	for rows.Next() {
 		var in Instruction
 		var raw string
@@ -305,14 +317,35 @@ ORDER BY queue_position, created_at, instruction_id`, tower.ID)
 			continue
 		}
 		s.PendingHandoffIDs = append(s.PendingHandoffIDs, in.ID)
-		if isMissedHandoff(in, *s) {
+		pending = append(pending, awaiting{in, s})
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows.Close()
+	for _, a := range pending {
+		in, s := a.in, a.s
+		w, err := classifyHandoff(tx, in, *s)
+		if err != nil {
+			return err
+		}
+		switch w {
+		case handoffWaitMissed:
+			if !s.MissedHandoff && len(in.Handoff.Steps) > 0 {
+				s.MissedHandoffTo = in.Handoff.Steps[0].Target
+			}
 			s.MissedHandoff = true
 			s.MissedHandoffIDs = append(s.MissedHandoffIDs, in.ID)
-			s.Attention++
-			tower.Attention++
+		case handoffWaitAsking:
+			s.HandoffAsking = true
+			s.HandoffAskingIDs = append(s.HandoffAskingIDs, in.ID)
+		default:
+			continue
 		}
+		s.Attention++
+		tower.Attention++
 	}
-	return rows.Err()
+	return nil
 }
 
 // Snapshot reads towers, sessions and instructions and the event sequence they correspond to, in one transaction.
@@ -354,8 +387,10 @@ ORDER BY i.target_session_id, i.queue_position, i.created_at, i.instruction_id`)
 			if err != nil {
 				return err
 			}
-			if s, ok := sessByID[in.Target.SessionID]; ok && isMissedHandoff(in, s) {
-				in.MissedHandoff = true
+			if s, ok := sessByID[in.Target.SessionID]; ok {
+				if err := markHandoffWait(tx, &in, s); err != nil {
+					return err
+				}
 			}
 			snap.Instructions = append(snap.Instructions, in)
 		}

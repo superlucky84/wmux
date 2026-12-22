@@ -5,7 +5,7 @@ type AttentionMatch struct {
 	Tower   TowerSummary
 	Session SessionSummary
 	Reason  string
-	Kind    string // waiting_permission, waiting_input, error, missed_handoff, attention, unread
+	Kind    string // waiting_permission, waiting_input, error, missed_handoff, handoff_asking, attention, unread
 }
 
 // attentionPriority returns a lower number for higher urgency (0 = not needing attention).
@@ -21,8 +21,12 @@ func attentionPriority(s SessionSummary) (rank int, kind, reason string) {
 		return 2, "waiting_input", "질문 대기"
 	case s.Activity == ActivityError:
 		return 3, "error", "세션 오류"
+	case s.MissedHandoff && s.MissedHandoffTo != "":
+		return 4, "missed_handoff", "인계 누락? → " + s.MissedHandoffTo
 	case s.MissedHandoff:
-		return 4, "missed_handoff", "인계 대기"
+		return 4, "missed_handoff", "보고 누락?"
+	case s.HandoffAsking:
+		return 4, "handoff_asking", "응답 대기?"
 	case s.Attention > 0:
 		return 5, "attention", "주의 필요"
 	case s.UnreadReply && s.Activity == ActivityIdle && !s.PairingPending:

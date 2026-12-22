@@ -1,0 +1,85 @@
+{
+  "date": "2026-12-22",
+  "antigravity": "1.6.1",
+  "mode": "default (shift+tab cycle: auto → plan → default → accept-edits)",
+  "environment": "macOS arm64, own tmux server (-f /dev/null), separate WMUX_HOME, development build; a scratch git folder trusted for the test",
+  "auto_mode_ran_rm_without_prompt": true,
+  "trust_prompt_lines": [
+    "Antigravity CLI requires permission to read, edit, and execute files here.",
+    "> Yes, I trust this folder",
+    "  No, exit",
+    "  ↑/↓ Navigate · enter Confirm"
+  ],
+  "command_prompt_screen_tail": [
+    "──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "Requesting permission for:",
+    "   rm -f ./scratch2.txt",
+    "Run this command?",
+    "> 1. Yes, run command",
+    "  2. Yes, and always allow in this conversation for commands that start with 'rm -f ./scratch2.txt'",
+    "  3. Yes, and always allow for commands that start with 'rm -f ./scratch2.txt' (Persist to settings.json)",
+    "  4. No, cancel",
+    "  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command",
+    "esc to cancel                                                                                        Gemini Neon · high · ⚑ 1 needs you · alt+[ agents"
+  ],
+  "edit_prompt_screen_tail": [
+    "──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "/work/demo/note.txt  +1",
+    "  1  +  hello",
+    "Allow creation of this file?",
+    "> 1. Yes, allow creation",
+    "  2. No, deny creation",
+    "  ↑/↓ Navigate · f full diff",
+    "esc to cancel                                                                                        Gemini Neon · high · ⚑ 1 needs you · alt+[ agents"
+  ],
+  "old_patterns_matched_edit_prompt": false,
+  "transcript_activity_while_prompt_open": "working (join record), language server RUN_STATE not idle",
+  "observations": [
+    {
+      "seq": 1,
+      "activity": "working",
+      "source": "antigravity:join"
+    },
+    {
+      "seq": 2,
+      "activity": "waiting_permission",
+      "source": "antigravity:approval"
+    },
+    {
+      "seq": 3,
+      "activity": "working",
+      "source": "antigravity:approval-done"
+    },
+    {
+      "seq": 4,
+      "activity": "idle",
+      "source": "antigravity:transcript"
+    },
+    {
+      "seq": 5,
+      "activity": "working",
+      "source": "antigravity:transcript"
+    },
+    {
+      "seq": 6,
+      "activity": "working",
+      "source": "antigravity:transcript"
+    },
+    {
+      "seq": 7,
+      "activity": "waiting_permission",
+      "source": "antigravity:approval"
+    },
+    {
+      "seq": 8,
+      "activity": "working",
+      "source": "antigravity:approval-done"
+    },
+    {
+      "seq": 9,
+      "activity": "idle",
+      "source": "antigravity:transcript"
+    }
+  ],
+  "result": "Bound Antigravity session: working → waiting_permission (screen) → working when the prompt closed → idle at the reply, for both a file-creation prompt and a command prompt in a normal turn. tower list showed waiting_permission 주의 1 while the prompt was open."
+}

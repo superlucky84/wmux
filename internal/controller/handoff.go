@@ -29,6 +29,9 @@ type Handoff struct {
 	// Approved marks a route the user confirmed in a main proposal, and each step handed along it. An agent's own
 	// `wmux handoff` without --for is not approved.
 	Approved bool `json:"approved,omitempty"`
+	// Promoted marks a handoff or report the user made from the holder's last reply (`p`). The holder's own later
+	// `wmux report --for` then replaces a promoted report once instead of being refused (DC-61).
+	Promoted bool `json:"promoted,omitempty"`
 }
 
 func (in Instruction) AwaitingHandoff() bool {
@@ -95,6 +98,15 @@ func checkSteps(tx *sql.Tx, cid string, steps []ResolvedStep) error {
 }
 
 func (s *Service) finishHandoff(tx *sql.Tx, cid string, in Instruction, promotedReplyID string) error {
+	return s.finishHandoffAs(tx, cid, in, promotedReplyID, false)
+}
+
+// finishHandoffAs stores the handoff and its event; replaced marks the holder's own report taking the place of one
+// the user promoted earlier.
+func (s *Service) finishHandoffAs(tx *sql.Tx, cid string, in Instruction, promotedReplyID string, replaced bool) error {
+	if promotedReplyID != "" {
+		in.Handoff.Promoted = true
+	}
 	data, err := json.Marshal(in.Handoff)
 	if err != nil {
 		return err
@@ -109,6 +121,9 @@ func (s *Service) finishHandoff(tx *sql.Tx, cid string, in Instruction, promoted
 	payload := map[string]string{"instruction_id": in.ID, "next": in.Handoff.Next}
 	if promotedReplyID != "" {
 		payload["promoted_reply_id"] = promotedReplyID
+	}
+	if replaced {
+		payload["replaced_promoted"] = "true"
 	}
 	return s.event(tx, cid, kind, in.ID, payload)
 }
@@ -243,9 +258,15 @@ func (s *Service) Advance(ctx context.Context, cid string, from SessionRef, id, 
 			}
 			in.State = "accepted"
 		}
-		if !in.AwaitingHandoff() {
+		// A report the user promoted from an earlier reply gives way, once, to the holder's own report.
+		replacing := report && in.Handoff != nil && in.Handoff.Promoted && in.Handoff.Report != "" &&
+			len(in.Handoff.Steps) == 0 && (in.State == "accepted" || in.State == "started")
+		if !in.AwaitingHandoff() && !replacing {
 			if in.Handoff != nil && (in.Handoff.Next != "" || in.Handoff.Report != "") {
 				action := "이미 인계 또는 보고가 완료된 지시이므로 다시 실행할 필요가 없습니다"
+				if in.Handoff.Promoted && in.Handoff.Next != "" {
+					action = fmt.Sprintf("사용자가 관제탑에서 당신의 마지막 답변으로 %s에게 이미 인계했습니다. 그 뒤에 더 전할 내용이 있으면 wmux tell %s '추가 내용'으로 보내세요", in.Handoff.Steps[0].Target, in.Handoff.Steps[0].Target)
+				}
 				if len(pending) > 0 {
 					action = suggestForPending(pending)
 				}
@@ -308,7 +329,11 @@ func (s *Service) Advance(ctx context.Context, cid string, from SessionRef, id, 
 		}
 		if report {
 			h.Report = body
+			h.Promoted = false
 			out.InstructionID = id
+			if replacing {
+				return s.finishHandoffAs(tx, cid, in, "", true)
+			}
 		} else {
 			next := h.Steps[0]
 			if err := checkSteps(tx, cid, h.Steps[:1]); err != nil {
@@ -375,43 +400,102 @@ func truncateUTF8Bytes(s string, maxBytes int, suffix string) (string, bool) {
 	return strings.TrimRight(s[:cut], " \t\r\n") + suffix, true
 }
 
+// PromotePreview is what promoting would send, shown to the user before it is confirmed (DC-61).
+type PromotePreview struct {
+	InstructionID string `json:"instruction_id"`
+	ReplyID       string `json:"reply_id"`
+	CapturedAt    string `json:"captured_at"`
+	FromAlias     string `json:"from_alias"`
+	ToAlias       string `json:"to_alias,omitempty"`
+	Report        bool   `json:"report"`
+	// Asking is true when the reply ends by asking the user something: it is probably not the finished result.
+	Asking    bool   `json:"asking,omitempty"`
+	Body      string `json:"body"`
+	Bytes     int    `json:"bytes"`
+	Truncated bool   `json:"truncated,omitempty"`
+}
+
+// promoteSourceTx finds the reply promoting would use: the target's latest reply in the instruction's membership,
+// captured after the instruction was registered.
+func promoteSourceTx(tx *sql.Tx, cid string, in Instruction) (replyID, content, capturedAt string, err error) {
+	if !in.AwaitingHandoff() {
+		return "", "", "", fmt.Errorf("%w: 인계 또는 보고 대기 중인 지시가 아닙니다", ErrTransition)
+	}
+	if err := requireActive(tx, cid, in.Target); err != nil {
+		return "", "", "", err
+	}
+	if err := sharingOpen(tx, cid); err != nil {
+		return "", "", "", err
+	}
+	err = tx.QueryRow(`SELECT r.reply_id, r.content, r.captured_at FROM reply_snapshots r
+JOIN task_runs t ON t.task_run_id = r.task_run_id
+WHERE t.session_id = ? AND t.membership_epoch = ?
+ORDER BY r.captured_at DESC, r.reply_id DESC LIMIT 1`, in.Target.SessionID, in.Target.Epoch).Scan(&replyID, &content, &capturedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", "", fmt.Errorf("%w: 승격할 마지막 답변이 아직 없습니다", ErrNotFound)
+	}
+	if err != nil {
+		return "", "", "", err
+	}
+	if in.CreatedAt != "" && capturedAt < in.CreatedAt {
+		return "", "", "", fmt.Errorf("%w: 이 인계 지시 이후에 도착한 새 답변이 아직 없습니다", ErrNotFound)
+	}
+	if strings.TrimSpace(content) == "" {
+		return "", "", "", fmt.Errorf("%w: 마지막 답변이 비어 있어 승격할 수 없습니다", ErrInvalid)
+	}
+	return replyID, content, capturedAt, nil
+}
+
+// PreviewPromote shows the reply PromoteReply would send and where, without changing anything.
+func (s *Service) PreviewPromote(ctx context.Context, cid, id string) (PromotePreview, error) {
+	var p PromotePreview
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		in, err := loadInstruction(tx, cid, id)
+		if err != nil {
+			return err
+		}
+		replyID, content, capturedAt, err := promoteSourceTx(tx, cid, in)
+		if err != nil {
+			return err
+		}
+		body, truncated := truncateUTF8Bytes(strings.TrimSpace(content), MaxPlanBody, "\n…(잘림)")
+		p = PromotePreview{
+			InstructionID: in.ID, ReplyID: replyID, CapturedAt: capturedAt,
+			FromAlias: aliasOfTx(tx, in.Target.SessionID), Report: len(in.Handoff.Steps) == 0,
+			Asking: ReplyAsksUser(content), Body: body, Bytes: len(body), Truncated: truncated,
+		}
+		if !p.Report {
+			p.ToAlias = in.Handoff.Steps[0].Target
+		}
+		return nil
+	})
+	return p, err
+}
+
 // PromoteHandoff lets the operator promote a session's latest captured reply directly into a pending handoff or final
 // report with one action when the agent finished its turn without calling `wmux handoff/report`.
 func (s *Service) PromoteHandoff(ctx context.Context, cid, id string) (PromoteResult, error) {
+	return s.PromoteReply(ctx, cid, id, "")
+}
+
+// PromoteReply promotes like PromoteHandoff. A non-empty replyID is the reply the user saw in the preview: when a
+// newer reply has arrived since, nothing is promoted and the user looks again.
+func (s *Service) PromoteReply(ctx context.Context, cid, id, replyID string) (PromoteResult, error) {
 	var res PromoteResult
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		in, err := loadInstruction(tx, cid, id)
 		if err != nil {
 			return err
 		}
-		if !in.AwaitingHandoff() {
-			return fmt.Errorf("%w: 인계 또는 보고 대기 중인 지시가 아닙니다", ErrTransition)
-		}
-		if err := requireActive(tx, cid, in.Target); err != nil {
-			return err
-		}
-		if err := sharingOpen(tx, cid); err != nil {
-			return err
-		}
-		var replyID, content, capturedAt string
-		err = tx.QueryRow(`SELECT r.reply_id, r.content, r.captured_at FROM reply_snapshots r
-JOIN task_runs t ON t.task_run_id = r.task_run_id
-WHERE t.session_id = ? AND t.membership_epoch = ?
-ORDER BY r.captured_at DESC, r.reply_id DESC LIMIT 1`, in.Target.SessionID, in.Target.Epoch).Scan(&replyID, &content, &capturedAt)
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("%w: 승격할 마지막 답변이 아직 없습니다", ErrNotFound)
-		}
+		latest, content, _, err := promoteSourceTx(tx, cid, in)
 		if err != nil {
 			return err
 		}
-		if in.CreatedAt != "" && capturedAt < in.CreatedAt {
-			return fmt.Errorf("%w: 이 인계 지시 이후에 도착한 새 답변이 아직 없습니다", ErrNotFound)
+		if replyID != "" && latest != replyID {
+			return fmt.Errorf("%w: 확인한 뒤 새 답변이 도착했습니다. 다시 확인해 주세요", ErrRevisionConflict)
 		}
-		body := strings.TrimSpace(content)
-		if body == "" {
-			return fmt.Errorf("%w: 마지막 답변이 비어 있어 승격할 수 없습니다", ErrInvalid)
-		}
-		body, truncated := truncateUTF8Bytes(body, MaxPlanBody, "\n…(잘림)")
+		replyID = latest
+		body, truncated := truncateUTF8Bytes(strings.TrimSpace(content), MaxPlanBody, "\n…(잘림)")
 		h := in.Handoff
 		res = PromoteResult{
 			InstructionID: in.ID,

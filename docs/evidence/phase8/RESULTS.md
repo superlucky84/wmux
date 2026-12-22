@@ -18,6 +18,7 @@
 | 에이전트 메시지가 Codex로 | [agent-message-codex](agent-message-codex-current.json) |
 | 메인 제품 경로(Claude 메인, 제안까지) | [main-product](main-product-current.txt) |
 | 세 서비스의 메인 계획과 적대적 요청 | [main-agents](main-agents-current.json) |
+| Antigravity 권한 대기 표시(2026-12-22 추가, 1.6.1, DC-62) | [antigravity-approval](antigravity-approval-current.json) |
 
 같은 날 Codex `/new` 실측(DC-47)도 이 코드로 통과했다([Phase 7](../phase7/codex-new-conversation-held-current.json)).
 

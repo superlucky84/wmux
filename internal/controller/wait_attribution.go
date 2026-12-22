@@ -20,6 +20,16 @@ func AttributeWait(in Instruction, targetAlias string) WaitAttribution {
 		targetAlias = in.Target.SessionID
 	}
 	if in.AwaitingHandoff() {
+		if in.HandoffAsking {
+			then := "끝나면 wmux report --for " + in.ID
+			if len(in.Handoff.Steps) > 0 {
+				then = "끝나면 wmux handoff --for " + in.ID + " → " + in.Handoff.Steps[0].Target
+			}
+			return WaitAttribution{
+				Owner: "human",
+				Line:  fmt.Sprintf("? 에이전트 %s가 사용자에게 묻고 멈춤: 원래 pane에서 답하면 이어서 진행, %s [h 재요청 · p 마지막 답변 승격]", targetAlias, then),
+			}
+		}
 		if len(in.Handoff.Steps) > 0 {
 			cmd := "wmux handoff --for " + in.ID
 			nextTarget := in.Handoff.Steps[0].Target

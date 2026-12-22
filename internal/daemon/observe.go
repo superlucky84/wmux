@@ -786,8 +786,50 @@ func (d *Daemon) observeAntigravity(ctx context.Context, a *antigravity.Adapter,
 			}
 		}
 	}
+	if err := d.agyApproval(ctx, m, codex.Cursor(path, end), record); err != nil {
+		return changed, err
+	}
 	return changed, nil
 }
+
+// agyApproval shows an open Antigravity permission or trust prompt as waiting_permission (DC-62). While the prompt
+// waits, the transcript holds only the pending tool call and the language server still says RUN_STATE_RUNNING, so
+// like Codex (DC-58) only a working session's screen is read, and a wait read from the screen ends (back to working)
+// when the prompt is gone. Transcript records are recorded first in the same pass, so they still win.
+func (d *Daemon) agyApproval(ctx context.Context, m controller.Member, next string,
+	record func(source string, activity controller.Activity, task string, newInput bool) error) error {
+	last, ok, err := d.svc.LatestObservation(ctx, m.Ref)
+	if err != nil || !ok {
+		return err
+	}
+	fromScreen := strings.HasPrefix(last.Source, agyApprovalSource)
+	if last.Activity != controller.ActivityWorking && !(last.Activity == controller.ActivityWaitingPermission && fromScreen) {
+		return nil
+	}
+	if m.Binding.PaneID == "" || m.Binding.TmuxServer == "" {
+		return nil
+	}
+	socket, bound, _, err := d.verifyAntigravityPane(ctx, m.Ref)
+	if err != nil {
+		return nil // look again on the next pass
+	}
+	screen, err := tmux.Client{Socket: socket}.Run(ctx, "capture-pane", "-p", "-J", "-t", bound.pane.ID)
+	if err != nil {
+		return nil
+	}
+	shown := antigravity.ApprovalShown(screen)
+	// The latest observation's seq keeps each wait and its end distinct even when the transcript has not moved.
+	tag := fmt.Sprintf("%s:%d", next, last.Seq)
+	switch {
+	case shown && last.Activity == controller.ActivityWorking:
+		return record(agyApprovalSource+tag, controller.ActivityWaitingPermission, last.Task, false)
+	case !shown && fromScreen:
+		return record("antigravity:approval-done:"+tag, controller.ActivityWorking, last.Task, false)
+	}
+	return nil
+}
+
+const agyApprovalSource = "antigravity:approval:"
 
 // rewound handles a record file that became shorter than the stored position (replaced or cut): nothing after the old
 // position can be trusted, so the activity becomes unknown (no delivery until a fresh idle is seen) and observation

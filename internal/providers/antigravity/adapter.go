@@ -140,6 +140,9 @@ func (a *Adapter) deliverer(whileBusy bool) func(context.Context, providers.Targ
 // ScreenPromptReason reports a permission, trust or question prompt visible at the bottom of the pane: a message
 // pasted there would answer the prompt, so nothing is delivered, not even mid-turn.
 func ScreenPromptReason(screen string) string {
+	if ApprovalShown(screen) {
+		return "Antigravity가 권한·신뢰 확인을 기다리는 중입니다"
+	}
 	tail := screenTail(screen)
 	for _, pat := range promptPatterns {
 		if strings.Contains(tail, pat) {
@@ -193,7 +196,49 @@ func screenTail(screen string) string {
 	return strings.ToLower(strings.Join(lines, "\n"))
 }
 
+// ApprovalShown reports an open permission prompt at the bottom of the Antigravity TUI (DC-62). Antigravity 1.6.1
+// (measured 2026-12-22, default mode) asks before a command ("Requesting permission for:" … "Run this command?"
+// "> 1. Yes, run command" … "4. No, cancel") and before a file change ("Allow creation of this file?"
+// "> 1. Yes, allow creation" "2. No, deny creation"), each above an "esc to cancel" footer. A numbered Yes choice,
+// a numbered No choice and that footer must all be in the last 16 non-empty lines; the folder trust prompt
+// ("Yes, I trust this folder" / "No, exit") counts too.
+func ApprovalShown(screen string) bool {
+	lines := strings.Split(screen, "\n")
+	yes, no, footer := false, false, false
+	for i, seen := len(lines)-1, 0; i >= 0 && seen < 16; i-- {
+		line := strings.TrimSpace(lines[i])
+		if line == "" {
+			continue
+		}
+		seen++
+		choice := strings.TrimSpace(strings.TrimPrefix(line, ">"))
+		switch {
+		case choice == "Yes, I trust this folder":
+			return true
+		case numberedChoice(choice, "Yes"):
+			yes = true
+		case numberedChoice(choice, "No"):
+			no = true
+		case strings.HasPrefix(line, "esc to cancel"):
+			footer = true
+		}
+	}
+	return yes && no && footer
+}
+
+// numberedChoice matches "2. No, deny creation" for word "No".
+func numberedChoice(line, word string) bool {
+	num, rest, ok := strings.Cut(line, ". ")
+	if !ok || num == "" || strings.Trim(num, "0123456789") != "" {
+		return false
+	}
+	return rest == word || strings.HasPrefix(rest, word+",") || strings.HasPrefix(rest, word+" ")
+}
+
 var promptPatterns = []string{
+	"requesting permission for:",
+	"run this command?",
+	"allow creation of this file?",
 	"allow once",
 	"allow for this",
 	"always allow",

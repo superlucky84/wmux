@@ -49,6 +49,7 @@ const (
 	overlayExclude     // confirm excluding an active session or removing an excluded session (DESIGN 11.4)
 	overlayDeleteTower // confirm deleting a tower (original CLIs stay untouched)
 	overlayPalette     // searchable command palette opened with Ctrl+K (DESIGN 11.4, DC-50)
+	overlayPromote     // confirm promoting the last reply into a handoff or report, with its preview (DC-61)
 )
 
 type towerDeletedMsg struct {
@@ -212,6 +213,7 @@ type Tower struct {
 	paletteQuery  string
 	paletteCursor int
 	deleteTower   *controller.TowerSummary
+	promote       *controller.PromotePreview // what `p` would promote, shown before it is confirmed
 	proposal      *controller.Proposal // the latest proposal still waiting
 	propState     *proposalEditorState
 
@@ -858,6 +860,14 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			})
 		}
 		return t, tea.Batch(cmds...)
+	case promotePreviewMsg:
+		if msg.err != nil {
+			t.setNotice("마지막 답변 승격 실패: "+msg.err.Error(), true)
+			return t, nil
+		}
+		p := msg.preview
+		t.promote, t.overlay = &p, overlayPromote
+		return t, nil
 	case doneMsg:
 		if msg.err != nil {
 			t.setNotice(msg.notice+" 실패: "+msg.err.Error(), true)
@@ -1326,6 +1336,8 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 			}
 		}
 		return nil, true
+	case overlayPromote:
+		return t.promoteKey(s), true
 	case overlayExclude:
 		sess, ok := t.session(t.selected)
 		switch s {
@@ -2143,33 +2155,7 @@ func (t *Tower) detailKey(s string) tea.Cmd {
 				t.setNotice("인계 또는 보고 대기 중인 지시를 선택하세요", true)
 				return load
 			}
-			backend := t.backend
-			towerID, insID := t.towerID, in.ID
-			fallbackFrom := t.names.alias(in.Target.SessionID)
-			return func() tea.Msg {
-				var res controller.PromoteResult
-				err := call(backend, 15*time.Second, "instruction.promote_handoff", map[string]any{
-					"controller_id":  towerID,
-					"instruction_id": insID,
-				}, &res)
-				if err != nil {
-					return doneMsg{notice: "마지막 답변 승격", err: err}
-				}
-				from := res.FromAlias
-				if from == "" {
-					from = fallbackFrom
-				}
-				var notice string
-				if res.Report {
-					notice = from + "의 마지막 답변으로 최종 보고를 등록했습니다"
-				} else {
-					notice = fmt.Sprintf("%s의 마지막 답변으로 %s에게 인계를 승격했습니다 · 등록 %s", from, res.ToAlias, res.NextInstructionID)
-				}
-				if res.Truncated {
-					notice += " (8 KiB 초과분 잘림)"
-				}
-				return doneMsg{notice: notice}
-			}
+			return t.loadPromote(in.ID)
 		case "e":
 			if in.AttachmentCount > 0 {
 				t.setNotice("첨부 지시는 취소 후 다시 등록해 주세요", true)

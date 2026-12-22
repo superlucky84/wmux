@@ -40,6 +40,8 @@ type fakeBackend struct {
 	notify     *store.NotifySettings
 	calls      []fakeCall
 	fail       map[string]error
+	// promoteAsks makes instruction.promote_preview return a reply that ends by asking the user.
+	promoteAsks bool
 }
 
 func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) error {
@@ -155,6 +157,22 @@ func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) 
 		result = map[string]int{"refreshed": 2}
 	case "instruction.direct", "instruction.rule", "instruction.relay":
 		result = map[string]any{"instruction_id": "ins-9"}
+	case "instruction.promote_preview":
+		body := "구현을 마쳤습니다. 테스트 12개가 통과했습니다."
+		if f.promoteAsks {
+			body = "준비는 끝났습니다.\n\n배포까지 진행할까요?"
+		}
+		result = controller.PromotePreview{
+			InstructionID: fmt.Sprint(p["instruction_id"]),
+			ReplyID:       "r-last",
+			CapturedAt:    "2026-12-22T07:29:12Z",
+			FromAlias:     "A",
+			ToAlias:       map[bool]string{false: "B"}[f.promoteAsks],
+			Report:        f.promoteAsks,
+			Asking:        f.promoteAsks,
+			Body:          body,
+			Bytes:         len(body),
+		}
 	case "instruction.promote_handoff":
 		result = controller.PromoteResult{
 			InstructionID:     fmt.Sprint(p["instruction_id"]),

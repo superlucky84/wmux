@@ -62,6 +62,7 @@ type InstructionView struct {
 	Body            string `json:"body"`
 	AwaitingHandoff bool   `json:"awaiting_handoff,omitempty"`
 	MissedHandoff   bool   `json:"missed_handoff,omitempty"`
+	HandoffAsking   bool   `json:"handoff_asking,omitempty"`
 	WaitOwner       string `json:"wait_owner,omitempty"`
 	WaitReason      string `json:"wait_reason,omitempty"`
 }
@@ -166,7 +167,8 @@ Plan rules:
 - If the user only chats or asks about the state (e.g. "what's blocked right now?"), give no action and answer in
   "reply" using the read-only tower snapshot fields: active_warnings, blocked_queue_reasons, pending_handoff_ids,
   missed_handoff_ids, wait_owner, wait_reason, sharing_enabled, and automation_paused. Name the exact blocker
-  (human vs agent) and recommended operator action ([y], [h], [p], [s], /pause, etc.).
+  (human vs agent) and recommended operator action ([y], [h], [p], [s], /pause, etc.). An instruction with
+  handoff_asking stopped because its holder asked the user something: say the user should answer in that pane first.
 - When main_read_replies is true, each active session may include a bounded "latest_reply" snapshot (and
   "latest_reply_truncated"; if latest_reply is omitted while latest_reply_truncated is true, the tower-wide 16 KB
   reply budget was reached). You may read, compare, and summarize those replies directly in "reply" when asked,

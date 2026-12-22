@@ -133,6 +133,8 @@ type changeParams struct {
 	Body          string                `json:"body"`
 	Index         int                   `json:"index"`
 	Resolution    controller.Resolution `json:"resolution"`
+	// ReplyID is the reply the user saw in the promote preview (instruction.promote_handoff).
+	ReplyID string `json:"reply_id"`
 }
 
 func (h *handler) Call(ctx context.Context, method string, params json.RawMessage) (any, error) {
@@ -407,7 +409,7 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		}
 		id, err := svc.Register(ctx, p.ControllerID, request)
 		return map[string]string{"instruction_id": id}, err
-	case "instruction.remind", "instruction.promote_handoff", "instruction.edit", "instruction.cancel", "instruction.move", "instruction.retry", "instruction.resolve":
+	case "instruction.remind", "instruction.promote_preview", "instruction.promote_handoff", "instruction.edit", "instruction.cancel", "instruction.move", "instruction.retry", "instruction.resolve":
 		var p changeParams
 		if err := decode(params, &p); err != nil {
 			return nil, err
@@ -415,8 +417,10 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		switch method {
 		case "instruction.remind":
 			return struct{}{}, svc.Remind(ctx, p.ControllerID, p.InstructionID)
+		case "instruction.promote_preview":
+			return svc.PreviewPromote(ctx, p.ControllerID, p.InstructionID)
 		case "instruction.promote_handoff":
-			return svc.PromoteHandoff(ctx, p.ControllerID, p.InstructionID)
+			return svc.PromoteReply(ctx, p.ControllerID, p.InstructionID, p.ReplyID)
 		case "instruction.edit":
 			revision, err := svc.Edit(ctx, p.ControllerID, p.InstructionID, p.Revision, p.Body)
 			return map[string]int{"revision": revision}, err

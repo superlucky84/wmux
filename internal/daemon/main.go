@@ -228,6 +228,9 @@ func (h *handler) mainRequest(ctx context.Context, tower controller.TowerSummary
 		if len(s.MissedHandoffIDs) > 0 {
 			warnings = append(warnings, "인계·보고 누락 의심 ("+strings.Join(s.MissedHandoffIDs, ", ")+")")
 		}
+		if len(s.HandoffAskingIDs) > 0 {
+			warnings = append(warnings, "사용자에게 묻고 멈춤, 인계·보고는 그 뒤 ("+strings.Join(s.HandoffAskingIDs, ", ")+")")
+		}
 		view := planner.SessionView{
 			Number:            i + 1,
 			Alias:             s.Alias,
@@ -295,6 +298,7 @@ func (h *handler) mainRequest(ctx context.Context, tower controller.TowerSummary
 			Body:            string(body),
 			AwaitingHandoff: in.AwaitingHandoff(),
 			MissedHandoff:   in.MissedHandoff,
+			HandoffAsking:   in.HandoffAsking,
 			WaitOwner:       attr.Owner,
 			WaitReason:      attr.Line,
 		})

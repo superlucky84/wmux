@@ -528,12 +528,16 @@ func (n eventNames) describe(e controller.Event) string {
 		}
 	case "handoff.reported":
 		var b struct {
-			PromotedReplyID string `json:"promoted_reply_id"`
+			PromotedReplyID  string `json:"promoted_reply_id"`
+			ReplacedPromoted string `json:"replaced_promoted"`
 		}
 		json.Unmarshal(e.Body, &b)
 		line = instruction() + " · 최종 보고 도착"
 		if b.PromotedReplyID != "" {
 			line += " (마지막 답변 승격)"
+		}
+		if b.ReplacedPromoted != "" {
+			line += " (담당자 보고가 승격본을 대체)"
 		}
 	case "instruction.rebound":
 		line = instruction() + " · 최신 작업으로 기준 이동"

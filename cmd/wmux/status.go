@@ -34,6 +34,7 @@ type statusSummary struct {
 	WaitingInput      int  `json:"waiting_input"`
 	Error             int  `json:"error"`
 	MissedHandoff     int  `json:"missed_handoff"`
+	HandoffAsking     int  `json:"handoff_asking"`
 	Attention         int  `json:"attention"`
 	Unread            int  `json:"unread"`
 	PausedTowers      int  `json:"paused_towers"`
@@ -72,6 +73,9 @@ func summarizeStatus(towers []controller.TowerSummary, towerID string) (statusSu
 			}
 			if s.MissedHandoff {
 				sum.MissedHandoff++
+			}
+			if s.HandoffAsking {
+				sum.HandoffAsking++
 			}
 		}
 	}

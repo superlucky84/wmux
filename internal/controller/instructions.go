@@ -89,6 +89,9 @@ type Instruction struct {
 	WaitReason string `json:"wait_reason,omitempty"`
 	// MissedHandoff is true when an awaiting handoff/report target returned to idle after finishing a turn without calling wmux handoff/report.
 	MissedHandoff bool `json:"missed_handoff,omitempty"`
+	// HandoffAsking is true instead of MissedHandoff when the target's latest reply ends by asking the user something:
+	// the user's answer comes before the handoff or report (DC-61).
+	HandoffAsking bool `json:"handoff_asking,omitempty"`
 	// ConfirmedAt is when the user confirmed "send now"; ConfirmRequested is set once the dispatcher asked for it.
 	ConfirmedAt string `json:"confirmed_at,omitempty"`
 	ConfirmRequested bool   `json:"confirm_requested,omitempty"`
@@ -539,8 +542,10 @@ func (s *Service) Queue(ctx context.Context, controllerID, sessionID string) ([]
 				}
 			}
 			for i := range list {
-				if s, ok := sessByID[list[i].Target.SessionID]; ok && isMissedHandoff(list[i], s) {
-					list[i].MissedHandoff = true
+				if s, ok := sessByID[list[i].Target.SessionID]; ok {
+					if err := markHandoffWait(tx, &list[i], s); err != nil {
+						return err
+					}
 				}
 			}
 		}
