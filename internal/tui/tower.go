@@ -51,6 +51,7 @@ const (
 	overlayDeleteTower // confirm deleting a tower (original CLIs stay untouched)
 	overlayPalette     // searchable command palette opened with Ctrl+K (DESIGN 11.4, DC-50)
 	overlayPromote     // confirm promoting the last reply into a handoff or report, with its preview (DC-61)
+	overlayEnded       // confirm removing every session whose CLI has ended (DC-65)
 )
 
 type towerDeletedMsg struct {
@@ -215,6 +216,7 @@ type Tower struct {
 	paletteQuery  string
 	paletteCursor int
 	deleteTower   *controller.TowerSummary
+	ended         []controller.SessionSummary // what overlayEnded offers to remove, at the epochs it showed
 	promote       *controller.PromotePreview // what `p` would promote, shown before it is confirmed
 	proposal      *controller.Proposal // the latest proposal still waiting
 	propState     *proposalEditorState
@@ -307,7 +309,7 @@ func (t *Tower) switchTower(id, session string) tea.Cmd {
 	t.selected, t.selEpoch, t.sessionTop, t.relay, t.notice = session, 0, 0, nil, ""
 	t.replies, t.repliesFor, t.preview, t.previewFor, t.queueCursor, t.replyCursor = nil, "", nil, "", 0, 0
 	t.proposal, t.propState, t.role, t.tmpl, t.mainForm = nil, nil, nil, nil, nil
-	if t.overlay == overlayProposal {
+	if t.overlay == overlayProposal || t.overlay == overlayEnded {
 		t.overlay = overlayNone
 	}
 	t.applySnapshot(t.snap)
@@ -658,6 +660,14 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, cmd)
 		}
 		return t, tea.Batch(cmds...)
+	case refreshedMsg:
+		if msg.err != nil {
+			t.setNotice("세션 상태 갱신 실패: "+msg.err.Error(), true)
+			return t, nil
+		}
+		_, cmd := t.Update(snapshotMsg{snap: msg.snap})
+		t.applyRefreshed(msg)
+		return t, cmd
 	case historyMsg:
 		if msg.err == nil {
 			for _, e := range msg.events {
@@ -1404,6 +1414,8 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		return nil, true
 	case overlayPromote:
 		return t.promoteKey(s), true
+	case overlayEnded:
+		return t.endedKey(s), true
 	case overlayExclude:
 		sess, ok := t.session(t.selected)
 		switch s {
@@ -1891,15 +1903,6 @@ func (t *Tower) setAutoComplete(enable bool, afterSec int) tea.Cmd {
 			notice = "자동 완료를 껐습니다 (수동 완료 확인 y만 사용)"
 		}
 		return doneMsg{notice: notice}
-	}
-}
-
-func (t *Tower) refreshSessions() tea.Cmd {
-	backend, towerID := t.backend, t.towerID
-	return func() tea.Msg {
-		var out map[string]int
-		err := call(backend, 10*time.Second, "session.refresh", map[string]any{"controller_id": towerID}, &out)
-		return doneMsg{notice: "세션 상태 " + itoa(out["refreshed"]) + "개를 다시 확인했습니다", err: err}
 	}
 }
 

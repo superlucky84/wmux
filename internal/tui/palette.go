@@ -116,8 +116,8 @@ func (t *Tower) paletteItems() []paletteItem {
 			slash: "/sort", keywords: "sort group order tmux project recent manual created 정렬 묶기 그룹 순서 세션별 프로젝트별 최근 응답순 수동",
 		},
 		{
-			action: "refresh_sessions", title: "세션 상태 강제 갱신", detail: "실행 중인 CLI의 현재 상태(준비·작업 중·대기)를 즉시 다시 확인",
-			slash: "/refresh", keywords: "refresh resync sync status state 갱신 새로고침 재동기화 상태",
+			action: "refresh_sessions", title: "세션 상태 강제 갱신", detail: "CLI의 현재 상태를 즉시 다시 확인하고, 종료된 세션이 있으면 한 번에 정리할지 묻기",
+			slash: "/refresh", keywords: "refresh resync sync status state clean ended 갱신 새로고침 재동기화 상태 종료 정리",
 		},
 		{
 			action: "list", title: "관제탑 · 세션 목록", detail: "실행 중인 에이전트 확인·이동, 관제탑 전환·삭제",

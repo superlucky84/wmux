@@ -594,6 +594,8 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 		return t.overlayPanel(title, t.scrollText()), nil
 	case overlayPromote:
 		return t.promoteView(), nil
+	case overlayEnded:
+		return t.endedView(), nil
 	case overlayExclude:
 		if s, ok := t.session(t.selected); ok {
 			if s.Epoch == 0 {
@@ -1369,11 +1371,11 @@ const helpText = `보내기       Enter (줄바꿈: Shift+Enter · Alt+Enter · 
   /go [별칭] 원래 pane 바로 이동 · /attention 주의 세션 우선 이동 · /export [reply|report|log] [파일] 마크다운 내보내기
   /run       [프리셋] [변수=값...] 워크플로우·세션 세트 프리셋 실행 (제안 확인 후 등록)
   /invite    초대 · /launch [서비스] 새 세션 실행 · /resume [별칭] 대화 재개 · /restart [별칭] CLI 재시작
-  /rename    [기존] [새별칭] 이름 변경 · /role [세션] [역할] 역할 태그 설정 · /sort [created|tmux|project|recent|manual] 세션 정렬 · /refresh 상태 갱신 · /list 목록
+  /rename    [기존] [새별칭] 이름 변경 · /role [세션] [역할] 역할 태그 설정 · /sort [created|tmux|project|recent|manual] 세션 정렬 · /refresh 상태 갱신·종료된 세션 정리 · /list 목록
   /pause     자동화 일시정지·재개 · /share 공유 · /main 메인 고르기(메인 없는 탑) · /timing 시점 · /exclude [별칭] 제외 · /main-read [on|off] 메인 답변 읽기 · /auto-complete [on [초]|off] 유휴 자동 완료
   /detail    상세 탭 전환 · /panel 상세 접기·펴기 · /notify 알림 설정 · /diag 진단 · /proposal 메인 제안(부분 승인·수정) · /delete-tower 탑 삭제 · /help 도움말
 세션 목록    ↑↓ / j·k / 1-9 선택 · A 주의 세션 우선 이동 · n 다음 새 응답 · Enter / g pane 이동 · Space / Esc 입력창
-             s 정렬 전환 · K/J 수동 순서 이동 · i 초대 · l 새 세션 실행 · u 재개 · U 재시작 · r 이름 변경 · e 역할 설정 · R 상태 갱신 · w 목록 · x 제외/삭제 · p 일시정지 · a 공유 · t 시점 · v 진단 · ? 도움말
+             s 정렬 전환 · K/J 수동 순서 이동 · i 초대 · l 새 세션 실행 · u 재개 · U 재시작 · r 이름 변경 · e 역할 설정 · R 상태 갱신·종료된 세션 정리 · w 목록 · x 제외/삭제 · p 일시정지 · a 공유 · t 시점 · v 진단 · ? 도움말
 상세 패널    Tab 전환 · 1 답변 · 2 대기열 · 3 미리보기 · [ / ] 탭 순환 · g pane 이동 · Esc 입력
   답변       ↑↓ 고르기, c 복사, m 중계, y 작업 완료 확인, r 새로 고침
   대기열     o 기준 답변, b 최신 작업으로 이동, h 인계·보고 재요청, p 마지막 답변 승격, s 지금 보내기(확인 필요), e 고치기, x 취소, t 다시 보내기, a 받음 / n 안 받음, K/J 순서
