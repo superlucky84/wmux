@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -21,6 +22,7 @@ import (
 	"github.com/superlucky84/wmux/internal/providers/codex"
 	"github.com/superlucky84/wmux/internal/providers/fake"
 	"github.com/superlucky84/wmux/internal/store"
+	"github.com/superlucky84/wmux/internal/transport"
 )
 
 func rolloutLine(kind, turn string) string {
@@ -198,6 +200,41 @@ func TestAGoneOrReusedAgentProcessGetsNothing(t *testing.T) {
 				t.Fatalf("sent to a gone agent: %d", len(provider.Calls()))
 			}
 		})
+	}
+}
+
+// Removing a session while a pass is looking at it must not stop the daemon: to the pass, a removed session is a
+// membership that ended, the same as an excluded one.
+func TestASessionRemovedDuringAPassIsAnEndedMembership(t *testing.T) {
+	r := start(t, shortHome(t), fake.New())
+	c, _ := dial(t, r.d.Home)
+	var tower controller.Controller
+	call(t, c, "tower.create", map[string]string{"name": "remove", "main_provider": "fake"}, &tower)
+	ctx, svc := context.Background(), r.d.Service()
+	// Alive for now, so that the daemon's own passes record nothing.
+	ref, err := svc.Invite(ctx, tower.ID, "A", "fake", controller.Binding{AgentPID: os.Getpid(), AgentStarted: proc.Started(ctx, os.Getpid())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	members, err := svc.ActiveMembers(ctx)
+	if err != nil || len(members) != 1 {
+		t.Fatalf("members %+v: %v", members, err)
+	}
+	seen := members[0]
+	seen.Binding.AgentStarted = "an earlier process" // the pass finds the CLI gone, and then the user removes it
+	call(t, c, "session.remove", map[string]any{"controller_id": tower.ID, "session": ref, "exclude_first": true}, nil)
+	if _, err := r.d.observeMember(ctx, seen); !errors.Is(err, controller.ErrStaleMembership) {
+		t.Fatalf("observing a removed session: %v", err)
+	}
+	pairing := controller.Pairing{ControllerID: tower.ID, Ref: ref}
+	if err := svc.SettlePairing(ctx, pairing, false, "test"); !errors.Is(err, controller.ErrStaleMembership) {
+		t.Fatalf("settling the pairing of a removed session: %v", err)
+	}
+	// What a client is told does not change.
+	var coded *transport.Error
+	err = call(t, c, "session.exclude", map[string]any{"controller_id": tower.ID, "session": ref}, nil)
+	if !errors.As(err, &coded) || coded.Code != "not_found" {
+		t.Fatalf("excluding a removed session: %v", err)
 	}
 }
 

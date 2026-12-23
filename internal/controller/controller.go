@@ -259,7 +259,11 @@ func activeEpoch(tx *sql.Tx, sessionID string) (int, error) {
 
 // requireActive refuses a reference whose epoch is not the session's active membership.
 func requireActive(tx *sql.Tx, controllerID string, ref SessionRef) error {
-	if err := sessionScope(tx, controllerID, ref.SessionID); err != nil {
+	if err := sessionScope(tx, controllerID, ref.SessionID); errors.Is(err, ErrNotFound) {
+		// A removed session has no active membership either. Saying so keeps a daemon pass that was looking at it
+		// from failing (it stops the daemon on any other error); clients still get "not_found".
+		return fmt.Errorf("%w (%w)", err, ErrStaleMembership)
+	} else if err != nil {
 		return err
 	}
 	epoch, err := activeEpoch(tx, ref.SessionID)
