@@ -21,7 +21,7 @@ const helpEn = `  setup [--json] [--apply-codex-rules]
                        Show daemon status and tower summary
   daemon service print|install|remove [--enable]
                        Generate or manage a Linux systemd --user service unit
-  tower create|list|sort|delete
+  tower create|list|main|sort|delete
                        Manage control towers and session list sorting
   session candidates|invite|launch|resume|restart|rename|role|move|exclude|remove
                        Manage tower member sessions

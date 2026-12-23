@@ -36,6 +36,8 @@ const controlHelp = `  setup [--json] [--apply-codex-rules]
   tower create NAME [--main-provider P] [--main-model M] [--tmux-socket S]
                        관제탑 만들기
   tower list [--json]  관제탑과 소속 세션 목록
+  tower main claude|codex|antigravity [--model M] --tower ID
+                       메인 없는 관제탑의 메인 고르기 · 같은 서비스의 모델 바꾸기 (목록: wmux models)
   tower sort created|tmux|project|manual --tower ID
                        관제탑 내 세션 목록 정렬·그룹화 모드 변경 (기본: created)
   tower delete ID      관제탑 삭제 (소속 세션의 원래 CLI와 대화는 유지)`
@@ -157,6 +159,38 @@ func runTower(args []string, out io.Writer) error {
 			return writeJSON(out, towers)
 		}
 		printTowers(out, towers)
+		return nil
+	case "main":
+		const usage = "사용법: wmux tower main claude|codex|antigravity [--model M] --tower ID"
+		if len(args) < 2 || strings.HasPrefix(args[1], "-") {
+			return errors.New(usage)
+		}
+		flags := flag.NewFlagSet("tower main", flag.ContinueOnError)
+		flags.SetOutput(io.Discard)
+		tower := flags.String("tower", "", "관제탑 ID")
+		model := flags.String("model", "", "메인 모델 (비우면 CLI 기본값)")
+		if err := flags.Parse(args[2:]); err != nil {
+			return err
+		}
+		if *tower == "" || flags.NArg() != 0 {
+			return errors.New(usage)
+		}
+		client, err := connect(home)
+		if err != nil {
+			return err
+		}
+		defer client.Close()
+		provider := strings.ToLower(strings.TrimSpace(args[1]))
+		if err := callDaemonFor(client, 40*time.Second, "tower.set_main", map[string]any{
+			"controller_id": *tower, "main_provider": provider, "main_model": *model,
+		}, nil); err != nil {
+			return err
+		}
+		shown := *model
+		if shown == "" {
+			shown = "기본값"
+		}
+		fmt.Fprintf(out, "관제탑 %s의 메인을 정했습니다: %s / %s\n", *tower, provider, shown)
 		return nil
 	case "sort":
 		if len(args) < 2 {
@@ -304,7 +338,10 @@ func printTowers(out io.Writer, towers []controller.TowerSummary) {
 		if t.SharingEnabled {
 			sharing = "공유 켬"
 		}
-		extras := ""
+		extras := " · ⚠ 메인 없음"
+		if t.MainProvider != "" {
+			extras = " · 메인 " + strings.TrimSuffix(t.MainProvider+"/"+t.MainModel, "/")
+		}
 		if t.MainReadReplies {
 			extras += " · 메인읽기 켬"
 		}

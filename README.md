@@ -78,11 +78,11 @@ tmux를 이미 brew로 쓰고 있고 버전이 최신이 아니면 `brew install
 
 ## 빠르게 써 보기
 
-1. 처음 실행하면 데몬이 `기본` 관제탑(공유 끔)을 만들어 두므로 `wmux ui`로 바로 열 수 있습니다. 관제탑을 더 만들려면 tmux에서 `prefix`와 `v`를 차례로 눌러 목록을 엽니다. `n`을 누르고 관제탑 이름을 입력한 뒤 `Tab`/`↓`로 메인 에이전트(`없음`·`Claude`·`Codex`·`Antigravity`)와 모델을 고르고 `Enter`로 만듭니다.
+1. 처음 실행하면 데몬이 `기본` 관제탑(공유 끔)을 만들어 두므로 `wmux ui`로 바로 열 수 있습니다. 메인 에이전트가 없는 관제탑에는 `⚠ 메인 없음`이 보이며, `/main`으로 서비스와 모델을 고르면 자연어로 시킬 수 있습니다. 관제탑을 더 만들려면 tmux에서 `prefix`와 `v`를 차례로 눌러 목록을 엽니다. `n`을 누르고 관제탑 이름을 입력한 뒤 `Tab`/`↓`로 메인 에이전트(`없음`·`Claude`·`Codex`·`Antigravity`)와 모델을 고르고 `Enter`로 만듭니다.
 2. 새 관제탑이 선택되면 `Enter`로 엽니다. 한 번 들어간 관제탑은 기억되므로 닫거나 다른 pane으로 이동했다가 `prefix + v`(또는 `wmux ui`)를 누르면 목록 팝업을 거치지 않고 마지막 관제탑으로 바로 복귀합니다. 다른 탑으로 바꾸거나 새 탑을 만들려면 관제 화면 안에서 `prefix + v` 또는 `Ctrl+L`을 누르세요.
 3. 관제 화면을 열어 둔 채 tmux에서 에이전트를 새로 띄우면 상단에 `◆ 새 에이전트 N개 · Ctrl+N 추가`가 뜹니다. `Ctrl+N`을 누르면 새 에이전트들이 미리 선택된 채 열리고 `Enter` 한 번으로 모두 초대됩니다(자동 가입은 하지 않으며, 한 번 본 에이전트는 다시 묻지 않습니다). 그 밖의 에이전트는 `Ctrl+N`(또는 `/invite`)을 눌러 pane을 고르고(`Space`/`a`로 여러 pane 일괄 선택 가능) 별칭을 입력해 초대합니다. 아직 실행 중인 pane이 없다면 초대 화면에서 `n`을 누르거나 `/launch`로 서비스(Claude·Codex·Antigravity)·프로젝트 경로·별칭·배치(새 창/분할)를 골라 바로 실행할 수 있습니다. Codex는 이미 대화 중이면 화면 흔적으로 자동 결합되며, 미일치 시에만 `!wmux join --code …` 코드 화면이 표시됩니다(`c` 복사, `g` 복사 후 이동).
 4. 입력창에 지시를 쓰고 `Enter`로 보냅니다(`Shift+Enter`·`Alt+Enter`·`Ctrl+J` 줄바꿈). 메인 에이전트가 있는 관제탑에서는 `!` 없이 자연어로 말하면 메인 에이전트에게(`"1번 끝나면 2번에서 처리해 줘"`처럼 목록 번호로도 지목 가능), `!별칭 내용`·`!1 내용`·`!1,2 내용`(다중)·`!* 내용`(활성 전체 브로드캐스트)·`!! 내용`(선택 세션)은 해당 세션에 직접 전달됩니다. 헤더 2행에서 실제 전송 대상을 실시간 확인하고, `!`·`/` 뒤 `Tab`으로 별칭·명령을 자동완성하거나 `↑`/`↓`(`Ctrl+P`)로 직전 지시를 불러와 수정해 재전송할 수 있습니다.
-5. 관제 화면의 모든 기능은 `Ctrl+K` 명령 팔레트나 `/go`·`/attention`·`/export`·`/run`·`/invite`·`/launch`·`/resume`·`/restart`·`/rename`·`/role`·`/sort`·`/refresh`·`/list`·`/pause`·`/share`·`/main-read`·`/auto-complete`·`/notify` 슬래시 명령으로 바로 실행할 수 있습니다. 자주 쓰는 키는 한 번에 누릅니다(`Ctrl+O` 원래 pane 이동, `Ctrl+N` 초대, `Ctrl+L` 목록, `Esc` 세션 목록 1키 모드 전환 → `A` 주의 세션 우선 이동, `n` 다음 새 응답, `s` 정렬 전환, `K`/`J` 수동 순서 이동, `l` 새 세션 실행, `u` 대화 재개, `U` CLI 재시작, `r` 이름 변경, `e` 역할 설정, `R` 상태 강제 갱신, `x` 제외/삭제). 관제 화면과 팝업의 모든 단축키는 한국어 자판 상태에서도 그대로 동작합니다.
+5. 관제 화면의 모든 기능은 `Ctrl+K` 명령 팔레트나 `/go`·`/attention`·`/export`·`/run`·`/invite`·`/launch`·`/resume`·`/restart`·`/rename`·`/role`·`/sort`·`/refresh`·`/list`·`/pause`·`/share`·`/main`·`/main-read`·`/auto-complete`·`/notify` 슬래시 명령으로 바로 실행할 수 있습니다. 자주 쓰는 키는 한 번에 누릅니다(`Ctrl+O` 원래 pane 이동, `Ctrl+N` 초대, `Ctrl+L` 목록, `Esc` 세션 목록 1키 모드 전환 → `A` 주의 세션 우선 이동, `n` 다음 새 응답, `s` 정렬 전환, `K`/`J` 수동 순서 이동, `l` 새 세션 실행, `u` 대화 재개, `U` CLI 재시작, `r` 이름 변경, `e` 역할 설정, `R` 상태 강제 갱신, `x` 제외/삭제). 관제 화면과 팝업의 모든 단축키는 한국어 자판 상태에서도 그대로 동작합니다.
 
 도움말은 `/help` 또는 `Ctrl+K`에서 볼 수 있습니다(이전 `Ctrl+G` 조합과 `F1–F9`도 호환 유지). 기존 F12 바인딩이 있다면 업데이트 후에도 사용할 수 있고, `wmux keys install`을 실행하면 새 기본 키를 추가합니다.
 
@@ -96,6 +96,7 @@ set -g status-right "#(wmux status --tmux) %H:%M"
 
 ```sh
 wmux tower create 로그인기능 --main-provider claude      # 관제탑 (메인은 선택)
+wmux tower main claude --model opus --tower <ID>         # 메인 없는 관제탑의 메인 고르기
 wmux session candidates --tower <ID>                     # 이 tmux 서버의 pane 후보
 wmux session invite --tower <ID> --pane %3 --alias A     # 관제에서 초대
 #   또는 그 CLI 안에서: !wmux join --tower <ID> --alias A

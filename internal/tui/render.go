@@ -278,7 +278,11 @@ func (t *Tower) heading() string {
 	if name == "" {
 		name = t.towerID
 	}
-	main := "메인 없음"
+	main, shortMain := "메인 없음", "메인 없음"
+	noMain := t.loaded && !t.hasMain()
+	if noMain {
+		main, shortMain = noMainLabel+" · /main", noMainLabel
+	}
 	if t.tower.MainProvider != "" {
 		model := t.tower.MainModel
 		if model == "" {
@@ -313,7 +317,6 @@ func (t *Tower) heading() string {
 		auto += fmt.Sprintf(" · 기다림 %d · 전송 중 %d · 결과 불명 %d", waiting, inFlight, unknown)
 	}
 	// Narrow screens drop detail, never the sharing and automation state (DESIGN 11).
-	shortMain := "메인 없음"
 	if t.tower.MainProvider != "" {
 		shortMain = "메인 " + providerLabel(t.tower.MainProvider)
 	}
@@ -347,6 +350,9 @@ func (t *Tower) heading() string {
 	chosen := 0
 	candidates := []string{fullWithOpts, status, name + " · " + shortMain + " · " + share + " · " + auto,
 		shortShare + " · " + shortAuto + " · " + name}
+	if noMain {
+		candidates[3] = shortShare + " · " + shortAuto + " · " + shortMain + " · " + name
+	}
 	for i, candidate := range candidates {
 		status, chosen = candidate, i
 		if lipgloss.Width(candidate) <= w-8 {
@@ -369,22 +375,30 @@ func (t *Tower) heading() string {
 	if t.tower.AutomationPaused {
 		shortAutoStyled = lipgloss.NewStyle().Foreground(gold).Bold(true).Render(shortAuto)
 	}
+	mainStyled, shortMainStyled := dim(main), dim(shortMain)
+	if noMain {
+		mainStyled = pill(main, gold, surface, true)
+		shortMainStyled = lipgloss.NewStyle().Foreground(gold).Bold(true).Render(shortMain)
+	}
 	nameStyled := lipgloss.NewStyle().Foreground(text).Bold(true).Render(name)
 	sep := lipgloss.NewStyle().Foreground(subtle).Render("  ·  ")
 	tightSep := lipgloss.NewStyle().Foreground(subtle).Render(" · ")
 	var styledStatus string
 	switch chosen {
 	case 0:
-		styledStatus = nameStyled + sep + dim(main) + sep + shareStyled + sep + autoStyled
+		styledStatus = nameStyled + sep + mainStyled + sep + shareStyled + sep + autoStyled
 		if len(optStyled) > 0 {
 			styledStatus += sep + strings.Join(optStyled, sep)
 		}
 	case 1:
-		styledStatus = nameStyled + sep + dim(main) + sep + shareStyled + sep + autoStyled
+		styledStatus = nameStyled + sep + mainStyled + sep + shareStyled + sep + autoStyled
 	case 2:
-		styledStatus = nameStyled + tightSep + dim(shortMain) + tightSep + shareStyled + tightSep + autoStyled
+		styledStatus = nameStyled + tightSep + shortMainStyled + tightSep + shareStyled + tightSep + autoStyled
 	default:
 		styledStatus = shortShareStyled + tightSep + shortAutoStyled + tightSep + nameStyled
+		if noMain {
+			styledStatus = shortShareStyled + tightSep + shortAutoStyled + tightSep + shortMainStyled + tightSep + nameStyled
+		}
 	}
 	if lipgloss.Width(ansi.Strip(styledStatus)) > max(1, w-8) {
 		styledStatus = ansi.Truncate(styledStatus, max(1, w-8), "…")
@@ -533,6 +547,9 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 	}
 	if t.role != nil {
 		return t.overlayPanel("세션 역할(Role) 설정", t.roleText()), nil
+	}
+	if t.mainForm != nil {
+		return t.overlayPanel("메인 에이전트 고르기", t.mainFormText()), nil
 	}
 	if t.notify != nil {
 		return t.overlayBox("알림 설정", t.notifyText()), nil
@@ -1353,7 +1370,7 @@ const helpText = `보내기       Enter (줄바꿈: Shift+Enter · Alt+Enter · 
   /run       [프리셋] [변수=값...] 워크플로우·세션 세트 프리셋 실행 (제안 확인 후 등록)
   /invite    초대 · /launch [서비스] 새 세션 실행 · /resume [별칭] 대화 재개 · /restart [별칭] CLI 재시작
   /rename    [기존] [새별칭] 이름 변경 · /role [세션] [역할] 역할 태그 설정 · /sort [created|tmux|project|manual] 세션 정렬 · /refresh 상태 갱신 · /list 목록
-  /pause     자동화 일시정지·재개 · /share 공유 · /timing 시점 · /exclude [별칭] 제외 · /main-read [on|off] 메인 답변 읽기 · /auto-complete [on [초]|off] 유휴 자동 완료
+  /pause     자동화 일시정지·재개 · /share 공유 · /main 메인 고르기(메인 없는 탑) · /timing 시점 · /exclude [별칭] 제외 · /main-read [on|off] 메인 답변 읽기 · /auto-complete [on [초]|off] 유휴 자동 완료
   /detail    상세 탭 전환 · /panel 상세 접기·펴기 · /notify 알림 설정 · /diag 진단 · /proposal 메인 제안(부분 승인·수정) · /delete-tower 탑 삭제 · /help 도움말
 세션 목록    ↑↓ / j·k / 1-9 선택 · A 주의 세션 우선 이동 · n 다음 새 응답 · Enter / g pane 이동 · Space / Esc 입력창
              s 정렬 전환 · K/J 수동 순서 이동 · i 초대 · l 새 세션 실행 · u 재개 · U 재시작 · r 이름 변경 · e 역할 설정 · R 상태 갱신 · w 목록 · x 제외/삭제 · p 일시정지 · a 공유 · t 시점 · v 진단 · ? 도움말

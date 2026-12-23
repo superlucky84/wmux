@@ -287,6 +287,22 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 			return nil, err
 		}
 		return map[string]any{"session_sort": p.SessionSort}, nil
+	case "tower.set_main":
+		var p struct {
+			towerParams
+			MainProvider string `json:"main_provider"`
+			MainModel    string `json:"main_model"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		if err := h.d.checkMain(ctx, p.MainProvider, p.MainModel); err != nil {
+			return nil, err
+		}
+		if err := svc.SetMain(ctx, p.ControllerID, p.MainProvider, p.MainModel); err != nil {
+			return nil, err
+		}
+		return map[string]any{"main_provider": p.MainProvider, "main_model": p.MainModel}, nil
 	case "tower.delete":
 		var p towerParams
 		if err := decode(params, &p); err != nil {

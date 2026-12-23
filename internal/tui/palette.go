@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -166,6 +167,13 @@ func (t *Tower) paletteItems() []paletteItem {
 			action: "notify", title: "알림 설정 (tmux · macOS · 사건 필터)", detail: "질문/권한 대기·응답 종료·최종 보고·오류·결과 불명 알림 켜기/끄기",
 			slash: "/notify", keywords: "notify notification alert macos tmux report 알림 소리 메시지 보고",
 		},
+	}
+	if t.loaded && !t.hasMain() {
+		// Near the top, so a tower without a main shows how to get one; the first entry (Enter) stays the pane move.
+		items = slices.Insert(items, 1, paletteItem{
+			action: "main", title: "⚠ 메인 에이전트 고르기", detail: "이 관제탑에는 메인이 없습니다 · Claude · Codex · Antigravity와 모델 선택",
+			slash: "/main", keywords: "main agent set choose provider model 메인 에이전트 설정 추가 선택",
+		})
 	}
 	if t.proposal != nil || t.hasMain() {
 		detail := "확인을 기다리는 메인 제안이 없습니다"
@@ -597,6 +605,12 @@ func (t *Tower) trySlashCommand(text string) (tea.Cmd, bool) {
 		action = "pause"
 	case "a", "share", "sharing", "공유", "ㅁ":
 		action = "sharing"
+	case "main", "set-main", "메인":
+		if len(fields) > 1 {
+			t.setNotice("사용법: /main (화면에서 서비스와 모델을 고릅니다)", true)
+			return nil, true
+		}
+		action = "main"
 	case "main-read", "mainread", "read-replies", "메인읽기", "답변읽기":
 		switch len(fields) {
 		case 1:

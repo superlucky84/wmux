@@ -865,6 +865,37 @@ const (
 	MaxAutoCompleteAfterSec = 3600
 )
 
+// SetMain picks the main agent of a tower that has none, or another model of the same service, so a mistyped model
+// can be corrected (RQ-56). Another service is refused: what happens to the conversation is not decided yet (RQ-42).
+// Setting the same main again changes nothing.
+func (s *Service) SetMain(ctx context.Context, controllerID, provider, model string) error {
+	if provider == "" {
+		return fmt.Errorf("%w: 메인 서비스를 지정해 주세요", ErrInvalid)
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if err := requireController(tx, controllerID); err != nil {
+			return err
+		}
+		var current, currentModel string
+		if err := tx.QueryRow("SELECT coalesce(main_provider, ''), coalesce(main_model, '') FROM controllers WHERE controller_id = ?",
+			controllerID).Scan(&current, &currentModel); err != nil {
+			return err
+		}
+		if current == provider && currentModel == model {
+			return nil
+		}
+		if current != "" && current != provider {
+			return fmt.Errorf("%w: 이미 메인(%s)이 있는 관제탑입니다. 다른 서비스로 바꾸는 기능은 아직 없습니다", ErrInvalid,
+				strings.TrimSpace(current+" "+currentModel))
+		}
+		if _, err := tx.Exec("UPDATE controllers SET main_provider = ?, main_model = ? WHERE controller_id = ?",
+			provider, nullable(model), controllerID); err != nil {
+			return err
+		}
+		return s.event(tx, controllerID, "controller.main_set", controllerID, map[string]any{"main_provider": provider, "main_model": model})
+	})
+}
+
 // SetMainReadReplies toggles opt-in bounded reply sharing with the tower's main agent (default OFF; DESIGN 12.6 #4).
 func (s *Service) SetMainReadReplies(ctx context.Context, controllerID string, enabled bool) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {

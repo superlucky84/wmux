@@ -196,6 +196,7 @@ type Tower struct {
 	cont         *continueForm
 	rename       *renameForm
 	role         *roleForm
+	mainForm     *mainForm // choosing the main agent of a tower without one (mainchoice.go)
 	notify       *notifyForm
 	tmpl         *templateForm
 	prefix       bool
@@ -302,7 +303,7 @@ func (t *Tower) switchTower(id, session string) tea.Cmd {
 	t.completion = nil
 	t.selected, t.selEpoch, t.sessionTop, t.relay, t.notice = session, 0, 0, nil, ""
 	t.replies, t.repliesFor, t.preview, t.previewFor, t.queueCursor, t.replyCursor = nil, "", nil, "", 0, 0
-	t.proposal, t.propState, t.role, t.tmpl = nil, nil, nil, nil
+	t.proposal, t.propState, t.role, t.tmpl, t.mainForm = nil, nil, nil, nil, nil
 	if t.overlay == overlayProposal {
 		t.overlay = overlayNone
 	}
@@ -989,6 +990,13 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		t.rename = nil
 		t.setNotice(fmt.Sprintf("세션 이름을 바꿨습니다: %s → %s", msg.oldAlias, msg.newAlias), false)
 		return t, tea.Batch(loadSnapshot(t.backend), loadHistory(t.backend, t.towerID))
+	case mainModelsMsg:
+		if t.mainForm != nil && t.mainForm.mainChooser == msg.chooser {
+			msg.chooser.loaded(msg)
+		}
+		return t, nil
+	case mainSetMsg:
+		return t, t.mainSet(msg)
 	case sessionRoleMsg:
 		matchingForm := t.role != nil && t.role.submitting && t.role.sessionID == msg.sessionID
 		if msg.err != nil {
@@ -1198,6 +1206,9 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if t.role != nil {
 			return t, t.roleKey(msg)
 		}
+		if t.mainForm != nil {
+			return t, nil
+		}
 		if t.proposalEditing() {
 			return t, t.proposalEditMsg(msg)
 		}
@@ -1272,6 +1283,9 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	}
 	if t.role != nil {
 		return t.roleKey(k), true
+	}
+	if t.mainForm != nil {
+		return t.mainFormKey(k), true
 	}
 	if t.notify != nil {
 		return t.notifyKey(k), true
@@ -1639,6 +1653,8 @@ func (t *Tower) execAction(action string) tea.Cmd {
 		return t.togglePause()
 	case "sharing":
 		return t.toggleSharing()
+	case "main":
+		return t.openMain()
 	case "main_read_replies":
 		return t.setMainReadReplies(!t.tower.MainReadReplies)
 	case "auto_complete":

@@ -140,7 +140,7 @@ func (h *handler) ask(ctx context.Context, controllerID, text string) (controlle
 		return controller.MainMessage{}, fmt.Errorf("%w: controller %q", controller.ErrNotFound, controllerID)
 	}
 	if tower.MainProvider == "" {
-		return controller.MainMessage{}, codedError{code: "no_main", err: errors.New("이 관제탑에는 메인 에이전트가 없습니다. !별칭으로 직접 보내거나 메인을 정해 주세요")}
+		return controller.MainMessage{}, codedError{code: "no_main", err: errors.New("이 관제탑에는 메인 에이전트가 없습니다. 관제 화면의 /main이나 wmux tower main으로 정하거나, !별칭으로 직접 보내 주세요")}
 	}
 	if checker, ok := h.d.Adapters[tower.MainProvider].(providers.LoginChecker); ok {
 		if state, detail := checker.Login(ctx); state == providers.NotLoggedIn || state == providers.NotInstalled || state == providers.UsageLimited {

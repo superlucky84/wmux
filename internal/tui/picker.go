@@ -145,9 +145,9 @@ type planMsg struct {
 	err  error
 }
 
-var mainProviderOptions = []struct {
-	id, label string
-}{
+type mainProviderOption struct{ id, label string }
+
+var mainProviderOptions = []mainProviderOption{
 	{"", "없음"},
 	{"claude", "Claude"},
 	{"codex", "Codex"},
@@ -167,63 +167,19 @@ type modelListResult struct {
 	Detail   string        `json:"detail,omitempty"`
 }
 
-type towerCreateModelsMsg struct {
-	form     *towerCreateForm
-	provider string
-	list     modelListResult
-	err      error
-}
-
 type towerCreateForm struct {
-	name        textinput.Model
-	focus       int // 0: name, 1: main provider, 2: main model
-	providerIdx int // index into mainProviderOptions
-	modelIdx    int // 0: CLI 기본값, 1..: models[provider].Models
-	models      map[string]modelListResult
-	modelErr    map[string]string
-	loadingProv map[string]bool
-	busy        bool
-	err         string
+	*mainChooser
+	name  textinput.Model
+	focus int // 0: name, 1: main provider, 2: main model
+	busy  bool
+	err   string
 }
 
 func newTowerCreateForm(width int) *towerCreateForm {
 	return &towerCreateForm{
+		mainChooser: newMainChooser(false),
 		name:        promptInput(max(1, width-14), "이름  ", "예: 프로젝트 이름"),
-		models:      map[string]modelListResult{},
-		modelErr:    map[string]string{},
-		loadingProv: map[string]bool{},
 	}
-}
-
-func (f *towerCreateForm) selectedProvider() string {
-	if f.providerIdx < 0 || f.providerIdx >= len(mainProviderOptions) {
-		return ""
-	}
-	return mainProviderOptions[f.providerIdx].id
-}
-
-func (f *towerCreateForm) modelChoices() []string {
-	prov := f.selectedProvider()
-	if prov == "" {
-		return nil
-	}
-	choices := []string{""} // "" = CLI 기본값
-	if list, ok := f.models[prov]; ok {
-		for _, m := range list.Models {
-			if m.ID != "" {
-				choices = append(choices, m.ID)
-			}
-		}
-	}
-	return choices
-}
-
-func (f *towerCreateForm) selectedModel() string {
-	choices := f.modelChoices()
-	if len(choices) == 0 || f.modelIdx < 0 || f.modelIdx >= len(choices) {
-		return ""
-	}
-	return choices[f.modelIdx]
 }
 
 type towerCreatedMsg struct {
@@ -276,7 +232,7 @@ func (p *Picker) rows() []pickerRow {
 	var rows []pickerRow
 	query := strings.ToLower(strings.TrimSpace(p.query))
 	for _, t := range p.snap.Towers {
-		main := "메인 없음"
+		main := noMainLabel
 		if t.MainProvider != "" {
 			model := t.MainModel
 			if model == "" {
@@ -519,21 +475,9 @@ func (p *Picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case planMsg:
 		return p, p.planned(msg)
-	case towerCreateModelsMsg:
-		if p.create != msg.form {
-			return p, nil
-		}
-		delete(p.create.loadingProv, msg.provider)
-		if msg.err != nil {
-			p.create.modelErr[msg.provider] = msg.err.Error()
-		} else {
-			delete(p.create.modelErr, msg.provider)
-			p.create.models[msg.provider] = msg.list
-		}
-		if p.create.selectedProvider() == msg.provider {
-			if choices := p.create.modelChoices(); p.create.modelIdx >= len(choices) {
-				p.create.modelIdx = 0
-			}
+	case mainModelsMsg:
+		if p.create != nil && p.create.mainChooser == msg.chooser {
+			msg.chooser.loaded(msg)
 		}
 		return p, nil
 	case towerCreatedMsg:
@@ -760,21 +704,6 @@ func (p *Picker) key(k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-func (p *Picker) loadCreateModels(f *towerCreateForm, provider string) tea.Cmd {
-	if provider == "" {
-		return nil
-	}
-	if _, loaded := f.models[provider]; loaded || f.loadingProv[provider] {
-		return nil
-	}
-	f.loadingProv[provider] = true
-	return func() tea.Msg {
-		var list modelListResult
-		err := call(p.backend, 15*time.Second, "models.list", map[string]any{"provider": provider}, &list)
-		return towerCreateModelsMsg{form: f, provider: provider, list: list, err: err}
-	}
-}
-
 func (p *Picker) createKey(msg tea.Msg) tea.Cmd {
 	f := p.create
 	if f.busy {
@@ -825,35 +754,14 @@ func (p *Picker) createKey(msg tea.Msg) tea.Cmd {
 			}
 		}
 		if f.focus == 1 {
-			switch s {
-			case "left", "h":
-				f.providerIdx = (f.providerIdx + len(mainProviderOptions) - 1) % len(mainProviderOptions)
-				f.modelIdx, f.err = 0, ""
-				return p.loadCreateModels(f, f.selectedProvider())
-			case "right", "l", " ", "space":
-				f.providerIdx = (f.providerIdx + 1) % len(mainProviderOptions)
-				f.modelIdx, f.err = 0, ""
-				return p.loadCreateModels(f, f.selectedProvider())
-			case "1", "2", "3", "4":
-				idx := int(s[0] - '1')
-				if idx < len(mainProviderOptions) {
-					f.providerIdx = idx
-					f.modelIdx, f.err = 0, ""
-					return p.loadCreateModels(f, f.selectedProvider())
-				}
+			if f.providerKey(s) {
+				f.err = ""
+				return f.load(p.backend)
 			}
 			return nil
 		}
 		if f.focus == 2 {
-			choices := f.modelChoices()
-			if len(choices) > 0 {
-				switch s {
-				case "left", "h":
-					f.modelIdx = (f.modelIdx + len(choices) - 1) % len(choices)
-				case "right", "l", " ", "space":
-					f.modelIdx = (f.modelIdx + 1) % len(choices)
-				}
-			}
+			f.modelKey(s)
 			return nil
 		}
 	}
@@ -1151,70 +1059,9 @@ func (p *Picker) Render() string {
 	}
 	if f := p.create; f != nil {
 		title := lipgloss.NewStyle().Foreground(accent).Bold(true).Render("◆ 새 관제탑")
-		namePrefix := "  "
-		if f.focus == 0 {
-			namePrefix = lipgloss.NewStyle().Foreground(accent).Bold(true).Render("› ")
-		}
-		provPrefix := "  "
-		if f.focus == 1 {
-			provPrefix = lipgloss.NewStyle().Foreground(accent).Bold(true).Render("› ")
-		}
-		var chips []string
-		for i, opt := range mainProviderOptions {
-			label := opt.label
-			if i == f.providerIdx {
-				st := lipgloss.NewStyle().Foreground(accent).Bold(true)
-				if f.focus == 1 {
-					chips = append(chips, st.Render("["+label+"]"))
-				} else {
-					chips = append(chips, lipgloss.NewStyle().Foreground(cyan).Bold(true).Render("["+label+"]"))
-				}
-			} else {
-				chips = append(chips, dim(label))
-			}
-		}
-		provLine := provPrefix + "메인  " + strings.Join(chips, "  ")
-		lines := []string{"", namePrefix + f.name.View(), "", ansi.Truncate(provLine, w, "…")}
-		if prov := f.selectedProvider(); prov != "" {
-			modPrefix := "  "
-			if f.focus == 2 {
-				modPrefix = lipgloss.NewStyle().Foreground(accent).Bold(true).Render("› ")
-			}
-			var modView string
-			switch {
-			case f.loadingProv[prov]:
-				modView = dim("모델 목록 확인 중…")
-			case f.modelErr[prov] != "":
-				modView = lipgloss.NewStyle().Foreground(gold).Render("기본값") + "  " + dim("("+f.modelErr[prov]+")")
-			default:
-				choices := f.modelChoices()
-				var mchips []string
-				for i, id := range choices {
-					label := id
-					if label == "" {
-						label = "기본값"
-					}
-					if i == f.modelIdx {
-						st := lipgloss.NewStyle().Foreground(cyan).Bold(true)
-						if f.focus == 2 {
-							st = lipgloss.NewStyle().Foreground(accent).Bold(true)
-						}
-						mchips = append(mchips, st.Render("["+label+"]"))
-					} else {
-						mchips = append(mchips, dim(label))
-					}
-				}
-				modView = strings.Join(mchips, "  ")
-				if list, ok := f.models[prov]; ok && list.Login != "" {
-					switch list.Login {
-					case "logged_in":
-						modView += "  " + lipgloss.NewStyle().Foreground(green).Render("로그인됨")
-					case "not_logged_in", "not_installed":
-						modView += "  " + lipgloss.NewStyle().Foreground(red).Render(list.Login)
-					}
-				}
-			}
-			lines = append(lines, ansi.Truncate(modPrefix+"모델  "+modView, w, "…"))
+		lines := []string{"", chooserPrefix(f.focus == 0) + f.name.View(), "", f.providerLine(f.focus == 1, w)}
+		if f.selectedProvider() != "" {
+			lines = append(lines, f.modelLine(f.focus == 2, w))
 		} else {
 			lines = append(lines, dim("        메인 에이전트를 고르면 입력창에 자연어로 지시할 수 있습니다 (Tab/↓ 선택)"))
 		}

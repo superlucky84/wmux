@@ -11,6 +11,7 @@ import (
 
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/daemon"
+	"github.com/superlucky84/wmux/internal/planner"
 	"github.com/superlucky84/wmux/internal/tui"
 )
 
@@ -95,5 +96,42 @@ func TestTowerWithoutServerJumpsPreviewsAndNotifiesOnItsMembersServer(t *testing
 		if time.Now().After(deadline) {
 			t.Fatalf("the client stayed at %s, want %s", at(), pane)
 		}
+	}
+}
+
+// RQ-56: a tower made without a main says so, gets one later, and then answers.
+func TestTowerMainChosenLaterThroughCLI(t *testing.T) {
+	w := newJoinWorldWith(t, func(d *daemon.Daemon) {
+		d.Planner = func(_ context.Context, r planner.Request) planner.Result {
+			return planner.Result{Plan: &controller.Plan{Reply: "메인 " + r.Provider + "/" + r.Model}}
+		}
+	})
+	if out, _ := w.cli("tower", "list"); !strings.Contains(out, "⚠ 메인 없음") {
+		t.Fatalf("no warning: %s", out)
+	}
+	if out, err := w.cli("ask", "--tower", w.tower, "안녕"); err == nil || !strings.Contains(err.Error(), "wmux tower main") {
+		t.Fatalf("ask without a main: %v %s", err, out)
+	}
+	for _, bad := range [][]string{{"tower", "main"}, {"tower", "main", "--tower", w.tower}, {"tower", "main", "claude"},
+		{"tower", "main", "gpt", "--tower", w.tower}} {
+		if out, err := w.cli(bad...); err == nil {
+			t.Fatalf("%v accepted: %s", bad, out)
+		}
+	}
+	if out, err := w.cli("tower", "main", "claude", "--model", "opsu", "--tower", w.tower); err != nil {
+		t.Fatalf("tower main: %v %s", err, out)
+	}
+	// A mistyped model can be corrected (Claude lists no models to check against).
+	if out, err := w.cli("tower", "main", "claude", "--model", "opus", "--tower", w.tower); err != nil || !strings.Contains(out, "claude / opus") {
+		t.Fatalf("tower main: %v %s", err, out)
+	}
+	if out, _ := w.cli("tower", "list"); strings.Contains(out, "메인 없음") || !strings.Contains(out, "메인 claude/opus") {
+		t.Fatalf("tower list: %s", out)
+	}
+	if out, err := w.cli("ask", "--tower", w.tower, "안녕"); err != nil || !strings.Contains(out, "메인 claude/opus") {
+		t.Fatalf("ask: %v %s", err, out)
+	}
+	if out, err := w.cli("tower", "main", "codex", "--tower", w.tower); err == nil {
+		t.Fatalf("main replaced: %s", out)
 	}
 }

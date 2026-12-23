@@ -372,6 +372,13 @@ func (n eventNames) describe(e controller.Event) string {
 		} else {
 			line = fmt.Sprintf("공유 끔 · 넘기지 않은 자율 메시지 %d개 취소", sh.Cancelled)
 		}
+	case "controller.main_set":
+		var m struct {
+			Provider string `json:"main_provider"`
+			Model    string `json:"main_model"`
+		}
+		json.Unmarshal(e.Body, &m)
+		line = "메인 에이전트를 정했습니다: " + mainLabel(m.Provider, m.Model)
 	case "controller.main_read_replies":
 		if b.Enabled {
 			line = "메인 답변 읽기 켬 · 세션별 최신 답변 요약(최대 2KB)을 메인에 전달"

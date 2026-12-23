@@ -289,7 +289,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		d.Interval = 500 * time.Millisecond
 	}
 	if d.Main == nil {
-		d.Main = func() string { return "관제탑별 (tower create --main-provider로 고름)" }
+		d.Main = func() string { return "관제탑별 (wmux tower main 또는 관제 화면 /main으로 고름)" }
 	}
 	if !d.SkipTmuxCheck {
 		if _, err := tmux.CheckInstalled(ctx); err != nil {

@@ -34,6 +34,7 @@ var slashCommands = []slashCommandSpec{
 	{"/list", "목록"},
 	{"/pause", "자동화정지·재개"},
 	{"/share", "공유"},
+	{"/main", "메인고르기"},
 	{"/main-read", "메인답변읽기"},
 	{"/auto-complete", "자동완료"},
 	{"/timing", "시점"},
