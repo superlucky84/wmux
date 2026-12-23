@@ -31,6 +31,26 @@ type ToolResult struct {
 // ToolHandler executes one MCP tool call.
 type ToolHandler func(ctx context.Context, name string, args json.RawMessage) ToolResult
 
+type threadKey struct{}
+
+// ThreadID is the conversation a tool call came from when the client names it in the request's _meta.threadId, as
+// Codex does, or "".
+func ThreadID(ctx context.Context) string {
+	id, _ := ctx.Value(threadKey{}).(string)
+	return id
+}
+
+// threadOf reads _meta.threadId. Metadata of another shape is the client's own business and is ignored.
+func threadOf(meta json.RawMessage) string {
+	var m struct {
+		ThreadID string `json:"threadId"`
+	}
+	if json.Unmarshal(meta, &m) != nil {
+		return ""
+	}
+	return m.ThreadID
+}
+
 // Server serves MCP JSON-RPC 2.0 requests over newline-delimited stdio streams.
 type Server struct {
 	Name    string
@@ -360,6 +380,7 @@ func (s *Server) Serve(ctx context.Context, r io.Reader, w io.Writer) error {
 			var p struct {
 				Name      string          `json:"name"`
 				Arguments json.RawMessage `json:"arguments"`
+				Meta      json.RawMessage `json:"_meta"`
 			}
 			if err := json.Unmarshal(req.Params, &p); err != nil || strings.TrimSpace(p.Name) == "" {
 				if err := writeResp(rpcResponse{
@@ -391,7 +412,7 @@ func (s *Server) Serve(ctx context.Context, r io.Reader, w io.Writer) error {
 				}
 				continue
 			}
-			toolCtx, toolCancel := context.WithCancel(serveCtx)
+			toolCtx, toolCancel := context.WithCancel(context.WithValue(serveCtx, threadKey{}, threadOf(p.Meta)))
 			inflightMu.Lock()
 			inflight[idKey] = toolCancel
 			inflightMu.Unlock()

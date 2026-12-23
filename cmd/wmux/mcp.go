@@ -17,6 +17,7 @@ import (
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/i18n"
 	"github.com/superlucky84/wmux/internal/mcp"
+	"github.com/superlucky84/wmux/internal/providers/codex"
 	"github.com/superlucky84/wmux/internal/store"
 	"github.com/superlucky84/wmux/internal/transport"
 )
@@ -138,6 +139,16 @@ func agentClientContext(ctx context.Context) (*transport.Client, error) {
 	return connectContext(ctx, home)
 }
 
+// mcpEnv is agentEnv with the conversation Codex names in each call. Codex runs this server in its shared daemon,
+// neither below the caller's screen nor with CODEX_THREAD_ID (issue #13).
+func mcpEnv(ctx context.Context) map[string]string {
+	env := agentEnv()
+	if id := mcp.ThreadID(ctx); id != "" {
+		env[codex.ThreadEnv] = id
+	}
+	return env
+}
+
 func handleMCPTool(ctx context.Context, name string, rawArgs json.RawMessage) mcp.ToolResult {
 	switch name {
 	case "wmux_peers":
@@ -151,7 +162,7 @@ func handleMCPTool(ctx context.Context, name string, rawArgs json.RawMessage) mc
 		}
 		defer client.Close()
 		var peers []controller.Peer
-		if err := callDaemonContext(ctx, client, 10*time.Second, "agent.peers", map[string]any{"native_env": agentEnv()}, &peers); err != nil {
+		if err := callDaemonContext(ctx, client, 10*time.Second, "agent.peers", map[string]any{"native_env": mcpEnv(ctx)}, &peers); err != nil {
 			return mcpToolErr(err)
 		}
 		if peers == nil {
@@ -170,7 +181,7 @@ func handleMCPTool(ctx context.Context, name string, rawArgs json.RawMessage) mc
 		}
 		defer client.Close()
 		var messages []controller.InboxMessage
-		if err := callDaemonContext(ctx, client, 10*time.Second, "agent.inbox", map[string]any{"native_env": agentEnv()}, &messages); err != nil {
+		if err := callDaemonContext(ctx, client, 10*time.Second, "agent.inbox", map[string]any{"native_env": mcpEnv(ctx)}, &messages); err != nil {
 			return mcpToolErr(err)
 		}
 		if messages == nil {
@@ -211,7 +222,7 @@ func handleMCPTool(ctx context.Context, name string, rawArgs json.RawMessage) mc
 		if err := callDaemonContext(ctx, client, 10*time.Second, "agent.tell", map[string]any{
 			"to":         to,
 			"body":       body,
-			"native_env": agentEnv(),
+			"native_env": mcpEnv(ctx),
 		}, &told); err != nil {
 			return mcpToolErr(err)
 		}
@@ -267,7 +278,7 @@ func handleMCPTool(ctx context.Context, name string, rawArgs json.RawMessage) mc
 			"to":             to,
 			"instruction_id": forID,
 			"body":           body,
-			"native_env":     agentEnv(),
+			"native_env":     mcpEnv(ctx),
 		}, &told); err != nil {
 			return mcpToolErr(err)
 		}
@@ -321,7 +332,7 @@ func handleMCPTool(ctx context.Context, name string, rawArgs json.RawMessage) mc
 		if err := callDaemonContext(ctx, client, 10*time.Second, "agent.report", map[string]any{
 			"instruction_id": forID,
 			"body":           body,
-			"native_env":     agentEnv(),
+			"native_env":     mcpEnv(ctx),
 		}, &told); err != nil {
 			return mcpToolErr(err)
 		}

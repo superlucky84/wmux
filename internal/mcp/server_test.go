@@ -187,3 +187,35 @@ func TestServerOversizedFrameAtEOFAndCancellationAndContextShutdown(t *testing.T
 		t.Fatalf("ping id=11 was starved by blocking tool: %q", respBuf.String())
 	}
 }
+
+func TestToolCallCarriesTheClientsThreadID(t *testing.T) {
+	var mu sync.Mutex
+	got := map[string]string{}
+	srv := &Server{Handle: func(ctx context.Context, name string, args json.RawMessage) ToolResult {
+		mu.Lock()
+		defer mu.Unlock()
+		got[string(args)] = ThreadID(ctx)
+		return ToolResult{Payload: map[string]any{"ok": true}}
+	}}
+	call := func(id, meta string) string {
+		return `{"jsonrpc":"2.0","id":` + id + `,"method":"tools/call","params":{` + meta + `"name":"wmux_peers","arguments":{"n":` + id + `}}}`
+	}
+	input := strings.Join([]string{
+		call("1", `"_meta":{"threadId":"T1","progressToken":1},`),
+		call("2", `"_meta":{"threadId":"T2"},`),
+		call("3", `"_meta":{"progressToken":3},`),
+		call("4", `"_meta":{"threadId":7},`),
+		call("5", `"_meta":"odd",`),
+		call("6", ``),
+	}, "\n") + "\n"
+	var out bytes.Buffer
+	if err := srv.Serve(context.Background(), strings.NewReader(input), &out); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{`{"n":1}`: "T1", `{"n":2}`: "T2", `{"n":3}`: "", `{"n":4}`: "", `{"n":5}`: "", `{"n":6}`: ""}
+	for args, thread := range want {
+		if id, called := got[args]; !called || id != thread {
+			t.Errorf("%s: called=%v thread=%q, want %q", args, called, id, thread)
+		}
+	}
+}

@@ -20,16 +20,27 @@ var errNotAMember = &controller.AgentError{
 
 // agentCaller finds the member session an agent command comes from (DESIGN 9.1): the requesting process runs below
 // a member's agent CLI, or (Codex, whose commands run in its shared daemon) it carries that member's conversation
-// ID. More than one match is refused rather than guessed.
+// ID. That daemon can itself run below the Codex screen that started it, so a carried thread ID outweighs being
+// below a Codex member (issue #13). More than one match is refused rather than guessed.
 func (h *handler) agentCaller(ctx context.Context, env map[string]string) (string, controller.SessionRef, error) {
 	members, err := h.d.svc.ActiveMembers(ctx)
 	if err != nil {
 		return "", controller.SessionRef{}, err
 	}
+	claims := map[string]string{}
+	if id, err := codex.ThreadFromEnv(env); err == nil {
+		claims["codex"] = id
+	}
+	if id, err := antigravity.ConversationFromEnv(env); err == nil {
+		claims["antigravity"] = id
+	}
 	var found []controller.Member
 	if peer, ok := transport.PeerFrom(ctx); ok {
 		if table, err := proc.Snapshot(ctx); err == nil {
 			for _, m := range members {
+				if thread := claims["codex"]; thread != "" && m.Provider == "codex" && m.Binding.NativeConversationID != thread {
+					continue
+				}
 				if m.Binding.AgentPID > 0 && table.IsDescendant(peer.PID, proc.Process{PID: m.Binding.AgentPID, Started: m.Binding.AgentStarted}) {
 					found = append(found, m)
 				}
@@ -37,13 +48,6 @@ func (h *handler) agentCaller(ctx context.Context, env map[string]string) (strin
 		}
 	}
 	if len(found) == 0 {
-		claims := map[string]string{}
-		if id, err := codex.ThreadFromEnv(env); err == nil {
-			claims["codex"] = id
-		}
-		if id, err := antigravity.ConversationFromEnv(env); err == nil {
-			claims["antigravity"] = id
-		}
 		for _, m := range members {
 			if id, ok := claims[m.Provider]; ok && id == m.Binding.NativeConversationID {
 				found = append(found, m)
