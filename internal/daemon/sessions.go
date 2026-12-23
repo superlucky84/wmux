@@ -60,7 +60,8 @@ type Candidate struct {
 	Status             string              `json:"status,omitempty"`
 }
 
-// towerSocket returns the tmux server of the tower. A request naming a different server is refused.
+// towerSocket returns the tmux server of the tower. A request naming a different server is refused. A tower made
+// without a server (the default tower) uses the one its members run in.
 func (h *handler) towerSocket(ctx context.Context, controllerID, requested string) (string, error) {
 	towers, err := h.d.svc.Towers(ctx)
 	if err != nil {
@@ -78,9 +79,32 @@ func (h *handler) towerSocket(ctx context.Context, controllerID, requested strin
 		case requested != "":
 			return requested, nil
 		}
+		if socket := h.d.memberSocket(ctx, controllerID); socket != "" {
+			return socket, nil
+		}
 		return "", fmt.Errorf("%w: no tmux server set for the tower", controller.ErrInvalid)
 	}
 	return "", fmt.Errorf("%w: controller %q", controller.ErrNotFound, controllerID)
+}
+
+// memberSocket is the tmux server all active members of the tower run in ("" without members or with several servers).
+func (d *Daemon) memberSocket(ctx context.Context, controllerID string) string {
+	members, err := d.svc.ActiveMembers(ctx)
+	if err != nil {
+		return ""
+	}
+	found := ""
+	for _, m := range members {
+		socket := socketPathOf(m.Binding.TmuxServer)
+		if m.ControllerID != controllerID || socket == "" {
+			continue
+		}
+		if found != "" && !tmux.SameSocket(found, socket) {
+			return ""
+		}
+		found = socket
+	}
+	return found
 }
 
 type boundPane struct {

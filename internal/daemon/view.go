@@ -48,9 +48,10 @@ func (h *handler) locate(ctx context.Context, controllerID string, ref controlle
 	if err != nil {
 		return Location{}, err
 	}
-	socket, err := h.towerSocket(ctx, controllerID, "")
-	if err != nil {
-		return Location{}, err
+	// The server recorded with the pane, not the tower's: the default tower has none of its own.
+	socket := socketPathOf(recorded.TmuxServer)
+	if socket == "" {
+		return Location{}, codedError{code: "binding_changed", err: controller.ErrBindingChanged}
 	}
 	bound, err := bindPane(ctx, socket, recorded.PaneID)
 	if err != nil {

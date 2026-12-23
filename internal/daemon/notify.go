@@ -25,6 +25,7 @@ type Notice struct {
 	ControllerID string `json:"controller_id"`
 	Kind         string `json:"kind"`
 	Text         string `json:"text"`
+	session      string // whose tmux server shows it when the tower has none of its own
 }
 
 // Notifier delivers a notice; the default shows it on the tower's tmux clients and, if enabled, as a desktop notice
@@ -80,13 +81,14 @@ func (d *Daemon) notice(ctx context.Context, e controller.Event) (Notice, bool) 
 		Reason   string                `json:"reason"`
 	}
 	json.Unmarshal(e.Body, &b)
+	n := Notice{ControllerID: e.ControllerID}
 	alias := func(sessionID string) string {
+		n.session = sessionID
 		if a, err := d.svc.Alias(ctx, sessionID); err == nil && a != "" {
 			return a
 		}
 		return "세션"
 	}
-	n := Notice{ControllerID: e.ControllerID}
 	switch {
 	case e.Kind == "session.observed" && b.Activity == "waiting_input":
 		n.Kind, n.Text = "waiting", alias(b.Session.SessionID)+" 질문 대기 · 원래 CLI에서 답해 주세요"
@@ -137,7 +139,25 @@ func (d *Daemon) notifyNew(ctx context.Context) {
 			continue
 		}
 		nctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		send(nctx, n, settings, sockets[n.ControllerID])
+		socket := sockets[n.ControllerID]
+		if socket == "" {
+			socket = d.sessionSocket(ctx, n.session)
+		}
+		send(nctx, n, settings, socket)
 		cancel()
 	}
+}
+
+// sessionSocket is the tmux server an active session runs in ("" when it is not a member now).
+func (d *Daemon) sessionSocket(ctx context.Context, sessionID string) string {
+	members, err := d.svc.ActiveMembers(ctx)
+	if err != nil {
+		return ""
+	}
+	for _, m := range members {
+		if m.Ref.SessionID == sessionID {
+			return socketPathOf(m.Binding.TmuxServer)
+		}
+	}
+	return ""
 }

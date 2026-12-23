@@ -10,6 +10,7 @@
 
 ## 2. 가입 제안 (TUI)
 
+- 서버가 빈 관제탑: 이동·미리보기는 세션에 기록된 pane의 tmux 서버, 알림은 그 세션의 서버를 쓴다. 요청에 서버가 없는 그 밖의 동작은 소속 세션이 모두 같은 서버에 있을 때 그 서버를 쓰고, 소속이 없거나 서버가 여럿이면 거절한다.
 - 감지: 관제 화면의 2초 tick 중 5초에 한 번, 초대 화면과 같은 `session.candidates`(관제탑 tmux 서버, 없으면 화면의 tmux 서버)를 부른다. 130개 pane에서 약 0.17초(2026-12-22 실측). 호출 중에는 겹쳐 부르지 않는다.
 - 새 에이전트: `Provider`와 `Binding`이 있고 `JoinedSessionID`가 비었으며(어느 관제탑에도 없음) 본 것 기록에 없는 후보.
 - 열쇠: `Binding.TmuxServer|PaneID|AgentPID|AgentStarted`. 같은 pane에서 CLI를 다시 띄우면 다른 열쇠다.
