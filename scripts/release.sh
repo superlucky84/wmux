@@ -76,6 +76,12 @@ class Wmux < Formula
     libexec.install "wmux-notifier.app" if File.directory?("wmux-notifier.app")
   end
 
+  def post_install
+    # The notifier also registers itself before sending if no GUI session is available here.
+    notifier = libexec/"wmux-notifier.app/Contents/MacOS/wmux-notifier"
+    quiet_system notifier.to_s, "--register" if notifier.executable?
+  end
+
   def caveats
     <<~EOS
       Start the control daemon (launchd):  brew services start wmux

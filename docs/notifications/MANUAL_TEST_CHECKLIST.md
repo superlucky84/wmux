@@ -6,6 +6,9 @@
 
 Refs: RQ-52, DC-59
 
+- [ ] **macOS 앱 등록 및 복구**. 별도 테스트 계정에서 Homebrew로 설치·업데이트한 뒤 Launch Services에 현재 버전의 `libexec/wmux-notifier.app`이 등록됐는지 확인한다. 설치 중에는 알림이나 권한 요청이 없어야 한다.
+  - `wmux notify test`로 알림을 허용한 다음 테스트 앱만 `lsregister -u`로 등록 해제한다. 앱을 직접 열지 않고 `wmux notify test`를 다시 실행하면 앱이 재등록되고 알림이 한 건 도착해야 한다.
+  - 시스템 설정에서 wmux 알림을 끈 뒤 같은 명령을 실행하면 권한 거부가 표시되고 알림은 도착하지 않아야 한다.
 - [ ] **CLI 기본 조회·변경·복원**: `wmux notify status`, `wmux notify on macos`, `wmux notify off report`, `wmux notify status --json`, `wmux notify reset`을 실행한다.
   - 합격 기준: `settings.json`이 권한 `0600`으로 저장되고, JSON·텍스트 출력이 설정과 일치한다. 데몬이 꺼져 있어도 동작하며, 켜져 있을 때는 재시작 없이 다음 알림부터 즉시 반영된다.
 - [ ] **TUI 오버레이 및 팔레트**: 관제탑 화면 입력창에 초안을 적은 뒤 `Ctrl+K` → `알림` 검색 → Enter로 알림 설정 창을 연다. `macOS 알림`과 `최종 보고 도착`을 `Space`/`Enter`로 토글하고 `Esc`로 닫는다. 이어 `/notify off macos`, `/notify`로 상태를 재확인한다.

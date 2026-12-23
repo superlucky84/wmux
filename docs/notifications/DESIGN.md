@@ -39,6 +39,7 @@ type NotifySettings struct {
   - `d.svc.InstructionSession(ctx, e.Subject)`로 보고 세션 별칭 조회.
   - `Kind = "report"`, `Text = alias(session) + " 최종 보고 도착 · 관제탑 대기열에서 확인해 주세요"` (원문 비노출).
   - macOS 알림은 `internal/desknotify`가 보낸다. `bin/wmux` 옆 `../libexec/wmux-notifier.app`(Homebrew) 또는 `bin/wmux-notifier.app`(개발 빌드, `make notifier`)이 있으면 그 앱으로, 없으면 `osascript`로 보낸다. 어느 쪽이든 문구는 문자열 보간 없이 인자로 넘겨 개행·따옴표·특수문자에 안전하다.
+  - Homebrew 설치·업데이트 후 `post_install`에서 `wmux-notifier --register`로 Launch Services에 앱을 등록한다. 이 단계에서는 알림 권한을 요청하지 않으며 등록 실패로 설치를 중단하지 않는다. 설치 시 등록이 실패하거나 macOS 업데이트 후 등록이 사라져도 복구할 수 있도록 알림을 보낼 때도 권한 요청 전에 `LSRegisterURL`을 호출한다. 변경이 없는 기존 등록은 건너뛰며 사용자가 거부한 알림 권한은 그대로 유지한다.
   - `wmux-notifier.app`(`notifier/main.swift`, 번들 ID `com.superlucky84.wmux-notifier`, 이름 `wmux`, `LSUIElement`)은 `UNUserNotificationCenter`로 알림 한 건을 올리고 끝난다. 그래서 알림에 wmux 이름·아이콘이 붙고 시스템 설정 → 알림에 wmux 항목이 생긴다. `osascript` 알림은 macOS가 스크립트 편집기 이름으로 보여 주고, 스크립트 편집기가 한 번도 알림 허용을 받지 않았으면 조용히 버려진다(2026-12-22 실사용 확인).
   - 서명은 ad hoc이다(개발자 인증서 없음). 2026-12-22 macOS 15.6.1 실측: ad hoc 앱도 첫 실행에 허용을 받으면 알림이 뜨고 launchd(데몬과 같은 환경)에서도 동작했다. 단 앱이 임시 폴더(`/private/tmp`)에 있으면 macOS가 `Notifications are not allowed for this application`으로 거절한다. 같은 이유로 AppleScript 애플릿(`osacompile`)은 번들 ID를 바꿔도 스크립트 편집기 이름으로 보내져 쓰지 않는다.
   - 데몬은 알림 앱을 기다리지 않는다(첫 실행은 허용 응답을 최대 2분 기다린다). 앱을 실행하지 못하면 `osascript`로 보낸다. 사용자가 wmux 알림을 거절했으면(종료 코드 2) `osascript`로 우회하지 않는다.

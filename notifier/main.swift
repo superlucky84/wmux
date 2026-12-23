@@ -3,17 +3,21 @@
 // libexec/wmux-notifier.app next to bin/wmux (docs/notifications/DESIGN.md).
 //
 //   wmux-notifier --body TEXT [--title TITLE] [--subtitle TEXT] [--thread ID]
+//   wmux-notifier --register  (register with Launch Services without requesting permission)
 //
 // Exit: 0 posted, 2 not allowed (denied in System Settings, or the app sits in a temporary folder), 3 post failed,
 // 4 no answer to the permission request in time, 64 usage. Launched without --body (for example when a notice is
 // clicked) it exits at once.
+import CoreServices
 import Foundation
 import UserNotifications
 
 var title = "wmux", body = "", subtitle = "", thread = ""
+var registerOnly = false
 var args = CommandLine.arguments.dropFirst().makeIterator()
 while let arg = args.next() {
     switch arg {
+    case "--register": registerOnly = true
     case "--title": title = args.next() ?? title
     case "--body": body = args.next() ?? ""
     case "--subtitle": subtitle = args.next() ?? ""
@@ -27,11 +31,21 @@ while let arg = args.next() {
         exit(64)
     }
 }
-if body.isEmpty { exit(0) }
+if body.isEmpty && !registerOnly { exit(0) }
 
 func finish(_ code: Int32, _ message: String = "") -> Never {
     if !message.isEmpty { FileHandle.standardError.write(("wmux-notifier: " + message + "\n").data(using: .utf8)!) }
     exit(code)
+}
+
+// Direct execution from wmux bypasses Launch Services. Repair a missing entry
+// (e.g. after an OS update) before asking for authorization. Passing false
+// skips unchanged registrations. A failed install-time attempt (e.g. over SSH)
+// must not prevent a later send in the user's graphical session.
+let status = LSRegisterURL(Bundle.main.bundleURL as CFURL, false)
+if registerOnly {
+    if status != noErr { finish(3, "registration failed (OSStatus \(status))") }
+    exit(0)
 }
 
 let center = UNUserNotificationCenter.current()
