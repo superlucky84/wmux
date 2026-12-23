@@ -38,8 +38,8 @@ const controlHelp = `  setup [--json] [--apply-codex-rules]
   tower list [--json]  관제탑과 소속 세션 목록
   tower main claude|codex|antigravity [--model M] --tower ID
                        메인 없는 관제탑의 메인 고르기 · 같은 서비스의 모델 바꾸기 (목록: wmux models)
-  tower sort created|tmux|project|manual --tower ID
-                       관제탑 내 세션 목록 정렬·그룹화 모드 변경 (기본: created)
+  tower sort created|tmux|project|recent|manual --tower ID
+                       관제탑 내 세션 목록 정렬·그룹화 모드 변경 (기본: created, recent: 확인 필요·새 응답·최근 응답이 위)
   tower delete ID      관제탑 삭제 (소속 세션의 원래 CLI와 대화는 유지)`
 
 func runDaemon(args []string, out io.Writer) error {
@@ -194,11 +194,11 @@ func runTower(args []string, out io.Writer) error {
 		return nil
 	case "sort":
 		if len(args) < 2 {
-			return fmt.Errorf("사용법: wmux tower sort created|tmux|project|manual --tower ID")
+			return fmt.Errorf("사용법: wmux tower sort created|tmux|project|recent|manual --tower ID")
 		}
 		mode := controller.SessionSort(strings.ToLower(strings.TrimSpace(args[1])))
 		if !controller.ValidSessionSort(mode) {
-			return fmt.Errorf("지원하지 않는 정렬 모드입니다: %q (created, tmux, project, manual)", args[1])
+			return fmt.Errorf("지원하지 않는 정렬 모드입니다: %q (created, tmux, project, recent, manual)", args[1])
 		}
 		flags := flag.NewFlagSet("tower sort", flag.ContinueOnError)
 		flags.SetOutput(io.Discard)
@@ -207,7 +207,7 @@ func runTower(args []string, out io.Writer) error {
 			return err
 		}
 		if *tower == "" || flags.NArg() != 0 {
-			return fmt.Errorf("사용법: wmux tower sort created|tmux|project|manual --tower ID")
+			return fmt.Errorf("사용법: wmux tower sort created|tmux|project|recent|manual --tower ID")
 		}
 		client, err := connect(home)
 		if err != nil {

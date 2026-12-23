@@ -232,7 +232,7 @@ func (h *handler) mainRequest(ctx context.Context, tower controller.TowerSummary
 			warnings = append(warnings, "사용자에게 묻고 멈춤, 인계·보고는 그 뒤 ("+strings.Join(s.HandoffAskingIDs, ", ")+")")
 		}
 		view := planner.SessionView{
-			Number:            i + 1,
+			Number:            s.Number,
 			Alias:             s.Alias,
 			Role:              s.Role,
 			Provider:          s.Provider,

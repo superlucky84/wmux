@@ -199,6 +199,8 @@ func sessionSortLabel(mode controller.SessionSort) string {
 		return "tmux 세션별"
 	case controller.SessionSortProject:
 		return "프로젝트별"
+	case controller.SessionSortRecent:
+		return "최근 응답순"
 	case controller.SessionSortManual:
 		return "수동 순서"
 	default:
@@ -212,6 +214,8 @@ func sessionSortShortLabel(mode controller.SessionSort) string {
 		return "tmux별"
 	case controller.SessionSortProject:
 		return "프로젝트별"
+	case controller.SessionSortRecent:
+		return "최근순"
 	case controller.SessionSortManual:
 		return "수동순"
 	default:
@@ -226,6 +230,8 @@ func nextSessionSort(mode controller.SessionSort) controller.SessionSort {
 	case controller.SessionSortTmux:
 		return controller.SessionSortProject
 	case controller.SessionSortProject:
+		return controller.SessionSortRecent
+	case controller.SessionSortRecent:
 		return controller.SessionSortManual
 	default:
 		return controller.SessionSortCreated
@@ -240,6 +246,8 @@ func parseSessionSort(raw string) (controller.SessionSort, bool) {
 		return controller.SessionSortTmux, true
 	case "project", "proj", "dir", "프로젝트", "프로젝트별":
 		return controller.SessionSortProject, true
+	case "recent", "reply", "latest", "최근", "최근순", "응답", "응답순", "최근응답순":
+		return controller.SessionSortRecent, true
 	case "manual", "custom", "수동", "수동순", "직접":
 		return controller.SessionSortManual, true
 	}

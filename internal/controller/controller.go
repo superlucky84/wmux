@@ -435,6 +435,19 @@ func loadLiveTowerSessionsTx(tx *sql.Tx, controllerID string) (SessionSort, []Se
 	if !ValidSessionSort(mode) {
 		mode = SessionSortCreated
 	}
+	if mode == SessionSortRecent {
+		// This order depends on activity and replies, which only the full summary has.
+		towers, err := towersTx(tx)
+		if err != nil {
+			return "", nil, err
+		}
+		for _, t := range towers {
+			if t.ID == controllerID {
+				return mode, t.Sessions, nil
+			}
+		}
+		return "", nil, fmt.Errorf("%w: controller %q", ErrNotFound, controllerID)
+	}
 	rows, err := tx.Query(`SELECT session_id, alias, coalesce(project_root, ''), coalesce(tmux_session, ''), sort_order
 FROM sessions WHERE controller_id = ? AND retired_at IS NULL ORDER BY created_at, session_id`, controllerID)
 	if err != nil {
@@ -461,7 +474,7 @@ FROM sessions WHERE controller_id = ? AND retired_at IS NULL ORDER BY created_at
 // already exists, it is preserved and newly invited sessions are appended at the end.
 func (s *Service) SetSessionSort(ctx context.Context, controllerID string, mode SessionSort) error {
 	if !ValidSessionSort(mode) {
-		return fmt.Errorf("%w: 지원하지 않는 정렬 모드입니다: %q (created, tmux, project, manual)", ErrInvalid, mode)
+		return fmt.Errorf("%w: 지원하지 않는 정렬 모드입니다: %q (created, tmux, project, recent, manual)", ErrInvalid, mode)
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		curMode, list, err := loadLiveTowerSessionsTx(tx, controllerID)

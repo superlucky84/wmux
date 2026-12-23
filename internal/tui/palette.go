@@ -112,8 +112,8 @@ func (t *Tower) paletteItems() []paletteItem {
 			slash: "/role", keywords: "role tag memo backend reviewer docs 역할 태그 메모 담당",
 		},
 		{
-			action: "sort", title: "세션 목록 정렬 전환", detail: "현재: " + sessionSortLabel(t.tower.SessionSort) + " → " + sessionSortLabel(nextSessionSort(t.tower.SessionSort)) + " (초대·tmux·프로젝트·수동)",
-			slash: "/sort", keywords: "sort group order tmux project manual created 정렬 묶기 그룹 순서 세션별 프로젝트별 수동",
+			action: "sort", title: "세션 목록 정렬 전환", detail: "현재: " + sessionSortLabel(t.tower.SessionSort) + " → " + sessionSortLabel(nextSessionSort(t.tower.SessionSort)) + " (초대·tmux·프로젝트·최근·수동)",
+			slash: "/sort", keywords: "sort group order tmux project recent manual created 정렬 묶기 그룹 순서 세션별 프로젝트별 최근 응답순 수동",
 		},
 		{
 			action: "refresh_sessions", title: "세션 상태 강제 갱신", detail: "실행 중인 CLI의 현재 상태(준비·작업 중·대기)를 즉시 다시 확인",
@@ -578,13 +578,13 @@ func (t *Tower) trySlashCommand(text string) (tea.Cmd, bool) {
 		case 2:
 			mode, ok := parseSessionSort(fields[1])
 			if !ok {
-				t.setNotice("사용법: /sort [created|tmux|project|manual] (초대·tmux·프로젝트·수동)", true)
+				t.setNotice("사용법: /sort [created|tmux|project|recent|manual] (초대·tmux·프로젝트·최근·수동)", true)
 				return nil, true
 			}
 			clearCmd := t.clearInput()
 			return tea.Batch(clearCmd, t.setSessionSort(mode)), true
 		default:
-			t.setNotice("사용법: /sort [created|tmux|project|manual]", true)
+			t.setNotice("사용법: /sort [created|tmux|project|recent|manual]", true)
 			return nil, true
 		}
 	case "w", "list", "towers", "목록", "ㅈ":

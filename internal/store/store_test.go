@@ -314,3 +314,67 @@ func TestVersionOneDatabaseIsUpgradedInPlace(t *testing.T) {
 		t.Fatalf("a current database was backed up again: %v", backups)
 	}
 }
+
+// The recent order (0017) replaces the session_sort column: chosen orders stay and only the new value is added.
+func TestSessionSortKeepsItsValueWhenRecentIsAdded(t *testing.T) {
+	ctx := context.Background()
+	home := filepath.Join(t.TempDir(), "state")
+	if err := EnsurePrivateDir(home); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(home, DatabaseName)
+	if err := EnsurePrivateFile(path); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY CHECK (version > 0), name TEXT NOT NULL, applied_at TEXT NOT NULL)"); err != nil {
+		t.Fatal(err)
+	}
+	old := &Store{db: raw}
+	for _, m := range list[:16] {
+		if err := old.apply(ctx, m); err != nil {
+			t.Fatalf("%s: %v", m.name, err)
+		}
+	}
+	for _, statement := range []string{
+		"INSERT INTO controllers (controller_id, name, created_at, session_sort) VALUES ('c1', '탑', 't', 'project'), ('c2', '탑2', 't', 'manual')",
+		"INSERT INTO sessions (session_id, controller_id, alias, provider, created_at) VALUES ('s1', 'c1', 'A', 'fake', 't')",
+	} {
+		if _, err := raw.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	raw.Close()
+	s, err := Open(ctx, home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for id, want := range map[string]string{"c1": "project", "c2": "manual"} {
+		var got string
+		if err := s.DB().QueryRow("SELECT session_sort FROM controllers WHERE controller_id = ?", id).Scan(&got); err != nil || got != want {
+			t.Fatalf("%s: %q, want %q (%v)", id, got, want, err)
+		}
+	}
+	if _, err := s.DB().Exec("UPDATE controllers SET session_sort = 'recent' WHERE controller_id = 'c1'"); err != nil {
+		t.Fatalf("recent refused: %v", err)
+	}
+	if _, err := s.DB().Exec("UPDATE controllers SET session_sort = 'nope' WHERE controller_id = 'c1'"); err == nil {
+		t.Fatal("an unknown order was accepted")
+	}
+	if _, err := s.DB().Exec("INSERT INTO controllers (controller_id, name, created_at) VALUES ('c3', '탑3', 't')"); err != nil {
+		t.Fatal(err)
+	}
+	var fresh, orphans string
+	s.DB().QueryRow("SELECT session_sort FROM controllers WHERE controller_id = 'c3'").Scan(&fresh)
+	if err := s.DB().QueryRow("PRAGMA foreign_key_check").Scan(&orphans); fresh != "created" || !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("default %q, foreign keys %v %v", fresh, orphans, err)
+	}
+}

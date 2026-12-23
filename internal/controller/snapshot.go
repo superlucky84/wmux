@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"math"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -29,13 +30,14 @@ const (
 	SessionSortCreated SessionSort = "created"
 	SessionSortTmux    SessionSort = "tmux"
 	SessionSortProject SessionSort = "project"
+	SessionSortRecent  SessionSort = "recent" // what waits for the user, new replies, then the newest reply first
 	SessionSortManual  SessionSort = "manual"
 )
 
 // ValidSessionSort reports whether mode is a supported session list sort mode.
 func ValidSessionSort(mode SessionSort) bool {
 	switch mode {
-	case SessionSortCreated, SessionSortTmux, SessionSortProject, SessionSortManual:
+	case SessionSortCreated, SessionSortTmux, SessionSortProject, SessionSortRecent, SessionSortManual:
 		return true
 	}
 	return false
@@ -60,7 +62,10 @@ type TowerSummary struct {
 
 // SessionSummary is what the list layer shows for a session. It carries no conversation content.
 type SessionSummary struct {
-	SessionID               string    `json:"session_id"`
+	SessionID string `json:"session_id"`
+	// Number is what `!N`, the 1-9 keys and the main agent call this session. It follows the shown order, except in
+	// the recent order, which changes by itself: there it stays the invite order, so a number keeps its session.
+	Number                  int       `json:"number,omitempty"`
 	Alias                   string    `json:"alias"`
 	Role                    string    `json:"role,omitempty"`
 	Provider                string    `json:"provider"`
@@ -205,9 +210,32 @@ WHERE s.controller_id = ? AND s.retired_at IS NULL ORDER BY s.created_at, s.sess
 		if err := enrichTowerHandoffsTx(tx, &towers[i]); err != nil {
 			return nil, err
 		}
-		sortTowerSessions(towers[i].SessionSort, towers[i].Sessions)
+		if towers[i].SessionSort == SessionSortRecent {
+			numberSessions(towers[i].Sessions)
+			sortTowerSessions(towers[i].SessionSort, towers[i].Sessions)
+		} else {
+			sortTowerSessions(towers[i].SessionSort, towers[i].Sessions)
+			numberSessions(towers[i].Sessions)
+		}
 	}
 	return towers, nil
+}
+
+func numberSessions(sessions []SessionSummary) {
+	for i := range sessions {
+		sessions[i].Number = i + 1
+	}
+}
+
+// recentRank groups the recent order: what waits for the user by urgency, new replies, the rest, then excluded ones.
+func recentRank(s SessionSummary) int {
+	if s.Epoch == 0 {
+		return math.MaxInt
+	}
+	if rank, _, _ := attentionPriority(s); rank > 0 {
+		return rank
+	}
+	return math.MaxInt - 1
 }
 
 func cleanProjectRoot(root string) string {
@@ -262,6 +290,13 @@ func sortTowerSessions(mode SessionSort, sessions []SessionSummary) {
 				return c
 			}
 			return strings.Compare(aClean, bClean)
+		})
+	case SessionSortRecent:
+		slices.SortStableFunc(sessions, func(a, b SessionSummary) int {
+			if c := cmp.Compare(recentRank(a), recentRank(b)); c != 0 {
+				return c
+			}
+			return strings.Compare(b.LastReplyAt, a.LastReplyAt) // fixed-width stamps; no reply yet comes last
 		})
 	case SessionSortManual:
 		slices.SortStableFunc(sessions, func(a, b SessionSummary) int {

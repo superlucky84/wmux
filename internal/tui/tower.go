@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -223,6 +224,8 @@ type Tower struct {
 	attempts    []controller.AttemptRecord
 	attemptsFor string
 	seenLocally map[string]string // session_id -> reply_id marked seen locally before next snapshot
+	// orderHeldUntil keeps the recent order still while the user moves through the session list.
+	orderHeldUntil time.Time
 }
 
 func (t *Tower) hasMain() bool { return t.tower.MainProvider != "" }
@@ -365,10 +368,50 @@ func (t *Tower) byAlias(ref string) (controller.SessionSummary, bool) {
 			return s, true
 		}
 	}
-	if n, err := strconv.Atoi(ref); err == nil && n >= 1 && n <= len(t.tower.Sessions) && strconv.Itoa(n) == ref {
-		return t.tower.Sessions[n-1], true
+	if n, err := strconv.Atoi(ref); err == nil && strconv.Itoa(n) == ref {
+		if i := indexOfNumber(t.tower.Sessions, n); i >= 0 {
+			return t.tower.Sessions[i], true
+		}
 	}
 	return controller.SessionSummary{}, false
+}
+
+// sessionNumber is what `!N` and the 1-9 keys call the session at position i (an older daemon sends none).
+func sessionNumber(list []controller.SessionSummary, i int) int {
+	if n := list[i].Number; n > 0 {
+		return n
+	}
+	return i + 1
+}
+
+func indexOfNumber(list []controller.SessionSummary, n int) int {
+	for i := range list {
+		if sessionNumber(list, i) == n {
+			return i
+		}
+	}
+	return -1
+}
+
+// orderHold is how long the recent order stays still after the user moves through the list. Reading a new reply
+// changes that session's place, and the next one must not slip past the cursor.
+const orderHold = 5 * time.Second
+
+func (t *Tower) holdOrder() {
+	if t.tower.SessionSort == controller.SessionSortRecent {
+		t.orderHeldUntil = nowFunc().Add(orderHold)
+	}
+}
+
+// keepOrder returns next in the order already on screen, with sessions not shown yet at the end.
+func keepOrder(shown, next []controller.SessionSummary) []controller.SessionSummary {
+	place := make(map[string]int, len(shown))
+	for i, s := range shown {
+		place[s.SessionID] = i - len(shown)
+	}
+	kept := slices.Clone(next)
+	slices.SortStableFunc(kept, func(a, b controller.SessionSummary) int { return place[a.SessionID] - place[b.SessionID] })
+	return kept
 }
 
 func splitBangTarget(text string) (token, body string) {
@@ -393,8 +436,13 @@ func (t *Tower) applySnapshot(snap controller.Snapshot) {
 	t.snap = snap
 	t.loaded = true
 	found := false
-	for _, tw := range snap.Towers {
+	for i, tw := range snap.Towers {
 		if tw.ID == t.towerID {
+			if tw.SessionSort == controller.SessionSortRecent && t.tower.ID == tw.ID && t.tower.SessionSort == tw.SessionSort &&
+				nowFunc().Before(t.orderHeldUntil) {
+				tw.Sessions = keepOrder(t.tower.Sessions, tw.Sessions)
+				t.snap.Towers[i] = tw
+			}
 			t.tower, found = tw, true
 		}
 	}
@@ -1178,6 +1226,10 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return t, nil
 	case tickMsg:
 		cmds := []tea.Cmd{tick(), t.saveDraft(), loadWaiting(t.backend, t.towerID), t.pollSuggest()}
+		if !t.orderHeldUntil.IsZero() && !nowFunc().Before(t.orderHeldUntil) {
+			t.orderHeldUntil = time.Time{}
+			cmds = append(cmds, loadSnapshot(t.backend)) // the list catches up with the recent order
+		}
 		if t.Home != "" && time.Since(t.lastClean) > 30*time.Second {
 			t.lastClean = time.Now()
 			home := t.Home
@@ -1982,9 +2034,8 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 	case "end", "G":
 		index = len(list) - 1
 	case "1", "2", "3", "4", "5", "6", "7", "8", "9":
-		n := int(s[0] - '1')
-		if n < len(list) {
-			index = n
+		if i := indexOfNumber(list, int(s[0]-'0')); i >= 0 {
+			index = i
 		}
 	case "n":
 		// Jump to the next session with an unread reply (wrapping around, including the current one if it is unread).
@@ -2003,6 +2054,7 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 		t.detail = detailReplies
 		t.showDetail() // the jump is to read the new reply
 		target := list[foundIdx]
+		t.holdOrder()
 		if target.SessionID != t.selected {
 			t.selected, t.selEpoch = target.SessionID, target.Epoch
 			t.replies, t.repliesFor, t.replyCursor, t.preview, t.previewFor, t.queueCursor = nil, "", 0, nil, "", 0
@@ -2049,6 +2101,7 @@ func (t *Tower) sessionKey(s string) tea.Cmd {
 	default:
 		return nil
 	}
+	t.holdOrder()
 	if list[index].SessionID != t.selected {
 		t.selected, t.selEpoch = list[index].SessionID, list[index].Epoch
 		t.replies, t.repliesFor, t.replyCursor, t.preview, t.previewFor, t.queueCursor = nil, "", 0, nil, "", 0

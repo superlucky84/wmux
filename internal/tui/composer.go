@@ -447,7 +447,7 @@ func matchingSlashCommands(query string) []slashCommandSpec {
 }
 
 type bangCandidate struct {
-	index int // 1-based list number
+	index int // session number, as shown in the list
 	sess  controller.SessionSummary
 }
 
@@ -455,14 +455,15 @@ func (t *Tower) matchingBangCandidates(frag string, used map[string]bool) []bang
 	q := strings.ToLower(frag)
 	var aliasMatches, numMatches []bangCandidate
 	for i, s := range t.sessions() {
+		number := sessionNumber(t.sessions(), i)
 		if s.Epoch == 0 || used[s.SessionID] {
 			continue
 		}
-		cand := bangCandidate{index: i + 1, sess: s}
+		cand := bangCandidate{index: number, sess: s}
 		switch {
 		case q == "" || strings.HasPrefix(strings.ToLower(s.Alias), q):
 			aliasMatches = append(aliasMatches, cand)
-		case strings.HasPrefix(itoa(i+1), q):
+		case strings.HasPrefix(itoa(number), q):
 			numMatches = append(numMatches, cand)
 		}
 	}

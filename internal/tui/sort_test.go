@@ -130,3 +130,78 @@ func TestSessionSortGroupingHeadersShortcutsAndManualMove(t *testing.T) {
 		t.Fatalf("expected mid-group header preserved on scrolled viewport: above=%d\n%s", above, ansi.Strip(out))
 	}
 }
+
+func TestRecentSortKeepsNumbersWithTheirSessionsAndHoldsStillWhileBrowsing(t *testing.T) {
+	m, f := newTestTower(t, 140, 34)
+	now := time.Now()
+	nowFunc = func() time.Time { return now }
+	t.Cleanup(func() { nowFunc = time.Now })
+	session := func(id, alias string, number int) controller.SessionSummary {
+		return controller.SessionSummary{SessionID: id, Alias: alias, Number: number, Provider: "claude", Epoch: 1, Activity: controller.ActivityIdle}
+	}
+	a, b, c := session("sa", "A", 1), session("sb", "B", 2), session("sc", "C", 3)
+	show := func(list ...controller.SessionSummary) {
+		f.snap.Towers[0].SessionSort = controller.SessionSortRecent
+		f.snap.Towers[0].Sessions = list
+	}
+	order := func() string {
+		out := ""
+		for _, s := range m.sessions() {
+			out += s.Alias
+		}
+		return out
+	}
+	show(c, a, b)
+	run(m, loadSnapshot(f)())
+	screen := ansi.Strip(m.Render())
+	first, second := strings.Index(screen, "3 C"), strings.Index(screen, "1 A")
+	if first < 0 || second < first || !strings.Contains(screen, "최근순") {
+		t.Fatalf("recent list:\n%s", screen)
+	}
+	if s, ok := m.byAlias("1"); !ok || s.Alias != "A" {
+		t.Fatalf("!1 is %+v", s)
+	}
+	if _, ok := m.byAlias("4"); ok {
+		t.Fatal("!4 names no session")
+	}
+	if got := m.matchingBangCandidates("3", nil); len(got) != 1 || got[0].sess.Alias != "C" || got[0].index != 3 {
+		t.Fatalf("completing !3: %+v", got)
+	}
+
+	key(m, tea.KeyTab)
+	letter(m, '3')
+	if m.selected != "sc" {
+		t.Fatalf("3 selected %s", m.selected)
+	}
+	// While the user browses, a new order waits; a session that just joined is added at the end.
+	d := session("sd", "D", 4)
+	show(d, b, a, c)
+	run(m, loadSnapshot(f)())
+	if order() != "CABD" {
+		t.Fatalf("the list moved under the cursor: %s", order())
+	}
+	letter(m, 'j')
+	if m.selected != "sa" {
+		t.Fatalf("down from C selected %s", m.selected)
+	}
+	now = now.Add(orderHold - time.Second)
+	run(m, tickMsg(now))
+	if order() != "CABD" {
+		t.Fatalf("the list moved too early: %s", order())
+	}
+	now = now.Add(2 * time.Second)
+	run(m, tickMsg(now))
+	if order() != "DBAC" || m.selected != "sa" {
+		t.Fatalf("after browsing: order %s, selected %s", order(), m.selected)
+	}
+
+	typeSort := func(text string) string {
+		mode, _ := parseSessionSort(text)
+		return string(mode)
+	}
+	if typeSort("최근") != "recent" || typeSort("recent") != "recent" ||
+		nextSessionSort(controller.SessionSortProject) != controller.SessionSortRecent ||
+		nextSessionSort(controller.SessionSortRecent) != controller.SessionSortManual {
+		t.Fatal("the recent order is not reachable by name or by cycling")
+	}
+}
