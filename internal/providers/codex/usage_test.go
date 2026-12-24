@@ -3,6 +3,9 @@ package codex
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,5 +65,48 @@ func TestUsageDoesNotUseTheSharedServer(t *testing.T) {
 	}
 	if !shared.Alive() {
 		t.Fatal("the shared server was closed")
+	}
+}
+
+func limitsLine(at string, id string, used5, used7 float64) string {
+	return fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","info":{"total":1},"rate_limits":{"limit_id":%q,"primary":{"used_percent":%g,"window_minutes":300,"resets_at":1798080000},"secondary":{"used_percent":%g,"window_minutes":10080,"resets_at":1798335240},"plan_type":"plus"}}}`, at, id, used5, used7)
+}
+
+// A session's own rollout says what is left of the account it uses, whichever account is signed in now.
+func TestSessionUsageIsTheLastAnswerOfTheThread(t *testing.T) {
+	w := newWorld(t)
+	read := func() []providers.UsageReading {
+		t.Helper()
+		list, err := w.adapter.SessionUsage([]string{thread, "00000000-0000-4000-8000-000000000000", "not an id"}, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list
+	}
+	if list := read(); len(list) != 0 {
+		t.Fatalf("no answer yet: %+v", list)
+	}
+	filler := `{"type":"response_item","payload":{"type":"function_call_output","output":"` + strings.Repeat("token_count x", 90_000) + `"}}`
+	w.append(limitsLine("2026-12-23T10:00:00Z", "codex", 10, 20), started("t1", "user"),
+		limitsLine("2026-12-23T11:00:00.5Z", "codex", 40.5, 45), limitsLine("2026-12-23T11:30:00Z", "codex_other", 99, 99),
+		`{"timestamp":"2026-12-23T11:31:00Z","type":"event_msg","payload":{"type":"token_count","rate_limits":null}}`, filler, filler, completed("t1", "ok"))
+	list := read()
+	if len(list) != 1 || list[0].Conversation != thread || len(list[0].Windows) != 2 || list[0].Windows[0].Remaining != 59.5 ||
+		list[0].Windows[1].Remaining != 55 || !list[0].At.Equal(time.Date(2026, 12, 23, 11, 0, 0, 5e8, time.UTC)) {
+		t.Fatalf("%+v", list)
+	}
+	w.append(limitsLine("2026-12-23T12:00:00Z", "", 41, 46))
+	if list := read(); len(list) != 1 || list[0].Windows[1].Remaining != 54 {
+		t.Fatalf("a newer answer: %+v", list)
+	}
+	f, _ := os.OpenFile(w.rollout, os.O_APPEND|os.O_WRONLY, 0)
+	f.WriteString(limitsLine("2026-12-23T13:00:00Z", "codex", 90, 90)[:60]) // still being written
+	f.Close()
+	if list := read(); len(list) != 1 || list[0].Windows[1].Remaining != 54 {
+		t.Fatalf("a partial line: %+v", list)
+	}
+	os.WriteFile(w.rollout, []byte(strings.Repeat("x", usageTailMax+usageTailStep)), 0o600)
+	if list := read(); len(list) != 0 {
+		t.Fatalf("a record without limits: %+v", list)
 	}
 }

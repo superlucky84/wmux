@@ -28,6 +28,9 @@ type Adapter struct {
 	app    *AppServer
 	states map[string]*tracked
 	login  *providers.LoginCache
+
+	usageMu    sync.Mutex
+	usageTails map[string]usageTail // by rollout path
 }
 
 type tracked struct {

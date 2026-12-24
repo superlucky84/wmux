@@ -18,13 +18,15 @@ type Member struct {
 	Binding               Binding    `json:"binding"`
 	Cursor                string     `json:"cursor,omitempty"`
 	ReceiveConversationID string     `json:"receive_conversation_id,omitempty"`
+	Alias                 string     `json:"alias,omitempty"`
+	Tower                 string     `json:"tower,omitempty"` // its name
 }
 
 // ActiveMembers lists every active membership of towers that are not deleted.
 func (s *Service) ActiveMembers(ctx context.Context) ([]Member, error) {
 	var list []Member
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT s.controller_id, m.session_id, m.epoch, s.provider, coalesce(m.observe_cursor, ''), coalesce(m.receive_conversation_id, '')
+		rows, err := tx.Query(`SELECT s.controller_id, m.session_id, m.epoch, s.provider, coalesce(m.observe_cursor, ''), coalesce(m.receive_conversation_id, ''), s.alias, c.name
 FROM memberships m JOIN sessions s ON s.session_id = m.session_id JOIN controllers c ON c.controller_id = s.controller_id
 WHERE m.state = 'active' AND c.deleted_at IS NULL ORDER BY s.created_at, m.session_id`)
 		if err != nil {
@@ -32,7 +34,7 @@ WHERE m.state = 'active' AND c.deleted_at IS NULL ORDER BY s.created_at, m.sessi
 		}
 		for rows.Next() {
 			var m Member
-			if err := rows.Scan(&m.ControllerID, &m.Ref.SessionID, &m.Ref.Epoch, &m.Provider, &m.Cursor, &m.ReceiveConversationID); err != nil {
+			if err := rows.Scan(&m.ControllerID, &m.Ref.SessionID, &m.Ref.Epoch, &m.Provider, &m.Cursor, &m.ReceiveConversationID, &m.Alias, &m.Tower); err != nil {
 				rows.Close()
 				return err
 			}

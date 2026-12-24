@@ -30,6 +30,8 @@ type Adapter struct {
 	DeliverWhileBusy func(ctx context.Context, t providers.Target, payload string) (string, error)
 	// Command runs `agy` for Usage (tests); nil runs the one on PATH.
 	Command CommandFunc
+	// UsageFile has the limits reported by `wmux antigravity-statusline`.
+	UsageFile string
 }
 
 // New returns the adapter.

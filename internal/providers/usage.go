@@ -23,15 +23,28 @@ type LimitWindow struct {
 	ResetsAt *time.Time `json:"resets_at,omitempty"`
 }
 
-// UsageReader reads the account's limits through the CLI's own interface: no model call, no credentials.
+// UsageReader reads the limits of the account that is signed in now through the CLI's own interface: no model call, no
+// credentials.
 type UsageReader interface {
 	Usage(ctx context.Context) ([]LimitWindow, error)
 }
 
-// LastUsageReader is for a CLI that hands its limits over by itself: reading them is a look at the last values, with the
-// time they were handed over.
-type LastUsageReader interface {
-	LastUsage(now time.Time) ([]LimitWindow, time.Time, error)
+// UsageReading is what one conversation's own last answer said about the limits of the account it uses.
+type UsageReading struct {
+	Conversation string // native conversation ID
+	// Place is where the CLI keeps its login (a config directory). Two places are two accounts; "" says nothing.
+	Place string
+	// Group is the model group the conversation uses, when a provider has several.
+	Group   string
+	Windows []LimitWindow
+	At      time.Time // when that answer came
+}
+
+// SessionUsageReader reads the limits a CLI leaves with its conversations: no process, no model call. Sessions of one
+// service may be signed in to different accounts, and only this tells them apart. A reading may be about a
+// conversation that was not asked for.
+type SessionUsageReader interface {
+	SessionUsage(conversations []string, now time.Time) ([]UsageReading, error)
 }
 
 // UsageState says why a provider's limits are or are not shown.

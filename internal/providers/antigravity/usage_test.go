@@ -2,7 +2,9 @@ package antigravity
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os/exec"
 	"strings"
 	"testing"
@@ -96,5 +98,37 @@ func TestUsageFailuresAreNotNumbers(t *testing.T) {
 		if list, err := usageAdapter("1.6.3", c.answer, c.err, &calls).Usage(context.Background()); err == nil {
 			t.Errorf("%s: no error, got %+v", name, list)
 		}
+	}
+}
+
+// The input an idle Antigravity 1.6.3 session gave, with the account and the title filled in.
+const statusLineInput = `{"conversation_id":"cid-1","session_id":"cid-1","email":"me@example.com","conversation_title":"secret title","plan_tier":"Pro",
+"model":{"display_name":%q},"context_window":{"total_input_tokens":%d,"total_output_tokens":7},"quota":{
+"3p-5h":{"remaining_fraction":1},"3p-weekly":{"remaining_fraction":0.5,"reset_time":"2026-12-30T04:01:17Z","reset_in_seconds":1},
+"gemini-5h":{"remaining_fraction":1,"reset_time":"2026-12-24T07:20:02Z"},"gemini-weekly":{"remaining_fraction":0.111981034,"reset_time":"2026-12-28T04:01:17Z"},
+"other-weekly":{"remaining_amount":3},"off-5h":{"remaining_fraction":0,"disabled":true}}}`
+
+func TestStatusLineInputIsAboutItsOwnSession(t *testing.T) {
+	s, err := ParseStatusLine([]byte(fmt.Sprintf(statusLineInput, "Gemini Neon (High)", 100)))
+	if err != nil || s.Conversation != "cid-1" || s.Group != "Gemini Models" || len(s.Windows) != 4 {
+		t.Fatalf("%+v %v", s, err)
+	}
+	if w := s.Windows[0]; w.Group != "Gemini Models" || w.Window != providers.WindowWeekly || int(w.Remaining) != 11 || w.ResetsAt == nil {
+		t.Fatalf("first window: %+v", w)
+	}
+	if data, _ := json.Marshal(s); strings.Contains(string(data), "example") || strings.Contains(string(data), "secret") {
+		t.Fatalf("the report keeps the account or the title: %s", data)
+	}
+	// The groups have the names `agy usage` gives them, so both are the same limit.
+	login, err := parseUsage([]byte(usageAnswer))
+	if err != nil || login[0].Group != s.Windows[0].Group {
+		t.Fatalf("%+v %v", login, err)
+	}
+	other, _ := ParseStatusLine([]byte(fmt.Sprintf(statusLineInput, "Claude Opus 5.5", 101)))
+	if other.Group != "Claude and GPT models" || other.Mark == s.Mark {
+		t.Fatalf("%+v", other)
+	}
+	if s, err := ParseStatusLine([]byte(`{"conversation_id":"","quota":null,"model":null}`)); err != nil || len(s.Windows) != 0 {
+		t.Fatalf("%+v %v", s, err)
 	}
 }

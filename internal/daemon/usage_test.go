@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/providers"
 	"github.com/superlucky84/wmux/internal/providers/fake"
 )
@@ -85,7 +86,8 @@ func TestUsageIsReadOnlyWhenAskedAndOld(t *testing.T) {
 		t.Fatalf("read %d times though nobody asked", n)
 	}
 	s := get(false, true)
-	if s.State != providers.UsageOK || len(s.Windows) != 2 || s.Windows[0].Window != providers.WindowFiveHours || s.Windows[0].Remaining != 40 || s.ReadAt == nil {
+	if s.State != providers.UsageOK || len(s.Accounts) != 1 || !s.Accounts[0].SignedIn || len(s.Accounts[0].Windows) != 2 ||
+		s.Accounts[0].Windows[0].Window != providers.WindowFiveHours || s.Accounts[0].Windows[0].Remaining != 40 {
 		t.Fatalf("first read: %+v", s)
 	}
 	get(false, true)
@@ -95,7 +97,7 @@ func TestUsageIsReadOnlyWhenAskedAndOld(t *testing.T) {
 		t.Fatalf("read %d times within the cache time", n)
 	}
 	clock.add(3 * time.Minute) // 01:04: the 5-hour window started again at 01:03
-	if s := get(false, true); s.Windows[0].Remaining != 100 || stub.count() != 2 {
+	if s := get(false, true); s.Accounts[0].Windows[0].Remaining != 100 || stub.count() != 2 {
 		t.Fatalf("a window that started again was not read again: %+v (%d reads)", s, stub.count())
 	}
 	clock.add(time.Minute)
@@ -129,11 +131,11 @@ func TestUsageKeepsTheLastNumbersWhenAReadFails(t *testing.T) {
 	first := get(false, true)
 	clock.add(usageMaxAge)
 	s := get(false, true)
-	if s.State != providers.UsageFailed || s.Detail != "network down" || len(s.Windows) != 2 || !s.ReadAt.Equal(*first.ReadAt) {
+	if s.State != providers.UsageFailed || s.Detail != "network down" || len(s.Accounts) != 1 || !s.Accounts[0].ReadAt.Equal(first.Accounts[0].ReadAt) {
 		t.Fatalf("failed read: %+v", s)
 	}
 	clock.add(usageMaxAge)
-	if s := get(false, true); s.State != providers.UsageLoggedOut || s.Windows != nil || s.ReadAt != nil {
+	if s := get(false, true); s.State != providers.UsageLoggedOut || s.Accounts != nil {
 		t.Fatalf("numbers of an account that is gone: %+v", s)
 	}
 }
@@ -167,34 +169,64 @@ func TestSlowUsageReadHoldsNothing(t *testing.T) {
 	}
 }
 
-type lastStub struct {
+type sessionStub struct {
 	*fake.Provider
-	windows []providers.LimitWindow
-	err     error
+	asked    []string
+	readings []providers.UsageReading
+	err      error
 }
 
-func (s *lastStub) LastUsage(now time.Time) ([]providers.LimitWindow, time.Time, error) {
-	return s.windows, now.Add(-time.Minute), s.err
+func (s *sessionStub) SessionUsage(conversations []string, _ time.Time) ([]providers.UsageReading, error) {
+	s.asked = conversations
+	return s.readings, s.err
 }
 
-// What a CLI hands over by itself is always the current file, with the time it was handed over.
-func TestLastUsageIsNotCached(t *testing.T) {
-	stub := &lastStub{Provider: fake.New(), err: &providers.UsageError{State: providers.UsageOff, Detail: "how"}}
-	clock := &testClock{at: time.Date(2026, 12, 24, 1, 0, 0, 0, time.UTC)}
+// What the sessions left behind is looked at on every request and shown with the sessions it belongs to.
+func TestUsageShowsTheAccountOfEachSession(t *testing.T) {
+	stub := &sessionStub{Provider: fake.New(), err: &providers.UsageError{State: providers.UsageOff, Detail: "how"}}
+	clock := &testClock{at: usageAt}
 	r := start(t, shortHome(t), fake.New(), func(d *Daemon) {
 		d.Adapters["claude"] = stub
 		d.Now = clock.now
 	})
-	get := func() UsageStatus { return r.d.usage(context.Background(), usageParams{})[0] }
-	if s := get(); s.Provider != "claude" || s.State != providers.UsageOff || s.Detail != "how" || s.ReadAt != nil {
+	ctx := context.Background()
+	client, _ := dial(t, r.d.Home)
+	var tower controller.Controller
+	call(t, client, "tower.create", map[string]string{"name": "shop", "main_provider": "fake"}, &tower)
+	for _, s := range [][2]string{{"A", "conv-a"}, {"B", "conv-b"}, {"C", ""}} {
+		clock.add(time.Second) // sessions are listed in the order they joined
+		if _, err := r.d.Service().Invite(ctx, tower.ID, s[0], "claude", controller.Binding{NativeConversationID: s[1]}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get := func() UsageStatus {
+		t.Helper()
+		list, err := r.d.usage(ctx, usageParams{})
+		if err != nil || len(list) != 1 {
+			t.Fatalf("%+v %v", list, err)
+		}
+		return list[0]
+	}
+	if s := get(); s.State != providers.UsageOff || s.Detail != "how" || s.Accounts != nil || len(s.Unclear) != 3 {
 		t.Fatalf("off: %+v", s)
 	}
-	stub.err, stub.windows = nil, fiveHours(40, clock.now().Add(time.Hour))
-	if s := get(); s.State != providers.UsageOK || s.Refreshing || s.Windows[0].Remaining != 40 || !s.ReadAt.Equal(clock.now().Add(-time.Minute)) {
-		t.Fatalf("handed over: %+v", s)
+	a, b := reading("conv-a", time.Minute, 40, 24*time.Hour), reading("conv-b", 2*time.Minute, 90, 72*time.Hour)
+	stub.err, stub.readings = nil, []providers.UsageReading{a.UsageReading, b.UsageReading, reading("not in a tower", 0, 91, 72*time.Hour).UsageReading}
+	s := get()
+	if s.State != providers.UsageOK || len(s.Accounts) != 2 || len(s.Unclear) != 1 || s.Unclear[0].Alias != "C" || len(stub.asked) != 2 {
+		t.Fatalf("handed over: %+v, asked %v", s, stub.asked)
 	}
-	stub.err = errors.New("broken\nfile")
-	if s := get(); s.State != providers.UsageFailed || s.Detail != "broken file" || s.Windows != nil {
+	for i, want := range []struct {
+		alias     string
+		remaining float64
+	}{{"A", 40}, {"B", 90}} {
+		got := s.Accounts[i]
+		if got.SignedIn || len(got.Sessions) != 1 || got.Sessions[0].Alias != want.alias || got.Sessions[0].Tower != "shop" || got.Windows[0].Remaining != want.remaining {
+			t.Fatalf("account %d: %+v", i, got)
+		}
+	}
+	stub.err, stub.readings = errors.New("broken\nfile"), nil
+	if s := get(); s.State != providers.UsageFailed || s.Detail != "broken file" || s.Accounts != nil {
 		t.Fatalf("broken: %+v", s)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -30,19 +31,29 @@ type SetupCheck struct {
 // runSetup checks the environment without changing any configuration by default: the private state folder,
 // tmux 3.4+, and each agent CLI's version and login state. Logging in stays in each CLI (RQ-43).
 // When --apply-codex-rules is explicitly passed, missing Codex allow rules are appended safely to wmux.rules.
-// --apply-claude-statusline and --remove-claude-statusline change only the statusLine of Claude Code's user settings.
+// The --apply-…-statusline and --remove-…-statusline options change only the statusLine of that CLI's user settings.
 func runSetup(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("setup", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	asJSON := flags.Bool("json", false, "JSON 결과")
 	applyCodex := flags.Bool("apply-codex-rules", false, "누락된 Codex allow 규칙을 wmux.rules에 자동 추가")
-	applyLine := flags.Bool("apply-claude-statusline", false, "Claude Code 상태줄에 wmux를 등록해 남은 한도 받기")
-	removeLine := flags.Bool("remove-claude-statusline", false, "등록한 상태줄 빼기")
+	type lineOption struct {
+		host          statusLineHost
+		tool          string
+		apply, remove *bool
+	}
+	lines := []lineOption{{host: claudeStatusLine, tool: "claude"}, {host: agyStatusLine, tool: "agy"}}
+	for i := range lines {
+		l := &lines[i]
+		l.apply = flags.Bool("apply-"+l.host.command, false, l.host.name+" 상태줄에 wmux를 등록해 세션별 남은 한도 받기")
+		l.remove = flags.Bool("remove-"+l.host.command, false, "등록한 상태줄 빼기")
+	}
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	if flags.NArg() != 0 || *applyLine && *removeLine {
-		return fmt.Errorf("사용법: wmux setup [--json] [--apply-codex-rules] [--apply-claude-statusline|--remove-claude-statusline]")
+	both := slices.ContainsFunc(lines, func(l lineOption) bool { return *l.apply && *l.remove })
+	if flags.NArg() != 0 || both {
+		return fmt.Errorf("사용법: wmux setup [--json] [--apply-codex-rules] [--apply-claude-statusline|--remove-claude-statusline] [--apply-antigravity-statusline|--remove-antigravity-statusline]")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
@@ -123,25 +134,34 @@ func runSetup(args []string, out io.Writer) error {
 		claudeRes = claudeRulesCheck(claudeHome())
 		checks = append(checks, claudeRes.check)
 	}
-	// Turning it off works without the CLI, so nothing is left behind after uninstalling Claude Code.
-	var lineChanged, lineHint string
-	if _, ok := versions["claude"]; ok || *removeLine {
-		var lineErr error
-		if *applyLine {
-			lineChanged, lineErr = applyClaudeStatusLine(claudeHome(), statusLineCommand(home))
-		} else if *removeLine {
-			lineChanged, lineErr = removeClaudeStatusLine(claudeHome(), home)
+	var changedLines, lineHints []string
+	for _, l := range lines {
+		if _, ok := versions[l.tool]; !ok && !*l.remove { // turning it off works without the CLI
+			if *l.apply {
+				failed = true
+				checks = append(checks, SetupCheck{l.host.check, "error", l.host.name + "가 설치되어 있지 않아 등록하지 않았습니다"})
+			}
+			continue
 		}
-		var check SetupCheck
-		check, lineHint = claudeStatusLineCheck(claudeHome())
+		var message string
+		var lineErr error
+		if *l.apply {
+			message, lineErr = l.host.apply(l.host.root(), l.host.registered(home))
+		} else if *l.remove {
+			message, lineErr = l.host.remove(l.host.root(), home)
+		}
+		check, hint := l.host.status()
 		if lineErr != nil {
 			failed = true
 			check = SetupCheck{check.Name, "error", lineErr.Error()}
 		}
 		checks = append(checks, check)
-	} else if *applyLine {
-		failed = true
-		checks = append(checks, SetupCheck{"claude limits", "error", "Claude Code가 설치되어 있지 않아 등록하지 않았습니다"})
+		if message != "" {
+			changedLines = append(changedLines, message)
+		}
+		if hint != "" {
+			lineHints = append(lineHints, hint)
+		}
 	}
 	if *asJSON {
 		if err := writeJSON(out, checks); err != nil {
@@ -178,13 +198,10 @@ func runSetup(args []string, out io.Writer) error {
 				fmt.Fprintln(out, `  (공유 명령 wmux peers·inbox·tell도 승인 없이 쓰려면 "Bash(wmux peers:*)", "Bash(wmux inbox:*)", "Bash(wmux tell:*)"를 함께 추가하세요)`)
 			}
 		}
-		if lineChanged != "" {
-			fmt.Fprintln(out, "\n"+lineChanged)
+		for _, text := range append(changedLines, lineHints...) {
+			fmt.Fprintln(out, "\n"+text)
 		}
-		if lineHint != "" {
-			fmt.Fprintln(out, "\n"+lineHint)
-		}
-		if appliedRulesPath == "" && lineChanged == "" {
+		if appliedRulesPath == "" && len(changedLines) == 0 {
 			fmt.Fprintln(out, "\n설정 파일은 바꾸지 않았습니다. 로그인은 각 CLI에서 직접 해 주세요.")
 		} else {
 			fmt.Fprintln(out, "\n로그인은 각 CLI에서 직접 해 주세요.")

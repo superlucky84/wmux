@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,12 +25,28 @@ const (
 
 // UsageStatus mirrors daemon.UsageStatus without importing the daemon.
 type UsageStatus struct {
-	Provider   string                  `json:"provider"`
-	State      providers.UsageState    `json:"state"`
-	Detail     string                  `json:"detail,omitempty"`
-	Windows    []providers.LimitWindow `json:"windows,omitempty"`
-	ReadAt     *time.Time              `json:"read_at,omitempty"`
-	Refreshing bool                    `json:"refreshing,omitempty"`
+	Provider    string               `json:"provider"`
+	State       providers.UsageState `json:"state"`
+	Detail      string               `json:"detail,omitempty"`
+	Accounts    []UsageAccount       `json:"accounts,omitempty"`
+	Unclear     []UsageSession       `json:"unclear_sessions,omitempty"`
+	SessionHint string               `json:"session_hint,omitempty"`
+	Refreshing  bool                 `json:"refreshing,omitempty"`
+}
+
+type UsageAccount struct {
+	SignedIn bool                    `json:"signed_in,omitempty"`
+	Sessions []UsageSession          `json:"sessions,omitempty"`
+	Windows  []providers.LimitWindow `json:"windows"`
+	ReadAt   time.Time               `json:"read_at"`
+}
+
+type UsageSession struct {
+	ControllerID string `json:"controller_id"`
+	Tower        string `json:"tower"`
+	SessionID    string `json:"session_id"`
+	Alias        string `json:"alias"`
+	Group        string `json:"group,omitempty"`
 }
 
 type usageMsg struct {
@@ -78,9 +95,9 @@ func (t *Tower) onUsage(msg usageMsg) {
 }
 
 // currentWindows leaves out windows that started again after the reading: their number is about the old window.
-func currentWindows(u UsageStatus, now time.Time) []providers.LimitWindow {
+func currentWindows(a UsageAccount, now time.Time) []providers.LimitWindow {
 	var out []providers.LimitWindow
-	for _, w := range u.Windows {
+	for _, w := range a.Windows {
 		if w.ResetsAt == nil || w.ResetsAt.After(now) {
 			out = append(out, w)
 		}
@@ -140,16 +157,43 @@ func usageStyle(remaining float64) lipgloss.Style {
 	return st
 }
 
+// sessionLow is what is left for a session when it is little (ok), so its card can say so. What is left only shrinks
+// until the window ends, so an old reading still warns rightly.
+func (t *Tower) sessionLow(sessionID string) (remaining float64, ok bool) {
+	for _, u := range t.usage {
+		for _, a := range u.Accounts {
+			for _, s := range a.Sessions {
+				if s.SessionID != sessionID {
+					continue
+				}
+				windows := currentWindows(a, nowFunc())
+				if s.Group != "" {
+					windows = slices.DeleteFunc(windows, func(w providers.LimitWindow) bool { return w.Group != "" && w.Group != s.Group })
+				}
+				_, least := tightest(windows)
+				return least, least < usageLow
+			}
+		}
+	}
+	return 0, false
+}
+
 // usageForms are the limits for the heading, the fullest first: every window, the tightest per provider, only the low
-// ones.
+// ones. With several accounts it is the account with the least left.
 func (t *Tower) usageForms() []string {
 	now := nowFunc()
 	var full, short, low []string
 	for _, u := range t.usage {
-		if u.ReadAt == nil || now.Sub(*u.ReadAt) > usageHeaderAge {
-			continue
+		var group []providers.LimitWindow
+		least := math.Inf(1)
+		for _, a := range u.Accounts {
+			if now.Sub(a.ReadAt) > usageHeaderAge {
+				continue
+			}
+			if g, l := tightest(currentWindows(a, now)); l < least {
+				group, least = g, l
+			}
 		}
-		group, least := tightest(currentWindows(u, now))
 		if len(group) == 0 {
 			continue
 		}
@@ -245,25 +289,90 @@ func usageStateLabel(state providers.UsageState) string {
 	return ""
 }
 
-// UsageText is the detail shown by /usage and `wmux usage`; plain leaves out colors.
-func UsageText(list []UsageStatus, now time.Time, plain bool) string {
+// sessionNames lists sessions by alias, with the tower's name for those of another tower.
+func sessionNames(sessions []UsageSession, towerID string) string {
+	var names []string
+	for _, s := range sessions {
+		if s.ControllerID == towerID {
+			names = append(names, s.Alias)
+		} else {
+			names = append(names, s.Tower+"/"+s.Alias)
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
+// onlyTower is the tower of every listed session, or "" when there are several.
+func onlyTower(list []UsageStatus) string {
+	id := ""
+	for _, u := range list {
+		sessions := slices.Clone(u.Unclear)
+		for _, a := range u.Accounts {
+			sessions = append(sessions, a.Sessions...)
+		}
+		for _, s := range sessions {
+			if id != "" && s.ControllerID != id {
+				return ""
+			}
+			id = s.ControllerID
+		}
+	}
+	return id
+}
+
+// UsageText is the detail shown by /usage (towerID is the tower on screen) and by `wmux usage` (plain, no tower).
+func UsageText(list []UsageStatus, now time.Time, towerID string, plain bool) string {
 	paint := func(st lipgloss.Style, s string) string {
 		if plain {
 			return s
 		}
 		return st.Render(s)
 	}
+	if towerID == "" {
+		towerID = onlyTower(list)
+	}
 	faint := lipgloss.NewStyle().Foreground(muted)
 	pad := func(s string, width int) string { return s + strings.Repeat(" ", max(0, width-lipgloss.Width(s))) }
 	var b strings.Builder
+	about := func(a UsageAccount) []string {
+		var notes []string
+		if a.SignedIn {
+			notes = append(notes, "지금 로그인된 계정")
+		}
+		if len(a.Sessions) > 0 {
+			notes = append(notes, "세션 "+sessionNames(a.Sessions, towerID))
+		} else if !a.SignedIn {
+			notes = append(notes, "관제탑 밖 세션")
+		}
+		return append(notes, relativeAge(a.ReadAt.Format(time.RFC3339Nano), now)+" 읽음")
+	}
+	windows := func(a UsageAccount, indent string) {
+		group := ""
+		for _, w := range a.Windows {
+			if w.Group != group {
+				group = w.Group
+				b.WriteString(indent + group + "\n")
+			}
+			reset := usageReset(w.ResetsAt, now)
+			if w.ResetsAt != nil && !w.ResetsAt.After(now) {
+				b.WriteString(indent + pad(usageWindowLabel(w.Window), 6) + paint(faint, "  "+reset+" · 다음에 읽으면 새 값이 보입니다") + "\n")
+				continue
+			}
+			value := usageMark(w.Remaining) + usagePercent(w.Remaining)
+			if reset != "" {
+				value = pad(value, 8)
+			}
+			b.WriteString(indent + pad(usageWindowLabel(w.Window), 6) + "  " + paint(usageStyle(w.Remaining), usageBar(w.Remaining)+"  "+value) +
+				paint(faint, reset) + "\n")
+		}
+	}
 	for i, u := range list {
 		if i > 0 {
 			b.WriteString("\n")
 		}
-		b.WriteString(paint(lipgloss.NewStyle().Foreground(providerColor(u.Provider)).Bold(true), pad(providerLabel(u.Provider), 13)))
 		var notes []string
 		if label := usageStateLabel(u.State); label != "" {
-			if u.State == providers.UsageFailed && len(u.Windows) > 0 {
+			if u.State == providers.UsageFailed && len(u.Accounts) > 0 {
 				label += "(아래는 이전 값)"
 			}
 			notes = append(notes, label)
@@ -271,38 +380,32 @@ func UsageText(list []UsageStatus, now time.Time, plain bool) string {
 		if u.Detail != "" {
 			notes = append(notes, u.Detail)
 		}
-		if u.State == providers.UsageOK && u.Provider != "claude" {
-			// Asked by the daemon, not by a session: a session that signed in earlier may be on another account.
-			notes = append(notes, "지금 로그인된 계정")
-		}
-		if u.ReadAt != nil {
-			notes = append(notes, relativeAge(u.ReadAt.Format(time.RFC3339Nano), now)+" 읽음")
+		switch len(u.Accounts) {
+		case 0:
+		case 1:
+			notes = append(notes, about(u.Accounts[0])...)
+		default:
+			notes = append(notes, fmt.Sprintf("계정 %d개", len(u.Accounts)))
 		}
 		if u.Refreshing && u.State != providers.UsagePending {
 			notes = append(notes, "다시 읽는 중…")
 		}
-		b.WriteString(paint(faint, strings.Join(notes, " · ")) + "\n")
-		group := ""
-		for _, w := range u.Windows {
-			if w.Group != group {
-				group = w.Group
-				b.WriteString("  " + group + "\n")
-			}
-			reset := usageReset(w.ResetsAt, now)
-			if w.ResetsAt != nil && !w.ResetsAt.After(now) {
-				next := "다시 읽으면 새 값이 보입니다"
-				if u.Provider == "claude" {
-					next = "다음 답을 받으면 새 값이 보입니다"
-				}
-				b.WriteString("  " + pad(usageWindowLabel(w.Window), 6) + paint(faint, "  "+reset+" · "+next) + "\n")
+		b.WriteString(paint(lipgloss.NewStyle().Foreground(providerColor(u.Provider)).Bold(true), pad(providerLabel(u.Provider), 13)) +
+			paint(faint, strings.Join(notes, " · ")) + "\n")
+		for n, a := range u.Accounts {
+			if len(u.Accounts) == 1 {
+				windows(a, "  ")
 				continue
 			}
-			value := usageMark(w.Remaining) + usagePercent(w.Remaining)
-			if reset != "" {
-				value = pad(value, 8)
+			b.WriteString("  " + fmt.Sprintf("계정 %d", n+1) + paint(faint, " · "+strings.Join(about(a), " · ")) + "\n")
+			windows(a, "    ")
+		}
+		if len(u.Unclear) > 0 && len(u.Accounts) > 0 {
+			why := "다음 답을 받으면 보입니다"
+			if u.SessionHint != "" {
+				why = u.SessionHint
 			}
-			b.WriteString("  " + pad(usageWindowLabel(w.Window), 6) + "  " + paint(usageStyle(w.Remaining), usageBar(w.Remaining)+"  "+value) +
-				paint(faint, reset) + "\n")
+			b.WriteString(paint(faint, "  계정 확인 전 · 세션 "+sessionNames(u.Unclear, towerID)+" · "+why) + "\n")
 		}
 	}
 	return b.String()
@@ -315,5 +418,5 @@ func (t *Tower) usageText() string {
 	if t.usage == nil {
 		return dim("읽는 중…")
 	}
-	return UsageText(t.usage, nowFunc(), false) + "\n" + dim("남은 비율입니다 · r 다시 읽기 · 모델을 호출하지 않고 각 CLI가 알려 주는 값을 읽습니다")
+	return UsageText(t.usage, nowFunc(), t.towerID, false) + "\n" + dim("남은 비율입니다 · r 다시 읽기 · 모델을 호출하지 않고 각 CLI가 알려 주는 값을 읽습니다")
 }

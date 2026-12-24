@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -91,22 +94,93 @@ func parseUsage(out []byte) ([]providers.LimitWindow, error) {
 			if b.Remaining == nil || b.Disabled || b.Window == "" {
 				continue
 			}
-			remaining, ok := providers.Percent(*b.Remaining * 100)
-			if !ok {
-				continue
+			if l, ok := limitWindow(clean(g.Name), clean(b.Window), *b.Remaining, b.ResetTime); ok {
+				list = append(list, l)
 			}
-			l := providers.LimitWindow{Group: clean(g.Name), Window: clean(b.Window), Remaining: remaining}
-			if at, err := time.Parse(time.RFC3339, b.ResetTime); err == nil {
-				at = at.UTC()
-				l.ResetsAt = &at
-			}
-			list = append(list, l)
 		}
 	}
 	if len(list) == 0 {
 		return nil, &providers.UsageError{State: providers.UsageUnsupported, Detail: "이 계정에는 Antigravity가 알려 주는 5시간·주간 한도가 없습니다"}
 	}
 	return list, nil
+}
+
+func limitWindow(group, window string, fraction float64, reset string) (providers.LimitWindow, bool) {
+	remaining, ok := providers.Percent(fraction * 100)
+	l := providers.LimitWindow{Group: group, Window: window, Remaining: remaining}
+	if at, err := time.Parse(time.RFC3339, reset); err == nil {
+		at = at.UTC()
+		l.ResetsAt = &at
+	}
+	return l, ok
+}
+
+// StatusLineCommand is the wmux command an Antigravity status line runs. `agy usage` answers for the account that is
+// signed in now; a status line input is about the account of its own session.
+const StatusLineCommand = "antigravity-statusline"
+
+// UsageFile is the file of the state folder with the reports of the sessions.
+func UsageFile(home string) string { return filepath.Join(home, "antigravity-usage.json") }
+
+// Bucket IDs of the status line input, "<group>-<window>", and the names `agy usage` gives those groups (1.6.3).
+var (
+	bucketGroups  = map[string]string{"gemini": "Gemini Models", "3p": "Claude and GPT models"}
+	bucketWindows = []string{providers.WindowWeekly, providers.WindowFiveHours}
+)
+
+// ParseStatusLine reads the limits out of a status line input. There is no conversation before the first message.
+func ParseStatusLine(input []byte) (providers.ReportedSession, error) {
+	var in struct {
+		ConversationID string `json:"conversation_id"`
+		Model          *struct {
+			Name string `json:"display_name"`
+		} `json:"model"`
+		Context struct {
+			In  float64 `json:"total_input_tokens"`
+			Out float64 `json:"total_output_tokens"`
+		} `json:"context_window"`
+		Quota map[string]struct {
+			Remaining *float64 `json:"remaining_fraction"`
+			ResetTime string   `json:"reset_time"`
+			Disabled  bool     `json:"disabled"`
+		} `json:"quota"`
+	}
+	if err := json.Unmarshal(input, &in); err != nil {
+		return providers.ReportedSession{}, errors.New("the status line input is not the expected JSON")
+	}
+	out := providers.ReportedSession{Conversation: in.ConversationID, Mark: fmt.Sprint(in.Context.In, "/", in.Context.Out)}
+	if in.Model != nil {
+		out.Group = bucketGroups["gemini"]
+		if name := strings.ToLower(in.Model.Name); strings.Contains(name, "claude") || strings.Contains(name, "gpt") {
+			out.Group = bucketGroups["3p"]
+		}
+	}
+	ids := slices.Sorted(maps.Keys(in.Quota))
+	slices.Reverse(ids) // Gemini first, as `agy usage` lists them
+	for _, id := range ids {
+		q := in.Quota[id]
+		if q.Remaining == nil || q.Disabled {
+			continue
+		}
+		for _, window := range bucketWindows {
+			group, ok := strings.CutSuffix(id, "-"+window)
+			if !ok {
+				continue
+			}
+			if name := bucketGroups[group]; name != "" {
+				group = name
+			}
+			if l, ok := limitWindow(clean(group), window, *q.Remaining, q.ResetTime); ok {
+				out.Windows = append(out.Windows, l)
+			}
+		}
+	}
+	return out, nil
+}
+
+// SessionUsage implements providers.SessionUsageReader.
+func (a *Adapter) SessionUsage([]string, time.Time) ([]providers.UsageReading, error) {
+	return providers.StatusLineUsage(a.UsageFile, a.dataDir(), StatusLineCommand)
 }
 
 // clean keeps a name from the CLI to one short printable line: it is drawn in the terminal.

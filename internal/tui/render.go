@@ -884,6 +884,9 @@ func (t *Tower) sessionListView(width, height int) (content string, above, below
 		if s.Attention > 0 {
 			statusLine += lipgloss.NewStyle().Foreground(gold).Bold(true).Render(fmt.Sprintf("  주의 %d", s.Attention))
 		}
+		if left, ok := t.sessionLow(s.SessionID); ok {
+			statusLine += usageStyle(left).Render("  한도 ⚠" + usagePercent(left))
+		}
 		statusLine = ansi.Truncate(statusLine, width, "…")
 		if selected {
 			statusLine = lipgloss.NewStyle().Background(surface).Width(width).Render(statusLine)

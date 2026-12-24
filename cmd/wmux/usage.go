@@ -32,6 +32,6 @@ func runUsage(args []string, out io.Writer) error {
 	if asJSON {
 		return writeJSON(out, list)
 	}
-	_, err = fmt.Fprint(out, tui.UsageText(list, time.Now(), true))
+	_, err = fmt.Fprint(out, tui.UsageText(list, time.Now(), "", true))
 	return err
 }

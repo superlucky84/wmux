@@ -18,7 +18,7 @@
   - `wmux jump --attention` (and TUI `/attention` / `A`): 1-step priority jump (`waiting_permission` → `waiting_input` → `error` → `missed_handoff` → `attention` → `unread`).
   - `/export [reply|report|log] [file]` and `wmux export`: Export replies, final reports, or activity logs as Markdown to clipboard or `0600` file.
   - **Workflow & Session-Set Presets (`/run`, `wmux template`)**: Store reusable JSON presets in `<state-dir>/templates/*.json` or `<project>/.wmux/templates/*.json` (plus built-ins `impl-review-docs`, `impl-review`) with `{{var}}` interpolation and role-based routing. Presets always go through human confirmation (`overlayProposal` / `wmux proposal confirm` and launch confirmation) before execution.
-- **Remaining Limits (`/usage` · `wmux usage`)**: The tower heading shows what is left of the 5-hour and weekly limits of Codex, Antigravity (1.5.22+) and Claude Code, with `⚠` below 20%; `/usage` adds the reset times. wmux makes no model call and reads no credentials for this. Codex and Antigravity show the account that is signed in now. Claude Code needs `wmux setup --apply-claude-statusline`, which registers a status line (an existing one is never replaced); several accounts are shown separately.
+- **Remaining Limits (`/usage` · `wmux usage`)**: The tower heading shows what is left of the 5-hour and weekly limits of Codex, Antigravity (1.5.22+) and Claude Code, with `⚠` below 20%; `/usage` adds the reset times. wmux makes no model call and reads no credentials for this. Sessions signed in to different accounts are shown by account. Codex needs no setup; `wmux setup --apply-claude-statusline` and `--apply-antigravity-statusline` turn on the limits of each session there (an existing status line is never replaced).
 - **Default Tower & Join Suggestions**: The first daemon start makes a `Default` tower (sharing off) when there is none. With a tower screen open, agents newly started in tmux that no tower has show up as `◆ 새 에이전트 N개 · Ctrl+N 추가`; `Ctrl+N` opens the invite screen with them pre-selected and `Enter` invites them all. Nothing joins without that confirmation, and agents already seen are not suggested again.
 - **Safety Guarantees**: Unknown deliveries are never auto-retried; daemon restart opens towers paused; changed/restarted panes block delivery; user config files (`~/.tmux.conf`, CLI configs) are never modified without explicit opt-in flags (`--persist`, `--apply-codex-rules`).
 
@@ -33,7 +33,7 @@ brew install superlucky84/tap/wmux
 brew services start wmux        # Auto-restores free prefix+v key on reboot
 wmux setup                      # Optional read-only check (Codex & Claude rules)
 wmux setup --apply-codex-rules  # Optional: append Codex allow rules to ~/.codex/rules/wmux.rules
-wmux setup --apply-claude-statusline  # Optional: receive Claude Code's remaining limits (undo: --remove-claude-statusline)
+wmux setup --apply-claude-statusline --apply-antigravity-statusline  # Optional: receive the limits of each session (undo: --remove-...)
 wmux keys install --persist     # Optional: add managed source-file line to ~/.tmux.conf
 ```
 

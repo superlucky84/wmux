@@ -16,15 +16,15 @@ import (
 func usageFixture(now time.Time) []UsageStatus {
 	at := func(d time.Duration) *time.Time { v := now.Add(d); return &v }
 	return []UsageStatus{
-		{Provider: "claude", State: providers.UsageUnsupported, Detail: "아직 가져오지 못합니다"},
-		{Provider: "codex", State: providers.UsageOK, ReadAt: at(-2 * time.Minute), Windows: []providers.LimitWindow{
+		{Provider: "claude", State: providers.UsageOff, Detail: "켜기: how"},
+		{Provider: "codex", State: providers.UsageOK, Accounts: []UsageAccount{{SignedIn: true, ReadAt: *at(-2 * time.Minute), Windows: []providers.LimitWindow{
 			{Window: providers.WindowFiveHours, Remaining: 43.9, ResetsAt: at(90 * time.Minute)},
-			{Window: providers.WindowWeekly, Remaining: 55, ResetsAt: at(71 * time.Hour)}}},
-		{Provider: "antigravity", State: providers.UsageOK, ReadAt: at(0), Windows: []providers.LimitWindow{
+			{Window: providers.WindowWeekly, Remaining: 55, ResetsAt: at(71 * time.Hour)}}}}},
+		{Provider: "antigravity", State: providers.UsageOK, Accounts: []UsageAccount{{SignedIn: true, ReadAt: *at(0), Windows: []providers.LimitWindow{
 			{Group: "Gemini Models", Window: providers.WindowFiveHours, Remaining: 100, ResetsAt: at(5 * time.Hour)},
 			{Group: "Gemini Models", Window: providers.WindowWeekly, Remaining: 11.2, ResetsAt: at(98 * time.Hour)},
 			{Group: "Claude and GPT models", Window: providers.WindowFiveHours, Remaining: 100},
-			{Group: "Claude and GPT models", Window: providers.WindowWeekly, Remaining: 100}}},
+			{Group: "Claude and GPT models", Window: providers.WindowWeekly, Remaining: 100}}}}},
 	}
 }
 
@@ -109,14 +109,13 @@ func TestHeadingUsesTheSecondLineWhilePaused(t *testing.T) {
 func TestHeadingLeavesOutNumbersThatAreNoLongerTrue(t *testing.T) {
 	now := fixUsageClock(t)
 	m, _ := newTestTower(t, 150, 30)
-	past, old := now.Add(-time.Minute), now.Add(-usageHeaderAge-time.Minute)
-	fresh := now
-	m.usage = []UsageStatus{{Provider: "codex", State: providers.UsageOK, ReadAt: &fresh, Windows: []providers.LimitWindow{
-		{Window: providers.WindowFiveHours, Remaining: 2, ResetsAt: &past}, {Window: providers.WindowWeekly, Remaining: 55}}}}
+	past := now.Add(-time.Minute)
+	m.usage = []UsageStatus{{Provider: "codex", State: providers.UsageOK, Accounts: []UsageAccount{{ReadAt: now, Windows: []providers.LimitWindow{
+		{Window: providers.WindowFiveHours, Remaining: 2, ResetsAt: &past}, {Window: providers.WindowWeekly, Remaining: 55}}}}}}
 	if line := ansi.Strip(firstForm(m)); line != "남은 한도  Codex 주 55%" {
 		t.Fatalf("a window that started again: %q", line)
 	}
-	m.usage[0].ReadAt = &old
+	m.usage[0].Accounts[0].ReadAt = now.Add(-usageHeaderAge - time.Minute)
 	if line := firstForm(m); line != "" {
 		t.Fatalf("an old reading: %q", ansi.Strip(line))
 	}
@@ -130,11 +129,11 @@ func TestUsageTextSaysWhyAndWhen(t *testing.T) {
 	now := fixUsageClock(t)
 	list := usageFixture(now)
 	list[1].State, list[1].Detail = providers.UsageFailed, "exit status 1"
-	text := UsageText(list, now, true)
+	text := UsageText(list, now, "", true)
 	if text != ansi.Strip(text) {
 		t.Fatalf("plain text has colors: %q", text)
 	}
-	for _, want := range []string{"지원하지 않음 · 아직 가져오지 못합니다", "읽지 못함(아래는 이전 값) · exit status 1 · 2분 전 읽음",
+	for _, want := range []string{"꺼져 있음 · 켜기: how", "읽지 못함(아래는 이전 값) · exit status 1 · 지금 로그인된 계정 · 2분 전 읽음",
 		"지금 로그인된 계정 · 방금 읽음", "43%", "1시간 30분 뒤", "2일 23시간 뒤", "Gemini Models", "⚠11%", "Claude and GPT models"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in\n%s", want, text)
@@ -196,5 +195,53 @@ func TestUsagePollIsQuietAndQuickWhileReading(t *testing.T) {
 	nowFunc = func() time.Time { return now }
 	if m.pollUsage() == nil {
 		t.Fatal("stopped asking after an error")
+	}
+}
+
+func TestUsageShowsEachAccountWithItsSessions(t *testing.T) {
+	now := fixUsageClock(t)
+	m, f := newTestTower(t, 170, 34)
+	run(m, loadSnapshot(f)())
+	soon := now.Add(50 * time.Hour)
+	weekly := func(left float64) []providers.LimitWindow {
+		return []providers.LimitWindow{{Window: providers.WindowWeekly, Remaining: left, ResetsAt: &soon}}
+	}
+	a := UsageSession{ControllerID: "c1", Tower: "로그인 기능", SessionID: "sa", Alias: "A"}
+	b := UsageSession{ControllerID: "c1", Tower: "로그인 기능", SessionID: "sb", Alias: "B"}
+	x := UsageSession{ControllerID: "c2", Tower: "결제", SessionID: "sx", Alias: "A"}
+	m.usage = []UsageStatus{{Provider: "codex", State: providers.UsageOK, Accounts: []UsageAccount{
+		{SignedIn: true, Sessions: []UsageSession{a, x}, Windows: weekly(55), ReadAt: now},
+		{Sessions: []UsageSession{b}, Windows: weekly(12), ReadAt: now.Add(-3 * time.Hour)}},
+		Unclear: []UsageSession{{ControllerID: "c1", Alias: "C"}}}}
+	text := ansi.Strip(m.usageText())
+	for _, want := range []string{"계정 2개", "계정 1 · 지금 로그인된 계정 · 세션 A, 결제/A · 방금 읽음", "계정 2 · 세션 B · 3시간 전 읽음",
+		"계정 확인 전 · 세션 C · 다음 답을 받으면 보입니다"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in\n%s", want, text)
+		}
+	}
+	// The card of B warns, and the heading leaves the old reading out.
+	screen := ansi.Strip(m.Render())
+	if strings.Count(screen, "한도 ⚠12%") != 1 {
+		t.Fatalf("cards:\n%s", screen)
+	}
+	if line := ansi.Strip(firstForm(m)); line != "남은 한도  Codex 주 55%" {
+		t.Fatalf("heading: %q", line)
+	}
+	m.usage[0].Accounts[1].ReadAt = now
+	if line := ansi.Strip(firstForm(m)); line != "남은 한도  Codex 주 ⚠12%" {
+		t.Fatalf("heading: %q", line)
+	}
+	// A session that uses the other model group is not low.
+	m.usage[0].Accounts[1].Windows[0].Group, m.usage[0].Accounts[1].Sessions[0].Group = "Gemini Models", "Claude and GPT models"
+	if _, low := m.sessionLow("sb"); low {
+		t.Fatal("warned about a limit the session does not use")
+	}
+	if text := UsageText(m.usage, now, "", true); !strings.Contains(text, "세션 로그인 기능/A, 결제/A") {
+		t.Fatalf("without a tower on screen both names are needed:\n%s", text)
+	}
+	m.usage[0].Accounts, m.usage[0].SessionHint = m.usage[0].Accounts[:1], "켜기: here"
+	if text := ansi.Strip(m.usageText()); strings.Contains(text, "계정 1") || !strings.Contains(text, "계정 확인 전 · 세션 C · 켜기: here") {
+		t.Fatalf("one account:\n%s", text)
 	}
 }

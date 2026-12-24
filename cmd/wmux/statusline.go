@@ -17,56 +17,76 @@ import (
 	"time"
 
 	"github.com/superlucky84/wmux/internal/providers"
+	"github.com/superlucky84/wmux/internal/providers/antigravity"
 	"github.com/superlucky84/wmux/internal/providers/claude"
 	"github.com/superlucky84/wmux/internal/store"
 )
 
-// runClaudeStatusLine is the status line command of Claude Code: it keeps the limits of the input for the tower and
-// prints them. It must not disturb the session, so a problem goes to stderr (`claude --debug` shows it) and the exit
-// stays 0. --quiet prints nothing, for a user's own status line script that passes its input on.
-func runClaudeStatusLine(args []string, in io.Reader, out io.Writer) error {
+// statusLineHost is a CLI that gives the limits of a session to its status line command.
+type statusLineHost struct {
+	name      string // of the CLI
+	check     string // line of `wmux setup`
+	command   string // wmux command, and the last part of the setup options
+	root      func() string
+	usageFile func(home string) string
+	parse     func(input []byte) (providers.ReportedSession, error)
+	// silent registers the command without output and keeps the CLI's own status line, which shows the limits already.
+	silent bool
+}
+
+var (
+	claudeStatusLine = statusLineHost{name: "Claude Code", check: "claude limits", command: claude.StatusLineCommand, root: claudeHome,
+		usageFile: claude.UsageFile,
+		parse: func(input []byte) (providers.ReportedSession, error) {
+			return claude.ParseStatusLine(input, claudeHome())
+		}}
+	agyStatusLine = statusLineHost{name: "Antigravity", check: "agy limits", command: antigravity.StatusLineCommand, root: antigravity.AppDataDir,
+		usageFile: antigravity.UsageFile, parse: antigravity.ParseStatusLine, silent: true}
+)
+
+// runStatusLine is the command a status line runs: it keeps the limits of the input for the tower and prints them. It
+// must not disturb the session, so a problem goes to stderr and the exit stays 0. --quiet prints nothing, for a user's
+// own status line script that passes its input on.
+func runStatusLine(host statusLineHost, args []string, in io.Reader, out io.Writer) error {
 	quiet := len(args) == 1 && args[0] == "--quiet"
 	if len(args) > 0 && !quiet {
-		return errors.New("사용법: wmux claude-statusline [--quiet] (Claude Code의 상태줄이 실행하는 명령)")
+		return fmt.Errorf("사용법: wmux %s [--quiet] (%s의 상태줄이 실행하는 명령)", host.command, host.name)
 	}
 	input, err := io.ReadAll(io.LimitReader(in, 1<<20))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "wmux:", err)
 		return nil
 	}
-	now := time.Now()
-	reported, err := claude.ParseStatusLine(input, claudeHome(), now)
-	if err == nil && len(reported.Windows) > 0 {
+	reported, err := host.parse(input)
+	if err == nil && len(reported.Windows) > 0 && reported.Conversation != "" {
 		var home string
 		if home, err = store.DefaultHome(); err == nil {
-			err = keepClaudeUsage(home, reported, now)
+			err = keepReport(host.usageFile(home), reported, time.Now())
 		}
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "wmux:", err)
 	}
-	if quiet || len(reported.Windows) == 0 {
+	if quiet || host.silent || len(reported.Windows) == 0 {
 		return nil
 	}
 	var parts []string
 	for _, w := range reported.Windows {
-		left := 100 - w.Used
 		mark := ""
-		if left < 20 {
+		if w.Remaining < 20 {
 			mark = "⚠"
 		}
-		parts = append(parts, fmt.Sprintf("%s %s%d%%", map[string]string{providers.WindowFiveHours: "5h", providers.WindowWeekly: "주"}[w.Window], mark, int(math.Floor(left))))
+		parts = append(parts, fmt.Sprintf("%s %s%d%%", map[string]string{providers.WindowFiveHours: "5h", providers.WindowWeekly: "주"}[w.Window], mark, int(math.Floor(w.Remaining))))
 	}
 	fmt.Fprintln(out, "남은 한도  "+strings.Join(parts, " · "))
 	return nil
 }
 
-// keepClaudeUsage merges a report into the state folder. The lock is for sessions that report at the same moment.
-func keepClaudeUsage(home string, reported claude.ReportedAccount, now time.Time) error {
-	if err := store.EnsurePrivateDir(home); err != nil {
+// keepReport merges a report into its file. The lock is for sessions that report at the same moment.
+func keepReport(path string, reported providers.ReportedSession, now time.Time) error {
+	if err := store.EnsurePrivateDir(filepath.Dir(path)); err != nil {
 		return err
 	}
-	path := claude.UsageFile(home)
 	lock, err := os.OpenFile(path+".lock", os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return err
@@ -75,20 +95,20 @@ func keepClaudeUsage(home string, reported claude.ReportedAccount, now time.Time
 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
 		return err
 	}
-	var last claude.UsageReport
+	var last providers.UsageReport
 	if _, err := store.ReadPrivateJSON(path, &last); err != nil {
-		last = claude.UsageReport{} // a broken file is replaced by what is known now
+		last = providers.UsageReport{} // a broken file is replaced by what is known now
 	}
-	next := last.Merge(reported, now)
-	if reflect.DeepEqual(next, last) {
+	next, changed := last.Merge(reported, now)
+	if !changed {
 		return nil
 	}
 	return store.WritePrivateJSON(path, next)
 }
 
-// statusLineCommand is what wmux registers. The path is the one on PATH when it is this binary, so an upgrade that
-// moves the binary does not break it.
-func statusLineCommand(home string) string {
+// registered is the command wmux puts into the settings. The path is the one on PATH when it is this binary, so an
+// upgrade that moves the binary does not break it.
+func (host statusLineHost) registered(home string) string {
 	bin, err := os.Executable()
 	if err != nil {
 		bin = "wmux"
@@ -100,34 +120,33 @@ func statusLineCommand(home string) string {
 			bin = onPath
 		}
 	}
-	command := posixSingleQuote(bin) + " " + claude.StatusLineCommand
+	command := posixSingleQuote(bin) + " " + host.command
 	if std, err := store.ResolveHome("", os.UserConfigDir); err != nil || filepath.Clean(std) != filepath.Clean(home) {
 		command = store.HomeEnv + "=" + posixSingleQuote(home) + " " + command
 	}
 	return command
 }
 
-// claudeStatusLineCheck reports whether Claude Code hands its limits to wmux, and what to do when it does not.
-func claudeStatusLineCheck(root string) (SetupCheck, string) {
-	const name = "claude limits"
-	line, err := claude.ReadStatusLine(root)
+// status reports whether the CLI hands its limits to wmux, and what to do when it does not.
+func (host statusLineHost) status() (SetupCheck, string) {
+	line, err := providers.ReadStatusLine(host.root(), host.command)
 	switch {
 	case err != nil:
-		return SetupCheck{name, "unknown", "settings.json을 읽지 못했습니다: " + err.Error()}, ""
+		return SetupCheck{host.check, "unknown", "settings.json을 읽지 못했습니다: " + err.Error()}, ""
 	case line.Reports:
-		return SetupCheck{name, "ok", "상태줄로 남은 한도를 받습니다 (끄기: wmux setup --remove-claude-statusline)"}, ""
+		return SetupCheck{host.check, "ok", "세션별 남은 한도를 받습니다 (끄기: wmux setup --remove-" + host.command + ")"}, ""
 	case line.Present:
-		return SetupCheck{name, "off", "이미 쓰고 계신 상태줄이 있어 등록하지 않습니다 (아래 안내)"},
-			"Claude Code의 남은 한도도 보려면 쓰고 계신 상태줄 스크립트에서 받은 입력을 wmux에도 넘겨 주세요. 예:\n" +
-				"  input=$(cat)\n  printf '%s' \"$input\" | wmux claude-statusline --quiet"
+		return SetupCheck{host.check, "off", "이미 쓰고 계신 상태줄이 있어 등록하지 않습니다 (아래 안내)"},
+			host.name + "의 세션별 남은 한도도 보려면 쓰고 계신 상태줄 스크립트에서 받은 입력을 wmux에도 넘겨 주세요. 예:\n" +
+				"  input=$(cat)\n  printf '%s' \"$input\" | wmux " + host.command + " --quiet"
 	}
-	return SetupCheck{name, "off", "Claude Code의 남은 한도를 보려면 wmux setup --apply-claude-statusline"}, ""
+	return SetupCheck{host.check, "off", host.name + "의 세션별 남은 한도를 보려면 wmux setup --apply-" + host.command}, ""
 }
 
-func applyClaudeStatusLine(root, command string) (string, error) {
+func (host statusLineHost) apply(root, command string) (string, error) {
 	changed := false
-	path, err := editClaudeSettings(root, func(text []byte) ([]byte, error) {
-		line, err := claude.ParseStatusLineSetting(text)
+	path, err := editSettings(root, func(text []byte) ([]byte, error) {
+		line, err := providers.ParseStatusLine(text, host.command)
 		if err != nil {
 			return nil, err
 		}
@@ -140,33 +159,33 @@ func applyClaudeStatusLine(root, command string) (string, error) {
 		if line.Command == command {
 			return text, nil
 		}
-		if line.Present { // ours, from another place
-			if text, err = removeMember(text, "statusLine"); err != nil {
-				return nil, err
-			}
+		// Ours from another place, or an object without a command.
+		if text, err = removeMember(text, "statusLine"); err != nil {
+			return nil, err
 		}
 		changed = true
 		return addMember(text, "statusLine", struct {
 			Type    string `json:"type"`
 			Command string `json:"command"`
-		}{"command", command})
+			Stack   bool   `json:"stack_with_default,omitempty"`
+		}{"command", command, host.silent})
 	})
 	if err != nil || !changed {
 		return "", err
 	}
-	return "Claude Code 상태줄을 " + path + "에 등록했습니다. 열려 있는 세션에도 바로 적용되고, 다음 답을 받으면 값이 보입니다.", nil
+	return host.name + " 상태줄을 " + path + "에 등록했습니다. 세션이 다음 답을 받으면 값이 보입니다. 열려 있던 세션은 다시 열어야 할 수 있습니다.", nil
 }
 
-func removeClaudeStatusLine(root, home string) (string, error) {
+func (host statusLineHost) remove(root, home string) (string, error) {
 	changed := false
-	path, err := editClaudeSettings(root, func(text []byte) ([]byte, error) {
-		line, err := claude.ParseStatusLineSetting(text)
+	path, err := editSettings(root, func(text []byte) ([]byte, error) {
+		line, err := providers.ParseStatusLine(text, host.command)
 		if err != nil || !line.Present {
 			return text, err
 		}
 		if !line.Ours {
 			if line.Reports {
-				return nil, errors.New("직접 고친 상태줄이라 빼지 않았습니다. settings.json에서 claude-statusline 부분을 지워 주세요")
+				return nil, errors.New("직접 고친 상태줄이라 빼지 않았습니다. settings.json에서 " + host.command + " 부분을 지워 주세요")
 			}
 			return text, nil
 		}
@@ -176,8 +195,8 @@ func removeClaudeStatusLine(root, home string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// The last values are wmux's own files; without reports they would only grow old.
-	for _, f := range []string{claude.UsageFile(home), claude.UsageFile(home) + ".lock"} {
+	// The reports are wmux's own files; without new ones they would only grow old.
+	for _, f := range []string{host.usageFile(home), host.usageFile(home) + ".lock"} {
 		if err := os.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return "", err
 		}
@@ -185,17 +204,17 @@ func removeClaudeStatusLine(root, home string) (string, error) {
 	if !changed {
 		return "", nil
 	}
-	return "Claude Code 상태줄을 " + path + "에서 뺐습니다.", nil
+	return host.name + " 상태줄을 " + path + "에서 뺐습니다.", nil
 }
 
-// editClaudeSettings changes the text of settings.json and nothing else about it: the rest stays byte for byte, the
+// editSettings changes the text of settings.json and nothing else about it: the rest stays byte for byte, the
 // file is replaced at once, and a change made by somebody else in the meantime stops it.
-func editClaudeSettings(root string, edit func([]byte) ([]byte, error)) (string, error) {
+func editSettings(root string, edit func([]byte) ([]byte, error)) (string, error) {
 	if root == "" || !filepath.IsAbs(root) {
-		return "", errors.New("CLAUDE_CONFIG_DIR 또는 HOME 경로를 확인할 수 없습니다")
+		return "", errors.New("CLI 설정 폴더의 경로를 확인할 수 없습니다")
 	}
 	if fi, err := os.Stat(root); err != nil || !fi.IsDir() {
-		return "", fmt.Errorf("Claude 설정 폴더가 없습니다: %s", root)
+		return "", fmt.Errorf("설정 폴더가 없습니다: %s", root)
 	}
 	path := filepath.Join(root, "settings.json")
 	mode := fs.FileMode(0o600)

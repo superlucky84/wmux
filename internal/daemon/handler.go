@@ -481,7 +481,7 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		if err := decode(params, &p); err != nil {
 			return nil, err
 		}
-		return h.d.usage(ctx, p), nil
+		return h.d.usage(ctx, p)
 	case "session.locate", "session.preview":
 		var p struct {
 			towerParams
