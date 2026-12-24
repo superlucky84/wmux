@@ -395,7 +395,8 @@ const sessionHelp = `  join --tower ID --alias A [--session S] | join --code COD
                        초대된 세션의 별칭(이름) 변경
   session role --tower ID --session S [--clear | --role 역할 | 역할]
                        세션 역할(Role) 태그 설정 또는 해제 (메인 에이전트 역할 라우팅에 활용)
-  providers [--json]   서비스별 기능 수준(전달·중단·재개·재시작)과 로그인 상태`
+  providers [--json]   서비스별 기능 수준(전달·중단·재개·재시작)과 로그인 상태
+  usage [--json]       서비스별 5시간·주간 남은 한도와 초기화 시각 (모델 호출 없음)`
 
 // nativeEnvKeys are the only environment values a join passes on: the conversation IDs agent CLIs give their
 // commands.

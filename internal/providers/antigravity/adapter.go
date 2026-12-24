@@ -28,6 +28,8 @@ type Adapter struct {
 	// turn (2026-12-14 live check on 1.5.30). A question or a permission/trust prompt still blocks. Wired by the daemon.
 	ReadyBusyCheck   func(ctx context.Context, t providers.Target) (bool, string, error)
 	DeliverWhileBusy func(ctx context.Context, t providers.Target, payload string) (string, error)
+	// Command runs `agy` for Usage (tests); nil runs the one on PATH.
+	Command CommandFunc
 }
 
 // New returns the adapter.

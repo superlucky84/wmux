@@ -160,6 +160,10 @@ func (t *Tower) paletteItems() []paletteItem {
 			slash: "/delete-tower", keywords: "delete tower remove archive 관제탑 삭제 정리 제거",
 		},
 		{
+			action: "usage", title: "남은 한도 (5시간 · 주간 사용량)", detail: "서비스별 남은 비율과 초기화 시각",
+			slash: "/usage", keywords: "usage limit quota rate weekly 5h remaining 사용량 한도 남은 주간 5시간 초기화",
+		},
+		{
 			action: "diagnostics", title: "진단 (로그인 · 서비스 기능 수준)", detail: "Codex·Claude·Antigravity 상태 확인",
 			slash: "/diag", keywords: "diagnostics doctor status login 진단 상태 로그인",
 		},
@@ -678,6 +682,8 @@ func (t *Tower) trySlashCommand(text string) (tea.Cmd, bool) {
 		action = "details"
 	case "panel", "fold", "접기", "펴기", "패널":
 		action = "toggle_detail"
+	case "usage", "limits", "quota", "사용량", "한도":
+		action = "usage"
 	case "v", "diag", "diagnostics", "진단", "ㅍ":
 		action = "diagnostics"
 	case "notify", "notifications", "알림":

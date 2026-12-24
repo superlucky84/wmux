@@ -45,6 +45,7 @@ const helpEn = `  setup [--json] [--apply-codex-rules]
   notify status|on|off|reset|test
                        Configure tmux and desktop notifications (test sends one; macOS asks to allow wmux)
   providers [--json]   Show detected CLI providers and capability levels
+  usage [--json]       Show what is left of each service's 5-hour and weekly limits (no model call)
   mcp [config]         Run stdio MCP server (wmux_peers/tell/handoff/report/inbox/receive) or print setup snippets
   peers|tell|handoff|report|inbox|receive
                        Agent CLI coordination commands (--json, --stdin, --body-file)
@@ -107,6 +108,8 @@ func runWithIO(args []string, in io.Reader, out io.Writer) error {
 		return runSession(args[1:], out)
 	case "providers":
 		return runProviders(args[1:], out)
+	case "usage":
+		return runUsage(args[1:], out)
 	case "ui":
 		return runUI(args[1:], out)
 	case "sidebar":

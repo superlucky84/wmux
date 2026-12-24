@@ -42,6 +42,7 @@ var slashCommands = []slashCommandSpec{
 	{"/panel", "상세접기·펴기"},
 	{"/notify", "알림설정"},
 	{"/exclude", "제외"},
+	{"/usage", "남은한도"},
 	{"/diag", "진단"},
 	{"/proposal", "메인제안"},
 	{"/delete-tower", "탑삭제"},

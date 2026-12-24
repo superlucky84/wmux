@@ -41,6 +41,7 @@ const (
 	overlayNone overlayKind = iota
 	overlayHelp
 	overlayDiagnostics
+	overlayUsage // account usage limits per provider (usage.go)
 	overlayRelay // confirm a relay: source, full content, note
 	overlayList  // towers and running agents
 	overlaySource
@@ -205,6 +206,10 @@ type Tower struct {
 	offer        *offerState
 	diag         []providerStatus
 	diagErr      string
+	usage        []UsageStatus
+	usageErr     string
+	usageAsked   time.Time // when the limits were last asked for
+	usageWaiting bool      // a usage.get is on its way
 	notice       string
 	noticeErr    bool
 	noticeAt     time.Time // when the notice was set: a newer join suggestion shows in its place
@@ -349,7 +354,7 @@ func NewTower(b Backend, towerID string, width, height int) *Tower {
 
 func (t *Tower) Init() tea.Cmd {
 	return tea.Batch(textarea.Blink, loadSnapshot(t.backend), loadHistory(t.backend, t.towerID), loadDraft(t.backend, t.towerID),
-		waitEvent(t.backend), tick())
+		waitEvent(t.backend), t.loadUsage(false), tick())
 }
 
 // sessions of this tower ordered according to tower.SessionSort.
@@ -771,6 +776,9 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return t, nil
 	case attemptsMsg:
 		t.attempts, t.attemptsFor = msg.list, msg.instructionID
+		return t, nil
+	case usageMsg:
+		t.onUsage(msg)
 		return t, nil
 	case diagMsg:
 		t.diag, t.diagErr = msg.list, ""
@@ -1235,7 +1243,7 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		t.offer, t.overlay = &offer, overlayOffer
 		return t, nil
 	case tickMsg:
-		cmds := []tea.Cmd{tick(), t.saveDraft(), loadWaiting(t.backend, t.towerID), t.pollSuggest()}
+		cmds := []tea.Cmd{tick(), t.saveDraft(), loadWaiting(t.backend, t.towerID), t.pollSuggest(), t.pollUsage()}
 		if !t.orderHeldUntil.IsZero() && !nowFunc().Before(t.orderHeldUntil) {
 			t.orderHeldUntil = time.Time{}
 			cmds = append(cmds, loadSnapshot(t.backend)) // the list catches up with the recent order
@@ -1390,6 +1398,14 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	switch t.overlay {
 	case overlayPalette:
 		return t.paletteKey(k), true
+	case overlayUsage:
+		switch s {
+		case "esc", "q":
+			t.overlay = overlayNone
+		case "r":
+			return t.loadUsage(true), true
+		}
+		return nil, true
 	case overlayHelp, overlayDiagnostics:
 		if s == "esc" || s == "q" || action == "help" || action == "diagnostics" {
 			t.overlay = overlayNone
@@ -1683,6 +1699,9 @@ func (t *Tower) execAction(action string) tea.Cmd {
 	case "diagnostics":
 		t.overlay, t.diag, t.diagErr = overlayDiagnostics, nil, ""
 		return loadDiagnostics(t.backend)
+	case "usage":
+		t.overlay, t.scroll = overlayUsage, 0
+		return t.loadUsage(true)
 	case "notify":
 		return t.openNotify()
 	case "invite":
