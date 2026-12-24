@@ -167,3 +167,37 @@ func TestAccountsKeepTheirPlace(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestAmbiguousUsageDoesNotChangeEitherAccount(t *testing.T) {
+	day := 24 * time.Hour
+	a := reading("A", 0, 80, day)
+	b := reading("B", 0, 10, day+16*time.Minute)
+	c := reading("C", 0, 12, day+8*time.Minute)
+	for _, list := range [][]usageReading{{a, b, c}, {b, a, c}, {c, a, b}, {a, c, b}, {b, c, a}, {c, b, a}} {
+		if got := show(accountsOf(list, usageAt)); got != "A 80 | B 10" {
+			t.Errorf("ambiguous session assigned: %s", got)
+		}
+	}
+	if got := show(accountsOf([]usageReading{a, b, c.login()}, usageAt)); got != "* 12 | A 80 | B 10" {
+		t.Errorf("lost independent login reading: %s", got)
+	}
+}
+
+func TestUsageKeepsEachWindowReadTime(t *testing.T) {
+	day := 24 * time.Hour
+	a := reading("A", 0, 80, day)
+	b := reading("B", time.Hour, 90, day).five(5, time.Hour)
+	for _, old := range []usageReading{b, reading("B", time.Minute, 60, day).five(5, time.Hour)} {
+		accounts := usageAccounts(accountsOf([]usageReading{a, old}, usageAt), usageAt)
+		if len(accounts) != 1 || len(accounts[0].Windows) != 2 {
+			t.Fatalf("%+v", accounts)
+		}
+		five, week := accounts[0].Windows[0], accounts[0].Windows[1]
+		if !five.ReadAt.Equal(old.At) || five.Remaining != 5 || (week.Remaining == 80 && !week.ReadAt.Equal(a.At)) || (week.Remaining == 60 && !week.ReadAt.Equal(old.At)) {
+			t.Fatalf("wrong time on merged windows: %+v", accounts)
+		}
+	}
+	if !a.Windows[0].ReadAt.IsZero() {
+		t.Fatal("mutated cached provider data")
+	}
+}

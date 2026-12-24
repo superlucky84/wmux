@@ -146,7 +146,7 @@ func runSetup(args []string, out io.Writer) error {
 		var message string
 		var lineErr error
 		if *l.apply {
-			message, lineErr = l.host.apply(l.host.root(), l.host.registered(home))
+			message, lineErr = l.host.apply(l.host.root(), home, l.host.registered(home))
 		} else if *l.remove {
 			message, lineErr = l.host.remove(l.host.root(), home)
 		}

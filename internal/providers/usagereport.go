@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -126,10 +125,7 @@ type StatusLine struct {
 	Present bool // some status line is configured
 	Command string
 	Reports bool // its command runs the wmux command
-	Ours    bool // it runs nothing else, so wmux registered it and may take it out
 }
-
-var ourStatusLine = regexp.MustCompile(`^(?:WMUX_HOME='[^']*' )?'[^']*wmux[^'/]*' ([a-z-]+)$`)
 
 // ReadStatusLine reads the status line of settings.json in a CLI's config directory (read only).
 func ReadStatusLine(root, command string) (StatusLine, error) {
@@ -164,9 +160,7 @@ func ParseStatusLine(settings []byte, command string) (StatusLine, error) {
 	if strings.TrimSpace(value.Command) == "" {
 		return StatusLine{}, nil
 	}
-	m := ourStatusLine.FindStringSubmatch(value.Command)
-	return StatusLine{Present: true, Command: value.Command, Reports: strings.Contains(value.Command, command),
-		Ours: value.Type == "command" && m != nil && m[1] == command}, nil
+	return StatusLine{Present: true, Command: value.Command, Reports: strings.Contains(value.Command, command)}, nil
 }
 
 // StatusLineUsage reads the reports of a CLI's status lines, or says why there are none.

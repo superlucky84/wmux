@@ -21,6 +21,8 @@ type LimitWindow struct {
 	Remaining float64 `json:"remaining_percent"` // 0 to 100
 	// ResetsAt is when the window starts again; nil when the provider does not say (for example an unused window).
 	ResetsAt *time.Time `json:"resets_at,omitempty"`
+	// ReadAt is set by the daemon when merging readings from different sessions.
+	ReadAt time.Time `json:"read_at,omitzero"`
 }
 
 // UsageReader reads the limits of the account that is signed in now through the CLI's own interface: no model call, no

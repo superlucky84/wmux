@@ -174,8 +174,8 @@ type Tower struct {
 	histDraft    string              // unsent draft stashed while browsing history
 	completion   *completionState    // active Tab completion cycle in focusInput
 	timing       controller.ConditionKind
-	focus      focusArea
-	detail     detailMode
+	focus        focusArea
+	detail       detailMode
 	// detailHidden folds the detail column on wide screens so the activity log, the main agent conversation,
 	// gets the room. Ctrl+D toggles it; a folded detail still shows while it has the focus (Tab peeks).
 	detailHidden bool
@@ -213,7 +213,7 @@ type Tower struct {
 	notice       string
 	noticeErr    bool
 	noticeAt     time.Time // when the notice was set: a newer join suggestion shows in its place
-	tab          int // narrow screens: 0 기록, 1 세션, 2 상세
+	tab          int       // narrow screens: 0 기록, 1 세션, 2 상세
 	quitting     bool
 
 	listCursor    string // row id, stable when the agents or towers change
@@ -222,8 +222,8 @@ type Tower struct {
 	paletteCursor int
 	deleteTower   *controller.TowerSummary
 	ended         []controller.SessionSummary // what overlayEnded offers to remove, at the epochs it showed
-	promote       *controller.PromotePreview // what `p` would promote, shown before it is confirmed
-	proposal      *controller.Proposal // the latest proposal still waiting
+	promote       *controller.PromotePreview  // what `p` would promote, shown before it is confirmed
+	proposal      *controller.Proposal        // the latest proposal still waiting
 	propState     *proposalEditorState
 
 	mainBusy    bool
@@ -1382,16 +1382,19 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	} else if a := singleStrokeTowerAction(k); a != "" {
 		action = a
 	}
-	if t.overlay == overlaySource {
+	if t.overlay == overlaySource || t.overlay == overlayUsage {
 		switch s {
-		case "up", "k", "down", "j":
+		case "up", "k", "down", "j", "pgup", "pgdown":
 			lines, height := t.overlayLines()
 			end := max(0, len(lines)-height)
-			if s == "up" || s == "k" {
-				t.scroll = max(0, min(t.scroll, end)-1)
-			} else {
-				t.scroll = min(end, t.scroll+1)
+			step := 1
+			if s == "pgup" || s == "pgdown" {
+				step = max(1, height-1)
 			}
+			if s == "up" || s == "k" || s == "pgup" {
+				step = -step
+			}
+			t.scroll = max(0, min(end, min(t.scroll, end)+step))
 			return nil, true
 		}
 	}

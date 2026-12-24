@@ -19,6 +19,7 @@ import (
 const testLineCommand = "'/opt/homebrew/bin/wmux' claude-statusline"
 
 func TestStatusLineSettingComesAndGoesWithoutTouchingTheRest(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "wmux")
 	for name, text := range map[string]string{
 		"two spaces": "{\n  \"model\": \"opus\",\n  \"permissions\": {\n    \"allow\": [\"Bash(a:*)\", \"<b> & c\"]\n  },\n  \"big\": 12345678901234567890\n}\n",
 		"tabs":       "{\n\t\"model\": \"opus\",\n\n\t\"z\": 1,\n\t\"a\": 2\n}",
@@ -27,13 +28,13 @@ func TestStatusLineSettingComesAndGoesWithoutTouchingTheRest(t *testing.T) {
 		root := t.TempDir()
 		path := filepath.Join(root, "settings.json")
 		os.WriteFile(path, []byte(text), 0o644)
-		message, err := claudeStatusLine.apply(root, testLineCommand)
+		message, err := claudeStatusLine.apply(root, home, testLineCommand)
 		if err != nil || !strings.Contains(message, path) {
 			t.Fatalf("%s: %q %v", name, message, err)
 		}
 		got, _ := os.ReadFile(path)
 		line, err := providers.ParseStatusLine(got, claude.StatusLineCommand)
-		if err != nil || !line.Ours || !line.Reports || line.Command != testLineCommand {
+		if err != nil || !line.Reports || line.Command != testLineCommand {
 			t.Fatalf("%s: %+v %v\n%s", name, line, err, got)
 		}
 		if !strings.HasPrefix(string(got), strings.TrimRight(text, "}\n")) {
@@ -42,16 +43,16 @@ func TestStatusLineSettingComesAndGoesWithoutTouchingTheRest(t *testing.T) {
 		if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o644 {
 			t.Fatalf("%s: mode %v", name, fi.Mode())
 		}
-		if message, err := claudeStatusLine.apply(root, testLineCommand); err != nil || message != "" {
+		if message, err := claudeStatusLine.apply(root, home, testLineCommand); err != nil || message != "" {
 			t.Fatalf("%s: again: %q %v", name, message, err)
 		}
-		if _, err := claudeStatusLine.apply(root, "'/new/place/wmux' claude-statusline"); err != nil {
+		if _, err := claudeStatusLine.apply(root, home, "'/new/place/wmux' claude-statusline"); err != nil {
 			t.Fatalf("%s: moved binary: %v", name, err)
 		}
 		if got, _ := os.ReadFile(path); strings.Count(string(got), "claude-statusline") != 1 || !strings.Contains(string(got), "/new/place") {
 			t.Fatalf("%s: moved binary\n%s", name, got)
 		}
-		if _, err := claudeStatusLine.remove(root, t.TempDir()); err != nil {
+		if _, err := claudeStatusLine.remove(root, home); err != nil {
 			t.Fatal(err)
 		}
 		if got, _ := os.ReadFile(path); string(got) != text {
@@ -68,7 +69,7 @@ func TestStatusLineSettingComesAndGoesWithoutTouchingTheRest(t *testing.T) {
 		if text != "" {
 			os.WriteFile(path, []byte(text), 0o600)
 		}
-		if _, err := claudeStatusLine.apply(root, testLineCommand); err != nil {
+		if _, err := claudeStatusLine.apply(root, home, testLineCommand); err != nil {
 			t.Fatal(err)
 		}
 		if got, _ := os.ReadFile(path); !json.Valid(got) || !strings.Contains(string(got), testLineCommand) {
@@ -78,6 +79,7 @@ func TestStatusLineSettingComesAndGoesWithoutTouchingTheRest(t *testing.T) {
 }
 
 func TestStatusLineSettingLeavesAUsersOwnAlone(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "wmux")
 	outside := filepath.Join(t.TempDir(), "dotfiles.json")
 	os.WriteFile(outside, []byte("{}"), 0o600)
 	for name, text := range map[string]string{
@@ -96,7 +98,7 @@ func TestStatusLineSettingLeavesAUsersOwnAlone(t *testing.T) {
 		} else {
 			os.WriteFile(path, []byte(text), 0o600)
 		}
-		if message, err := claudeStatusLine.apply(root, testLineCommand); err == nil || message != "" {
+		if message, err := claudeStatusLine.apply(root, home, testLineCommand); err == nil || message != "" {
 			t.Errorf("%s: %q %v", name, message, err)
 		}
 		if got, _ := os.ReadFile(path); string(got) != text {
@@ -108,14 +110,14 @@ func TestStatusLineSettingLeavesAUsersOwnAlone(t *testing.T) {
 	path := filepath.Join(root, "settings.json")
 	own := `{"statusLine": {"type": "command", "command": "tee >(wmux claude-statusline --quiet) | ~/mine.sh"}}`
 	os.WriteFile(path, []byte(own), 0o600)
-	if message, err := claudeStatusLine.apply(root, testLineCommand); err != nil || message != "" {
+	if message, err := claudeStatusLine.apply(root, home, testLineCommand); err != nil || message != "" {
 		t.Fatalf("%q %v", message, err)
 	}
 	t.Setenv("CLAUDE_CONFIG_DIR", root)
 	if check, hint := claudeStatusLine.status(); check.State != "ok" || hint != "" {
 		t.Fatalf("%+v %q", check, hint)
 	}
-	if _, err := claudeStatusLine.remove(root, t.TempDir()); err == nil {
+	if _, err := claudeStatusLine.remove(root, home); err == nil {
 		t.Fatal("took out a line the user wrote")
 	}
 	if got, _ := os.ReadFile(path); string(got) != own {
@@ -208,7 +210,7 @@ func TestAntigravityStatusLineIsRegisteredBesideTheBuiltInOne(t *testing.T) {
 	path := filepath.Join(root, "settings.json")
 	os.WriteFile(path, []byte("{\n  \"model\": \"x\",\n  \"statusLine\": {\"type\": \"\", \"command\": \"\", \"enabled\": true},\n  \"z\": 1\n}\n"), 0o600)
 	command := "'/opt/homebrew/bin/wmux' antigravity-statusline"
-	if message, err := agyStatusLine.apply(root, command); err != nil || message == "" {
+	if message, err := agyStatusLine.apply(root, home, command); err != nil || message == "" {
 		t.Fatalf("%q %v", message, err)
 	}
 	var settings struct {
@@ -236,5 +238,50 @@ func TestAntigravityStatusLineIsRegisteredBesideTheBuiltInOne(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(path); string(data) != "{\n  \"model\": \"x\",\n  \"z\": 1\n}\n" {
 		t.Fatalf("after removing: %s", data)
+	}
+}
+
+func TestStatusLineProtectsCustomSettings(t *testing.T) {
+	for _, host := range []statusLineHost{claudeStatusLine, agyStatusLine} {
+		for _, change := range []string{"extra field", "wrapper", "path", "no registration", "different profile"} {
+			t.Run(host.command+"/"+change, func(t *testing.T) {
+				root, home := t.TempDir(), filepath.Join(t.TempDir(), "home")
+				cmd := "'/bin/wmux' " + host.command
+				if _, err := host.apply(root, home, cmd); err != nil {
+					t.Fatal(err)
+				}
+				path := filepath.Join(root, "settings.json")
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				text := string(data)
+				switch change {
+				case "extra field":
+					text = strings.Replace(text, `"type":`, `"padding": 3, "type":`, 1)
+				case "wrapper":
+					text = strings.Replace(text, "/bin/wmux", "/bin/wmux-wrapper", 1)
+				case "path":
+					text = strings.Replace(text, "/bin/wmux", "/custom/wmux", 1)
+				case "no registration":
+					home = filepath.Join(t.TempDir(), "other-home")
+				case "different profile":
+					root = t.TempDir()
+					path = filepath.Join(root, "settings.json")
+				}
+				if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+					t.Fatal(err)
+				}
+				if msg, err := host.apply(root, home, "'/new/wmux' "+host.command); err != nil || msg != "" {
+					t.Fatalf("%s %v", msg, err)
+				}
+				if _, err := host.remove(root, home); err == nil {
+					t.Fatal("should refuse removal")
+				}
+				if got, err := os.ReadFile(path); err != nil || string(got) != text {
+					t.Fatalf("changed: %s %v", got, err)
+				}
+			})
+		}
 	}
 }

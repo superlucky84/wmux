@@ -245,3 +245,56 @@ func TestUsageShowsEachAccountWithItsSessions(t *testing.T) {
 		t.Fatalf("one account:\n%s", text)
 	}
 }
+
+func TestUsageHeaderAndDetailUseWindowAge(t *testing.T) {
+	now := fixUsageClock(t)
+	m, _ := newTestTower(t, 100, 24)
+	m.usage = []UsageStatus{{Provider: "codex", State: providers.UsageOK, Accounts: []UsageAccount{{
+		ReadAt: now, Sessions: []UsageSession{{SessionID: "s"}}, Windows: []providers.LimitWindow{
+			{Window: providers.WindowFiveHours, Remaining: 5, ReadAt: now.Add(-time.Hour)},
+			{Window: providers.WindowWeekly, Remaining: 80, ReadAt: now},
+		}}}}}
+	if got := ansi.Strip(firstForm(m)); got != "남은 한도  Codex 주 80%" {
+		t.Fatal(got)
+	}
+	if got := ansi.Strip(m.usageText()); !strings.Contains(got, "1시간 전 읽음") || !strings.Contains(got, "⚠5%") {
+		t.Fatal(got)
+	}
+	if left, low := m.sessionLow("s"); !low || left != 5 {
+		t.Fatal("unexpired session warning lost")
+	}
+}
+
+func TestUsageScrollReachesLastAccount(t *testing.T) {
+	now := fixUsageClock(t)
+	m, f := newTestTower(t, 100, 24)
+	run(m, loadSnapshot(f)())
+	m.overlay = overlayUsage
+	u := UsageStatus{Provider: "codex", State: providers.UsageOK}
+	for i := 0; i < 7; i++ {
+		u.Accounts = append(u.Accounts, UsageAccount{ReadAt: now, Windows: []providers.LimitWindow{
+			{Window: providers.WindowFiveHours, Remaining: 42}, {Window: providers.WindowWeekly, Remaining: 51}}})
+	}
+	m.usage = []UsageStatus{u}
+	if strings.Contains(m.Render(), "계정 7 ·") {
+		t.Fatal("fixture fits without scrolling")
+	}
+	key(m, tea.KeyDown)
+	typeText(m, "j")
+	if m.scroll != 2 {
+		t.Fatalf("down: %d", m.scroll)
+	}
+	typeText(m, "k")
+	key(m, tea.KeyUp)
+	if m.scroll != 0 {
+		t.Fatalf("up: %d", m.scroll)
+	}
+	key(m, tea.KeyPgDown)
+	if got := m.Render(); !strings.Contains(ansi.Strip(got), "계정 7 ·") || !strings.Contains(ansi.Strip(got), "r 다시 읽기") {
+		t.Fatal(got)
+	}
+	key(m, tea.KeyPgUp)
+	if m.scroll != 0 {
+		t.Fatalf("page up: %d", m.scroll)
+	}
+}

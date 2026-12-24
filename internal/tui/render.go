@@ -570,7 +570,7 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 	case overlayDiagnostics:
 		return t.overlayBox("진단  ·  로그인과 서비스별 기능 수준", t.diagnosticsText()), nil
 	case overlayUsage:
-		return t.overlayBox("남은 한도  ·  5시간 · 주간", t.usageText()), nil
+		return t.overlayBox("남은 한도  ·  ↑↓ PgUp/PgDn 이동 · r 새로 고침", t.scrollText()), nil
 	case overlayRelay:
 		return t.overlayBox("중계 확인", t.relayText()), nil
 	case overlayRebind:
@@ -1405,6 +1405,10 @@ func RenderOnce(t *Tower) string {
 }
 
 func (t *Tower) overlayLines() ([]string, int) {
+	if t.overlay == overlayUsage {
+		body := ansi.Hardwrap(t.usageText(), max(1, t.width-8), true)
+		return strings.Split(body, "\n"), max(1, t.height-6)
+	}
 	if t.overlay == overlayProposal {
 		lines, _, _ := t.proposalRendered()
 		return lines, max(1, t.height-8)

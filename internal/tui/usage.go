@@ -190,7 +190,11 @@ func (t *Tower) usageForms() []string {
 			if now.Sub(a.ReadAt) > usageHeaderAge {
 				continue
 			}
-			if g, l := tightest(currentWindows(a, now)); l < least {
+			windows := currentWindows(a, now)
+			windows = slices.DeleteFunc(windows, func(w providers.LimitWindow) bool {
+				return !w.ReadAt.IsZero() && now.Sub(w.ReadAt) > usageHeaderAge
+			})
+			if g, l := tightest(windows); l < least {
 				group, least = g, l
 			}
 		}
@@ -354,6 +358,12 @@ func UsageText(list []UsageStatus, now time.Time, towerID string, plain bool) st
 				b.WriteString(indent + group + "\n")
 			}
 			reset := usageReset(w.ResetsAt, now)
+			if !w.ReadAt.IsZero() && !w.ReadAt.Equal(a.ReadAt) {
+				if reset != "" {
+					reset += " · "
+				}
+				reset += relativeAge(w.ReadAt.Format(time.RFC3339Nano), now) + " 읽음"
+			}
 			if w.ResetsAt != nil && !w.ResetsAt.After(now) {
 				b.WriteString(indent + pad(usageWindowLabel(w.Window), 6) + paint(faint, "  "+reset+" · 다음에 읽으면 새 값이 보입니다") + "\n")
 				continue

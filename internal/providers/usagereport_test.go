@@ -40,11 +40,11 @@ func TestReportsKeepTheTimeOfTheAnswer(t *testing.T) {
 	}
 }
 
-func TestStatusLineOwnership(t *testing.T) {
+func TestStatusLineDetection(t *testing.T) {
 	const command = "claude-statusline"
 	for value, want := range map[string]StatusLine{
-		`{"type":"command","command":"'/opt/homebrew/bin/wmux' claude-statusline"}`:                       {Present: true, Reports: true, Ours: true},
-		`{"type":"command","command":"WMUX_HOME='/x y/wmux' '/opt/homebrew/bin/wmux' claude-statusline"}`: {Present: true, Reports: true, Ours: true},
+		`{"type":"command","command":"'/opt/homebrew/bin/wmux' claude-statusline"}`:                       {Present: true, Reports: true},
+		`{"type":"command","command":"WMUX_HOME='/x y/wmux' '/opt/homebrew/bin/wmux' claude-statusline"}`: {Present: true, Reports: true},
 		`{"type":"command","command":"'/opt/homebrew/bin/wmux' claude-statusline; other"}`:                {Present: true, Reports: true},
 		`{"type":"command","command":"'/opt/homebrew/bin/wmux' claude-statusline --quiet"}`:               {Present: true, Reports: true},
 		`{"type":"command","command":"'/bin/x' claude-statusline"}`:                                       {Present: true, Reports: true},

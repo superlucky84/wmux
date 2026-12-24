@@ -36,3 +36,10 @@ Refs: RQ-57, DC-66, M-51
 - [ ] 실제로 서로 다른 두 계정의 세션은 확인하지 않았다. 두 번째 계정은 만든 입력으로만 확인했다(M-51).
 
 기준 검증: `go vet ./...`, `go test -race ./...`.
+
+### PR #17 회귀 테스트
+
+- [x] 초기화 시각이 두 계정과 겹치는 세션 분리 (`TestAmbiguousUsageDoesNotChangeEitherAccount`)
+- [x] 상태줄 등록 기록 대조와 사용자 변경 보존 (`TestStatusLineProtectsCustomSettings`)
+- [x] 한도별 조회 시각 보존과 머리줄 필터 (`TestUsageKeepsEachWindowReadTime`, `TestUsageHeaderAndDetailUseWindowAge`)
+- [x] 한도 상세 화면 스크롤 (`TestUsageScrollReachesLastAccount`)

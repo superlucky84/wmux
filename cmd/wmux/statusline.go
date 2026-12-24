@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -143,14 +144,44 @@ func (host statusLineHost) status() (SetupCheck, string) {
 	return SetupCheck{host.check, "off", host.name + "의 세션별 남은 한도를 보려면 wmux setup --apply-" + host.command}, ""
 }
 
-func (host statusLineHost) apply(root, command string) (string, error) {
+// A command name alone cannot establish ownership. Record only the object we
+// installed, separately for each CLI config directory (including custom profiles).
+func (host statusLineHost) registration(root, home string) string {
+	key := sha256.Sum256([]byte(filepath.Clean(root)))
+	return filepath.Join(home, fmt.Sprintf("%s-%x.json", host.command, key))
+}
+
+func (host statusLineHost) owns(root, home string, text []byte) (bool, error) {
+	var installed map[string]any
+	if ok, err := store.ReadPrivateJSON(host.registration(root, home), &installed); err != nil || !ok {
+		return false, err
+	}
+	var current map[string]any
+	if err := json.Unmarshal(text, &current); err != nil {
+		return false, err
+	}
+	return reflect.DeepEqual(installed, current["statusLine"]), nil
+}
+
+func (host statusLineHost) apply(root, home, command string) (string, error) {
+	if err := store.EnsurePrivateDir(home); err != nil {
+		return "", err
+	}
+	lineToInstall := map[string]any{"type": "command", "command": command}
+	if host.silent {
+		lineToInstall["stack_with_default"] = true
+	}
 	changed := false
 	path, err := editSettings(root, func(text []byte) ([]byte, error) {
 		line, err := providers.ParseStatusLine(text, host.command)
 		if err != nil {
 			return nil, err
 		}
-		if line.Present && !line.Ours {
+		ours, err := host.owns(root, home, text)
+		if err != nil {
+			return nil, err
+		}
+		if line.Present && !ours {
 			if line.Reports {
 				return text, nil
 			}
@@ -164,28 +195,34 @@ func (host statusLineHost) apply(root, command string) (string, error) {
 			return nil, err
 		}
 		changed = true
-		return addMember(text, "statusLine", struct {
-			Type    string `json:"type"`
-			Command string `json:"command"`
-			Stack   bool   `json:"stack_with_default,omitempty"`
-		}{"command", command, host.silent})
+		return addMember(text, "statusLine", lineToInstall)
 	})
 	if err != nil || !changed {
 		return "", err
+	}
+	if err := store.WritePrivateJSON(host.registration(root, home), lineToInstall); err != nil {
+		return "", fmt.Errorf("%s에 상태줄을 등록했지만 등록 기록을 저장하지 못했습니다. 자동 삭제할 수 없습니다: %w", path, err)
 	}
 	return host.name + " 상태줄을 " + path + "에 등록했습니다. 세션이 다음 답을 받으면 값이 보입니다. 열려 있던 세션은 다시 열어야 할 수 있습니다.", nil
 }
 
 func (host statusLineHost) remove(root, home string) (string, error) {
+	if home == "" || !filepath.IsAbs(home) {
+		return "", errors.New("wmux 상태 폴더의 경로를 확인할 수 없습니다")
+	}
 	changed := false
 	path, err := editSettings(root, func(text []byte) ([]byte, error) {
 		line, err := providers.ParseStatusLine(text, host.command)
 		if err != nil || !line.Present {
 			return text, err
 		}
-		if !line.Ours {
+		ours, err := host.owns(root, home, text)
+		if err != nil {
+			return nil, err
+		}
+		if !ours {
 			if line.Reports {
-				return nil, errors.New("직접 고친 상태줄이라 빼지 않았습니다. settings.json에서 " + host.command + " 부분을 지워 주세요")
+				return nil, errors.New("wmux가 등록한 설정과 일치하는지 확인할 수 없어 빼지 않았습니다. settings.json에서 " + host.command + " 부분을 지워 주세요")
 			}
 			return text, nil
 		}
@@ -196,7 +233,7 @@ func (host statusLineHost) remove(root, home string) (string, error) {
 		return "", err
 	}
 	// The reports are wmux's own files; without new ones they would only grow old.
-	for _, f := range []string{host.usageFile(home), host.usageFile(home) + ".lock"} {
+	for _, f := range []string{host.registration(root, home), host.usageFile(home), host.usageFile(home) + ".lock"} {
 		if err := os.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return "", err
 		}

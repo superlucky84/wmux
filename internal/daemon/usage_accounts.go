@@ -44,33 +44,88 @@ func accountsOf(readings []usageReading, now time.Time) (accounts []*usageAccoun
 	list := slices.Clone(readings)
 	slices.SortStableFunc(list, func(a, b usageReading) int { return b.At.Compare(a.At) })
 	add := func(r usageReading) {
-		accounts = append(accounts, &usageAccount{readings: []usageReading{r}, windows: r.Windows})
+		a := &usageAccount{readings: []usageReading{r}}
+		a.windows = mergeWindows(a.readings, now)
+		accounts = append(accounts, a)
 	}
+	var separateLogin *usageReading
 	for _, r := range list {
+		// Check before grouping: the ambiguous reading might be the newest,
+		// in which case it would otherwise join its two neighbours together.
+		if ambiguousReset(r, list, now) {
+			if r.signedIn {
+				separateLogin = &r
+			}
+			continue
+		}
 		var home *usageAccount
-		doubt := !slices.ContainsFunc(r.Windows, func(w providers.LimitWindow) bool { return isRunning(w, now) })
+		matches := 0
+		doubt := !r.running(now)
 		for _, a := range accounts {
 			switch a.match(r, now) {
 			case sameAccount:
-				if home == nil {
-					home = a
-				}
+				matches++
+				home = a
 			case unknownAccount:
 				doubt = true
 			}
 		}
 		switch {
-		case home != nil:
+		case matches > 1:
+			// A reset time can be within tolerance of two separate accounts.
+			// Keep a direct login reading independent and leave sessions unclear.
+			if r.signedIn {
+				add(r)
+			}
+		case matches == 1:
 			home.readings = append(home.readings, r)
 			home.windows = mergeWindows(home.readings, now)
 		case !doubt || r.signedIn: // the signed-in account was asked itself, so its numbers stand
 			add(r)
 		}
 	}
-	if len(accounts) == 0 && len(list) > 0 { // every window has ended: show when, not nothing
+	if separateLogin != nil {
+		add(*separateLogin)
+	}
+	if len(accounts) == 0 && len(list) > 0 && !list[0].running(now) {
 		add(list[0])
 	}
 	return accounts
+}
+
+// Near is not transitive. If both ends of a reset's neighbourhood cannot
+// belong together, the middle reading cannot identify either account.
+func ambiguousReset(r usageReading, list []usageReading, now time.Time) bool {
+	for _, weekly := range []bool{true, false} {
+		for _, w := range r.Windows {
+			if (w.Window == providers.WindowWeekly) != weekly || w.Remaining == 100 || w.ResetsAt == nil || !isRunning(w, now) {
+				continue
+			}
+			first, last := *w.ResetsAt, *w.ResetsAt
+			for _, other := range list {
+				if r.Place != "" && other.Place != "" && r.Place != other.Place {
+					continue
+				}
+				for _, x := range other.Windows {
+					if x.Group != w.Group || x.Window != w.Window || x.Remaining == 100 || x.ResetsAt == nil || !isRunning(x, now) || !near(*w.ResetsAt, *x.ResetsAt) {
+						continue
+					}
+					if x.ResetsAt.Before(first) {
+						first = *x.ResetsAt
+					}
+					if x.ResetsAt.After(last) {
+						last = *x.ResetsAt
+					}
+				}
+			}
+			return !near(first, last)
+		}
+	}
+	return false
+}
+
+func (r usageReading) running(now time.Time) bool {
+	return slices.ContainsFunc(r.Windows, func(w providers.LimitWindow) bool { return isRunning(w, now) })
 }
 
 func isRunning(w providers.LimitWindow, now time.Time) bool {
@@ -136,6 +191,7 @@ func mergeWindows(readings []usageReading, now time.Time) []providers.LimitWindo
 	for _, r := range readings {
 		recent := readings[0].At.Sub(r.At) < readingHolds
 		for _, w := range r.Windows {
+			w.ReadAt = r.At
 			i := slices.IndexFunc(out, func(o providers.LimitWindow) bool { return o.Group == w.Group && o.Window == w.Window })
 			switch {
 			case i < 0:
