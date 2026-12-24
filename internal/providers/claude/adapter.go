@@ -30,6 +30,7 @@ type Adapter struct {
 	// ReceiptWait bounds how long Submit looks for the transcript record after writing.
 	ReceiptWait time.Duration
 	Binary      string // claude executable for the login check (default "claude")
+	UsageFile   string // the limits reported by `wmux claude-statusline`
 
 	loginM sync.Mutex
 	login  *providers.LoginCache

@@ -26,8 +26,9 @@ import (
 	"github.com/superlucky84/wmux/internal/tui"
 )
 
-const controlHelp = `  setup [--json] [--apply-codex-rules]
+const controlHelp = `  setup [--json] [--apply-codex-rules] [--apply-claude-statusline] [--apply-antigravity-statusline]
                        상태 폴더·tmux 3.4+·CLI 버전과 로그인·Codex/Claude 규칙 확인 (기본 읽기 전용)
+                       상태줄 옵션은 세션별 남은 한도 받기를 켬 (끄기: --remove-…)
   daemon run           관제 데몬을 전경에서 실행 (Ctrl+C로 종료)
   daemon status [--json]
                        데몬 상태와 관제탑 요약
@@ -59,10 +60,14 @@ func runDaemon(args []string, out io.Writer) error {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		codexAdapter := codex.New()
+		claudeAdapter := claude.New()
+		claudeAdapter.UsageFile = claude.UsageFile(home)
+		agyAdapter := antigravity.New()
+		agyAdapter.UsageFile = antigravity.UsageFile(home)
 		defer codexAdapter.Close()
 		self, _ := os.Executable()
 		d := &daemon.Daemon{Home: home, Version: version, AutoBindBin: self, DefaultTower: i18n.T("기본", "Default"), Adapters: map[string]controller.Adapter{
-			"codex": codexAdapter, "claude": claude.New(), "antigravity": antigravity.New()}}
+			"codex": codexAdapter, "claude": claudeAdapter, "antigravity": agyAdapter}}
 		go func() {
 			select {
 			case <-d.Ready():
@@ -395,7 +400,8 @@ const sessionHelp = `  join --tower ID --alias A [--session S] | join --code COD
                        초대된 세션의 별칭(이름) 변경
   session role --tower ID --session S [--clear | --role 역할 | 역할]
                        세션 역할(Role) 태그 설정 또는 해제 (메인 에이전트 역할 라우팅에 활용)
-  providers [--json]   서비스별 기능 수준(전달·중단·재개·재시작)과 로그인 상태`
+  providers [--json]   서비스별 기능 수준(전달·중단·재개·재시작)과 로그인 상태
+  usage [--json]       서비스별 5시간·주간 남은 한도와 초기화 시각 (모델 호출 없음)`
 
 // nativeEnvKeys are the only environment values a join passes on: the conversation IDs agent CLIs give their
 // commands.

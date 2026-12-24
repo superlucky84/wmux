@@ -18,6 +18,7 @@ tmux 안에서 돌아가는 여러 AI 에이전트 CLI 세션(Codex CLI, Claude 
 - **공유(선택) & MCP 서버 (`wmux mcp`)**: 켜면 같은 관제탑의 에이전트가 `wmux peers`·`tell`·`inbox`·`handoff`·`report`로 서로의 상태를 보고 메시지를 주고받습니다. `peers`·`inbox`·`tell`·`handoff`·`report` 모두 `--json` 구조화 출력(실패 시 `code`·`reason`·`pending_ids`·`suggested_action` 포함)을 지원하며, `tell`·`handoff`·`report`는 `--stdin`·`--body-file <경로>`로 여러 줄 마크다운·코드 블록을 셸 이스케이프 없이 전달할 수 있습니다. 셸 승인·이스케이프 마찰을 없애려면 `wmux mcp`(stdio MCP 서버: `wmux_peers`, `wmux_tell`, `wmux_handoff`, `wmux_report`, `wmux_inbox`, `wmux_receive` + 구조화 필드 `summary`/`files`/`verified`/`risks`)를 등록할 수 있습니다(`wmux mcp config`로 Claude·Codex·Antigravity 스니펫 출력). 왕복 한도와 일시정지로 멈출 수 있습니다.
 - **서비스마다 다른 전달**: Codex는 `verified` 경로로 지시·규칙·자율 메시지를 전달하며, 초대 시 화면 흔적으로 자동 결합(모호할 때만 일회용 코드 폴백)합니다. Claude와 Antigravity는 `limited` 경로로 지금 보낸 지시와 대기열에서 `s`(지금 보내기)로 확인한 조건부 지시를 전달합니다. Antigravity는 `transcript.jsonl`로 상태·답변을 자동 관측하고, `wmux receive`가 대기 중이면 우선 전달하며 아닐 때는 가드된 tmux 붙여넣기로 전달합니다.
 - **알림 설정 (`/notify` · `wmux notify`)**: 질문·권한·조건 확인 대기(`waiting`), 응답 종료(`response`), 최종 보고 도착(`report`), 오류(`error`), 전달 결과 불명(`unknown`) 알림을 관제탑 tmux 메시지(기본 켬)와 macOS/Linux 데스크톱 알림(기본 끔)으로 받습니다. 관제 화면의 `/notify`(또는 `Ctrl+K` 명령 팔레트)와 셸의 `wmux notify status|on|off|reset`으로 바로 켜고 끌 수 있으며, macOS 알림은 Homebrew가 함께 설치하는 wmux 알림 앱이 wmux 이름·아이콘으로 보냅니다(처음 한 번 `wmux notify test`로 알림을 허용). 알림에는 세션과 사건만 표시하고 답변·보고 원문은 포함하지 않습니다.
+- **남은 한도 (`/usage` · `wmux usage`)**: Codex·Antigravity·Claude Code의 5시간·주간 한도가 얼마나 남았는지 관제 화면 머리줄에 보이고, 20% 미만이면 `⚠`로 강조합니다. `/usage`에서 초기화 시각까지 확인합니다. 모델을 호출하거나 로그인 정보를 읽지 않고 각 CLI가 알려 주는 값을 씁니다. 세션마다 계정이 다르면 계정별로 나눠 어느 세션의 한도인지 보여 줍니다. Codex는 설정이 필요 없고, Claude와 Antigravity(1.5.22 이상)의 세션별 값은 `wmux setup --apply-claude-statusline`·`--apply-antigravity-statusline`으로 켭니다.
 - **안전 장치**: 결과를 모르는 전달은 다시 보내지 않습니다. 재시작하면 자동화가 일시정지로 열립니다. 대상 pane이 바뀌면 보내지 않습니다. 기본적으로 사용자 tmux·CLI 설정 파일은 고치지 않습니다.
 
 ## 작업 인계
@@ -61,6 +62,7 @@ brew install superlucky84/tap/wmux
 brew services start wmux     # 관제 데몬(launchd). 실행 중이면 재부팅 후에도 빈 prefix + v 자동 복구
 wmux setup                   # (선택) tmux·CLI 버전·로그인과 Codex·Claude 인계 규칙 확인 (읽기 전용)
 wmux setup --apply-codex-rules   # (선택) 누락된 Codex allow 규칙을 ~/.codex/rules/wmux.rules에 자동 추가
+wmux setup --apply-claude-statusline --apply-antigravity-statusline   # (선택) 상태줄을 등록해 세션별 남은 한도 받기 (끄기: --remove-…)
 wmux keys install            # (선택) 즉시 등록·다른 키(--key)·~/.tmux.conf 영구 추가(--persist)
 wmux mcp config              # (선택) Claude·Codex·Antigravity용 stdio MCP 서버 등록 스니펫 출력
 
@@ -82,7 +84,7 @@ tmux를 이미 brew로 쓰고 있고 버전이 최신이 아니면 `brew install
 2. 새 관제탑이 선택되면 `Enter`로 엽니다. 한 번 들어간 관제탑은 기억되므로 닫거나 다른 pane으로 이동했다가 `prefix + v`(또는 `wmux ui`)를 누르면 목록 팝업을 거치지 않고 마지막 관제탑으로 바로 복귀합니다. 다른 탑으로 바꾸거나 새 탑을 만들려면 관제 화면 안에서 `prefix + v` 또는 `Ctrl+L`을 누르세요.
 3. 관제 화면을 열어 둔 채 tmux에서 에이전트를 새로 띄우면 상단에 `◆ 새 에이전트 N개 · Ctrl+N 추가`가 뜹니다. `Ctrl+N`을 누르면 새 에이전트들이 미리 선택된 채 열리고 `Enter` 한 번으로 모두 초대됩니다(자동 가입은 하지 않으며, 한 번 본 에이전트는 다시 묻지 않습니다). 그 밖의 에이전트는 `Ctrl+N`(또는 `/invite`)을 눌러 pane을 고르고(`Space`/`a`로 여러 pane 일괄 선택 가능) 별칭을 입력해 초대합니다. 아직 실행 중인 pane이 없다면 초대 화면에서 `n`을 누르거나 `/launch`로 서비스(Claude·Codex·Antigravity)·프로젝트 경로·별칭·배치(새 창/분할)를 골라 바로 실행할 수 있습니다. Codex는 이미 대화 중이면 화면 흔적으로 자동 결합되며, 미일치 시에만 `!wmux join --code …` 코드 화면이 표시됩니다(`c` 복사, `g` 복사 후 이동).
 4. 입력창에 지시를 쓰고 `Enter`로 보냅니다(`Shift+Enter`·`Alt+Enter`·`Ctrl+J` 줄바꿈). 메인 에이전트가 있는 관제탑에서는 `!` 없이 자연어로 말하면 메인 에이전트에게(`"1번 끝나면 2번에서 처리해 줘"`처럼 목록 번호로도 지목 가능), `!별칭 내용`·`!1 내용`·`!1,2 내용`(다중)·`!* 내용`(활성 전체 브로드캐스트)·`!! 내용`(선택 세션)은 해당 세션에 직접 전달됩니다. 헤더 2행에서 실제 전송 대상을 실시간 확인하고, `!`·`/` 뒤 `Tab`으로 별칭·명령을 자동완성하거나 `↑`/`↓`(`Ctrl+P`)로 직전 지시를 불러와 수정해 재전송할 수 있습니다.
-5. 관제 화면의 모든 기능은 `Ctrl+K` 명령 팔레트나 `/go`·`/attention`·`/export`·`/run`·`/invite`·`/launch`·`/resume`·`/restart`·`/rename`·`/role`·`/sort`·`/refresh`·`/list`·`/pause`·`/share`·`/main`·`/main-read`·`/auto-complete`·`/notify` 슬래시 명령으로 바로 실행할 수 있습니다. 자주 쓰는 키는 한 번에 누릅니다(`Ctrl+O` 원래 pane 이동, `Ctrl+N` 초대, `Ctrl+L` 목록, `Esc` 세션 목록 1키 모드 전환 → `A` 주의 세션 우선 이동, `n` 다음 새 응답, `s` 정렬 전환, `K`/`J` 수동 순서 이동, `l` 새 세션 실행, `u` 대화 재개, `U` CLI 재시작, `r` 이름 변경, `e` 역할 설정, `R` 상태 강제 갱신과 종료된 세션 일괄 정리(`y`로 확인), `x` 제외/삭제). 관제 화면과 팝업의 모든 단축키는 한국어 자판 상태에서도 그대로 동작합니다.
+5. 관제 화면의 모든 기능은 `Ctrl+K` 명령 팔레트나 `/go`·`/attention`·`/export`·`/run`·`/invite`·`/launch`·`/resume`·`/restart`·`/rename`·`/role`·`/sort`·`/refresh`·`/list`·`/pause`·`/share`·`/main`·`/main-read`·`/auto-complete`·`/notify`·`/usage` 슬래시 명령으로 바로 실행할 수 있습니다. 자주 쓰는 키는 한 번에 누릅니다(`Ctrl+O` 원래 pane 이동, `Ctrl+N` 초대, `Ctrl+L` 목록, `Esc` 세션 목록 1키 모드 전환 → `A` 주의 세션 우선 이동, `n` 다음 새 응답, `s` 정렬 전환, `K`/`J` 수동 순서 이동, `l` 새 세션 실행, `u` 대화 재개, `U` CLI 재시작, `r` 이름 변경, `e` 역할 설정, `R` 상태 강제 갱신과 종료된 세션 일괄 정리(`y`로 확인), `x` 제외/삭제). 관제 화면과 팝업의 모든 단축키는 한국어 자판 상태에서도 그대로 동작합니다.
 
 도움말은 `/help` 또는 `Ctrl+K`에서 볼 수 있습니다(이전 `Ctrl+G` 조합과 `F1–F9`도 호환 유지). 기존 F12 바인딩이 있다면 업데이트 후에도 사용할 수 있고, `wmux keys install`을 실행하면 새 기본 키를 추가합니다.
 

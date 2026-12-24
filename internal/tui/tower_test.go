@@ -71,6 +71,8 @@ func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) 
 		result = map[string]any{"lines": []string{"$ 원래 화면", "› "}}
 	case "draft.load":
 		result = map[string]any{"found": false}
+	case "usage.get":
+		result = []UsageStatus{}
 	case "session.locate":
 		result = map[string]any{"server_key": "srv", "pane_id": "%7", "pane_pid": 700, "window_id": "@3", "tmux_session_id": "$2"}
 	case "sessions.panes":

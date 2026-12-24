@@ -14,8 +14,9 @@ import (
 	"github.com/superlucky84/wmux/internal/probe"
 )
 
-const helpEn = `  setup [--json] [--apply-codex-rules]
+const helpEn = `  setup [--json] [--apply-codex-rules] [--apply-claude-statusline] [--apply-antigravity-statusline]
                        Check state folder, tmux 3.4+, CLI versions/logins, and Codex/Claude rules
+                       The status line options turn the remaining limits of each session on (--remove-... turns them off)
   daemon run           Run the control-plane daemon in foreground (Ctrl+C to stop)
   daemon status [--json]
                        Show daemon status and tower summary
@@ -45,6 +46,7 @@ const helpEn = `  setup [--json] [--apply-codex-rules]
   notify status|on|off|reset|test
                        Configure tmux and desktop notifications (test sends one; macOS asks to allow wmux)
   providers [--json]   Show detected CLI providers and capability levels
+  usage [--json]       Show what is left of each service's 5-hour and weekly limits (no model call)
   mcp [config]         Run stdio MCP server (wmux_peers/tell/handoff/report/inbox/receive) or print setup snippets
   peers|tell|handoff|report|inbox|receive
                        Agent CLI coordination commands (--json, --stdin, --body-file)
@@ -107,6 +109,12 @@ func runWithIO(args []string, in io.Reader, out io.Writer) error {
 		return runSession(args[1:], out)
 	case "providers":
 		return runProviders(args[1:], out)
+	case "usage":
+		return runUsage(args[1:], out)
+	case claudeStatusLine.command:
+		return runStatusLine(claudeStatusLine, args[1:], os.Stdin, out)
+	case agyStatusLine.command:
+		return runStatusLine(agyStatusLine, args[1:], os.Stdin, out)
 	case "ui":
 		return runUI(args[1:], out)
 	case "sidebar":

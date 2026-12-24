@@ -476,6 +476,12 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		return h.continueSession(ctx, p, method == "session.restart")
 	case "providers.status":
 		return h.providerStatus(ctx), nil
+	case "usage.get":
+		var p usageParams
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return h.d.usage(ctx, p)
 	case "session.locate", "session.preview":
 		var p struct {
 			towerParams

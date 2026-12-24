@@ -84,6 +84,8 @@ type Daemon struct {
 
 	gitMu    sync.Mutex
 	gitCache map[string]gitCacheEntry
+
+	usages usageCache
 }
 
 type gitCacheEntry struct {
@@ -334,6 +336,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 	}
 	d.startedAt = d.now().UTC().Format(controller.StampFormat)
 	d.mainCtx, d.mainCancel = context.WithCancel(context.Background())
+	d.usages.open()
+	defer d.usages.close() // after the cancel below, so a running read ends at once
 	defer d.mainCancel()
 	if err := d.ensureDefaultTower(ctx); err != nil {
 		return fmt.Errorf("default tower: %w", err)
