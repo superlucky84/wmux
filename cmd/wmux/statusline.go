@@ -21,11 +21,13 @@ import (
 	"github.com/superlucky84/wmux/internal/providers/antigravity"
 	"github.com/superlucky84/wmux/internal/providers/claude"
 	"github.com/superlucky84/wmux/internal/store"
+	"github.com/superlucky84/wmux/internal/tui"
 )
 
 // statusLineHost is a CLI that gives the limits of a session to its status line command.
 type statusLineHost struct {
 	name      string // of the CLI
+	tool      string // its executable
 	check     string // line of `wmux setup`
 	command   string // wmux command, and the last part of the setup options
 	root      func() string
@@ -36,12 +38,12 @@ type statusLineHost struct {
 }
 
 var (
-	claudeStatusLine = statusLineHost{name: "Claude Code", check: "claude limits", command: claude.StatusLineCommand, root: claudeHome,
+	claudeStatusLine = statusLineHost{name: "Claude Code", tool: "claude", check: "claude limits", command: claude.StatusLineCommand, root: claudeHome,
 		usageFile: claude.UsageFile,
 		parse: func(input []byte) (providers.ReportedSession, error) {
 			return claude.ParseStatusLine(input, claudeHome())
 		}}
-	agyStatusLine = statusLineHost{name: "Antigravity", check: "agy limits", command: antigravity.StatusLineCommand, root: antigravity.AppDataDir,
+	agyStatusLine = statusLineHost{name: "Antigravity", tool: "agy", check: "agy limits", command: antigravity.StatusLineCommand, root: antigravity.AppDataDir,
 		usageFile: antigravity.UsageFile, parse: antigravity.ParseStatusLine, silent: true}
 )
 
@@ -242,6 +244,68 @@ func (host statusLineHost) remove(root, home string) (string, error) {
 		return "", nil
 	}
 	return host.name + " 상태줄을 " + path + "에서 뺐습니다.", nil
+}
+
+// lineSetting is a status line as the tower's /usage turns it on and off (DC-67).
+type lineSetting struct {
+	host statusLineHost
+	home string
+}
+
+func towerStatusLines(home string) map[string]tui.StatusLineSetting {
+	return map[string]tui.StatusLineSetting{"claude": lineSetting{claudeStatusLine, home}, "antigravity": lineSetting{agyStatusLine, home}}
+}
+
+func (s lineSetting) Look() tui.StatusLine {
+	root := s.host.root()
+	blocked := func(why string) tui.StatusLine {
+		return tui.StatusLine{State: tui.StatusLineBlocked, Path: filepath.Join(root, "settings.json"), Detail: why}
+	}
+	if !filepath.IsAbs(root) {
+		return blocked("CLI 설정 폴더의 경로를 확인할 수 없습니다")
+	}
+	out := tui.StatusLine{Path: filepath.Join(root, "settings.json")}
+	if fi, err := os.Lstat(out.Path); err == nil && !fi.Mode().IsRegular() {
+		return blocked("심볼릭 링크이거나 일반 파일이 아니어서 고치지 않습니다")
+	}
+	line, err := providers.ReadStatusLine(root, s.host.command)
+	if err != nil {
+		return blocked("settings.json을 읽지 못했습니다: " + err.Error())
+	}
+	if !line.Present {
+		if _, err := exec.LookPath(s.host.tool); err != nil {
+			return blocked(s.host.name + "가 설치되어 있지 않습니다")
+		}
+		out.State = tui.StatusLineOff
+		return out
+	}
+	text, err := readSmallRegularFile(out.Path)
+	if err != nil {
+		return blocked("settings.json을 읽지 못했습니다: " + err.Error())
+	}
+	ours, err := s.host.owns(root, s.home, text)
+	switch {
+	case err != nil:
+		return blocked("wmux의 등록 기록을 읽지 못했습니다: " + err.Error())
+	case ours:
+		out.State = tui.StatusLineOn
+	case line.Reports:
+		out.State, out.Detail = tui.StatusLineLinked, "끄려면 이 파일에서 "+s.host.command+" 부분을 지워 주세요."
+	default:
+		out.State = tui.StatusLineTaken
+		_, out.Detail = s.host.status()
+	}
+	return out
+}
+
+func (s lineSetting) TurnOn() error {
+	_, err := s.host.apply(s.host.root(), s.home, s.host.registered(s.home))
+	return err
+}
+
+func (s lineSetting) TurnOff() error {
+	_, err := s.host.remove(s.host.root(), s.home)
+	return err
 }
 
 // editSettings changes the text of settings.json and nothing else about it: the rest stays byte for byte, the

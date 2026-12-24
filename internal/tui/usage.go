@@ -428,5 +428,6 @@ func (t *Tower) usageText() string {
 	if t.usage == nil {
 		return dim("읽는 중…")
 	}
-	return UsageText(t.usage, nowFunc(), t.towerID, false) + "\n" + dim("남은 비율입니다 · r 다시 읽기 · 모델을 호출하지 않고 각 CLI가 알려 주는 값을 읽습니다")
+	return UsageText(t.usageWithKeys(), nowFunc(), t.towerID, false) + "\n" +
+		dim("남은 비율입니다 · r 다시 읽기 · 모델을 호출하지 않고 각 CLI가 알려 주는 값을 읽습니다") + t.statusLineFooter()
 }

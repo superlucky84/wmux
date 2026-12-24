@@ -39,10 +39,9 @@ func runSetup(args []string, out io.Writer) error {
 	applyCodex := flags.Bool("apply-codex-rules", false, "누락된 Codex allow 규칙을 wmux.rules에 자동 추가")
 	type lineOption struct {
 		host          statusLineHost
-		tool          string
 		apply, remove *bool
 	}
-	lines := []lineOption{{host: claudeStatusLine, tool: "claude"}, {host: agyStatusLine, tool: "agy"}}
+	lines := []lineOption{{host: claudeStatusLine}, {host: agyStatusLine}}
 	for i := range lines {
 		l := &lines[i]
 		l.apply = flags.Bool("apply-"+l.host.command, false, l.host.name+" 상태줄에 wmux를 등록해 세션별 남은 한도 받기")
@@ -136,7 +135,7 @@ func runSetup(args []string, out io.Writer) error {
 	}
 	var changedLines, lineHints []string
 	for _, l := range lines {
-		if _, ok := versions[l.tool]; !ok && !*l.remove { // turning it off works without the CLI
+		if _, ok := versions[l.host.tool]; !ok && !*l.remove { // turning it off works without the CLI
 			if *l.apply {
 				failed = true
 				checks = append(checks, SetupCheck{l.host.check, "error", l.host.name + "가 설치되어 있지 않아 등록하지 않았습니다"})
