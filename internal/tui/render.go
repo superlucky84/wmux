@@ -472,12 +472,7 @@ func (t *Tower) heading() string {
 		line3 = ansi.Truncate(keyHint("Ctrl+L", "실행 중인 에이전트", "Ctrl+N", "초대 / 새 세션(n)", "/launch", "새 세션 실행"), w, "…")
 	}
 	head := brand + "  " + styledStatus
-	// The limits take the free right end of the first line, or of the second when the first is full (paused).
-	if withUsage := t.appendUsage(head, w); withUsage != head {
-		head = withUsage
-	} else {
-		line2 = t.appendUsage(line2, w)
-	}
+	t.placeUsage(w, &head, &line2)
 	if line3 != "" {
 		return lipgloss.JoinVertical(lipgloss.Left, head, line2, line3, hairline(w))
 	}

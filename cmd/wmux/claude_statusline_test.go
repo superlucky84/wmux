@@ -1,0 +1,206 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/superlucky84/wmux/internal/providers/claude"
+	"github.com/superlucky84/wmux/internal/store"
+)
+
+const testLineCommand = "'/opt/homebrew/bin/wmux' claude-statusline"
+
+func TestStatusLineSettingComesAndGoesWithoutTouchingTheRest(t *testing.T) {
+	for name, text := range map[string]string{
+		"two spaces": "{\n  \"model\": \"opus\",\n  \"permissions\": {\n    \"allow\": [\"Bash(a:*)\", \"<b> & c\"]\n  },\n  \"big\": 12345678901234567890\n}\n",
+		"tabs":       "{\n\t\"model\": \"opus\",\n\n\t\"z\": 1,\n\t\"a\": 2\n}",
+		"one line":   `{"model":"opus", "a":{"statusLine":"not this one"}}`,
+	} {
+		root := t.TempDir()
+		path := filepath.Join(root, "settings.json")
+		os.WriteFile(path, []byte(text), 0o644)
+		message, err := applyClaudeStatusLine(root, testLineCommand)
+		if err != nil || !strings.Contains(message, path) {
+			t.Fatalf("%s: %q %v", name, message, err)
+		}
+		got, _ := os.ReadFile(path)
+		line, err := claude.ParseStatusLineSetting(got)
+		if err != nil || !line.Ours || !line.Reports || line.Command != testLineCommand {
+			t.Fatalf("%s: %+v %v\n%s", name, line, err, got)
+		}
+		if !strings.HasPrefix(string(got), strings.TrimRight(text, "}\n")) {
+			t.Fatalf("%s: the rest changed\n%s", name, got)
+		}
+		if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o644 {
+			t.Fatalf("%s: mode %v", name, fi.Mode())
+		}
+		if message, err := applyClaudeStatusLine(root, testLineCommand); err != nil || message != "" {
+			t.Fatalf("%s: again: %q %v", name, message, err)
+		}
+		if _, err := applyClaudeStatusLine(root, "'/new/place/wmux' claude-statusline"); err != nil {
+			t.Fatalf("%s: moved binary: %v", name, err)
+		}
+		if got, _ := os.ReadFile(path); strings.Count(string(got), "claude-statusline") != 1 || !strings.Contains(string(got), "/new/place") {
+			t.Fatalf("%s: moved binary\n%s", name, got)
+		}
+		if _, err := removeClaudeStatusLine(root, t.TempDir()); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := os.ReadFile(path); string(got) != text {
+			t.Fatalf("%s: not back to the start\n%q\n%q", name, text, got)
+		}
+		if left, _ := filepath.Glob(filepath.Join(root, "*")); len(left) != 1 {
+			t.Fatalf("%s: files left: %v", name, left)
+		}
+	}
+	// No settings file, and an empty object.
+	for _, text := range []string{"", "{}\n"} {
+		root := t.TempDir()
+		path := filepath.Join(root, "settings.json")
+		if text != "" {
+			os.WriteFile(path, []byte(text), 0o600)
+		}
+		if _, err := applyClaudeStatusLine(root, testLineCommand); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := os.ReadFile(path); !json.Valid(got) || !strings.Contains(string(got), testLineCommand) {
+			t.Fatalf("%q: %s", text, got)
+		}
+	}
+}
+
+func TestStatusLineSettingLeavesAUsersOwnAlone(t *testing.T) {
+	outside := filepath.Join(t.TempDir(), "dotfiles.json")
+	os.WriteFile(outside, []byte("{}"), 0o600)
+	for name, text := range map[string]string{
+		"own script": `{"statusLine": {"type": "command", "command": "~/.claude/mine.sh"}}`,
+		"null":       `{"statusLine": null}`,
+		"broken":     `{"model": "opus",}`,
+		"comments":   "{\n  // mine\n  \"model\": \"opus\"\n}",
+		"not object": `[1]`,
+		"link":       "",
+	} {
+		root := t.TempDir()
+		path := filepath.Join(root, "settings.json")
+		if name == "link" {
+			os.Symlink(outside, path)
+			text = "{}"
+		} else {
+			os.WriteFile(path, []byte(text), 0o600)
+		}
+		if message, err := applyClaudeStatusLine(root, testLineCommand); err == nil || message != "" {
+			t.Errorf("%s: %q %v", name, message, err)
+		}
+		if got, _ := os.ReadFile(path); string(got) != text {
+			t.Errorf("%s: changed to %s", name, got)
+		}
+	}
+	// A script that passes its input on is on already, and wmux does not take it out.
+	root := t.TempDir()
+	path := filepath.Join(root, "settings.json")
+	own := `{"statusLine": {"type": "command", "command": "tee >(wmux claude-statusline --quiet) | ~/mine.sh"}}`
+	os.WriteFile(path, []byte(own), 0o600)
+	if message, err := applyClaudeStatusLine(root, testLineCommand); err != nil || message != "" {
+		t.Fatalf("%q %v", message, err)
+	}
+	if check, hint := claudeStatusLineCheck(root); check.State != "ok" || hint != "" {
+		t.Fatalf("%+v %q", check, hint)
+	}
+	if _, err := removeClaudeStatusLine(root, t.TempDir()); err == nil {
+		t.Fatal("took out a line the user wrote")
+	}
+	if got, _ := os.ReadFile(path); string(got) != own {
+		t.Fatalf("changed to %s", got)
+	}
+}
+
+func TestStatusLineSettingStopsWhenSomebodyElseWrites(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "settings.json")
+	os.WriteFile(path, []byte(`{"a": 1}`), 0o600)
+	_, err := editClaudeSettings(root, func(text []byte) ([]byte, error) {
+		os.WriteFile(path, []byte(`{"a": 2}`), 0o600)
+		return addMember(text, "statusLine", "x")
+	})
+	if got, _ := os.ReadFile(path); err == nil || string(got) != `{"a": 2}` {
+		t.Fatalf("%v %s", err, got)
+	}
+	if _, err := editClaudeSettings(root, func([]byte) ([]byte, error) { return []byte(`{"statusLine": 1}`), nil }); err == nil {
+		t.Fatal("dropped another setting")
+	}
+}
+
+func TestStatusLineCommandKeepsTheReportAndNeverFails(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "wmux")
+	t.Setenv(store.HomeEnv, home)
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	soon, week := time.Now().Add(2*time.Hour).Unix(), time.Now().Add(90*time.Hour).Unix()
+	input := func(five int) string {
+		return fmt.Sprintf(`{"workspace":{"project_dir":"/w/shop"},"rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d},"seven_day":{"used_percentage":85.5,"resets_at":%d}}}`, five, soon, week)
+	}
+	run := func(in string, args ...string) string {
+		t.Helper()
+		var out bytes.Buffer
+		if err := runClaudeStatusLine(args, strings.NewReader(in), &out); err != nil {
+			t.Fatalf("%q: %v", in, err)
+		}
+		return out.String()
+	}
+	if out := run(input(40)); out != "남은 한도  5h 60% · 주 ⚠14%\n" {
+		t.Fatalf("printed %q", out)
+	}
+	if out := run(input(41), "--quiet") + run(`{"model":{}}`) + run("garbage") + run(""); out != "" {
+		t.Fatalf("printed %q", out)
+	}
+	// Sessions that report at the same moment: the highest use stays.
+	var wg sync.WaitGroup
+	for i := 42; i < 62; i++ {
+		wg.Go(func() { runClaudeStatusLine([]string{"--quiet"}, strings.NewReader(input(i)), &bytes.Buffer{}) })
+	}
+	wg.Wait()
+	var report claude.UsageReport
+	if ok, err := store.ReadPrivateJSON(claude.UsageFile(home), &report); !ok || err != nil {
+		t.Fatalf("%v %v", ok, err)
+	}
+	if len(report.Accounts) != 1 || report.Accounts[0].Windows[0].Used != 61 {
+		t.Fatalf("%+v", report)
+	}
+	os.WriteFile(claude.UsageFile(home), []byte("{broken"), 0o600)
+	run(input(30))
+	if ok, err := store.ReadPrivateJSON(claude.UsageFile(home), &report); !ok || err != nil {
+		t.Fatalf("a broken file stayed: %v", err)
+	}
+	root := t.TempDir()
+	if _, err := removeClaudeStatusLine(root, home); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := filepath.Glob(claude.UsageFile(home) + "*"); len(left) != 0 {
+		t.Fatalf("left %v", left)
+	}
+	if err := runClaudeStatusLine([]string{"--what"}, strings.NewReader(""), &bytes.Buffer{}); err == nil {
+		t.Fatal("accepted an unknown option")
+	}
+}
+
+func TestStatusLineCommandNamesAnotherStateFolder(t *testing.T) {
+	got := statusLineCommand("/other/place")
+	if !strings.HasPrefix(got, "WMUX_HOME='/other/place' '") || !strings.HasSuffix(got, " claude-statusline") {
+		t.Fatal(got)
+	}
+	for command, ours := range map[string]bool{
+		"WMUX_HOME='/x y/wmux' '/opt/homebrew/bin/wmux' claude-statusline": true, testLineCommand: true,
+		testLineCommand + "; other": false, testLineCommand + " --quiet": false, "'/bin/x' claude-statusline": false,
+	} {
+		raw, _ := json.Marshal(map[string]any{"statusLine": map[string]string{"type": "command", "command": command}})
+		if line, err := claude.ParseStatusLineSetting(raw); err != nil || line.Ours != ours {
+			t.Errorf("%s: %+v %v", command, line, err)
+		}
+	}
+}

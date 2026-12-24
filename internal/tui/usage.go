@@ -140,9 +140,9 @@ func usageStyle(remaining float64) lipgloss.Style {
 	return st
 }
 
-// usageHeading fits the limits into width columns: every window, then the tightest per provider, then only the low
-// ones, then nothing. It never takes room from what the heading already shows.
-func (t *Tower) usageHeading(width int) string {
+// usageForms are the limits for the heading, the fullest first: every window, the tightest per provider, only the low
+// ones.
+func (t *Tower) usageForms() []string {
 	now := nowFunc()
 	var full, short, low []string
 	for _, u := range t.usage {
@@ -169,25 +169,26 @@ func (t *Tower) usageHeading(width int) string {
 			low = append(low, one)
 		}
 	}
+	var forms []string
 	for _, list := range [][]string{full, short, low} {
-		if len(list) == 0 {
-			continue
-		}
-		if line := dim("남은 한도  ") + strings.Join(list, "  "); lipgloss.Width(line) <= width {
-			return line
+		if len(list) > 0 {
+			forms = append(forms, dim("남은 한도  ")+strings.Join(list, "  "))
 		}
 	}
-	return ""
+	return forms
 }
 
-// appendUsage puts the limits at the right end of a heading line, or returns the line as it is when they do not fit.
-func (t *Tower) appendUsage(line string, width int) string {
-	used := lipgloss.Width(line)
-	usage := t.usageHeading(width - used - 3)
-	if usage == "" {
-		return line
+// placeUsage puts the limits at the free right end of one of the heading lines: the fullest form that fits, on the
+// first line that has room for it. It never takes room from what the heading already shows.
+func (t *Tower) placeUsage(width int, lines ...*string) {
+	for _, form := range t.usageForms() {
+		for _, line := range lines {
+			if gap := width - lipgloss.Width(*line) - lipgloss.Width(form); gap >= 3 {
+				*line += strings.Repeat(" ", gap) + form
+				return
+			}
+		}
 	}
-	return line + strings.Repeat(" ", width-used-lipgloss.Width(usage)) + usage
 }
 
 func usageBar(remaining float64) string {
@@ -236,6 +237,10 @@ func usageStateLabel(state providers.UsageState) string {
 		return "지원하지 않음"
 	case providers.UsageFailed:
 		return "읽지 못함"
+	case providers.UsageOff:
+		return "꺼져 있음"
+	case providers.UsageWaiting:
+		return "아직 받은 값 없음"
 	}
 	return ""
 }
@@ -266,6 +271,10 @@ func UsageText(list []UsageStatus, now time.Time, plain bool) string {
 		if u.Detail != "" {
 			notes = append(notes, u.Detail)
 		}
+		if u.State == providers.UsageOK && u.Provider != "claude" {
+			// Asked by the daemon, not by a session: a session that signed in earlier may be on another account.
+			notes = append(notes, "지금 로그인된 계정")
+		}
 		if u.ReadAt != nil {
 			notes = append(notes, relativeAge(u.ReadAt.Format(time.RFC3339Nano), now)+" 읽음")
 		}
@@ -281,7 +290,11 @@ func UsageText(list []UsageStatus, now time.Time, plain bool) string {
 			}
 			reset := usageReset(w.ResetsAt, now)
 			if w.ResetsAt != nil && !w.ResetsAt.After(now) {
-				b.WriteString("  " + pad(usageWindowLabel(w.Window), 6) + paint(faint, "  "+reset+" · 다시 읽으면 새 값이 보입니다") + "\n")
+				next := "다시 읽으면 새 값이 보입니다"
+				if u.Provider == "claude" {
+					next = "다음 답을 받으면 새 값이 보입니다"
+				}
+				b.WriteString("  " + pad(usageWindowLabel(w.Window), 6) + paint(faint, "  "+reset+" · "+next) + "\n")
 				continue
 			}
 			value := usageMark(w.Remaining) + usagePercent(w.Remaining)

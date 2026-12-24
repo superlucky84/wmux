@@ -86,6 +86,10 @@ func (d *Daemon) usage(ctx context.Context, p usageParams) []UsageStatus {
 			e = &usageEntry{status: UsageStatus{Provider: name, State: providers.UsagePending}}
 			c.entries[name] = e
 		}
+		if last, ok := adapter.(providers.LastUsageReader); ok {
+			e.status = lastUsage(name, last, d.now()) // one small file: always current, nothing to wait for
+			continue
+		}
 		reader, ok := adapter.(providers.UsageReader)
 		if !ok {
 			e.status.State, e.status.Detail = providers.UsageUnsupported, "아직 가져오지 못합니다 · CLI의 /usage에서 확인해 주세요"
@@ -119,6 +123,18 @@ func (d *Daemon) usage(ctx context.Context, p usageParams) []UsageStatus {
 		list = append(list, s)
 	}
 	return list
+}
+
+func lastUsage(name string, reader providers.LastUsageReader, now time.Time) UsageStatus {
+	windows, at, err := reader.LastUsage(now)
+	var known *providers.UsageError
+	switch {
+	case err == nil:
+		return UsageStatus{Provider: name, State: providers.UsageOK, Windows: shortestFirst(windows), ReadAt: &at}
+	case errors.As(err, &known):
+		return UsageStatus{Provider: name, State: known.State, Detail: known.Detail}
+	}
+	return UsageStatus{Provider: name, State: providers.UsageFailed, Detail: oneLine(err.Error(), 160)}
 }
 
 // due reports whether the entry needs a new read: it is old, or one of its windows has started again since.

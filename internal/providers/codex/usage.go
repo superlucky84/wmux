@@ -9,6 +9,9 @@ import (
 
 // Usage implements providers.UsageReader with the app-server's `account/rateLimits/read` (no model call). Only the
 // window fields are decoded: the answer also names the account, which wmux does not keep.
+//
+// It starts an app-server of its own for each read: a running one keeps the login it started with, so the shared one
+// would go on showing the old account after a `codex login`.
 func (a *Adapter) Usage(ctx context.Context) ([]providers.LimitWindow, error) {
 	switch state, detail := a.Login(ctx); state {
 	case providers.NotInstalled:
@@ -16,10 +19,11 @@ func (a *Adapter) Usage(ctx context.Context) ([]providers.LimitWindow, error) {
 	case providers.NotLoggedIn:
 		return nil, &providers.UsageError{State: providers.UsageLoggedOut, Detail: detail}
 	}
-	app, err := a.server(ctx)
+	app, err := StartAppServer(ctx, a.Binary, a.Dir)
 	if err != nil {
 		return nil, err
 	}
+	defer app.Close()
 	type window struct {
 		UsedPercent *float64 `json:"usedPercent"`
 		Minutes     int64    `json:"windowDurationMins"`

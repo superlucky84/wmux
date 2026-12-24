@@ -28,6 +28,12 @@ type UsageReader interface {
 	Usage(ctx context.Context) ([]LimitWindow, error)
 }
 
+// LastUsageReader is for a CLI that hands its limits over by itself: reading them is a look at the last values, with the
+// time they were handed over.
+type LastUsageReader interface {
+	LastUsage(now time.Time) ([]LimitWindow, time.Time, error)
+}
+
 // UsageState says why a provider's limits are or are not shown.
 type UsageState string
 
@@ -38,6 +44,8 @@ const (
 	UsageLoggedOut    UsageState = "logged_out"
 	UsageUnsupported  UsageState = "unsupported"
 	UsageFailed       UsageState = "failed"
+	UsageOff          UsageState = "off"     // the user has not turned it on
+	UsageWaiting      UsageState = "waiting" // turned on, and the CLI has not handed anything over yet
 )
 
 // UsageError is a failed read with the state to show. Any other error is UsageFailed.

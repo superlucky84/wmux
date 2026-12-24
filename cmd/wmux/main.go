@@ -12,10 +12,12 @@ import (
 
 	"github.com/superlucky84/wmux/internal/i18n"
 	"github.com/superlucky84/wmux/internal/probe"
+	"github.com/superlucky84/wmux/internal/providers/claude"
 )
 
-const helpEn = `  setup [--json] [--apply-codex-rules]
+const helpEn = `  setup [--json] [--apply-codex-rules] [--apply-claude-statusline|--remove-claude-statusline]
                        Check state folder, tmux 3.4+, CLI versions/logins, and Codex/Claude rules
+                       The status line options turn Claude Code's remaining limits on and off
   daemon run           Run the control-plane daemon in foreground (Ctrl+C to stop)
   daemon status [--json]
                        Show daemon status and tower summary
@@ -110,6 +112,8 @@ func runWithIO(args []string, in io.Reader, out io.Writer) error {
 		return runProviders(args[1:], out)
 	case "usage":
 		return runUsage(args[1:], out)
+	case claude.StatusLineCommand:
+		return runClaudeStatusLine(args[1:], os.Stdin, out)
 	case "ui":
 		return runUI(args[1:], out)
 	case "sidebar":

@@ -47,3 +47,20 @@ func TestUsageNamesWhyItCannotRead(t *testing.T) {
 		}
 	}
 }
+
+// A running app-server keeps the login it started with, so the limits come from a new one.
+func TestUsageDoesNotUseTheSharedServer(t *testing.T) {
+	w := newWorld(t)
+	shared, err := w.adapter.server(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WMUX_FAKE_LIMITED", "1") // what a newly started server sees
+	list, err := w.adapter.Usage(context.Background())
+	if err != nil || len(list) != 2 || list[0].Remaining != 0 {
+		t.Fatalf("%+v %v", list, err)
+	}
+	if !shared.Alive() {
+		t.Fatal("the shared server was closed")
+	}
+}

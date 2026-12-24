@@ -26,8 +26,9 @@ import (
 	"github.com/superlucky84/wmux/internal/tui"
 )
 
-const controlHelp = `  setup [--json] [--apply-codex-rules]
+const controlHelp = `  setup [--json] [--apply-codex-rules] [--apply-claude-statusline|--remove-claude-statusline]
                        상태 폴더·tmux 3.4+·CLI 버전과 로그인·Codex/Claude 규칙 확인 (기본 읽기 전용)
+                       상태줄 옵션은 Claude Code의 남은 한도 받기를 켜고 끔
   daemon run           관제 데몬을 전경에서 실행 (Ctrl+C로 종료)
   daemon status [--json]
                        데몬 상태와 관제탑 요약
@@ -59,10 +60,12 @@ func runDaemon(args []string, out io.Writer) error {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		codexAdapter := codex.New()
+		claudeAdapter := claude.New()
+		claudeAdapter.UsageFile = claude.UsageFile(home)
 		defer codexAdapter.Close()
 		self, _ := os.Executable()
 		d := &daemon.Daemon{Home: home, Version: version, AutoBindBin: self, DefaultTower: i18n.T("기본", "Default"), Adapters: map[string]controller.Adapter{
-			"codex": codexAdapter, "claude": claude.New(), "antigravity": antigravity.New()}}
+			"codex": codexAdapter, "claude": claudeAdapter, "antigravity": antigravity.New()}}
 		go func() {
 			select {
 			case <-d.Ready():

@@ -166,3 +166,35 @@ func TestSlowUsageReadHoldsNothing(t *testing.T) {
 		t.Fatalf("shutdown took %s", d)
 	}
 }
+
+type lastStub struct {
+	*fake.Provider
+	windows []providers.LimitWindow
+	err     error
+}
+
+func (s *lastStub) LastUsage(now time.Time) ([]providers.LimitWindow, time.Time, error) {
+	return s.windows, now.Add(-time.Minute), s.err
+}
+
+// What a CLI hands over by itself is always the current file, with the time it was handed over.
+func TestLastUsageIsNotCached(t *testing.T) {
+	stub := &lastStub{Provider: fake.New(), err: &providers.UsageError{State: providers.UsageOff, Detail: "how"}}
+	clock := &testClock{at: time.Date(2026, 12, 24, 1, 0, 0, 0, time.UTC)}
+	r := start(t, shortHome(t), fake.New(), func(d *Daemon) {
+		d.Adapters["claude"] = stub
+		d.Now = clock.now
+	})
+	get := func() UsageStatus { return r.d.usage(context.Background(), usageParams{})[0] }
+	if s := get(); s.Provider != "claude" || s.State != providers.UsageOff || s.Detail != "how" || s.ReadAt != nil {
+		t.Fatalf("off: %+v", s)
+	}
+	stub.err, stub.windows = nil, fiveHours(40, clock.now().Add(time.Hour))
+	if s := get(); s.State != providers.UsageOK || s.Refreshing || s.Windows[0].Remaining != 40 || !s.ReadAt.Equal(clock.now().Add(-time.Minute)) {
+		t.Fatalf("handed over: %+v", s)
+	}
+	stub.err = errors.New("broken\nfile")
+	if s := get(); s.State != providers.UsageFailed || s.Detail != "broken file" || s.Windows != nil {
+		t.Fatalf("broken: %+v", s)
+	}
+}

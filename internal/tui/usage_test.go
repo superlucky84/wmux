@@ -28,6 +28,12 @@ func usageFixture(now time.Time) []UsageStatus {
 	}
 }
 
+func firstForm(m *Tower) string {
+	line := ""
+	m.placeUsage(100, &line)
+	return strings.TrimLeft(line, " ")
+}
+
 func fixUsageClock(t *testing.T) time.Time {
 	t.Helper()
 	now := time.Date(2026, 12, 24, 1, 0, 0, 0, time.UTC)
@@ -93,6 +99,11 @@ func TestHeadingUsesTheSecondLineWhilePaused(t *testing.T) {
 	if strings.Contains(lines[0], "남은 한도") || !strings.Contains(lines[1], "남은 한도  Codex") {
 		t.Fatalf("heading:\n%s", strings.Join(lines, "\n"))
 	}
+	// Room for a short form on the first line does not hide what fits on the second.
+	m.width = 150
+	if lines = strings.Split(ansi.Strip(m.heading()), "\n"); !strings.Contains(strings.Join(lines, ""), "Codex 5h 43% · 주 55%  Antigravity") {
+		t.Fatalf("heading:\n%s", strings.Join(lines, "\n"))
+	}
 }
 
 func TestHeadingLeavesOutNumbersThatAreNoLongerTrue(t *testing.T) {
@@ -102,15 +113,15 @@ func TestHeadingLeavesOutNumbersThatAreNoLongerTrue(t *testing.T) {
 	fresh := now
 	m.usage = []UsageStatus{{Provider: "codex", State: providers.UsageOK, ReadAt: &fresh, Windows: []providers.LimitWindow{
 		{Window: providers.WindowFiveHours, Remaining: 2, ResetsAt: &past}, {Window: providers.WindowWeekly, Remaining: 55}}}}
-	if line := ansi.Strip(m.usageHeading(100)); line != "남은 한도  Codex 주 55%" {
+	if line := ansi.Strip(firstForm(m)); line != "남은 한도  Codex 주 55%" {
 		t.Fatalf("a window that started again: %q", line)
 	}
 	m.usage[0].ReadAt = &old
-	if line := m.usageHeading(100); line != "" {
+	if line := firstForm(m); line != "" {
 		t.Fatalf("an old reading: %q", ansi.Strip(line))
 	}
 	m.usage = []UsageStatus{{Provider: "codex", State: providers.UsageFailed, Detail: "x"}, {Provider: "claude", State: providers.UsagePending}}
-	if line := m.usageHeading(100); line != "" {
+	if line := firstForm(m); line != "" {
 		t.Fatalf("nothing was read, got %q", ansi.Strip(line))
 	}
 }
@@ -124,7 +135,7 @@ func TestUsageTextSaysWhyAndWhen(t *testing.T) {
 		t.Fatalf("plain text has colors: %q", text)
 	}
 	for _, want := range []string{"지원하지 않음 · 아직 가져오지 못합니다", "읽지 못함(아래는 이전 값) · exit status 1 · 2분 전 읽음",
-		"43%", "1시간 30분 뒤", "2일 23시간 뒤", "Gemini Models", "⚠11%", "Claude and GPT models"} {
+		"지금 로그인된 계정 · 방금 읽음", "43%", "1시간 30분 뒤", "2일 23시간 뒤", "Gemini Models", "⚠11%", "Claude and GPT models"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in\n%s", want, text)
 		}
@@ -178,7 +189,7 @@ func TestUsagePollIsQuietAndQuickWhileReading(t *testing.T) {
 	f.fail = map[string]error{"usage.get": errors.New("unknown method")}
 	m.usage = nil
 	run(m, m.loadUsage(false)())
-	if m.usageWaiting || !strings.Contains(ansi.Strip(m.usageText()), "unknown method") || m.usageHeading(100) != "" {
+	if m.usageWaiting || !strings.Contains(ansi.Strip(m.usageText()), "unknown method") || firstForm(m) != "" {
 		t.Fatalf("after an error: waiting %v\n%s", m.usageWaiting, m.usageText())
 	}
 	now = now.Add(usagePollEvery)
