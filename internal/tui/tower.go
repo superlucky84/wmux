@@ -53,6 +53,7 @@ const (
 	overlayPalette     // searchable command palette opened with Ctrl+K (DESIGN 11.4, DC-50)
 	overlayPromote     // confirm promoting the last reply into a handoff or report, with its preview (DC-61)
 	overlayEnded       // confirm removing every session whose CLI has ended (DC-65)
+	overlayStatusLine  // confirm turning the limits of each session on or off (DC-67)
 )
 
 type towerDeletedMsg struct {
@@ -215,6 +216,13 @@ type Tower struct {
 	noticeAt     time.Time // when the notice was set: a newer join suggestion shows in its place
 	tab          int       // narrow screens: 0 기록, 1 세션, 2 상세
 	quitting     bool
+
+	// StatusLines turn the limits of each session on and off, by provider (statusline.go); nil offers no keys.
+	StatusLines    map[string]StatusLineSetting
+	statusLines    map[string]StatusLine // as last looked at
+	lineAsk        *statusLineAsk
+	statusLineNote string // how the last change went
+	statusLineErr  bool
 
 	listCursor    string // row id, stable when the agents or towers change
 	listAgents    *agentList
@@ -780,6 +788,14 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case usageMsg:
 		t.onUsage(msg)
 		return t, nil
+	case statusLinesMsg:
+		t.statusLines = msg
+		return t, nil
+	case statusLineAsk:
+		t.onStatusLineAsk(msg)
+		return t, nil
+	case statusLineDoneMsg:
+		return t, t.onStatusLineDone(msg)
 	case diagMsg:
 		t.diag, t.diagErr = msg.list, ""
 		if msg.err != nil {
@@ -1406,9 +1422,13 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		case "esc", "q":
 			t.overlay = overlayNone
 		case "r":
-			return t.loadUsage(true), true
+			return tea.Batch(t.loadUsage(true), t.lookStatusLines()), true
+		case "c", "a":
+			return t.askStatusLine(s), true
 		}
 		return nil, true
+	case overlayStatusLine:
+		return t.statusLineKey(s), true
 	case overlayHelp, overlayDiagnostics:
 		if s == "esc" || s == "q" || action == "help" || action == "diagnostics" {
 			t.overlay = overlayNone
@@ -1704,7 +1724,8 @@ func (t *Tower) execAction(action string) tea.Cmd {
 		return loadDiagnostics(t.backend)
 	case "usage":
 		t.overlay, t.scroll = overlayUsage, 0
-		return t.loadUsage(true)
+		t.statusLineNote, t.statusLineErr = "", false
+		return tea.Batch(t.loadUsage(true), t.lookStatusLines())
 	case "notify":
 		return t.openNotify()
 	case "invite":

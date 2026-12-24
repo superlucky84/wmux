@@ -37,6 +37,14 @@ Refs: RQ-57, DC-66, M-51
 
 기준 검증: `go vet ./...`, `go test -race ./...`.
 
+## Phase 4 — 화면에서 켜고 끄기: 구현 완료, 사용자 확인 대기
+
+Refs: RQ-57, DC-67, M-52 · 기준 커밋 `7acf9c5` (`v0.2.12`), 브랜치 `feat/usage-toggle`
+
+- [x] `/usage`의 `c`·`a`, 확인 화면, 결과 표시(`TestUsageTurnsSessionLimitsOnAndOff`, `TestUsageKeysReportAFailureAndStayQuietWhenClosed`, `TestStatusLineQuestionFitsSmallScreens`).
+- [x] 사용자가 쓰는 상태줄 보호(`TestUsageKeysNeverChangeAUsersOwnStatusLine`, `TestTowerTurnsStatusLinesOnAndOff`).
+- [x] 확인(2026-12-24, 별도 상태 폴더·tmux 서버·임시 설정 폴더, 개발 빌드): 실제 화면에서 `ㅊ`로 확인 화면이 열리고, `y`로 켜면 `statusLine`만 추가되고 다시 끄면 파일이 처음과 바이트까지 같았다. 이미 상태줄이 있는 Antigravity 설정은 바뀌지 않았다. 사용자 설정 파일은 그대로였다.
+
 ### PR #17 회귀 테스트
 
 - [x] 초기화 시각이 두 계정과 겹치는 세션 분리 (`TestAmbiguousUsageDoesNotChangeEitherAccount`)

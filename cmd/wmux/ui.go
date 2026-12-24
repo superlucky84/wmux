@@ -74,7 +74,7 @@ func runUI(args []string, out io.Writer) error {
 	}
 	backend := tui.Daemon{Client: client}
 	model := tui.NewTower(backend, *towerID, *width, *height)
-	model.Home = home
+	model.Home, model.StatusLines = home, towerStatusLines(home)
 	if *snapshot {
 		fmt.Fprintln(out, tui.RenderOnce(model))
 		return nil

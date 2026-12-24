@@ -1246,6 +1246,7 @@ Refs: RQ-21, RQ-22, RQ-23, RQ-34, RQ-35, RQ-40, RQ-41, RQ-42, DC-41, DC-42, M-07
 
 ## 현재 인계 상태
 
+- 세션별 한도를 화면에서 켜고 끄기(2026-12-24, 사용자 요청, RQ-57·DC-67·M-52): `/usage`의 `c`(Claude)·`a`(Antigravity)로 상태줄 등록을 켜고 끈다. 확인 화면을 거치고 `wmux setup`과 같은 등록·해제 함수를 쓴다. RPC와 DB는 바꾸지 않았다. 브랜치 `feat/usage-toggle`, 배포 전([남은 한도 표시](usage-limits/IMPLEMENT.md)).
 - 서비스별 남은 한도 표시(2026-12-24, 사용자 요청, 이슈 #16, RQ-57·DC-66·M-50·M-51): Codex·Antigravity·Claude의 5시간·주간 남은 비율을 세션이 쓰는 계정별로 머리줄·`/usage`·`wmux usage`에 보인다. 브랜치 `feat/usage-limits`, 배포 전. 서로 다른 실제 계정 두 개로는 확인하지 않았다([남은 한도 표시](usage-limits/IMPLEMENT.md)).
 - v0.2.10 공개(2026-12-23, 사용자 요청). 태그 `v0.2.10`(`51e8982`, 종료된 세션 일괄 정리와 세션 삭제 중 데몬이 멈추던 결함 수정)을 푸시해 Release 워크플로가 끝까지 자동으로 통과했다([실행](https://github.com/superlucky84/wmux/actions/runs/51278794951), 실행기 대기 10분 뒤 4m53s): macOS 러너 `go vet`·`go test -race -count=1 ./...`, 빌드·배포물 검증, [Release](https://github.com/superlucky84/wmux/releases/tag/v0.2.10)(사전 공개, arm64·amd64·checksums), `superlucky84/homebrew-tap` `Formula/wmux.rb` 갱신(`95edc7c`) 완료.
 - 종료된 세션 일괄 정리(2026-12-23, 사용자 요청, DC-65·M-49): 세션 목록 `R`·`/refresh`·팔레트의 상태 갱신 뒤 종료된 세션을 모아 보여 주고 `y`로 한 번에 정리한다([DESIGN](DESIGN.md) 세션 상태 강제 갱신 절). RPC와 DB는 바꾸지 않았다. 검사: `internal/tui/ended_test.go`, 실제 데몬·tmux·프로세스 종료를 쓰는 `TestRefreshClearsTheEndedSessionsOnly`.

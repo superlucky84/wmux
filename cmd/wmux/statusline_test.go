@@ -14,6 +14,7 @@ import (
 	"github.com/superlucky84/wmux/internal/providers"
 	"github.com/superlucky84/wmux/internal/providers/claude"
 	"github.com/superlucky84/wmux/internal/store"
+	"github.com/superlucky84/wmux/internal/tui"
 )
 
 const testLineCommand = "'/opt/homebrew/bin/wmux' claude-statusline"
@@ -282,6 +283,74 @@ func TestStatusLineProtectsCustomSettings(t *testing.T) {
 					t.Fatalf("changed: %s %v", got, err)
 				}
 			})
+		}
+	}
+}
+
+// The tower's /usage goes through the same registration as `wmux setup`.
+func TestTowerTurnsStatusLinesOnAndOff(t *testing.T) {
+	bin := t.TempDir()
+	for _, tool := range []string{"claude", "agy"} {
+		os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\nexit 1\n"), 0o755)
+	}
+	t.Setenv("PATH", bin)
+	for provider, env := range map[string]string{"claude": "CLAUDE_CONFIG_DIR", "antigravity": "ANTIGRAVITY_APP_DATA_DIR"} {
+		root, home := t.TempDir(), filepath.Join(t.TempDir(), "wmux")
+		t.Setenv(env, root)
+		path := filepath.Join(root, "settings.json")
+		s := towerStatusLines(home)[provider].(lineSetting)
+		look := func(want tui.StatusLineState) tui.StatusLine {
+			t.Helper()
+			got := s.Look()
+			if got.State != want || got.Path != path {
+				t.Fatalf("%s: %+v, want %s", provider, got, want)
+			}
+			return got
+		}
+		look(tui.StatusLineOff) // no file yet
+		text := "{\n  \"model\": \"x\"\n}\n"
+		os.WriteFile(path, []byte(text), 0o600)
+		look(tui.StatusLineOff)
+		if err := s.TurnOn(); err != nil {
+			t.Fatal(err)
+		}
+		look(tui.StatusLineOn)
+		if got, _ := os.ReadFile(path); !strings.Contains(string(got), s.host.command) {
+			t.Fatalf("%s: %s", provider, got)
+		}
+		if err := s.TurnOff(); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := os.ReadFile(path); string(got) != text {
+			t.Fatalf("%s: not back to the start: %s", provider, got)
+		}
+		// The user's own line, also one added after the tower looked.
+		own := `{"statusLine": {"type": "command", "command": "~/mine.sh"}}`
+		os.WriteFile(path, []byte(own), 0o600)
+		if err := s.TurnOn(); err == nil {
+			t.Fatalf("%s: replaced the user's status line", provider)
+		}
+		if got := look(tui.StatusLineTaken); !strings.Contains(got.Detail, "--quiet") {
+			t.Fatalf("%s: %+v", provider, got)
+		}
+		linked := `{"statusLine": {"type": "command", "command": "~/mine.sh | wmux ` + s.host.command + ` --quiet"}}`
+		os.WriteFile(path, []byte(linked), 0o600)
+		look(tui.StatusLineLinked)
+		if err := s.TurnOff(); err == nil {
+			t.Fatalf("%s: took out the user's status line", provider)
+		}
+		if got, _ := os.ReadFile(path); string(got) != linked {
+			t.Fatalf("%s: changed to %s", provider, got)
+		}
+		os.WriteFile(path, []byte("{broken"), 0o600)
+		look(tui.StatusLineBlocked)
+		os.Remove(path)
+		os.Symlink(filepath.Join(home, "elsewhere.json"), path)
+		look(tui.StatusLineBlocked)
+		os.Remove(path)
+		os.Remove(filepath.Join(bin, s.host.tool))
+		if got := look(tui.StatusLineBlocked); !strings.Contains(got.Detail, "설치") {
+			t.Fatalf("%s: %+v", provider, got)
 		}
 	}
 }
