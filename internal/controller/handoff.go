@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -32,10 +33,16 @@ type Handoff struct {
 	// Promoted marks a handoff or report the user made from the holder's last reply (`p`). The holder's own later
 	// `wmux report --for` then replaces a promoted report once instead of being refused (DC-61).
 	Promoted bool `json:"promoted,omitempty"`
+	// Relayed marks an instruction created by token-exhaustion auto-relay (DC-70).
+	Relayed bool `json:"relayed,omitempty"`
+	// RelayID identifies the relay_runs record that created this relayed instruction.
+	RelayID string `json:"relay_id,omitempty"`
+	// SupersededBy names the replacement instruction created when this instruction was emergency-relayed (DC-73).
+	SupersededBy string `json:"superseded_by,omitempty"`
 }
 
 func (in Instruction) AwaitingHandoff() bool {
-	return in.Handoff != nil && in.Handoff.Next == "" && in.Handoff.Report == "" && (in.State == "accepted" || in.State == "started")
+	return in.Handoff != nil && in.Handoff.Next == "" && in.Handoff.Report == "" && in.Handoff.SupersededBy == "" && (in.State == "accepted" || in.State == "started")
 }
 
 func (in Instruction) HandoffStatus() string {
@@ -43,11 +50,19 @@ func (in Instruction) HandoffStatus() string {
 	switch {
 	case h == nil:
 		return ""
+	case h.SupersededBy != "":
+		return "자동 릴레이 이관 · " + h.SupersededBy
 	case h.Next != "":
-		return "인계 등록 → " + h.Steps[0].Target + " · " + h.Next
+		if len(h.Steps) > 0 {
+			return "인계 등록 → " + h.Steps[0].Target + " · " + h.Next
+		}
+		return "인계 등록 · " + h.Next
 	case h.Report != "":
 		return "최종 보고 · " + h.Report
 	case !in.AwaitingHandoff():
+		if h.Relayed {
+			return "자동 릴레이 작업"
+		}
 		return "인계 작업"
 	case len(h.Steps) > 0:
 		return "인계 대기 → " + h.Steps[0].Target
@@ -104,6 +119,10 @@ func (s *Service) finishHandoff(tx *sql.Tx, cid string, in Instruction, promoted
 // finishHandoffAs stores the handoff and its event; replaced marks the holder's own report taking the place of one
 // the user promoted earlier.
 func (s *Service) finishHandoffAs(tx *sql.Tx, cid string, in Instruction, promotedReplyID string, replaced bool) error {
+	return s.finishHandoffKind(tx, cid, in, promotedReplyID, replaced, "")
+}
+
+func (s *Service) finishHandoffKind(tx *sql.Tx, cid string, in Instruction, promotedReplyID string, replaced bool, overrideKind string) error {
 	if promotedReplyID != "" {
 		in.Handoff.Promoted = true
 	}
@@ -114,9 +133,12 @@ func (s *Service) finishHandoffAs(tx *sql.Tx, cid string, in Instruction, promot
 	if _, err = tx.Exec("UPDATE instructions SET handoff=?, updated_at=? WHERE instruction_id=?", string(data), s.stamp(), in.ID); err != nil {
 		return err
 	}
-	kind := "handoff.registered"
-	if in.Handoff.Report != "" {
-		kind = "handoff.reported"
+	kind := overrideKind
+	if kind == "" {
+		kind = "handoff.registered"
+		if in.Handoff.Report != "" {
+			kind = "handoff.reported"
+		}
 	}
 	payload := map[string]string{"instruction_id": in.ID, "next": in.Handoff.Next}
 	if promotedReplyID != "" {
@@ -124,6 +146,15 @@ func (s *Service) finishHandoffAs(tx *sql.Tx, cid string, in Instruction, promot
 	}
 	if replaced {
 		payload["replaced_promoted"] = "true"
+	}
+	if overrideKind == "handoff.auto_promoted" {
+		payload["source_session_id"] = in.Target.SessionID
+		payload["from_alias"] = aliasOfTx(tx, in.Target.SessionID)
+		if len(in.Handoff.Steps) > 0 {
+			payload["to_alias"] = in.Handoff.Steps[0].Target
+		} else {
+			payload["report"] = "true"
+		}
 	}
 	return s.event(tx, cid, kind, in.ID, payload)
 }
@@ -155,7 +186,7 @@ ORDER BY queue_position, created_at`, cid, from.SessionID, from.Epoch)
 		if err := json.Unmarshal([]byte(raw), &h); err != nil {
 			continue
 		}
-		if h.Next != "" || h.Report != "" {
+		if h.Next != "" || h.Report != "" || h.SupersededBy != "" {
 			continue
 		}
 		item := pendingHandoff{ID: id}
@@ -260,8 +291,21 @@ func (s *Service) Advance(ctx context.Context, cid string, from SessionRef, id, 
 		}
 		// A report the user promoted from an earlier reply gives way, once, to the holder's own report.
 		replacing := report && in.Handoff != nil && in.Handoff.Promoted && in.Handoff.Report != "" &&
-			len(in.Handoff.Steps) == 0 && (in.State == "accepted" || in.State == "started")
+			in.Handoff.SupersededBy == "" && len(in.Handoff.Steps) == 0 && (in.State == "accepted" || in.State == "started")
 		if !in.AwaitingHandoff() && !replacing {
+			if in.Handoff != nil && in.Handoff.SupersededBy != "" {
+				action := "한도 소진으로 이미 다른 세션으로 자동 인계된 지시이므로 다시 인계하거나 보고할 필요가 없습니다"
+				if len(pending) > 0 {
+					action = suggestForPending(pending)
+				}
+				return &AgentError{
+					Sentinel:        ErrTransition,
+					ErrorCode:       "already_relayed",
+					Reason:          fmt.Sprintf("이미 자동 릴레이(%s)로 이관된 지시입니다", in.Handoff.SupersededBy),
+					PendingIDs:      ids,
+					SuggestedAction: action,
+				}
+			}
 			if in.Handoff != nil && (in.Handoff.Next != "" || in.Handoff.Report != "") {
 				action := "이미 인계 또는 보고가 완료된 지시이므로 다시 실행할 필요가 없습니다"
 				if in.Handoff.Promoted && in.Handoff.Next != "" {
@@ -543,4 +587,185 @@ func (s *Service) Remind(ctx context.Context, cid, id string) error {
 		_, err = s.registerTx(tx, cid, InstructionRequest{Origin: OriginUserDirect, Target: in.Target, Condition: Immediate, Body: "기존 지시 " + id + "의 진행 상황을 확인해 주세요. 이미 처리했다면 반복하지 마세요. " + in.Handoff.prompt(id)})
 		return err
 	})
+}
+
+// AutoPromoteReady promotes approved handoff/report instructions whose holder finished with a non-asking reply
+// and stayed continuously idle for at least auto_promote_after_sec (DC-72).
+// Each candidate runs in its own transaction (so a failed messageTx rolls back cleanly) and at most one
+// instruction per session is promoted per pass (H6).
+func (s *Service) AutoPromoteReady(ctx context.Context, now time.Time, daemonStartedAt string) (int, error) {
+	type cand struct {
+		controllerID  string
+		instructionID string
+		sessionID     string
+		epoch         int
+		afterSec      int
+		enabledAt     string
+	}
+	var list []cand
+	if err := s.tx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT c.controller_id, i.instruction_id, i.target_session_id, i.target_epoch,
+c.auto_promote_after_sec, c.auto_promote_enabled_at
+FROM instructions i
+JOIN controllers c ON c.controller_id = i.controller_id
+JOIN sessions s ON s.session_id = i.target_session_id
+JOIN memberships m ON m.session_id = i.target_session_id AND m.epoch = i.target_epoch
+WHERE c.deleted_at IS NULL AND c.auto_promote = 1 AND c.sharing_enabled = 1 AND c.automation_paused = 0
+  AND c.auto_promote_enabled_at IS NOT NULL
+  AND s.retired_at IS NULL AND m.state = 'active'
+  AND i.handoff IS NOT NULL AND i.state IN ('accepted', 'started')
+ORDER BY i.created_at ASC, i.rowid ASC`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var c cand
+			if err := rows.Scan(&c.controllerID, &c.instructionID, &c.sessionID, &c.epoch, &c.afterSec, &c.enabledAt); err != nil {
+				return err
+			}
+			list = append(list, c)
+		}
+		return rows.Err()
+	}); err != nil {
+		return 0, err
+	}
+
+	promoted := 0
+	promotedSessions := map[string]bool{}
+	var errSkipPromote = errors.New("skip promote")
+	for _, c := range list {
+		if promotedSessions[c.sessionID] {
+			continue
+		}
+		did := false
+		err := s.tx(ctx, func(tx *sql.Tx) error {
+			var autoPromote, sharing, paused int
+			var enabledAt sql.NullString
+			if err := tx.QueryRow(`SELECT auto_promote, sharing_enabled, automation_paused, auto_promote_enabled_at
+FROM controllers WHERE controller_id = ? AND deleted_at IS NULL`, c.controllerID).Scan(&autoPromote, &sharing, &paused, &enabledAt); err != nil {
+				return errSkipPromote
+			}
+			if autoPromote != 1 || sharing != 1 || paused != 0 || !enabledAt.Valid || enabledAt.String == "" {
+				return errSkipPromote
+			}
+			in, err := loadInstruction(tx, c.controllerID, c.instructionID)
+			if err != nil || !in.AwaitingHandoff() || !in.Handoff.Approved {
+				return errSkipPromote
+			}
+			var replyID, content, capturedAt string
+			var replySeq int64
+			var replyGen int
+			err = tx.QueryRow(`SELECT r.reply_id, r.content, r.captured_at, r.observation_seq, r.generation
+FROM reply_snapshots r
+JOIN task_runs t ON t.task_run_id = r.task_run_id
+WHERE t.session_id = ? AND t.membership_epoch = ?
+ORDER BY r.captured_at DESC, r.reply_id DESC LIMIT 1`,
+				c.sessionID, c.epoch).Scan(&replyID, &content, &capturedAt, &replySeq, &replyGen)
+			if errors.Is(err, sql.ErrNoRows) {
+				return errSkipPromote
+			}
+			if err != nil {
+				return err
+			}
+			if strings.TrimSpace(content) == "" {
+				return errSkipPromote
+			}
+			if in.CreatedAt != "" && capturedAt < in.CreatedAt {
+				return errSkipPromote
+			}
+			if capturedAt < enabledAt.String {
+				return errSkipPromote
+			}
+			if ReplyAsksUser(content) {
+				return errSkipPromote
+			}
+
+			var obsSeq int64
+			var obsActivity Activity
+			var obsGen int
+			var obsAt string
+			err = tx.QueryRow(`SELECT seq, activity, generation, observed_at FROM observations
+WHERE session_id = ? AND membership_epoch = ? ORDER BY seq DESC LIMIT 1`,
+				c.sessionID, c.epoch).Scan(&obsSeq, &obsActivity, &obsGen, &obsAt)
+			if errors.Is(err, sql.ErrNoRows) {
+				return errSkipPromote
+			}
+			if err != nil {
+				return err
+			}
+			if obsActivity != ActivityIdle || obsSeq <= replySeq || obsGen != replyGen {
+				return errSkipPromote
+			}
+			if daemonStartedAt != "" && obsAt < daemonStartedAt {
+				return errSkipPromote
+			}
+			var interrupted int
+			if err := tx.QueryRow(`SELECT count(*) FROM observations
+WHERE session_id = ? AND membership_epoch = ? AND seq > ? AND activity != 'idle'`,
+				c.sessionID, c.epoch, replySeq).Scan(&interrupted); err != nil {
+				return err
+			}
+			if interrupted > 0 {
+				return errSkipPromote
+			}
+			var idleSince string
+			if daemonStartedAt != "" {
+				err = tx.QueryRow(`SELECT observed_at FROM observations
+WHERE session_id = ? AND membership_epoch = ? AND seq > ? AND activity = 'idle' AND observed_at >= ?
+ORDER BY seq ASC LIMIT 1`, c.sessionID, c.epoch, replySeq, daemonStartedAt).Scan(&idleSince)
+			} else {
+				err = tx.QueryRow(`SELECT observed_at FROM observations
+WHERE session_id = ? AND membership_epoch = ? AND seq > ? AND activity = 'idle'
+ORDER BY seq ASC LIMIT 1`, c.sessionID, c.epoch, replySeq).Scan(&idleSince)
+			}
+			if errors.Is(err, sql.ErrNoRows) {
+				return errSkipPromote
+			}
+			if err != nil {
+				return err
+			}
+			sinceTime, err := time.Parse(time.RFC3339Nano, idleSince)
+			if err != nil {
+				return errSkipPromote
+			}
+			after := time.Duration(c.afterSec) * time.Second
+			if after <= 0 {
+				after = time.Duration(DefaultAutoPromoteAfterSec) * time.Second
+			}
+			if now.UTC().Sub(sinceTime) < after {
+				return errSkipPromote
+			}
+
+			body, _ := truncateUTF8Bytes(strings.TrimSpace(content), MaxPlanBody, "\n…(잘림)")
+			h := in.Handoff
+			if len(h.Steps) == 0 {
+				h.Report = body
+			} else {
+				next := h.Steps[0]
+				if err := checkSteps(tx, c.controllerID, h.Steps[:1]); err != nil {
+					return errSkipPromote
+				}
+				var told Told
+				if err := s.messageTx(tx, c.controllerID, in.Target, next.Target, body, next.Body, &Handoff{Steps: h.Steps[1:], Approved: h.Approved}, &told); err != nil {
+					// Return error to roll back any conversation row inserted before messageTx failed (H6).
+					return errSkipPromote
+				}
+				h.Next = told.InstructionID
+			}
+			if err := s.finishHandoffKind(tx, c.controllerID, in, replyID, false, "handoff.auto_promoted"); err != nil {
+				return err
+			}
+			did = true
+			return nil
+		})
+		if err != nil && !errors.Is(err, errSkipPromote) {
+			return promoted, err
+		}
+		if did {
+			promotedSessions[c.sessionID] = true
+			promoted++
+		}
+	}
+	return promoted, nil
 }

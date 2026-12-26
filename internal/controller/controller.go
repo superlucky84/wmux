@@ -761,7 +761,9 @@ WHERE controller_id = ? AND state IN ('registered', 'waiting_condition', 'waitin
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE controllers SET deleted_at = ?, automation_paused = 1, paused_reason = 'deleted',
-sharing_enabled = 0, main_read_replies = 0, auto_complete = 0, auto_complete_enabled_at = NULL
+sharing_enabled = 0, main_read_replies = 0, auto_complete = 0, auto_complete_enabled_at = NULL,
+auto_relay = 0, auto_relay_enabled_at = NULL, relay_halted_reason = '',
+auto_promote = 0, auto_promote_enabled_at = NULL
 WHERE controller_id = ?`, now, controllerID); err != nil {
 			return err
 		}

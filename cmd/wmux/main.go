@@ -43,6 +43,8 @@ const helpEn = `  setup [--json] [--apply-codex-rules] [--apply-claude-statuslin
                        Control peer sharing and autonomous turn limits
   automation pause|resume|auto-complete --tower ID
                        Control automation pause/resume and opt-in idle auto-complete
+  relay status|on|off|config|reset [--tower ID] [--json]
+                       Configure opt-in token-exhaustion auto-relay, auto-promote, and circuit breaker
   notify status|on|off|reset|test
                        Configure tmux and desktop notifications (test sends one; macOS asks to allow wmux)
   providers [--json]   Show detected CLI providers and capability levels
@@ -89,7 +91,7 @@ func runWithIO(args []string, in io.Reader, out io.Writer) error {
 			_, err := fmt.Fprintln(out, "wmux "+version+" — Human-Approved Multi-Agent Handoff & Fan-In Control Tower\n\n"+helpEn)
 			return err
 		}
-		_, err := fmt.Fprintln(out, "wmux "+version+"\n\n"+controlHelp+"\n"+sessionHelp+"\n"+uiHelp+"\n"+statusHelp+"\n"+templateHelp+"\n"+sendHelp+"\n"+mainHelp+"\n"+sharingHelp+"\n"+mcpHelp+"\n"+notifyHelp+"\n\n  doctor [--json]       실행 파일과 연동 후보 확인\n  probe codex          초기화·모델 목록 프로토콜 확인 (모델 실행 없음)\n  probe tmux           격리된 합성 입력으로 tmux 입력 충돌 실증\n  probe codex-live --project DIR --allow-model-calls\n                       격리 app-server·tmux에서 실제 Codex TUI와 네이티브 대기열 실증 (모델 호출 있음)\n  probe codex-shared --project DIR --allow-model-calls\n                       실행 중인 공유 daemon과 격리 테스트 pane 두 개의 대응·대기열 확인 (모델 약 3회)\n  version [--short]    버전·빌드 정보·지원 환경\n\n  (영어 출력: WMUX_LANG=en)")
+		_, err := fmt.Fprintln(out, "wmux "+version+"\n\n"+controlHelp+"\n"+sessionHelp+"\n"+uiHelp+"\n"+statusHelp+"\n"+templateHelp+"\n"+sendHelp+"\n"+mainHelp+"\n"+sharingHelp+"\n"+relayHelp+"\n"+mcpHelp+"\n"+notifyHelp+"\n\n  doctor [--json]       실행 파일과 연동 후보 확인\n  probe codex          초기화·모델 목록 프로토콜 확인 (모델 실행 없음)\n  probe tmux           격리된 합성 입력으로 tmux 입력 충돌 실증\n  probe codex-live --project DIR --allow-model-calls\n                       격리 app-server·tmux에서 실제 Codex TUI와 네이티브 대기열 실증 (모델 호출 있음)\n  probe codex-shared --project DIR --allow-model-calls\n                       실행 중인 공유 daemon과 격리 테스트 pane 두 개의 대응·대기열 확인 (모델 약 3회)\n  version [--short]    버전·빌드 정보·지원 환경\n\n  (영어 출력: WMUX_LANG=en)")
 		return err
 	}
 	switch args[0] {
@@ -111,6 +113,8 @@ func runWithIO(args []string, in io.Reader, out io.Writer) error {
 		return runProviders(args[1:], out)
 	case "usage":
 		return runUsage(args[1:], out)
+	case "relay":
+		return runRelay(args[1:], out)
 	case claudeStatusLine.command:
 		return runStatusLine(claudeStatusLine, args[1:], os.Stdin, out)
 	case agyStatusLine.command:

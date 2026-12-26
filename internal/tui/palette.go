@@ -152,6 +152,10 @@ func (t *Tower) paletteItems() []paletteItem {
 			slash: "/auto-complete", keywords: "auto complete autocomplete idle optin opt-in 자동 완료 추정 유휴",
 		},
 		{
+			action: "auto_relay", title: "토큰 자동 릴레이 · 자동 승격 (/relay)", detail: "한도 소진 자동 인계, 승인 체인 자동 승격, 회로 차단기 설정",
+			slash: "/relay", keywords: "relay auto-relay autorelay promote autopilot quota token limit failover 릴레이 자동인계 자동승격 한도 토큰 차단기",
+		},
+		{
 			action: "exclude", title: excludeTitle, detail: excludeDetail,
 			slash: excludeSlash, keywords: "exclude remove delete retire leave session 제외 제거 삭제 정리 빼기",
 		},
@@ -684,6 +688,9 @@ func (t *Tower) trySlashCommand(text string) (tea.Cmd, bool) {
 		action = "toggle_detail"
 	case "usage", "limits", "quota", "사용량", "한도":
 		action = "usage"
+	case "relay", "autorelay", "auto-relay", "릴레이", "자동인계":
+		clearCmd := t.clearInput()
+		return tea.Batch(clearCmd, t.quickRelayCmd(fields[1:])), true
 	case "v", "diag", "diagnostics", "진단", "ㅍ":
 		action = "diagnostics"
 	case "notify", "notifications", "알림":

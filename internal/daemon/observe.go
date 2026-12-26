@@ -243,12 +243,14 @@ func (d *Daemon) observeCodex(ctx context.Context, a *codex.Adapter, m controlle
 			}
 			if e.Failed != "" {
 				// A failed turn (usage limit, provider error) is not a response: no snapshot, and the task needs a look.
+				d.observeLimitError(ref, e.Failed)
 				if err := record(source, controller.ActivityError, task, false); err != nil {
 					return changed, err
 				}
 				continue
 			}
 			if task != "" && e.HasReply {
+				d.observeLimitBanner(ref, e.Reply)
 				_, err := svc.CaptureReply(ctx, cid, task, controller.Reply{ID: "codex:" + e.TurnID, NativeTurnID: e.TurnID, Content: e.Reply})
 				if err != nil && !errors.Is(err, controller.ErrTransition) {
 					return changed, err
@@ -524,6 +526,7 @@ func (d *Daemon) observeClaude(ctx context.Context, a *claude.Adapter, m control
 				replyText = textByMsg[rec.MessageID]
 			}
 			if task != "" && replyText != "" {
+				d.observeLimitBanner(ref, replyText)
 				_, err := svc.CaptureReply(ctx, cid, task, controller.Reply{ID: "claude:" + rec.UUID, NativeTurnID: rec.UUID, Content: replyText})
 				if err != nil && !errors.Is(err, controller.ErrTransition) {
 					return changed, err
@@ -754,6 +757,7 @@ func (d *Daemon) observeAntigravity(ctx context.Context, a *antigravity.Adapter,
 				return changed, err
 			}
 			if task != "" && strings.TrimSpace(replyText) != "" {
+				d.observeLimitBanner(ref, replyText)
 				_, err := svc.CaptureReply(ctx, cid, task, controller.Reply{
 					ID:           fmt.Sprintf("antigravity:%s:%d", convID, rec.StepIndex),
 					NativeTurnID: stepTurn,
