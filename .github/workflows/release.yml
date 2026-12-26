@@ -24,7 +24,7 @@ env:
 jobs:
   release:
     name: macOS / 검사, 빌드, 올리기
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -67,13 +67,16 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p check
-          tar -C check -xzf "dist/$VERSION/wmux_${VERSION}_darwin_arm64.tar.gz"
-          check/wmux_${VERSION}_darwin_arm64/wmux version
-          test "$(check/wmux_${VERSION}_darwin_arm64/wmux version --short)" = "$VERSION"
-          check/wmux_${VERSION}_darwin_arm64/wmux version | grep -q go1.27.4
-          lipo -archs check/wmux_${VERSION}_darwin_arm64/wmux
-          tar -xzOf "dist/$VERSION/wmux_${VERSION}_darwin_amd64.tar.gz" "wmux_${VERSION}_darwin_amd64/wmux" > amd64-wmux
-          lipo -archs amd64-wmux
+          host_arch=amd64
+          [ "$(uname -m)" = arm64 ] && host_arch=arm64
+          tar -C check -xzf "dist/$VERSION/wmux_${VERSION}_darwin_${host_arch}.tar.gz"
+          check/wmux_${VERSION}_darwin_${host_arch}/wmux version
+          test "$(check/wmux_${VERSION}_darwin_${host_arch}/wmux version --short)" = "$VERSION"
+          check/wmux_${VERSION}_darwin_${host_arch}/wmux version | grep -q go1.27.4
+          for arch in arm64 amd64; do
+            tar -xzOf "dist/$VERSION/wmux_${VERSION}_darwin_${arch}.tar.gz" "wmux_${VERSION}_darwin_${arch}/wmux" > "${arch}-wmux"
+            lipo -archs "${arch}-wmux"
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: wmux-${{ steps.version.outputs.version }}
