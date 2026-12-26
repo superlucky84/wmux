@@ -191,6 +191,62 @@ func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) 
 			sec = int(v)
 		}
 		result = map[string]any{"enabled": p["enabled"], "after_sec": sec}
+	case "relay.status":
+		f.mu.Lock()
+		tw := f.snap.Towers[0]
+		pct := tw.RelayThresholdPct
+		if pct <= 0 {
+			pct = controller.DefaultRelayThresholdPct
+		}
+		result = controller.RelayStatus{
+			ControllerID: tw.ID,
+			Config: controller.RelayConfig{
+				AutoRelay:           tw.AutoRelay,
+				ThresholdPct:        pct,
+				DrainTimeoutSec:     controller.DefaultRelayDrainTimeoutSec,
+				MaxHops:             controller.DefaultRelayMaxHops,
+				MaxDurationMin:      controller.DefaultRelayMaxDurationMin,
+				MaxFailures:         controller.DefaultRelayMaxFailures,
+				HaltedReason:        tw.RelayHaltedReason,
+				AutoPromote:         tw.AutoPromote,
+				AutoPromoteAfterSec: controller.DefaultAutoPromoteAfterSec,
+			},
+			RecentRuns: []controller.RelayRun{},
+		}
+		f.mu.Unlock()
+	case "relay.config":
+		f.mu.Lock()
+		if v, ok := p["auto_relay"].(bool); ok {
+			f.snap.Towers[0].AutoRelay = v
+		}
+		if v, ok := p["auto_promote"].(bool); ok {
+			f.snap.Towers[0].AutoPromote = v
+		}
+		if v, ok := p["threshold_pct"].(float64); ok && v > 0 {
+			f.snap.Towers[0].RelayThresholdPct = int(v)
+		}
+		tw := f.snap.Towers[0]
+		pct := tw.RelayThresholdPct
+		if pct <= 0 {
+			pct = controller.DefaultRelayThresholdPct
+		}
+		result = controller.RelayConfig{
+			AutoRelay:           tw.AutoRelay,
+			ThresholdPct:        pct,
+			DrainTimeoutSec:     controller.DefaultRelayDrainTimeoutSec,
+			MaxHops:             controller.DefaultRelayMaxHops,
+			MaxDurationMin:      controller.DefaultRelayMaxDurationMin,
+			MaxFailures:         controller.DefaultRelayMaxFailures,
+			HaltedReason:        tw.RelayHaltedReason,
+			AutoPromote:         tw.AutoPromote,
+			AutoPromoteAfterSec: controller.DefaultAutoPromoteAfterSec,
+		}
+		f.mu.Unlock()
+	case "relay.reset":
+		f.mu.Lock()
+		f.snap.Towers[0].RelayHaltedReason = ""
+		f.mu.Unlock()
+		result = map[string]any{"reset": true}
 	case "main.proposal":
 		result = controller.Proposal{ID: fmt.Sprint(p["proposal_id"]), ControllerID: "c1", State: "proposed", Actions: []controller.ResolvedAction{
 			{Type: "send", TargetAlias: "B", Target: controller.SessionRef{SessionID: "sb", Epoch: 1}, Body: "A 결과로 테스트를 작성해 줘",

@@ -53,6 +53,12 @@ type TowerSummary struct {
 	AutoComplete         bool             `json:"auto_complete,omitempty"`
 	AutoCompleteAfterSec int              `json:"auto_complete_after_sec,omitempty"`
 	AutoCompleteSince    string           `json:"auto_complete_since,omitempty"`
+	AutoRelay            bool             `json:"auto_relay,omitempty"`
+	RelayThresholdPct    int              `json:"relay_threshold_pct,omitempty"`
+	RelayHaltedReason    string           `json:"relay_halted_reason,omitempty"`
+	RelayDraining        int              `json:"relay_draining,omitempty"`
+	AutoPromote          bool             `json:"auto_promote,omitempty"`
+	AutoPromoteAfterSec  int              `json:"auto_promote_after_sec,omitempty"`
 	SessionSort          SessionSort      `json:"session_sort,omitempty"`
 	PolicyGeneration     int              `json:"policy_generation"`
 	Sessions             []SessionSummary `json:"sessions"`
@@ -125,7 +131,9 @@ func (s *Service) Towers(ctx context.Context) ([]TowerSummary, error) {
 func towersTx(tx *sql.Tx) ([]TowerSummary, error) {
 	rows, err := tx.Query(`SELECT controller_id, name, coalesce(main_provider, ''), coalesce(main_model, ''), coalesce(tmux_server, ''),
 automation_paused, coalesce(paused_reason, ''), sharing_enabled, main_read_replies, auto_complete, auto_complete_after_sec,
-coalesce(auto_complete_enabled_at, ''), coalesce(session_sort, 'created'), policy_generation FROM controllers WHERE deleted_at IS NULL
+coalesce(auto_complete_enabled_at, ''), auto_relay, relay_threshold_pct, coalesce(relay_halted_reason, ''),
+(SELECT count(*) FROM relay_runs r WHERE r.controller_id = controllers.controller_id AND r.state = 'draining'),
+auto_promote, auto_promote_after_sec, coalesce(session_sort, 'created'), policy_generation FROM controllers WHERE deleted_at IS NULL
 ORDER BY created_at, controller_id`)
 	if err != nil {
 		return nil, err
@@ -133,15 +141,18 @@ ORDER BY created_at, controller_id`)
 	var towers []TowerSummary
 	for rows.Next() {
 		var t TowerSummary
-		var paused, sharing, mainRead, autoComplete int
+		var paused, sharing, mainRead, autoComplete, autoRelay, autoPromote int
 		var sortMode string
 		if err := rows.Scan(&t.ID, &t.Name, &t.MainProvider, &t.MainModel, &t.TmuxServer, &paused, &t.PausedReason, &sharing,
-			&mainRead, &autoComplete, &t.AutoCompleteAfterSec, &t.AutoCompleteSince, &sortMode, &t.PolicyGeneration); err != nil {
+			&mainRead, &autoComplete, &t.AutoCompleteAfterSec, &t.AutoCompleteSince,
+			&autoRelay, &t.RelayThresholdPct, &t.RelayHaltedReason, &t.RelayDraining, &autoPromote, &t.AutoPromoteAfterSec,
+			&sortMode, &t.PolicyGeneration); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		t.AutomationPaused, t.SharingEnabled = paused == 1, sharing == 1
 		t.MainReadReplies, t.AutoComplete = mainRead == 1, autoComplete == 1
+		t.AutoRelay, t.AutoPromote = autoRelay == 1, autoPromote == 1
 		t.SessionSort = SessionSort(sortMode)
 		if !ValidSessionSort(t.SessionSort) {
 			t.SessionSort = SessionSortCreated

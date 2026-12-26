@@ -378,3 +378,45 @@ func TestSessionSortKeepsItsValueWhenRecentIsAdded(t *testing.T) {
 		t.Fatalf("default %q, foreign keys %v %v", fresh, orphans, err)
 	}
 }
+
+func TestAutoRelayMigrationDefaultsAndConstraints(t *testing.T) {
+	s, _ := openTemp(t)
+	if _, err := s.DB().Exec("INSERT INTO controllers (controller_id, name, created_at) VALUES ('c1', '탑', 't')"); err != nil {
+		t.Fatal(err)
+	}
+	var autoRelay, threshold, drainSec, maxHops, maxDur, maxFail, autoLaunch, autoPromote, promoteSec int
+	var orderJSON, launchJSON, halted string
+	err := s.DB().QueryRow(`SELECT auto_relay, relay_threshold_pct, relay_drain_timeout_sec, relay_order,
+relay_max_hops, relay_max_duration_min, relay_max_failures, relay_halted_reason,
+relay_auto_launch, relay_launch_providers, auto_promote, auto_promote_after_sec
+FROM controllers WHERE controller_id = 'c1'`).Scan(
+		&autoRelay, &threshold, &drainSec, &orderJSON,
+		&maxHops, &maxDur, &maxFail, &halted,
+		&autoLaunch, &launchJSON, &autoPromote, &promoteSec,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if autoRelay != 0 || threshold != 5 || drainSec != 45 || orderJSON != "[]" ||
+		maxHops != 5 || maxDur != 180 || maxFail != 3 || halted != "" ||
+		autoLaunch != 0 || launchJSON != "[]" || autoPromote != 0 || promoteSec != 30 {
+		t.Fatalf("unexpected defaults: %d %d %d %s %d %d %d %q %d %s %d %d",
+			autoRelay, threshold, drainSec, orderJSON, maxHops, maxDur, maxFail, halted, autoLaunch, launchJSON, autoPromote, promoteSec)
+	}
+	if _, err := s.DB().Exec("UPDATE controllers SET relay_threshold_pct = 99 WHERE controller_id = 'c1'"); err == nil {
+		t.Fatal("out-of-range relay_threshold_pct accepted")
+	}
+	if _, err := s.DB().Exec(`INSERT INTO relay_runs (
+relay_id, controller_id, root_instruction_id, source_instruction_id, source_session_id,
+trigger_kind, trigger_key, state, hop_number, created_at, updated_at
+) VALUES ('r1', 'c1', 'i1', 'i1', 's1', 'proactive_threshold', 'k1', 'draining', 1, 't', 't')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB().Exec(`INSERT INTO relay_runs (
+relay_id, controller_id, root_instruction_id, source_instruction_id, source_session_id,
+trigger_kind, trigger_key, state, hop_number, created_at, updated_at
+) VALUES ('r2', 'c1', 'i1', 'i1', 's1', 'proactive_threshold', 'k1', 'draining', 1, 't', 't')`); err == nil {
+		t.Fatal("duplicate (source_instruction_id, trigger_key) accepted")
+	}
+}
+

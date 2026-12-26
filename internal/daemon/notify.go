@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/superlucky84/wmux/internal/controller"
@@ -102,6 +103,65 @@ func (d *Daemon) notice(ctx context.Context, e controller.Event) (Notice, bool) 
 	case e.Kind == "handoff.reported":
 		session, _ := d.svc.InstructionSession(ctx, e.Subject)
 		n.Kind, n.Text = "report", alias(session)+" 최종 보고 도착 · 관제탑 대기열에서 확인해 주세요"
+	case e.Kind == "handoff.auto_promoted":
+		var ap struct {
+			SourceSessionID string `json:"source_session_id"`
+			FromAlias       string `json:"from_alias"`
+			ToAlias         string `json:"to_alias"`
+			Report          string `json:"report"`
+		}
+		_ = json.Unmarshal(e.Body, &ap)
+		n.session = ap.SourceSessionID
+		from := ap.FromAlias
+		if from == "" {
+			from = "세션"
+		}
+		if ap.Report == "true" || ap.ToAlias == "" {
+			n.Kind, n.Text = "report", from+" 최종 보고 자동 승격 완료"
+		} else {
+			n.Kind, n.Text = "report", from+" → "+ap.ToAlias+" 인계 자동 승격 완료"
+		}
+	case e.Kind == "relay.draining":
+		var dr struct {
+			SourceSessionID string `json:"source_session_id"`
+			SourceAlias     string `json:"source_alias"`
+			TargetAlias     string `json:"target_alias"`
+			Detail          string `json:"detail"`
+		}
+		_ = json.Unmarshal(e.Body, &dr)
+		n.session = dr.SourceSessionID
+		n.Kind, n.Text = "report", dr.SourceAlias+" 한도 임계값 도달 · "+dr.TargetAlias+"로 선제 인계 정리 요청"
+	case e.Kind == "relay.completed":
+		var rc struct {
+			SourceSessionID string `json:"source_session_id"`
+			SourceAlias     string `json:"source_alias"`
+			TargetAlias     string `json:"target_alias"`
+			Graceful        bool   `json:"graceful"`
+		}
+		_ = json.Unmarshal(e.Body, &rc)
+		n.session = rc.SourceSessionID
+		if rc.Graceful {
+			if rc.SourceAlias != "" && rc.TargetAlias != "" {
+				n.Kind, n.Text = "report", rc.SourceAlias+" → "+rc.TargetAlias+" 자동 릴레이 선제 인계 완료"
+			} else {
+				n.Kind, n.Text = "report", "자동 릴레이 선제 인계 완료"
+			}
+		} else {
+			n.Kind, n.Text = "report", rc.SourceAlias+" → "+rc.TargetAlias+" 토큰 한도 자동 릴레이 완료"
+		}
+	case e.Kind == "relay.halted":
+		var rh struct {
+			SourceSessionID string `json:"source_session_id"`
+			HaltReason      string `json:"halt_reason"`
+			Detail          string `json:"detail"`
+		}
+		_ = json.Unmarshal(e.Body, &rh)
+		n.session = rh.SourceSessionID
+		msg := strings.TrimSpace(rh.Detail)
+		if msg == "" {
+			msg = rh.HaltReason
+		}
+		n.Kind, n.Text = "error", "자동 릴레이 정지 · "+msg
 	case e.Kind == "instruction.confirm_needed":
 		n.Kind, n.Text = "waiting", alias(b.Target.SessionID)+"에 보낼 조건부 지시의 조건이 맞았습니다 · 관제탑 대기열에서 s(지금 보내기)"
 	case e.Kind == "dispatch.settled" && b.State == "delivery_unknown" && b.Reason == providers.HeldReason:
@@ -143,6 +203,9 @@ func (d *Daemon) notifyNew(ctx context.Context) {
 		if socket == "" {
 			socket = d.sessionSocket(ctx, n.session)
 		}
+		if socket == "" && n.ControllerID != "" {
+			socket = d.towerMemberSocket(ctx, n.ControllerID)
+		}
 		send(nctx, n, settings, socket)
 		cancel()
 	}
@@ -150,6 +213,9 @@ func (d *Daemon) notifyNew(ctx context.Context) {
 
 // sessionSocket is the tmux server an active session runs in ("" when it is not a member now).
 func (d *Daemon) sessionSocket(ctx context.Context, sessionID string) string {
+	if sessionID == "" {
+		return ""
+	}
 	members, err := d.svc.ActiveMembers(ctx)
 	if err != nil {
 		return ""
@@ -157,6 +223,22 @@ func (d *Daemon) sessionSocket(ctx context.Context, sessionID string) string {
 	for _, m := range members {
 		if m.Ref.SessionID == sessionID {
 			return socketPathOf(m.Binding.TmuxServer)
+		}
+	}
+	return ""
+}
+
+// towerMemberSocket resolves a tmux socket from any active member of controllerID when TmuxServer is unset (M1).
+func (d *Daemon) towerMemberSocket(ctx context.Context, controllerID string) string {
+	members, err := d.svc.ActiveMembers(ctx)
+	if err != nil {
+		return ""
+	}
+	for _, m := range members {
+		if m.ControllerID == controllerID {
+			if sock := socketPathOf(m.Binding.TmuxServer); sock != "" {
+				return sock
+			}
 		}
 	}
 	return ""

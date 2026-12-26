@@ -54,6 +54,7 @@ const (
 	overlayPromote     // confirm promoting the last reply into a handoff or report, with its preview (DC-61)
 	overlayEnded       // confirm removing every session whose CLI has ended (DC-65)
 	overlayStatusLine  // confirm turning the limits of each session on or off (DC-67)
+	overlayAutoRelay   // auto-relay and auto-promote settings and history (DC-68~DC-74)
 )
 
 type towerDeletedMsg struct {
@@ -241,6 +242,10 @@ type Tower struct {
 	seenLocally map[string]string // session_id -> reply_id marked seen locally before next snapshot
 	// orderHeldUntil keeps the recent order still while the user moves through the session list.
 	orderHeldUntil time.Time
+
+	autoRelay       controller.RelayStatus
+	autoRelayErr    string
+	autoRelayLoaded bool
 }
 
 func (t *Tower) hasMain() bool { return t.tower.MainProvider != "" }
@@ -322,7 +327,8 @@ func (t *Tower) switchTower(id, session string) tea.Cmd {
 	t.selected, t.selEpoch, t.sessionTop, t.relay, t.notice = session, 0, 0, nil, ""
 	t.replies, t.repliesFor, t.preview, t.previewFor, t.queueCursor, t.replyCursor = nil, "", nil, "", 0, 0
 	t.proposal, t.propState, t.role, t.tmpl, t.mainForm = nil, nil, nil, nil, nil
-	if t.overlay == overlayProposal || t.overlay == overlayEnded {
+	t.autoRelay, t.autoRelayErr, t.autoRelayLoaded = controller.RelayStatus{}, "", false
+	if t.overlay == overlayProposal || t.overlay == overlayEnded || t.overlay == overlayAutoRelay {
 		t.overlay = overlayNone
 	}
 	t.applySnapshot(t.snap)
@@ -796,6 +802,11 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return t, nil
 	case statusLineDoneMsg:
 		return t, t.onStatusLineDone(msg)
+	case autoRelayMsg:
+		t.onAutoRelay(msg)
+		return t, nil
+	case autoRelayUpdatedMsg:
+		return t, t.onAutoRelayUpdated(msg)
 	case diagMsg:
 		t.diag, t.diagErr = msg.list, ""
 		if msg.err != nil {
@@ -1398,7 +1409,7 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	} else if a := singleStrokeTowerAction(k); a != "" {
 		action = a
 	}
-	if t.overlay == overlaySource || t.overlay == overlayUsage {
+	if t.overlay == overlaySource || t.overlay == overlayUsage || t.overlay == overlayAutoRelay {
 		switch s {
 		case "up", "k", "down", "j", "pgup", "pgdown":
 			lines, height := t.overlayLines()
@@ -1429,6 +1440,8 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		return nil, true
 	case overlayStatusLine:
 		return t.statusLineKey(s), true
+	case overlayAutoRelay:
+		return t.autoRelayKey(s), true
 	case overlayHelp, overlayDiagnostics:
 		if s == "esc" || s == "q" || action == "help" || action == "diagnostics" {
 			t.overlay = overlayNone
@@ -1766,6 +1779,8 @@ func (t *Tower) execAction(action string) tea.Cmd {
 		return t.setMainReadReplies(!t.tower.MainReadReplies)
 	case "auto_complete":
 		return t.setAutoComplete(!t.tower.AutoComplete, 0)
+	case "auto_relay":
+		return t.openAutoRelay()
 	case "proposal":
 		if t.proposal != nil {
 			t.scroll = 0

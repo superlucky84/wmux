@@ -343,6 +343,30 @@ func (h *handler) call(ctx context.Context, method string, params json.RawMessag
 		}
 		effective, err := svc.SetAutoComplete(ctx, p.ControllerID, p.Enabled, p.AfterSec)
 		return map[string]any{"enabled": p.Enabled, "after_sec": effective}, err
+	case "relay.status":
+		var p struct {
+			towerParams
+			Limit int `json:"limit"`
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return svc.RelayStatus(ctx, p.ControllerID, p.Limit)
+	case "relay.config":
+		var p struct {
+			towerParams
+			controller.RelayConfigPatch
+		}
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return svc.ConfigureRelay(ctx, p.ControllerID, p.RelayConfigPatch)
+	case "relay.reset":
+		var p towerParams
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return map[string]any{"reset": true}, svc.ResetRelay(ctx, p.ControllerID)
 	case "agent.receive":
 		return h.receive(ctx, params)
 	case "agent.peers", "agent.tell", "agent.inbox", "agent.handoff", "agent.report":

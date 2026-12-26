@@ -86,6 +86,13 @@ type Daemon struct {
 	gitCache map[string]gitCacheEntry
 
 	usages usageCache
+
+	// RelayUsageOverride injects deterministic usage snapshots into evaluateRelays in tests.
+	RelayUsageOverride func(context.Context) []UsageStatus
+	// RelayLauncher overrides auto-launch session spawning in tests; nil uses handler.launch.
+	RelayLauncher func(context.Context, launchParams) (AttachResult, error)
+	limitMu       sync.Mutex
+	limitSignals  map[controller.SessionRef]limitSignal
 }
 
 type gitCacheEntry struct {
@@ -395,6 +402,16 @@ func (d *Daemon) Run(ctx context.Context) error {
 			if completed, err := d.svc.AutoCompleteReady(pass, d.now(), d.startedAt); err != nil {
 				return stop(fmt.Errorf("auto complete: %w", err))
 			} else if completed > 0 {
+				observed = true
+			}
+			if promoted, err := d.svc.AutoPromoteReady(pass, d.now(), d.startedAt); err != nil {
+				return stop(fmt.Errorf("auto promote: %w", err))
+			} else if promoted > 0 {
+				observed = true
+			}
+			if relayed, err := d.evaluateRelays(pass, d.now()); err != nil {
+				return stop(fmt.Errorf("auto relay: %w", err))
+			} else if relayed {
 				observed = true
 			}
 			report, err := dispatcher.RunOnce(pass)

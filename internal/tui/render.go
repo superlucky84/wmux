@@ -343,6 +343,28 @@ func (t *Tower) heading() string {
 		optPlain = append(optPlain, " "+tag+" ")
 		optStyled = append(optStyled, pill(tag, cyan, surface, true))
 	}
+	if t.tower.RelayHaltedReason != "" {
+		tag := "⚠ 릴레이 정지"
+		optPlain = append(optPlain, " "+tag+" ")
+		optStyled = append(optStyled, pill(tag, red, surface, true))
+	} else if t.tower.RelayDraining > 0 {
+		tag := "릴레이 정리 중"
+		optPlain = append(optPlain, " "+tag+" ")
+		optStyled = append(optStyled, pill(tag, gold, surface, true))
+	} else if t.tower.AutoRelay {
+		pct := t.tower.RelayThresholdPct
+		if pct <= 0 {
+			pct = controller.DefaultRelayThresholdPct
+		}
+		tag := fmt.Sprintf("릴레이 ON(%d%%)", pct)
+		optPlain = append(optPlain, " "+tag+" ")
+		optStyled = append(optStyled, pill(tag, green, surface, true))
+	}
+	if t.tower.AutoPromote {
+		tag := "자동승격 ON"
+		optPlain = append(optPlain, " "+tag+" ")
+		optStyled = append(optStyled, pill(tag, cyan, surface, true))
+	}
 	fullWithOpts := status
 	if len(optPlain) > 0 {
 		fullWithOpts = status + "  ·  " + strings.Join(optPlain, "  ·  ")
@@ -571,6 +593,8 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 		return t.overlayBox("진단  ·  로그인과 서비스별 기능 수준", t.diagnosticsText()), nil
 	case overlayUsage:
 		return t.overlayBox("남은 한도  ·  ↑↓ PgUp/PgDn 이동 · r 새로 고침", t.scrollText()), nil
+	case overlayAutoRelay:
+		return t.overlayBox("토큰 자동 릴레이 · 자동 승격  ·  ↑↓ 이동", t.scrollText()), nil
 	case overlayRelay:
 		return t.overlayBox("중계 확인", t.relayText()), nil
 	case overlayRebind:
@@ -1380,7 +1404,7 @@ const helpText = `보내기       Enter (줄바꿈: Shift+Enter · Alt+Enter · 
   /run       [프리셋] [변수=값...] 워크플로우·세션 세트 프리셋 실행 (제안 확인 후 등록)
   /invite    초대 · /launch [서비스] 새 세션 실행 · /resume [별칭] 대화 재개 · /restart [별칭] CLI 재시작
   /rename    [기존] [새별칭] 이름 변경 · /role [세션] [역할] 역할 태그 설정 · /sort [created|tmux|project|recent|manual] 세션 정렬 · /refresh 상태 갱신·종료된 세션 정리 · /list 목록
-  /pause     자동화 일시정지·재개 · /share 공유 · /main 메인 고르기(메인 없는 탑) · /timing 시점 · /exclude [별칭] 제외 · /main-read [on|off] 메인 답변 읽기 · /auto-complete [on [초]|off] 유휴 자동 완료
+  /pause     자동화 일시정지·재개 · /share 공유 · /main 메인 고르기(메인 없는 탑) · /timing 시점 · /exclude [별칭] 제외 · /main-read [on|off] 메인 답변 읽기 · /auto-complete [on [초]|off] 유휴 자동 완료 · /relay [on|off|order|promote|reset] 자동 릴레이·승격
   /detail    상세 탭 전환 · /panel 상세 접기·펴기 · /notify 알림 설정 · /usage 남은 한도(c·a 켜기/끄기) · /diag 진단 · /proposal 메인 제안(부분 승인·수정) · /delete-tower 탑 삭제 · /help 도움말
 세션 목록    ↑↓ / j·k / 1-9 선택 · A 주의 세션 우선 이동 · n 다음 새 응답 · Enter / g pane 이동 · Space / Esc 입력창
              s 정렬 전환 · K/J 수동 순서 이동 · i 초대 · l 새 세션 실행 · u 재개 · U 재시작 · r 이름 변경 · e 역할 설정 · R 상태 갱신·종료된 세션 정리 · w 목록 · x 제외/삭제 · p 일시정지 · a 공유 · t 시점 · v 진단 · ? 도움말
@@ -1409,6 +1433,10 @@ func RenderOnce(t *Tower) string {
 func (t *Tower) overlayLines() ([]string, int) {
 	if t.overlay == overlayUsage {
 		body := ansi.Hardwrap(t.usageText(), max(1, t.width-8), true)
+		return strings.Split(body, "\n"), max(1, t.height-6)
+	}
+	if t.overlay == overlayAutoRelay {
+		body := ansi.Hardwrap(t.autoRelayText(), max(1, t.width-8), true)
 		return strings.Split(body, "\n"), max(1, t.height-6)
 	}
 	if t.overlay == overlayProposal {

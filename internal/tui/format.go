@@ -404,6 +404,64 @@ func (n eventNames) describe(e controller.Event) string {
 		} else {
 			line = "자동 완료 끔 · 수동 완료 확인(y)만 사용"
 		}
+	case "controller.relay_config":
+		var rc struct {
+			AutoRelay    bool `json:"auto_relay"`
+			ThresholdPct int  `json:"threshold_pct"`
+			AutoPromote  bool `json:"auto_promote"`
+		}
+		json.Unmarshal(e.Body, &rc)
+		line = fmt.Sprintf("릴레이 설정 변경 · 자동 릴레이 %s(%d%%) · 자동 승격 %s", onOffKorean(rc.AutoRelay), rc.ThresholdPct, onOffKorean(rc.AutoPromote))
+	case "controller.relay_reset":
+		line = "자동 릴레이 회로 차단기 정지 해제"
+	case "relay.draining":
+		var dr struct {
+			SourceAlias string `json:"source_alias"`
+			TargetAlias string `json:"target_alias"`
+			Detail      string `json:"detail"`
+		}
+		json.Unmarshal(e.Body, &dr)
+		line = fmt.Sprintf("자동 릴레이 정리 요청 · %s → %s (%s)", dr.SourceAlias, dr.TargetAlias, dr.Detail)
+	case "relay.completed":
+		var rc struct {
+			SourceAlias string `json:"source_alias"`
+			TargetAlias string `json:"target_alias"`
+			Graceful    bool   `json:"graceful"`
+			HopNumber   int    `json:"hop_number"`
+		}
+		json.Unmarshal(e.Body, &rc)
+		if rc.Graceful {
+			if rc.SourceAlias != "" && rc.TargetAlias != "" {
+				line = fmt.Sprintf("자동 릴레이 선제 인계 완료 · %s → %s", rc.SourceAlias, rc.TargetAlias)
+			} else {
+				line = "자동 릴레이 선제 인계 완료"
+			}
+		} else {
+			line = fmt.Sprintf("자동 릴레이 완료(#%d) · %s → %s", rc.HopNumber, rc.SourceAlias, rc.TargetAlias)
+		}
+	case "relay.halted":
+		var rh struct {
+			Detail     string `json:"detail"`
+			HaltReason string `json:"halt_reason"`
+		}
+		json.Unmarshal(e.Body, &rh)
+		msg := rh.Detail
+		if msg == "" {
+			msg = rh.HaltReason
+		}
+		line = "⚠ 자동 릴레이 정지 · " + msg
+	case "handoff.auto_promoted":
+		var ap struct {
+			FromAlias string `json:"from_alias"`
+			ToAlias   string `json:"to_alias"`
+			Report    string `json:"report"`
+		}
+		json.Unmarshal(e.Body, &ap)
+		if ap.Report == "true" || ap.ToAlias == "" {
+			line = fmt.Sprintf("자동 승격 완료 · %s 최종 보고", ap.FromAlias)
+		} else {
+			line = fmt.Sprintf("자동 승격 완료 · %s → %s 인계", ap.FromAlias, ap.ToAlias)
+		}
 	case "controller.session_sort":
 		var ss struct {
 			Mode controller.SessionSort `json:"session_sort"`
