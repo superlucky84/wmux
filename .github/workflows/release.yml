@@ -51,8 +51,18 @@ jobs:
           echo "version $version, publish $publish"
       - name: tmux 설치(검사가 자체 tmux 서버를 띄운다)
         run: |
-          brew install tmux
-          tmux -V
+          # Homebrew 7.0이 Intel macOS bottle을 중단해 brew install tmux가 수십 분 소스 빌드되므로
+          # macOS 시스템 ncurses + 정적 libevent + tmux 3.8a를 직접 빌드한다(~25초).
+          set -eu
+          prefix="$HOME/.local"
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          curl -fsSL https://github.com/libevent/libevent/releases/download/release-2.1.12-stable/libevent-2.1.12-stable.tar.gz | tar -xz -C "$work"
+          (cd "$work/libevent-2.1.12-stable" && ./configure --prefix="$prefix" --disable-shared --enable-static --disable-openssl --disable-samples --disable-libevent-regress --disable-debug-mode >/dev/null && make -s -j4 install)
+          curl -fsSL https://github.com/tmux/tmux/releases/download/3.8a/tmux-3.8a.tar.gz | tar -xz -C "$work"
+          (cd "$work/tmux-3.8a" && PKG_CONFIG_PATH="$prefix/lib/pkgconfig" LIBEVENT_CORE_CFLAGS="-I$prefix/include" LIBEVENT_CORE_LIBS="$prefix/lib/libevent_core.a" ./configure --prefix="$prefix" >/dev/null && make -s -j4 install)
+          echo "$prefix/bin" >> "$GITHUB_PATH"
+          "$prefix/bin/tmux" -V
       - run: go vet ./...
       - run: go test -race -count=1 ./...
       - name: 빌드와 formula
