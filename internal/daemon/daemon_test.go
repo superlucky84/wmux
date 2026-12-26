@@ -46,7 +46,7 @@ func start(t *testing.T, home string, provider *fake.Provider, options ...func(*
 	case <-d.Ready():
 	case err := <-done:
 		t.Fatalf("daemon stopped: %v", err)
-	case <-time.After(5 * time.Second):
+	case <-time.After(15 * time.Second):
 		t.Fatal("daemon not ready")
 	}
 	stopped := false

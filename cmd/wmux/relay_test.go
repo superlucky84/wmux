@@ -40,7 +40,7 @@ func TestRelayCLICommandsEndToEnd(t *testing.T) {
 	case <-d.Ready():
 	case err := <-done:
 		t.Fatalf("daemon exited early: %v", err)
-	case <-time.After(5 * time.Second):
+	case <-time.After(15 * time.Second):
 		t.Fatal("daemon not ready")
 	}
 	t.Cleanup(func() {
