@@ -60,7 +60,7 @@ jobs:
           curl -fsSL https://github.com/libevent/libevent/releases/download/release-2.1.12-stable/libevent-2.1.12-stable.tar.gz | tar -xz -C "$work"
           (cd "$work/libevent-2.1.12-stable" && ./configure --prefix="$prefix" --disable-shared --enable-static --disable-openssl --disable-samples --disable-libevent-regress --disable-debug-mode >/dev/null && make -s -j4 install)
           curl -fsSL https://github.com/tmux/tmux/releases/download/3.8a/tmux-3.8a.tar.gz | tar -xz -C "$work"
-          (cd "$work/tmux-3.8a" && PKG_CONFIG_PATH="$prefix/lib/pkgconfig" LIBEVENT_CORE_CFLAGS="-I$prefix/include" LIBEVENT_CORE_LIBS="$prefix/lib/libevent_core.a" ./configure --prefix="$prefix" >/dev/null && make -s -j4 install)
+          (cd "$work/tmux-3.8a" && PKG_CONFIG_PATH="$prefix/lib/pkgconfig" LIBEVENT_CORE_CFLAGS="-I$prefix/include" LIBEVENT_CORE_LIBS="$prefix/lib/libevent_core.a" ./configure --prefix="$prefix" --disable-utf8proc >/dev/null && make -s -j4 install)
           echo "$prefix/bin" >> "$GITHUB_PATH"
           "$prefix/bin/tmux" -V
       - run: go vet ./...
