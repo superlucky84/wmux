@@ -14,3 +14,8 @@ env -u CODEX_THREAD_ID -u CODEX_SESSION_ID -u TMUX -u TMUX_PANE go test ./...
 ```
 
 후속 단계에서는 동일하게 세션 변수를 제외한 환경에서 비교한다. 사용자 실험은 단계, 빌드, CLI 버전, 검사 번호, 관찰 결과, 다음 결정 순으로 추가한다. 실제 대화 원문이나 연결 코드는 남기지 않는다.
+
+## E-02 — Phase 1 연결
+
+- `go test -tags duo ./internal/daemon -run '^TestDuo'` 통과. 격리한 tmux에서 가짜 CLI 두 개를 띄우고 대화 식별 대기, 기존 API 거부, 일회용 코드 중복 거부, 재시작 후 pane 유지까지 확인했다.
+- 서버 식별 키와 소켓 경로를 구분하고, macOS 임시 경로는 심볼릭 링크를 해석한 뒤 대조한다. 실제 로그인과 대화 식별 성공은 사용자 실험 대상이다.

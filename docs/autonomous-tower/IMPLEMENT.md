@@ -4,14 +4,23 @@
 
 각 단계에서 실패하는 테스트를 먼저 작성하고 최소 구현 후 정리한다. 매번 전체 회귀와 M-53을 확인한다. 사용자가 개발 빌드를 시험한 결과를 기록하고 다음 단계 범위를 다시 정한다. Phase 2 이후는 잠정 계획이다.
 
-## Phase 0 — 기준선 확인과 설계 초안
+단계별 구현은 Phase 4까지 연속 진행한다. 사용자는 중간 빌드를 별도로 시험할 수 있다. 코드 리뷰는 Phase 5 진입 직전에 한 번 진행한다.
+
+## Phase 0 — 기준선 확인과 설계 초안 (완료)
 
 Refs: RQ-58, RQ-63, DC-68, DC-72, M-53
 
 - 진입 조건은 일반 관제탑만 있는 깨끗한 main이다.
 - [x] 기준 커밋과 실행 경로를 확인하고 전체 테스트를 실행한다.
-- [ ] DC-72를 포함해 사용자와 첫 실험 범위를 확정한다.
+- [x] DC-72를 포함해 사용자와 첫 실험 범위를 확정한다.
 - 기준 테스트는 `go test ./...` 및 [환경별 비교](EXPERIMENTS.md)다. 기존 실패와 신규 회귀를 구별할 수 있고 설계를 승인받으면 종료한다.
+
+Files:
+- `docs/autonomous-tower/REQUIREMENTS.md` (added)
+- `docs/autonomous-tower/DESIGN.md` (added)
+- `docs/autonomous-tower/IMPLEMENT.md` (added)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (added)
+- `docs/autonomous-tower/EXPERIMENTS.md` (added)
 
 ## Phase 1 — 두 세션 자동 연결
 
@@ -22,6 +31,16 @@ Refs: RQ-58, RQ-59, RQ-62, RQ-63, DC-68, DC-69, DC-72, M-53, M-54, M-55, M-60
 - [ ] pane 등록과 대화 식별을 따로 표시하고 식별 지연·Codex 자동 매칭 실패 시 전용 일회용 코드 확인·표시 전 중단·재시작 후 재요청을 검증한다.
 - [ ] 데몬에서 기존 명령과 대기열의 작업 전달·팀 변경을 차단하고 거부 전후 상태를 비교한다. 실험 실행 명령과 종료 절차를 수동 검증 문서에 추가한다.
 - 사용자가 별도 환경에서 수동 초대 없이 두 역할의 대화 식별을 확인하고 M-54·55·60을 통과하며 일반 관제탑을 계속 사용할 수 있으면 종료한다.
+
+Files:
+- `cmd/wmux-duo/main.go` (added)
+- `cmd/wmux-duo/main_test.go` (added)
+- `internal/daemon/duo.go` (added)
+- `internal/daemon/duo_test.go` (added)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
 
 ## Phase 2 — 역할별 자동 승인
 
@@ -65,5 +84,5 @@ Refs: RQ-58, RQ-59, RQ-60, RQ-61, RQ-62, RQ-63, DC-68, DC-69, DC-70, DC-71, DC-7
 
 ## 현재 인계
 
-- 제품 기준 `47d38ba` · 문서 초안 `994d4cc` · `feat/autonomous-tower`. 초안 리뷰의 권한 분리·연결 판정·재시도·작업 잠금·참조 보완을 반영했다. 제품 코드 변경은 없다.
-- 다음은 DC-72와 설계 확인 후 Phase 1의 가짜 CLI 테스트다. DC-73, DC-74는 각각 Phase 2, 4 진입 전에 결정한다.
+- 제품 기준 `47d38ba` · 문서 초안 `994d4cc` · `feat/autonomous-tower`. 초안 리뷰의 권한 분리·연결 판정·재시도·작업 잠금·참조 보완을 반영했다. 일반 빌드 변경은 없다.
+- Phase 1 개발 빌드를 추가했다. 실제 CLI 확인은 대기 중이다. DC-73, DC-74는 각각 Phase 2, 4 진입 전에 결정한다.
