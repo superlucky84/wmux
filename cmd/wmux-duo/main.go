@@ -144,11 +144,11 @@ func consoleWith(ctx context.Context, team *daemon.Duo, home, root string, sc *b
 		if err := f.current(); err != nil {
 			return err
 		}
-		worker, stop := context.WithDeadline(ctx, f.deadline)
+		worker, stop := context.WithCancel(ctx)
 		cancel = stop
 		r, prompt := f.pending, f.prompt()
 		snapshot := *f
-		fmt.Fprintf(out, "[%s] %s · %s · %s\n", r.Stage, r.Role, f.file.path, r.Version[:10])
+		fmt.Fprintf(out, "[%q] %s · %q · %s\n", f.label(), r.Role, f.paths(), r.Version[:10])
 		go func() {
 			res := result{event: r}
 			defer func() { results <- res }()
@@ -196,9 +196,19 @@ func consoleWith(ctx context.Context, team *daemon.Duo, home, root string, sc *b
 		}
 		fmt.Fprintf(out, "%s · %q\n", f.state, f.feedback)
 		if f.ticket != "" {
-			fmt.Fprintf(out, "검토한 파일 %q · 버전 %s · 승인 코드 %s\n", f.file.path, version(f.file)[:10], f.ticket)
-			fmt.Fprintf(out, "approve %s hello.txt (예시 · 대상 전체 교체) | revise %s 의견\n", f.ticket, f.ticket)
-			if f.file.stage == implement {
+			fmt.Fprintf(out, "%q · 파일 %q · 버전 %s · 승인 코드 %s\n", f.label(), f.paths(), f.version()[:10], f.ticket)
+			for i, p := range f.phases {
+				if i > f.index {
+					fmt.Fprintf(out, "  %q\n", p.title)
+				}
+			}
+			if f.index+1 < len(f.phases) {
+				fmt.Fprintf(out, "approve %s %s hello.txt | expected.txt (예시 · 대상 전체 교체)\n", f.ticket, f.phases[f.index+1].number)
+			}
+			if f.stage() != "plan" {
+				fmt.Fprintf(out, "revise %s 의견 · 자동 수정 %d/3\n", f.ticket, f.revisions)
+			}
+			if f.stage() == implement {
 				fmt.Fprintln(out, "직접 확인 후 finish", f.ticket)
 			}
 		}
@@ -208,6 +218,7 @@ func consoleWith(ctx context.Context, team *daemon.Duo, home, root string, sc *b
 	if demo {
 		fmt.Fprintln(out, "design DEMO 인사말 출력")
 	} else {
+		fmt.Fprintln(out, "plan LIVE docs/feature/IMPLEMENT.md · 계획 확인 후 승인한 Phase만 실행")
 		fmt.Fprintln(out, "design LIVE 목표 · 별도 모델에 목표·설계·대상 파일을 전송하고 DUO_DESIGN.md를 교체합니다. 대화 이력은 전달하지 않습니다.")
 	}
 	for {
@@ -294,10 +305,18 @@ func consoleWith(ctx context.Context, team *daemon.Duo, home, root string, sc *b
 					f.stop("중단 · " + err.Error())
 					show()
 				}
-			case "design":
+			case "plan", "design":
 				mode, goal, _ := strings.Cut(arg, " ")
 				if (demo && mode != "DEMO") || (!demo && mode != "LIVE") {
 					fmt.Fprintln(out, "실행 모드 확인 필요")
+					continue
+				}
+				if cmd == "plan" {
+					if err := f.plan(goal); err != nil {
+						fmt.Fprintln(out, err)
+					} else {
+						show()
+					}
 					continue
 				}
 				if err := f.begin(goal); err != nil {

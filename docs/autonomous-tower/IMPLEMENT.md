@@ -82,7 +82,7 @@ Files:
 Refs: RQ-61, RQ-62, RQ-63, DC-71, DC-74, DC-75, M-57, M-58, M-59
 
 - 단방향 검토 확인과 DC-74 결정 후 진입한다. 기준 테스트는 `go test ./internal/controller ./internal/daemon`이다.
-- [x] 반복·시간 제한, 버전별 승인, 수정 요청과 재검토, 사용자 테스트 대기를 연결한다.
+- [x] 반복 제한과 초기 시간 제한(Phase 7에서 폐기), 버전별 승인, 수정 요청과 재검토, 사용자 테스트 대기를 연결한다.
 - 설계부터 한 구현 단계까지 실사용하고 다음 단계로 자동 진입하지 않음을 확인하면 종료한다.
 
 Files:
@@ -130,8 +130,28 @@ Files:
 - `docs/autonomous-tower/REQUIREMENTS.md` (modified)
 - `docs/autonomous-tower/DESIGN.md` (modified)
 
+## Phase 7 — 작업 시간 제한 제거와 문서 Phase 단위 검토
+
+Refs: RQ-60, RQ-61, RQ-62, RQ-64, DC-74, DC-75, M-57, M-58, M-59, M-61
+
+- Phase 6 개발 빌드에서 진입한다. 기준 검사는 `go test -tags duo ./cmd/wmux-duo`다.
+- [x] 기존 계획 선택·다중 파일 승인·한도 공유·사용자 확인 대기와 오래된 응답 차단을 검증한다.
+- 긴 작업과 확인 대기가 유지되고 새 Phase에만 자동 수정 횟수가 초기화되면 종료한다.
+
+Files:
+- `cmd/wmux-duo/phase.go` (added)
+- `cmd/wmux-duo/flow.go` (modified)
+- `cmd/wmux-duo/flow_test.go` (modified)
+- `cmd/wmux-duo/integration_test.go` (modified)
+- `cmd/wmux-duo/main.go` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/REQUIREMENTS.md` (modified)
+
 ## 현재 인계
 
-- `feat/autonomous-tower` · 설계 기준 `79163db` · Phase 1 `b3d30de` · Phase 2 `d4fbaf3` · Phase 3 `d2b0c03` · Phase 4 `5ed3774` · Phase 5 `67aa89a`. Phase 6 통합 검사 결과는 E-07에 기록했다.
+- `feat/autonomous-tower` · 설계 기준 `79163db` · Phase 1 `b3d30de` · Phase 2 `d4fbaf3` · Phase 3 `d2b0c03` · Phase 4 `5ed3774` · Phase 5 `67aa89a`. Phase 6 `13c0de9`의 결과는 E-07, Phase 7 검증 결과는 E-08에 기록했다.
 - Phase 1~4 일괄 리뷰의 중대 2건, 경고 3건과 제안 1건은 Phase 5에서 반영했다. 추가 독립 리뷰는 받지 않았다.
-- 다음은 폐기 가능한 프로젝트에서 M-53~60 실사용 확인이다. DC-73·74는 실험 설정으로만 적용한다. 제공자별 호출 성공과 실제 사용자 기준의 한도는 미확인이다. 일반 빌드에는 포함하지 않는다.
+- 다음은 폐기 가능한 프로젝트에서 M-53~61 실사용 확인이다. DC-74는 Phase 7에서 확정했고 DC-73의 실제 모델 호출은 미확인이다. 일반 빌드에는 포함하지 않는다.

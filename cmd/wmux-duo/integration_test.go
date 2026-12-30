@@ -43,9 +43,9 @@ func fixture(name string) {
 		if name == "claude" {
 			fmt.Println(`{"verdict":"approve","feedback":"ok"}`)
 		} else if strings.Contains(string(data), `"phase":"implement"`) {
-			fmt.Println(`{"body":"verified implementation"}`)
+			fmt.Println(`{"files":{"result.txt":"verified implementation","second.txt":"second"}}`)
 		} else {
-			fmt.Println(`{"body":"verified design"}`)
+			fmt.Println(`{"body":"## Phase 1 — verified design"}`)
 		}
 		return
 	}
@@ -167,7 +167,7 @@ func TestDuoCoexistence(t *testing.T) {
 			if _, code, found := strings.Cut(line, "승인 코드 "); found {
 				approvals++
 				if approvals == 1 {
-					fmt.Fprintln(send, "approve", code, "result.txt")
+					fmt.Fprintln(send, "approve", code, "1 result.txt | second.txt")
 				} else {
 					fmt.Fprintln(send, "finish", code)
 					fmt.Fprintln(send, "exit")
@@ -181,6 +181,9 @@ complete:
 		t.Fatal(e)
 	}
 	if b, e := os.ReadFile(filepath.Join(project, "result.txt")); e != nil || string(b) != "verified implementation" {
+		t.Fatal(e, string(b))
+	}
+	if b, e := os.ReadFile(filepath.Join(project, "second.txt")); e != nil || string(b) != "second" {
 		t.Fatal(e, string(b))
 	}
 	if e = x.Stop(ctx); e != nil {

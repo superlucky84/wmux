@@ -46,3 +46,9 @@ env -u CODEX_THREAD_ID -u CODEX_SESSION_ID -u TMUX -u TMUX_PANE go test ./...
 - 부모에서 확인한 CLI 절대 경로를 tmux에 전달해 PATH가 다른 셸에서도 같은 실행 파일을 쓴다. 리뷰어가 설치되지 않은 부분 실패 뒤 설계자 pane을 재사용하는 테스트도 통과했다.
 - E-01 환경에서 `go test -count=1 ./...`, `WMUX_DUO_CHECK_TOOLS=1 go test -count=1 -tags duo ./...`, `go vet -tags duo ./cmd/wmux-duo ./internal/daemon` 통과. 통합 경로는 race 검사로도 통과했다. 마지막 부분 실패 사례는 추가 후 `go test -race -count=1 -tags duo ./internal/daemon -run TestDuoLaunch`로 검증했다.
 - 실제 유료 모델·로그인·제공자 응답 형식은 검증하지 않았다. 운영 확대 판단에는 실제 사용자 실험이 필요하다.
+
+## E-08 — Phase 단위 실행과 경과 시간 제한 제거
+
+- Go 가상 시계로 설계 작업 9시간, 검토 후 사용자 승인 대기 10시간을 경과시켰다. 동일 콘솔에서 구현 진입에 성공했다. E-04의 시간 초과 동작은 폐기됐다.
+- 프로젝트 IMPLEMENT.md 사본을 데모로 열어 Phase 7에 두 파일을 지정했다. 자동 반려 후 재검토까지 두 파일을 한 묶음으로 처리하고 자동 수정 1/3을 표시했다.
+- 자동 수정 3회 사용 후 사용자 반려, 다음 Phase 초기화, 계획 변경 시 쓰기 거부, 승인되지 않은 파일 응답의 적용 전 차단을 확인했다. 가짜 제공자를 사용한 두 파일 통합 시험과 `go test -race -count=1 -tags duo ./cmd/wmux-duo`, `go vet -tags duo ./cmd/wmux-duo`가 통과했다. 실제 모델은 호출하지 않았다.
