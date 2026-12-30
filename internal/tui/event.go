@@ -65,9 +65,16 @@ func eventRows(events []store.EventTower, query string) []pickerRow {
 		if t.Demo {
 			mode += " · 데모"
 		}
+		if t.Team.Trio() {
+			mode += " · 3인"
+		}
 		label := "◆ " + t.Name + "  [" + mode + "]"
 		if !t.Demo {
-			label += "  설계 " + t.Team.Designer.String() + "  리뷰 " + t.Team.Reviewer.String() + "  " + shortProject(t.Project)
+			label += "  설계 " + t.Team.Designer.String()
+			if t.Team.Trio() {
+				label += "  개발 " + t.Team.Developer.String()
+			}
+			label += "  리뷰 " + t.Team.Reviewer.String() + "  " + shortProject(t.Project)
 		}
 		if strings.Contains(strings.ToLower(label), query) {
 			rows = append(rows, pickerRow{id: "tower:" + t.ID, towerID: t.ID, header: true, label: label})
@@ -81,11 +88,27 @@ type eventCreated struct {
 	err   error
 }
 
+func (f *towerCreateForm) eventRoles() []*mainChooser {
+	if f.trio {
+		return []*mainChooser{f.roles[0], f.developer, f.roles[1]}
+	}
+	return f.roles[:]
+}
+
 func (p *Picker) eventKey(msg tea.Msg) tea.Cmd {
 	f := p.create
 	key, ok := msg.(tea.KeyPressMsg)
 	if ok {
 		switch commandKey(key) {
+		case "f3", "ctrl+t":
+			if f.kind == 1 {
+				f.trio = !f.trio
+				f.focus = 0
+				f.project.Blur()
+				f.err = ""
+				return f.name.Focus()
+			}
+			return nil
 		case "f2", "ctrl+e":
 			f.kind = (f.kind + 1) % 3
 			f.focus = 0
@@ -114,7 +137,8 @@ func (p *Picker) eventKey(msg tea.Msg) tea.Cmd {
 			if commandKey(key) == "up" || commandKey(key) == "shift+tab" {
 				step = -1
 			}
-			f.focus = (f.focus + step + 6) % 6
+			fields := 2 + 2*len(f.eventRoles())
+			f.focus = (f.focus + step + fields) % fields
 			f.name.Blur()
 			f.project.Blur()
 			switch f.focus {
@@ -123,7 +147,7 @@ func (p *Picker) eventKey(msg tea.Msg) tea.Cmd {
 			case 1:
 				return f.project.Focus()
 			}
-			return f.roles[(f.focus-2)/2].load(p.backend)
+			return f.eventRoles()[(f.focus-2)/2].load(p.backend)
 		case "enter":
 			name := strings.TrimSpace(f.name.Value())
 			if name == "" || strings.IndexFunc(name, unicode.IsControl) >= 0 {
@@ -136,6 +160,9 @@ func (p *Picker) eventKey(msg tea.Msg) tea.Cmd {
 			}
 			f.busy = true
 			team := store.EventTeam{Designer: eventSelection(f.roles[0]), Reviewer: eventSelection(f.roles[1])}
+			if f.trio {
+				team.Developer = eventSelection(f.developer)
+			}
 			project, demo := strings.TrimSpace(f.project.Value()), f.kind == 2
 			return func() tea.Msg {
 				t, e := store.NewEventTower(p.cfg.Home, name, project, demo, team)
@@ -145,7 +172,7 @@ func (p *Picker) eventKey(msg tea.Msg) tea.Cmd {
 	}
 	if f.focus >= 2 {
 		if ok {
-			c := f.roles[(f.focus-2)/2]
+			c := f.eventRoles()[(f.focus-2)/2]
 			if f.focus%2 == 0 {
 				if c.providerKey(commandKey(key)) {
 					return c.load(p.backend)

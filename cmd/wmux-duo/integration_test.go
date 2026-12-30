@@ -73,7 +73,13 @@ func fixture(name string) {
 			data = []byte(req.Message.Content)
 		}
 		review := strings.HasPrefix(string(data), "Independently review")
-		if review && choice != team.Reviewer || !review && choice != team.Designer {
+		expected := team.Designer
+		if review {
+			expected = team.Reviewer
+		} else if team.Trio() && strings.HasPrefix(string(data), "Implement only") {
+			expected = team.Developer
+		}
+		if choice != expected {
 			os.Exit(2)
 		}
 		var reply string
@@ -91,7 +97,7 @@ func fixture(name string) {
 		}
 		return
 	}
-	if choice != team.Designer && choice != team.Reviewer {
+	if choice != team.Designer && choice != team.Reviewer && choice != team.Developer {
 		os.Exit(3)
 	}
 	cwd, _ := os.Getwd()
@@ -125,6 +131,7 @@ func fixture(name string) {
 func TestDuoCoexistence(t *testing.T) {
 	agy := store.EventModel{Provider: "antigravity", Model: "gemini-fixture"}
 	for name, team := range map[string]store.EventTeam{
+		"trio":        {Designer: store.EventModel{Provider: "codex"}, Developer: agy, Reviewer: store.EventModel{Provider: "claude", Model: "opus"}},
 		"agy-claude":  {Designer: agy, Reviewer: store.EventModel{Provider: "claude", Model: "opus"}},
 		"claude-agy":  {Designer: store.EventModel{Provider: "claude"}, Reviewer: agy},
 		"agy-codex":   {Designer: agy, Reviewer: store.EventModel{Provider: "codex"}},
@@ -196,11 +203,11 @@ func runTeamFixture(t *testing.T, team store.EventTeam) {
 		t.Fatal(e)
 	}
 	roles, e := x.Status(ctx)
-	if e != nil || len(roles) != 2 || !roles[0].Connected || !roles[1].Connected {
+	if e != nil || len(roles) != len(team.Roles()) {
 		t.Fatalf("%+v %v", roles, e)
 	}
-	for i, model := range []store.EventModel{team.Designer, team.Reviewer} {
-		if roles[i].Provider != model.Provider || roles[i].Model != model.Model {
+	for i, model := range team.Roles() {
+		if !roles[i].Connected || roles[i].Role != model.Role || roles[i].Provider != model.Provider || roles[i].Model != model.Model {
 			t.Fatal(roles)
 		}
 		if model.Model != "" {
@@ -266,7 +273,11 @@ complete:
 	x.Close()
 	home := filepath.Join(base, "experiment")
 	other := team
-	other.Reviewer.Model = "different"
+	if team.Trio() {
+		other.Developer.Model = "different"
+	} else {
+		other.Reviewer.Model = "different"
+	}
 	if mismatch, err := daemon.OpenDuoWithTeam(ctx, home, "", other); err == nil {
 		mismatch.Close()
 		t.Fatal("changed selection accepted")

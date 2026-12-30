@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/superlucky84/wmux/internal/daemon"
 	"github.com/superlucky84/wmux/internal/store"
 )
 
@@ -142,5 +143,21 @@ func TestErrorDetailsAndRecovery(t *testing.T) {
 	m.confirmNow()
 	if len(store.EventTowers(home)) != 0 {
 		t.Fatal("bookmark still present")
+	}
+}
+
+func TestTrioReadiness(t *testing.T) {
+	team := store.EventTeam{}.Defaults()
+	team.Developer = team.Designer
+	m := newEventUI(t.Context(), store.EventTower{Team: team}, nil)
+	for i, role := range team.Roles() {
+		m.roles = append(m.roles, daemon.DuoRole{Role: role.Role, Connected: i != 2})
+		if m.connected() {
+			t.Fatal("partial team ready")
+		}
+	}
+	m.roles[2].Connected = true
+	if !m.connected() || !m.flow.trio || !strings.Contains(m.View().Content, "개발자") {
+		t.Fatal(m.View().Content)
 	}
 }

@@ -18,7 +18,22 @@ type EventTower struct {
 }
 
 type EventModel struct{ Provider, Model string }
-type EventTeam struct{ Designer, Reviewer EventModel }
+type EventTeam struct{ Designer, Developer, Reviewer EventModel }
+
+type EventRole struct {
+	Role string
+	EventModel
+}
+
+func (t EventTeam) Trio() bool { return t.Developer != (EventModel{}) }
+
+func (t EventTeam) Roles() []EventRole {
+	roles := []EventRole{{"designer", t.Designer}}
+	if t.Trio() {
+		roles = append(roles, EventRole{"developer", t.Developer})
+	}
+	return append(roles, EventRole{"reviewer", t.Reviewer})
+}
 
 func (t EventTeam) Defaults() EventTeam {
 	if t == (EventTeam{}) {
@@ -39,7 +54,7 @@ func (m EventModel) Executable() string {
 	return ""
 }
 func (t EventTeam) Validate() error {
-	for _, m := range []EventModel{t.Designer, t.Reviewer} {
+	for _, m := range t.Roles() {
 		if m.Executable() == "" || (m.Model != "" && !eventModelID.MatchString(m.Model)) {
 			return errors.New("지원하지 않는 협업 서비스 또는 모델입니다")
 		}

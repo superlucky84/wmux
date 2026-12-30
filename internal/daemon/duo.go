@@ -40,14 +40,6 @@ type DuoRole struct {
 
 func (x *Duo) Team() store.EventTeam { return x.team }
 
-type duoRoleSpec struct {
-	role string
-	store.EventModel
-}
-
-func (x *Duo) roles() []duoRoleSpec {
-	return []duoRoleSpec{{"designer", x.team.Designer}, {"reviewer", x.team.Reviewer}}
-}
 func (x *Duo) Socket() string { return filepath.Join(x.d.Home, "team.sock") }
 func (x *Duo) Close() {
 	x.once.Do(func() {
@@ -137,7 +129,7 @@ func openDuo(ctx context.Context, home, root string, selection *store.EventTeam)
 		return nil, err
 	}
 	if fresh {
-		// A private server gives both child CLIs their own WMUX_HOME from birth.
+		// A private server gives all child CLIs their own WMUX_HOME from birth.
 		cmd := exec.CommandContext(ctx, "tmux", "-S", x.Socket(), "-f", "/dev/null", "new-session", "-d", "-P", "-F", "#{session_id} #{pane_id}", "-s", "duo", "-n", "control", "-c", root, "/bin/sleep", "604800")
 		cmd.Env = append(os.Environ(), "TMUX=", "TMUX_PANE=", "CODEX_THREAD_ID=", "CODEX_SESSION_ID=", "WMUX_HOME="+home)
 		b, e := cmd.CombinedOutput()
@@ -263,15 +255,15 @@ func (x *Duo) Start(ctx context.Context) error {
 		return err
 	}
 	var failures []error
-	for _, r := range x.roles() {
+	for _, r := range x.team.Roles() {
 		var state string
-		if err := x.db.DB().QueryRowContext(ctx, "SELECT coalesce(max(state),'') FROM launches WHERE controller_id=? AND alias=?", x.tower.ID, r.role).Scan(&state); err != nil {
+		if err := x.db.DB().QueryRowContext(ctx, "SELECT coalesce(max(state),'') FROM launches WHERE controller_id=? AND alias=?", x.tower.ID, r.Role).Scan(&state); err != nil {
 			return err
 		}
 		// Even a failed mark may leave a live process. Never respawn an ambiguous launch.
 		if state != "" {
 			if state != "bound" {
-				failures = append(failures, fmt.Errorf("%s 실행 여부 불명 · 재실행 차단", r.role))
+				failures = append(failures, fmt.Errorf("%s 실행 여부 불명 · 재실행 차단", r.Role))
 			}
 			continue
 		}
@@ -293,10 +285,10 @@ func (x *Duo) Start(ctx context.Context) error {
 			}
 
 		}
-		_, err = x.launch(ctx, launchParams{ControllerID: x.tower.ID, Provider: r.Provider, Alias: r.role, ProjectRoot: x.root, Target: x.session, TmuxSocket: x.Socket()})
+		_, err = x.launch(ctx, launchParams{ControllerID: x.tower.ID, Provider: r.Provider, Alias: r.Role, ProjectRoot: x.root, Target: x.session, TmuxSocket: x.Socket()})
 		x.d.Launch = prior
 		if err != nil {
-			failures = append(failures, fmt.Errorf("%s: %w", r.role, err))
+			failures = append(failures, fmt.Errorf("%s: %w", r.Role, err))
 		}
 	}
 	return errors.Join(failures...)
@@ -314,14 +306,14 @@ func (x *Duo) Status(ctx context.Context) ([]DuoRole, error) {
 		return nil, errors.New("team unavailable")
 	}
 	var roles []DuoRole
-	for _, r := range x.roles() {
-		out := DuoRole{Role: r.role, Provider: r.Provider, Model: r.Model, Reason: "미연결"}
+	for _, r := range x.team.Roles() {
+		out := DuoRole{Role: r.Role, Provider: r.Provider, Model: r.Model, Reason: "미연결"}
 		for _, s := range ts[0].Sessions {
-			if s.Alias != r.role || s.Provider != r.Provider {
+			if s.Alias != r.Role || s.Provider != r.Provider {
 				continue
 			}
-			if s.Role != r.role {
-				if _, _, err = x.d.svc.SetSessionRole(ctx, x.tower.ID, s.SessionID, r.role); err != nil {
+			if s.Role != r.Role {
+				if _, _, err = x.d.svc.SetSessionRole(ctx, x.tower.ID, s.SessionID, r.Role); err != nil {
 					return nil, err
 				}
 			}

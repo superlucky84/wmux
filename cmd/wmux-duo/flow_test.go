@@ -239,3 +239,58 @@ func TestPhaseRejectsUnexpectedFilesBeforeWriting(t *testing.T) {
 		}
 	}
 }
+
+func TestTrioRevisions(t *testing.T) {
+	f := newFlow(t.TempDir())
+	f.trio = true
+	check := func(e error) {
+		t.Helper()
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	submit := func(role string, a reply) {
+		t.Helper()
+		if f.pending.Role != role {
+			t.Fatalf("expected %s, got %+v", role, f.pending)
+		}
+		check(f.accept(t.Context(), f.pending, a))
+	}
+	check(f.begin("goal"))
+	for _, role := range []string{designer, developer} {
+		a := reply{Body: "## Phase 1 — first"}
+		if role == developer {
+			check(f.decide("approve", f.ticket, "1 out.txt"))
+			a = reply{Files: map[string]string{"out.txt": "implementation"}}
+		}
+		submit(role, a)
+		submit(reviewer, reply{Verdict: "revise", Feedback: "fix"})
+		submit(role, a)
+		submit(reviewer, reply{Verdict: "approve", Feedback: "ok"})
+		check(f.decide("revise", f.ticket, "change"))
+		submit(role, a)
+		submit(reviewer, reply{Verdict: "approve", Feedback: "ok"})
+	}
+}
+
+func TestTrioExistingPlan(t *testing.T) {
+	f := newFlow(t.TempDir())
+	f.trio = true
+	if err := os.WriteFile(filepath.Join(f.root, "IMPLEMENT.md"), []byte("## Phase 1 — first"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.plan("IMPLEMENT.md"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.decide("approve", f.ticket, "1 out.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if f.pending.Role != developer {
+		t.Fatal(f.pending)
+	}
+	wrong := f.pending
+	wrong.Role = designer
+	if f.accept(t.Context(), wrong, reply{Body: "wrong"}) == nil || f.pending.Role != developer {
+		t.Fatal("wrong author accepted")
+	}
+}

@@ -79,7 +79,7 @@ func (f *flow) plan(path string) error {
 	if e != nil {
 		return e
 	}
-	*f = flow{root: f.root, approved: g, phases: phases, index: -1, state: waiting, ticket: rand.Text()[:10], reviewed: request{Run: rand.Text()}, goal: "선택한 Phase의 요구사항을 구현한다."}
+	*f = flow{root: f.root, trio: f.trio, approved: g, phases: phases, index: -1, state: waiting, ticket: rand.Text()[:10], reviewed: request{Run: rand.Text()}, goal: "선택한 Phase의 요구사항을 구현한다."}
 	return nil
 }
 
@@ -130,7 +130,7 @@ func (f *flow) next(number string, paths []string) error {
 	f.revisions = 0
 	f.ticket = ""
 	f.feedback = ""
-	f.issue(f.reviewed.Run, f.reviewed.ID, designer)
+	f.issue(f.reviewed.Run, f.reviewed.ID, f.author())
 	return nil
 }
 
@@ -186,7 +186,7 @@ func (f *flow) applyFiles(ctx context.Context, a reply) error {
 		if e := f.current(); e != nil {
 			return fmt.Errorf("%w · 적용된 파일 %q", e, written)
 		}
-		if e := g.apply(ctx, designer, body); e != nil {
+		if e := g.apply(ctx, f.author(), body); e != nil {
 			return fmt.Errorf("%w · 적용된 파일 %q", e, written)
 		}
 		f.files[i].before = body

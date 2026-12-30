@@ -27,6 +27,7 @@ type reply struct {
 	Feedback string            `json:"feedback"`
 }
 type flow struct {
+	trio                                bool
 	tested                              bool
 	revisions                           int
 	approved                            fileGrant
@@ -39,6 +40,13 @@ type flow struct {
 }
 
 func newFlow(root string) *flow { return &flow{root: root, state: "작업 잠금"} }
+
+func (f *flow) author() string {
+	if f.trio && f.stage() == implement {
+		return developer
+	}
+	return designer
+}
 
 func (f *flow) stop(reason string) {
 	f.pending = request{}
@@ -63,7 +71,7 @@ func (f *flow) begin(goal string) error {
 	if err != nil {
 		return err
 	}
-	*f = flow{root: f.root, goal: goal, files: []fileGrant{g}, index: -1}
+	*f = flow{root: f.root, trio: f.trio, goal: goal, files: []fileGrant{g}, index: -1}
 	f.issue(rand.Text(), "", designer)
 	return nil
 }
@@ -100,9 +108,12 @@ func (f *flow) accept(ctx context.Context, r request, a reply) error {
 		return err
 	}
 	switch r.Role {
-	case designer:
+	case designer, developer:
+		if r.Role != f.author() {
+			return errors.New("현재 단계 작성자가 아닙니다")
+		}
 		if a.Verdict != "" || a.Feedback != "" {
-			return errors.New("설계자 응답 형식 오류")
+			return errors.New("작성자 응답 형식 오류")
 		}
 		if err := f.applyFiles(ctx, a); err != nil {
 			return err
@@ -148,7 +159,7 @@ func (f *flow) revise(r request, note string, auto bool) error {
 		f.revisions++
 	}
 	f.feedback = note
-	f.issue(r.Run, r.ID, designer)
+	f.issue(r.Run, r.ID, f.author())
 	return nil
 }
 
@@ -230,7 +241,7 @@ type result struct {
 func execute(ctx context.Context, r request, prompt string, team *store.EventTeam) result {
 	if team == nil {
 		if r.Stage == implement {
-			if r.Role == designer {
+			if r.Role == designer || r.Role == developer {
 				body := "안녕"
 				if r.Revision > 0 {
 					body = "안녕하세요!\n"

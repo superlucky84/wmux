@@ -171,18 +171,21 @@ type modelListResult struct {
 
 type towerCreateForm struct {
 	*mainChooser
-	name    textinput.Model
-	project textinput.Model
-	roles   [2]*mainChooser
-	kind    int
-	focus   int // 0: name, 1: main provider, 2: main model
-	busy    bool
-	err     string
+	name      textinput.Model
+	project   textinput.Model
+	roles     [2]*mainChooser
+	developer *mainChooser
+	trio      bool
+	kind      int
+	focus     int // 0: name, 1: main provider, 2: main model
+	busy      bool
+	err       string
 }
 
 func newTowerCreateForm(width int) *towerCreateForm {
 	return &towerCreateForm{
 		mainChooser: newMainChooser(false),
+		developer:   eventChooser("codex"),
 		roles:       [2]*mainChooser{eventChooser("codex"), eventChooser("claude")},
 		project:     promptInput(max(1, width-20), "프로젝트  ", "절대 경로"),
 		name:        promptInput(max(1, width-14), "이름  ", "예: 프로젝트 이름"),
@@ -506,7 +509,7 @@ func (p *Picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case planMsg:
 		return p, p.planned(msg)
 	case mainModelsMsg:
-		if p.create != nil && (p.create.mainChooser == msg.chooser || p.create.roles[0] == msg.chooser || p.create.roles[1] == msg.chooser) {
+		if p.create != nil && (p.create.mainChooser == msg.chooser || p.create.roles[0] == msg.chooser || p.create.roles[1] == msg.chooser || p.create.developer == msg.chooser) {
 			msg.chooser.loaded(msg)
 		}
 		return p, nil
@@ -1118,17 +1121,24 @@ func (p *Picker) Render() string {
 	if f := p.create; f != nil {
 		title := lipgloss.NewStyle().Foreground(accent).Bold(true).Render("◆ 새 관제탑")
 		if f.kind != 0 {
-			kind := "이벤트 협업 · 실험"
+			kind := "이벤트 협업 · 2인 실험"
+			if f.trio {
+				kind = "이벤트 협업 · 3인 실험"
+			}
 			if f.kind == 2 {
 				kind = "이벤트 협업 · 데모 (임시 프로젝트, 모델 호출 없음)"
 			}
 			lines := []string{"", kind + "   F2 유형 변경", chooserPrefix(f.focus == 0) + f.name.View()}
 			if f.kind == 1 {
 				lines = append(lines, chooserPrefix(f.focus == 1)+f.project.View())
-				for i, c := range f.roles {
-					lines = append(lines, eventRoleLine(c, []string{"설계·구현", "리뷰"}[i], f.focus-2-i*2, w))
+				titles := []string{"설계·구현", "리뷰"}
+				if f.trio {
+					titles = []string{"설계자", "개발자", "리뷰어"}
 				}
-				lines = append(lines, dim("← → 서비스·모델 변경  ·  생성 후 고정"), dim("두 CLI를 기본 권한으로 실행  ·  작업 전 별도 확인"))
+				for i, c := range f.eventRoles() {
+					lines = append(lines, eventRoleLine(c, titles[i], f.focus-2-i*2, w))
+				}
+				lines = append(lines, dim("Ctrl+T 2인/3인 전환  ·  ← → 서비스·모델 변경"), dim("생성 후 고정  ·  CLI 기본 권한  ·  작업 전 별도 확인"))
 			}
 			lines = append(lines, dim("Enter 만들고 열기  ·  Tab 항목 이동  ·  Esc 취소"))
 			if f.err != "" {

@@ -24,6 +24,7 @@ const (
 	design     = "design"
 	implement  = "implement"
 	designFile = "DUO_DESIGN.md"
+	developer  = "developer"
 	designer   = "designer"
 	reviewer   = "reviewer"
 	maxText    = 128 << 10
@@ -92,7 +93,7 @@ func (g fileGrant) check() error {
 	return nil
 }
 func (g fileGrant) apply(ctx context.Context, actor, body string) error {
-	if actor != designer || !validText(body) || strings.TrimSpace(body) == "" {
+	if (actor != designer && !(actor == developer && g.stage == implement)) || !validText(body) || strings.TrimSpace(body) == "" {
 		return errors.New("쓰기 거부")
 	}
 	if err := ctx.Err(); err != nil {
@@ -190,6 +191,11 @@ func providerArgs(team store.EventTeam, role string) ([]string, error) {
 	choice := team.Designer
 	switch role {
 	case designer:
+	case developer:
+		if !team.Trio() {
+			return nil, errors.New("개발자 역할이 없는 팀입니다")
+		}
+		choice = team.Developer
 	case reviewer:
 		choice = team.Reviewer
 	default:
@@ -266,7 +272,14 @@ func checkTeam(ctx context.Context, team store.EventTeam) error {
 		{"agy", []string{"--help"}, []string{"--no-server", "--sandbox", "--settings", "--disable-slash-commands", "--input-format", "--output-format", "stream-json"}},
 		{"claude", []string{"--help"}, []string{"--restricted", "--tools", "--strict-mcp-config", "--no-session-persistence", "dontAsk"}},
 	} {
-		if tool.name != team.Designer.Executable() && tool.name != team.Reviewer.Executable() {
+		needed, custom := false, false
+		for _, role := range team.Roles() {
+			if role.Executable() == tool.name {
+				needed = true
+				custom = custom || role.Model != ""
+			}
+		}
+		if !needed {
 			continue
 		}
 		bin, e := exec.LookPath(tool.name)
@@ -278,7 +291,7 @@ func checkTeam(ctx context.Context, team store.EventTeam) error {
 		if e != nil {
 			return fmt.Errorf("%s 격리 시작 실패: %w", tool.name, e)
 		}
-		if (team.Designer.Executable() == tool.name && team.Designer.Model != "") || (team.Reviewer.Executable() == tool.name && team.Reviewer.Model != "") {
+		if custom {
 			tool.required = append(tool.required, "--model")
 		}
 		for _, flag := range tool.required {

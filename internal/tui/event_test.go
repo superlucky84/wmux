@@ -145,3 +145,36 @@ func TestUnregisterEventOnly(t *testing.T) {
 		t.Fatal("ordinary tower affected")
 	}
 }
+
+func TestTrioSelection(t *testing.T) {
+	p, b, _, _ := newTestPicker(t)
+	p.cfg.Binary = filepath.Join(p.cfg.Home, "wmux")
+	if err := os.WriteFile(p.cfg.Binary+"-duo", []byte("test"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	ptext(p, "n")
+	ctrl := func(k rune) { runPicker(p, tea.KeyPressMsg{Code: k, Mod: tea.ModCtrl}) }
+	ctrl('e')
+	ctrl('t')
+	ptext(p, "three")
+	p.create.project.SetValue(t.TempDir())
+	for _, k := range []rune{tea.KeyTab, tea.KeyTab, tea.KeyTab, tea.KeyTab, tea.KeyLeft, tea.KeyTab, tea.KeyRight, tea.KeyTab, tea.KeyTab, tea.KeyRight} {
+		pkey(p, k)
+	}
+	for _, label := range []string{"3인", "개발자", "gemini-fixture", "sonnet"} {
+		if !strings.Contains(ansi.Strip(p.Render()), label) {
+			t.Fatal(p.Render())
+		}
+	}
+	ctrl('t')
+	if strings.Contains(ansi.Strip(p.Render()), "개발자") || p.create.focus != 0 {
+		t.Fatal(p.Render())
+	}
+	ctrl('t')
+	pkey(p, tea.KeyEnter)
+	got := store.EventTowers(p.cfg.Home)
+	want := store.EventTeam{Designer: store.EventModel{Provider: "codex"}, Developer: store.EventModel{Provider: "antigravity", Model: "gemini-fixture"}, Reviewer: store.EventModel{Provider: "claude", Model: "sonnet"}}
+	if len(got) != 1 || got[0].Team != want || len(b.called("tower.create")) != 0 || len(eventRows(got, "개발")) != 1 {
+		t.Fatal(got)
+	}
+}

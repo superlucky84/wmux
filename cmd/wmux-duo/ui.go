@@ -132,6 +132,7 @@ func openEventTeam(ctx context.Context, home string, t *store.EventTower) (*daem
 
 func newEventUI(ctx context.Context, t store.EventTower, team *daemon.Duo) *eventUI {
 	m := &eventUI{ctx: ctx, record: t, team: team, flow: newFlow(t.Project), width: 100, height: 30}
+	m.flow.trio = t.Team.Trio()
 	m.menu()
 	return m
 }
@@ -149,7 +150,7 @@ func (m *eventUI) work(label string, fn func(context.Context) tea.Msg) tea.Cmd {
 	return func() tea.Msg { defer m.wg.Done(); defer cancel(); return fn(ctx) }
 }
 func (m *eventUI) connect(retry bool) tea.Cmd {
-	return m.work("두 역할 연결 확인 중", func(ctx context.Context) tea.Msg {
+	return m.work("역할별 연결 확인 중", func(ctx context.Context) tea.Msg {
 		e := m.team.Start(ctx)
 		if e == nil && retry {
 			e = m.team.RetryPair(ctx)
@@ -174,7 +175,7 @@ func (m *eventUI) dispatch() tea.Cmd {
 	if !m.record.Demo {
 		check = teamCheck(m.team)
 	}
-	return m.work(roleTitle(f.pending.Role)+" · "+f.label(), func(ctx context.Context) tea.Msg {
+	return m.work(m.roleTitle(f.pending.Role)+" · "+f.label(), func(ctx context.Context) tea.Msg {
 		return runStep(ctx, m.team, check, f, f.pending, f.prompt())
 	})
 }
@@ -188,10 +189,14 @@ func (m *eventUI) set(page string) {
 func (m *eventUI) add(title, action, value string) {
 	m.items = append(m.items, option{title, action, value})
 }
+func (m *eventUI) connected() bool {
+	return m.record.Demo || len(m.roles) == len(m.record.Team.Roles()) && !slices.ContainsFunc(m.roles, func(r daemon.DuoRole) bool { return !r.Connected })
+}
+
 func (m *eventUI) menu() {
 	m.set("menu")
 	f := m.flow
-	ready := m.record.Demo || len(m.roles) == 2 && m.roles[0].Connected && m.roles[1].Connected
+	ready := m.connected()
 	if m.lastError != "" {
 		m.add("마지막 오류와 적용 내역 보기", "error", "")
 	}
@@ -230,7 +235,7 @@ func (m *eventUI) menu() {
 		m.add("연결 다시 확인", "retry", "")
 		for _, r := range m.roles {
 			if r.Pane != "" {
-				m.add(roleTitle(r.Role)+" "+r.Provider+" 창 열기  ·  안쪽 분리 Ctrl+B → Ctrl+B → d (기본값)", "attach", r.Pane)
+				m.add(m.roleTitle(r.Role)+" "+r.Provider+" 창 열기  ·  안쪽 분리 Ctrl+B → Ctrl+B → d (기본값)", "attach", r.Pane)
 			}
 		}
 	}
@@ -561,7 +566,13 @@ func clean(s string) string {
 		return r
 	}, s)
 }
-func roleTitle(role string) string {
+func (m *eventUI) roleTitle(role string) string {
+	if role == developer {
+		return "개발자"
+	}
+	if role == designer && m.record.Team.Trio() {
+		return "설계자"
+	}
 	if role == designer {
 		return "설계·구현"
 	}
@@ -572,13 +583,13 @@ func (m *eventUI) View() tea.View {
 	teal := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#53DDC8"))
 	muted := lipgloss.NewStyle().Foreground(lipgloss.Color("#94A3B8"))
 	gold := lipgloss.NewStyle().Foreground(lipgloss.Color("#FBBF24"))
-	mode := "이벤트 협업  /  실험"
+	mode := fmt.Sprintf("이벤트 협업  /  %d인 실험", len(m.record.Team.Roles()))
 	if m.record.Demo {
 		mode = "이벤트 협업  /  데모 · 모델 호출 없음"
 	}
 	lines := []string{teal.Render(mode + "    " + clean(m.record.Name)), muted.Render(ansi.Truncate(clean(m.record.Project), w, "…"))}
 	for _, r := range m.roles {
-		lines = append(lines, roleTitle(r.Role)+"  ·  "+(store.EventModel{Provider: r.Provider, Model: r.Model}).String()+"  "+clean(r.Reason))
+		lines = append(lines, m.roleTitle(r.Role)+"  ·  "+(store.EventModel{Provider: r.Provider, Model: r.Model}).String()+"  "+clean(r.Reason))
 	}
 	f := m.flow
 	label, state := strings.TrimPrefix(f.label(), "## "), f.state
@@ -587,7 +598,7 @@ func (m *eventUI) View() tea.View {
 		label = "작업 선택"
 		if m.recovery {
 			state = "연결 실패"
-		} else if state == "작업 잠금" && (m.record.Demo || len(m.roles) == 2 && m.roles[0].Connected && m.roles[1].Connected) {
+		} else if state == "작업 잠금" && m.connected() {
 			state = "시작 준비 완료"
 		}
 	case "design":

@@ -25,3 +25,16 @@ func TestEventTeamCompatibility(t *testing.T) {
 		t.Fatal("unexpected bookmark")
 	}
 }
+
+func TestDeveloperModelValidation(t *testing.T) {
+	team := EventTeam{}.Defaults()
+	if team.Trio() || len(team.Roles()) != 2 {
+		t.Fatal(team)
+	}
+	for _, bad := range []EventModel{{Model: "opus"}, {Provider: "unknown"}, {Provider: "codex", Model: "--help"}} {
+		team.Developer = bad
+		if team.Validate() == nil {
+			t.Fatal(bad)
+		}
+	}
+}

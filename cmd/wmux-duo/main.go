@@ -117,6 +117,9 @@ func consoleWith(ctx context.Context, team *daemon.Duo, home, root string, sc *b
 		}
 	}()
 	f := newFlow(root)
+	if team != nil {
+		f.trio = team.Team().Trio()
+	}
 	demo := team == nil
 	results := make(chan result, 1)
 	var cancel context.CancelFunc
