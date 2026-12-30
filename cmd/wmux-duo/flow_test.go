@@ -294,3 +294,39 @@ func TestTrioExistingPlan(t *testing.T) {
 		t.Fatal("wrong author accepted")
 	}
 }
+
+// Simulate an incorrectly issued request. The answer matches the pending
+// event exactly, so the stage author check must reject it independently.
+func TestTrioWrongPendingAuthor(t *testing.T) {
+	for _, stage := range []string{design, implement} {
+		t.Run(stage, func(t *testing.T) {
+			f := newFlow(t.TempDir())
+			f.trio = true
+			if err := f.begin("goal"); err != nil {
+				t.Fatal(err)
+			}
+			wrong := developer
+			if stage == implement {
+				if err := f.accept(t.Context(), f.pending, reply{Body: "## Phase 1 — first"}); err != nil {
+					t.Fatal(err)
+				}
+				if err := f.accept(t.Context(), f.pending, reply{Verdict: "approve", Feedback: "ok"}); err != nil {
+					t.Fatal(err)
+				}
+				if err := f.decide("approve", f.ticket, "1 out.txt"); err != nil {
+					t.Fatal(err)
+				}
+				wrong = designer
+			}
+			target := f.files[0]
+			f.pending.Role = wrong
+			err := f.accept(t.Context(), f.pending, reply{Body: "unauthorized"})
+			if err == nil || err.Error() != "현재 단계 작성자가 아닙니다" {
+				t.Fatalf("unexpected response: %v", err)
+			}
+			if f.pending.ID != "" || f.ticket != "" || target.check() != nil {
+				t.Fatal("file changed or workflow advanced")
+			}
+		})
+	}
+}

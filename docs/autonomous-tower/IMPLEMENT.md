@@ -270,13 +270,39 @@ Files:
 - `internal/tui/render.go` (modified)
 - `internal/tui/tower.go` (modified)
 
-## 현재 인계
-
-- `feat/autonomous-tower` · Phase 10 기준 `1febb00`. Phase 5~10 독립 리뷰의 중대 2건, 경고 4건, 제안 1건을 Phase 11에서 반영했다. 검증 결과는 E-12에 있다.
-- 실제 모델로 폐기 가능한 프로젝트에서 M-53~65를 확인하는 작업이 남았다. 공개 배포는 하지 않았다.
-
 ## Phase 12 — 실사용 이벤트 협업 3인 선택
 
-- 생성 화면에서 팀 구성을 전환하고 개발자 서비스와 모델을 별도로 저장한다.
-- 팀 구성에 따라 세션 시작과 연결 확인, 도구 검사, Phase 실행과 수정 요청을 처리한다.
-- 격리된 tmux에서 모의 CLI로 역할별 호출과 설정 고정, 일반 관제탑과의 공존을 검증한다.
+Refs: RQ-58, RQ-60, RQ-61, RQ-64, RQ-69, DC-82, M-66
+
+- [x] 생성 화면에서 팀 구성을 전환하고 개발자 서비스와 모델을 별도로 저장한다.
+- [x] 팀 구성에 따라 세션 시작과 연결 확인, 도구 검사, Phase 실행과 수정 요청을 처리한다.
+- [x] 격리된 tmux에서 모의 CLI로 역할별 호출과 설정 고정, 일반 관제탑과의 공존을 검증한다.
+- [x] 구버전에서 새 3인 팀을 2인으로 읽지 못하게 하고, 담당자 오배정과 동일 서비스 재연결을 검사한다.
+
+Files:
+- `README.en.md` (modified)
+- `README.md` (modified)
+- `cmd/wmux-duo/flow.go` (modified)
+- `cmd/wmux-duo/flow_test.go` (modified)
+- `cmd/wmux-duo/integration_test.go` (modified)
+- `cmd/wmux-duo/main.go` (modified)
+- `cmd/wmux-duo/phase.go` (modified)
+- `cmd/wmux-duo/policy.go` (modified)
+- `cmd/wmux-duo/ui.go` (modified)
+- `cmd/wmux-duo/ui_test.go` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/REQUIREMENTS.md` (modified)
+- `internal/daemon/duo.go` (modified)
+- `internal/store/event.go` (modified)
+- `internal/store/event_test.go` (modified)
+- `internal/tui/event.go` (modified)
+- `internal/tui/event_test.go` (modified)
+- `internal/tui/picker.go` (modified)
+
+## 현재 인계
+
+- `feat/event-trio`의 Phase 12 구현 `74c1d54`에 독립 리뷰의 경고 3건과 제안 1건을 반영했다. 검증 결과는 E-13과 E-14에 있다.
+- 실제 모델을 이용한 M-66 수동 검증은 남아 있다. 3인 기능은 아직 배포하지 않았다.

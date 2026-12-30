@@ -10,7 +10,7 @@
 
 With Go and tmux installed, double-click [event-preview.command](scripts/event-preview.command) in Finder from a source checkout. It uses a separate tmux server and state directory. Press `Ctrl+L`, then `n`, then `Ctrl+E` twice for the demo. Name the tower and press Enter. Try design, phase approval and automatic revision in a temporary directory without model calls.
 
-Press `Ctrl+E` once for live collaboration. The default team combines design and implementation under one author and has a separate reviewer. Press `Ctrl+T` or `F3` to switch to a designer, developer and reviewer. The reviewer checks both design and implementation. Revision requests return to the author of that stage.
+Press `Ctrl+E` once for live collaboration. The default team combines design and implementation under one author and has a separate reviewer. Press `Ctrl+T` or `F3` to switch to a designer, developer and reviewer. The reviewer checks both design and implementation. Revision requests return to the author of that stage. New three-person teams are hidden in versions that only support pairs. Update `wmux` and `wmux-duo` together.
 
 Use Tab to check the project path and move through the provider and model fields for each role. Use Left and Right to select a Codex model, Antigravity model or Claude alias, or keep the CLI default. Multiple roles can use the same provider. Enter starts one session per role and locks these choices. If Antigravity requests workspace trust, review it in the role window and recheck the connection from the tower. Use a disposable project copy. Approved files are replaced in full. Detach with `Ctrl+B` then `D` to resume later.
 

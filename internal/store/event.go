@@ -2,6 +2,7 @@ package store
 
 import (
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -33,6 +34,44 @@ func (t EventTeam) Roles() []EventRole {
 		roles = append(roles, EventRole{"developer", t.Developer})
 	}
 	return append(roles, EventRole{"reviewer", t.Reviewer})
+}
+
+// A legacy reader ignores an extra Developer field on an object. An ordered
+// role list instead makes it reject both the bookmark and the console config.
+func (t EventTeam) MarshalJSON() ([]byte, error) {
+	if t.Trio() {
+		return json.Marshal(t.Roles())
+	}
+	return json.Marshal(struct{ Designer, Reviewer EventModel }{t.Designer, t.Reviewer})
+}
+
+func (t *EventTeam) UnmarshalJSON(data []byte) error {
+	if len(data) > 0 && data[0] == '[' {
+		var roles []EventRole
+		if err := json.Unmarshal(data, &roles); err != nil {
+			return err
+		}
+		if len(roles) != 3 || roles[0].Role != "designer" || roles[1].Role != "developer" || roles[2].Role != "reviewer" {
+			return errors.New("3인 협업 역할 구성이 올바르지 않습니다")
+		}
+		next := EventTeam{Designer: roles[0].EventModel, Developer: roles[1].EventModel, Reviewer: roles[2].EventModel}
+		if !next.Trio() {
+			return errors.New("개발자 설정이 누락됐습니다")
+		}
+		if err := next.Validate(); err != nil {
+			return err
+		}
+		*t = next
+		return nil
+	}
+	// Accept the original duo format and pre-release trio objects.
+	type legacy EventTeam
+	var old legacy
+	if err := json.Unmarshal(data, &old); err != nil {
+		return err
+	}
+	*t = EventTeam(old)
+	return nil
 }
 
 func (t EventTeam) Defaults() EventTeam {
@@ -68,10 +107,12 @@ func (m EventModel) String() string {
 	return m.Provider + " / " + m.Model
 }
 
-func IsEventTower(id string) bool      { return strings.HasPrefix(id, "duo-") && filepath.Base(id) == id }
+func IsEventTower(id string) bool {
+	return (strings.HasPrefix(id, "duo-") || strings.HasPrefix(id, "trio-")) && filepath.Base(id) == id
+}
 func eventPath(home, id string) string { return filepath.Join(home, "event-towers", id+".json") }
 func (t EventTower) Save(home string) error {
-	if !IsEventTower(t.ID) || !filepath.IsAbs(home) {
+	if !IsEventTower(t.ID) || !filepath.IsAbs(home) || (strings.HasPrefix(t.ID, "trio-") && (t.Demo || !t.Team.Trio())) {
 		return errors.New("invalid tower")
 	}
 	return WritePrivateJSON(eventPath(home, t.ID), t)
@@ -115,7 +156,11 @@ func (t EventTower) Forget(home string) error {
 	return os.Remove(eventPath(home, t.ID))
 }
 func NewEventTower(home, name, project string, demo bool, team EventTeam) (EventTower, error) {
-	t := EventTower{ID: "duo-" + rand.Text(), Name: name, Demo: demo}
+	prefix := "duo-"
+	if !demo && team.Trio() {
+		prefix = "trio-"
+	}
+	t := EventTower{ID: prefix + rand.Text(), Name: name, Demo: demo}
 	if !demo {
 		t.Team = team.Defaults()
 		if err := t.Team.Validate(); err != nil {
@@ -153,6 +198,9 @@ func EventTowers(home string) []EventTower {
 		}
 		var t EventTower
 		if found, e := ReadPrivateJSON(eventPath(home, id), &t); found && e == nil && t.ID == id {
+			if strings.HasPrefix(id, "trio-") && (t.Demo || !t.Team.Trio()) {
+				continue
+			}
 			if !t.Demo {
 				t.Team = t.Team.Defaults()
 			}

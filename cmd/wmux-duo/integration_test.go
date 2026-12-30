@@ -131,6 +131,7 @@ func fixture(name string) {
 func TestDuoCoexistence(t *testing.T) {
 	agy := store.EventModel{Provider: "antigravity", Model: "gemini-fixture"}
 	for name, team := range map[string]store.EventTeam{
+		"trio-codex":  {Designer: store.EventModel{Provider: "codex", Model: "fixture-design"}, Developer: store.EventModel{Provider: "codex", Model: "fixture-dev"}, Reviewer: store.EventModel{Provider: "claude"}},
 		"trio":        {Designer: store.EventModel{Provider: "codex"}, Developer: agy, Reviewer: store.EventModel{Provider: "claude", Model: "opus"}},
 		"agy-claude":  {Designer: agy, Reviewer: store.EventModel{Provider: "claude", Model: "opus"}},
 		"claude-agy":  {Designer: store.EventModel{Provider: "claude"}, Reviewer: agy},
@@ -289,6 +290,22 @@ complete:
 	defer reopened.Close()
 	if reopened.Team() != team {
 		t.Fatal(reopened.Team())
+	}
+	if team.Trio() {
+		if err := reopened.Start(ctx); err != nil {
+			t.Fatal(err)
+		}
+		after, err := reopened.Status(ctx)
+		if err != nil || len(after) != len(roles) {
+			t.Fatal(after, err)
+		}
+		seen := map[string]bool{}
+		for i, r := range after {
+			if !r.Connected || r.Pane == "" || seen[r.Pane] || r.Pane != roles[i].Pane || r.Role != roles[i].Role || r.Model != roles[i].Model || r.Provider != roles[i].Provider {
+				t.Fatalf("before=%+v after=%+v", roles, after)
+			}
+			seen[r.Pane] = true
+		}
 	}
 	if team.Designer.Provider == "antigravity" && team.Reviewer.Provider == "antigravity" {
 		if err := exec.Command("tmux", "-S", x.Socket(), "send-keys", "-t", roles[0].Pane, "-l", "draft").Run(); err != nil {

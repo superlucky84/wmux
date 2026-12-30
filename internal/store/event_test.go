@@ -1,7 +1,9 @@
 package store
 
 import (
+	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -35,6 +37,63 @@ func TestDeveloperModelValidation(t *testing.T) {
 		team.Developer = bad
 		if team.Validate() == nil {
 			t.Fatal(bad)
+		}
+	}
+}
+
+func TestTrioStorageCompatibility(t *testing.T) {
+	home := t.TempDir()
+	type oldTeam struct{ Designer, Reviewer EventModel }
+	duo := EventTeam{}.Defaults()
+	trio := duo
+	trio.Developer = EventModel{Provider: "codex", Model: "dev"}
+	for _, team := range []EventTeam{duo, trio} {
+		tower, err := NewEventTower(home, "team", home, false, team)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(tower.ID, "trio-") != team.Trio() {
+			t.Fatal(tower.ID)
+		}
+		var bookmark struct{ Team oldTeam }
+		_, err = ReadPrivateJSON(eventPath(home, tower.ID), &bookmark)
+		if (err != nil) != team.Trio() {
+			t.Fatal("legacy bookmark", bookmark, err)
+		}
+		data, err := json.Marshal(team)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var old oldTeam
+		if err = json.Unmarshal(data, &old); (err != nil) != team.Trio() {
+			t.Fatal("legacy console", old, err)
+		}
+		if !team.Trio() && old != (oldTeam{duo.Designer, duo.Reviewer}) {
+			t.Fatal(old)
+		}
+	}
+	got := EventTowers(home)
+	if len(got) != 2 || got[0].Team != duo || got[1].Team != trio {
+		t.Fatal(got)
+	}
+	var restored EventTeam
+	if err := json.Unmarshal([]byte(`{"Designer":{"Provider":"codex"},"Developer":{"Provider":"codex","Model":"dev"},"Reviewer":{"Provider":"claude"}}`), &restored); err != nil || restored != trio {
+		t.Fatal(restored, err)
+	}
+	broken := got[1]
+	broken.Team = duo
+	if broken.Save(home) == nil {
+		t.Fatal("trio downgrade accepted")
+	}
+	if err := WritePrivateJSON(eventPath(home, broken.ID), broken); err != nil {
+		t.Fatal(err)
+	}
+	if len(EventTowers(home)) != 1 {
+		t.Fatal("malformed trio loaded")
+	}
+	for _, raw := range []string{`[]`, `[{"Role":"designer","Provider":"codex"},{"Role":"developer"},{"Role":"reviewer","Provider":"claude"}]`} {
+		if json.Unmarshal([]byte(raw), &restored) == nil {
+			t.Fatal(raw)
 		}
 	}
 }
