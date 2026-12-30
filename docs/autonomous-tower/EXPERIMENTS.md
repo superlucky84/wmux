@@ -39,3 +39,10 @@ env -u CODEX_THREAD_ID -u CODEX_SESSION_ID -u TMUX -u TMUX_PANE go test ./...
 - Phase 1~4 일괄 리뷰에서 종료 대상의 소유권, 사전 검사 중 정지를 중대 결함으로 확인했다. 별도 창을 추가한 실험에서 기존 종료 코드가 창까지 종료하는 실패를 재현했다.
 - 세션 이름 교체와 외부 창 혼입, 검사 지연 중 중단, 중단 후 작업 정리, 대화 재확인, 일반 빌드와 실험 빌드의 명령 분리를 반영했다. 실제 작업이 별도 비대화형 모델 호출임을 콘솔에서 알린다.
 - `go test -race -tags duo ./cmd/wmux-duo ./internal/daemon ./internal/controller` 통과. 지연 명령 취소 사례 추가 후 주요 회귀를 `-race -count=3`으로 반복해 통과했다.
+
+## E-07 — Phase 6 동시 실행 통합 검사
+
+- macOS에서 TestDuoCoexistence 통과. 일반 데몬과 실험 서버를 함께 실행했다. 임시 Codex·Claude 실행 파일이 실제 tmux pane, 대화 기록, PID 레지스트리, Unix 소켓을 만들었다. 두 대화 식별과 격리된 작업 호출, 설계 승인, 파일 반영, 리뷰, 완료와 종료를 확인했다. 일반 데몬의 이벤트 순번과 참여자는 그대로였다.
+- 부모에서 확인한 CLI 절대 경로를 tmux에 전달해 PATH가 다른 셸에서도 같은 실행 파일을 쓴다. 리뷰어가 설치되지 않은 부분 실패 뒤 설계자 pane을 재사용하는 테스트도 통과했다.
+- E-01 환경에서 `go test -count=1 ./...`, `WMUX_DUO_CHECK_TOOLS=1 go test -count=1 -tags duo ./...`, `go vet -tags duo ./cmd/wmux-duo ./internal/daemon` 통과. 통합 경로는 race 검사로도 통과했다. 마지막 부분 실패 사례는 추가 후 `go test -race -count=1 -tags duo ./internal/daemon -run TestDuoLaunch`로 검증했다.
+- 실제 유료 모델·로그인·제공자 응답 형식은 검증하지 않았다. 운영 확대 판단에는 실제 사용자 실험이 필요하다.

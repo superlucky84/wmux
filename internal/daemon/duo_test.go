@@ -5,12 +5,13 @@ package daemon
 import (
 	"context"
 	"encoding/json"
-	"github.com/superlucky84/wmux/internal/transport"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/superlucky84/wmux/internal/transport"
 )
 
 func TestDuoLocked(t *testing.T) {
@@ -46,12 +47,19 @@ func TestDuoLaunch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"codex", "claude"} {
-		if err = os.WriteFile(filepath.Join(root, name), bin, 0755); err != nil {
-			t.Fatal(err)
+	for _, name := range []string{"tmux", "ps"} {
+		path, e := exec.LookPath(name)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = os.Symlink(path, filepath.Join(root, name)); e != nil {
+			t.Fatal(e)
 		}
 	}
-	t.Setenv("PATH", root+":"+os.Getenv("PATH"))
+	if err = os.WriteFile(filepath.Join(root, "codex"), bin, 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", root)
 	d, err := OpenDuo(ctx, home, root)
 	if err != nil {
 		t.Fatal(err)
@@ -63,6 +71,16 @@ func TestDuoLaunch(t *testing.T) {
 	}
 	d.d.Adapters = nil
 	defer d.Close()
+	if err = d.Start(ctx); err == nil {
+		t.Fatal("missing reviewer accepted")
+	}
+	partial, e := d.Status(ctx)
+	if e != nil || len(partial) != 2 || partial[0].Pane == "" || partial[1].Pane != "" {
+		t.Fatal(partial, e)
+	}
+	if err = os.WriteFile(filepath.Join(root, "claude"), bin, 0755); err != nil {
+		t.Fatal(err)
+	}
 	if err = d.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +88,7 @@ func TestDuoLaunch(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := d.Status(ctx)
-	if err != nil || len(s) != 2 || s[0].Connected || s[1].Connected || s[0].Pane == s[1].Pane || s[0].Code == "" {
+	if err != nil || len(s) != 2 || s[0].Connected || s[1].Connected || s[0].Pane != partial[0].Pane || s[0].Pane == s[1].Pane || s[0].Code == "" {
 		t.Fatalf("%+v %v", s, err)
 	}
 	c, _, err := transport.Dial(ctx, home, 0, "test")
@@ -109,6 +127,9 @@ func TestDuoLaunch(t *testing.T) {
 		}
 	}
 	tm("new-window", "-d", "-t", "duo", "-n", "foreign", "/bin/sleep", "60")
+	if again.Start(ctx) == nil {
+		t.Fatal("started with unmarked pane")
+	}
 	if again.Stop(ctx) == nil {
 		t.Fatal("stopped foreign work")
 	}

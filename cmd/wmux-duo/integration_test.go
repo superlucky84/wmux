@@ -1,0 +1,193 @@
+//go:build duo && darwin
+
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/superlucky84/wmux/internal/daemon"
+)
+
+// Only copies installed by this test act as fake provider binaries.
+func TestMain(m *testing.M) {
+	name := filepath.Base(os.Args[0])
+	if os.Getenv("DUO_FIXTURE_ROOT") != "" && (name == "codex" || name == "claude") {
+		fixture(name)
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func fixture(name string) {
+	args := strings.Join(os.Args[1:], " ")
+	switch {
+	case strings.Contains(args, "--help"):
+		fmt.Println("--sandbox --ignore-user-config --ignore-rules --ephemeral --no-subagents --restricted --tools --strict-mcp-config --no-session-persistence dontAsk")
+		return
+	case args == "login status":
+		fmt.Println("fixture")
+		return
+	case strings.HasPrefix(args, "exec ") || strings.HasPrefix(args, "-p "):
+		data, _ := io.ReadAll(os.Stdin)
+		if name == "claude" {
+			fmt.Println(`{"verdict":"approve","feedback":"ok"}`)
+		} else if strings.Contains(string(data), `"phase":"implement"`) {
+			fmt.Println(`{"body":"verified implementation"}`)
+		} else {
+			fmt.Println(`{"body":"verified design"}`)
+		}
+		return
+	}
+	cwd, _ := os.Getwd()
+	base := os.Getenv("DUO_FIXTURE_ROOT")
+	if name == "codex" {
+		const thread = "019ab000-0000-7000-8000-00000000c0de"
+		const msg = "unique codex screen for the autonomous tower fixture"
+		dir := filepath.Join(base, "sessions", "2026", "12", "30")
+		os.MkdirAll(dir, 0700)
+		meta, _ := json.Marshal(map[string]any{"type": "session_meta", "payload": map[string]string{"id": thread, "cwd": cwd}})
+		user, _ := json.Marshal(map[string]any{"type": "event_msg", "payload": map[string]string{"type": "user_message", "message": msg}})
+		os.WriteFile(filepath.Join(dir, "rollout-2026-12-30T10-00-00-"+thread+".jsonl"), []byte(string(meta)+"\n"+string(user)+"\n"), 0600)
+		fmt.Println(msg)
+	} else {
+		sock := filepath.Join(base, "c.sock")
+		l, e := net.Listen("unix", sock)
+		if e != nil {
+			panic(e)
+		}
+		defer l.Close()
+		dir := filepath.Join(base, "sessions")
+		os.MkdirAll(dir, 0700)
+		b, _ := json.Marshal(map[string]any{"pid": os.Getpid(), "sessionId": os.Args[2], "cwd": cwd, "peerProtocol": 1, "messagingSocketPath": sock, "status": "idle"})
+		os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.json", os.Getpid())), b, 0600)
+	}
+	time.Sleep(2 * time.Minute)
+}
+func TestDuoCoexistence(t *testing.T) {
+	if _, e := exec.LookPath("tmux"); e != nil {
+		t.Skip(e)
+	}
+	base, e := os.MkdirTemp("/tmp", "duo-i-")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer os.RemoveAll(base)
+	base, _ = filepath.EvalSymlinks(base)
+	project := filepath.Join(base, "project")
+	if e = os.Mkdir(project, 0700); e != nil {
+		t.Fatal(e)
+	}
+	self, _ := os.Executable()
+	bin, e := os.ReadFile(self)
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, name := range []string{"claude", "codex"} {
+		if e = os.WriteFile(filepath.Join(base, name), bin, 0755); e != nil {
+			t.Fatal(e)
+		}
+	}
+	for _, key := range []string{"CODEX_HOME", "CLAUDE_CONFIG_DIR", "DUO_FIXTURE_ROOT"} {
+		t.Setenv(key, base)
+	}
+	t.Setenv("PATH", base+":"+os.Getenv("PATH"))
+	ctx, cancel := context.WithTimeout(t.Context(), 65*time.Second)
+	defer cancel()
+	normal := &daemon.Daemon{Home: filepath.Join(base, "normal"), DefaultTower: "ordinary"}
+	ready := normal.Ready()
+	done := make(chan error, 1)
+	go func() { done <- normal.Run(ctx) }()
+	select {
+	case <-ready:
+	case e := <-done:
+		t.Fatal(e)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	defer func() { cancel(); <-done }()
+	before, e := normal.Service().Snapshot(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	x, e := daemon.OpenDuo(ctx, filepath.Join(base, "experiment"), project)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer x.Close()
+	defer func() { exec.Command("tmux", "-S", x.Socket(), "kill-server").Run() }()
+	if e = x.Start(ctx); e != nil {
+		t.Fatal(e)
+	}
+	roles, e := x.Status(ctx)
+	if e != nil || len(roles) != 2 || !roles[0].Connected || !roles[1].Connected {
+		t.Fatalf("%+v %v", roles, e)
+	}
+	in, send := io.Pipe()
+	defer send.Close()
+	output, report := io.Pipe()
+	defer output.Close()
+	finished := make(chan error, 1)
+	go func() {
+		finished <- console(ctx, x, filepath.Join(base, "experiment"), project, bufio.NewScanner(in), report)
+		report.Close()
+	}()
+	lines := make(chan string, 100)
+	go func() {
+		sc := bufio.NewScanner(output)
+		for sc.Scan() {
+			lines <- sc.Text()
+		}
+		close(lines)
+	}()
+	fmt.Fprintln(send, "design LIVE fixture")
+	approvals := 0
+	for {
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case line, ok := <-lines:
+			if !ok {
+				t.Fatal("console stopped")
+			}
+			t.Log(line)
+			if strings.Contains(line, "중단") {
+				t.Fatal(line)
+			}
+			if _, code, found := strings.Cut(line, "승인 코드 "); found {
+				approvals++
+				if approvals == 1 {
+					fmt.Fprintln(send, "approve", code, "result.txt")
+				} else {
+					fmt.Fprintln(send, "finish", code)
+					fmt.Fprintln(send, "exit")
+					goto complete
+				}
+			}
+		}
+	}
+complete:
+	if e = <-finished; e != nil {
+		t.Fatal(e)
+	}
+	if b, e := os.ReadFile(filepath.Join(project, "result.txt")); e != nil || string(b) != "verified implementation" {
+		t.Fatal(e, string(b))
+	}
+	if e = x.Stop(ctx); e != nil {
+		t.Fatal(e)
+	}
+	after, e := normal.Service().Snapshot(ctx)
+	if e != nil || before.Seq != after.Seq || len(after.Towers) != 1 || len(after.Towers[0].Sessions) != 0 {
+		t.Fatal("ordinary tower changed", e)
+	}
+}

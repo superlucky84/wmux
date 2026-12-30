@@ -2,9 +2,9 @@
 
 [요구사항](REQUIREMENTS.md) · [설계](DESIGN.md) · [수동 검증](MANUAL_TEST_CHECKLIST.md) · [실험 기록](EXPERIMENTS.md)
 
-각 단계에서 실패하는 테스트를 먼저 작성하고 최소 구현 후 정리한다. 매번 전체 회귀와 M-53을 확인한다. 사용자가 개발 빌드를 시험한 결과를 기록하고 다음 단계 범위를 다시 정한다. Phase 2 이후는 잠정 계획이다.
+각 단계에서 실패하는 테스트를 먼저 작성하고 최소 구현 후 정리한다. 매번 전체 회귀와 M-53을 확인한다. 사용자가 개발 빌드를 시험한 결과를 기록하고 다음 단계 범위를 다시 정한다. 사용자 요청에 따라 자동 검증과 수동 검증을 분리한다. 수동 검증 전까지 실험 빌드에만 적용한다.
 
-단계별 구현은 Phase 4까지 연속 진행한다. 사용자는 중간 빌드를 별도로 시험할 수 있다. 코드 리뷰는 Phase 5 진입 직전에 한 번 진행한다.
+각 Phase 커밋이 중간 빌드다. Phase 5 직전에 Phase 1~4를 한 번에 리뷰했다. 아래 체크는 해당 개발 빌드 작업 기준이다. 실제 사용자 확인 결과는 수동 검증 문서에 별도로 남긴다.
 
 ## Phase 0 — 기준선 확인과 설계 초안 (완료)
 
@@ -27,9 +27,9 @@ Files:
 Refs: RQ-58, RQ-59, RQ-62, RQ-63, DC-68, DC-69, DC-72, M-53, M-54, M-55, M-60
 
 - 진입 조건은 Phase 0 종료다. 기준 테스트는 `go test ./cmd/wmux -run 'TestLaunch|TestRestart|TestTemplate'`다.
-- [ ] 격리된 개발 빌드에서 생성 미리보기·취소, 가짜 CLI 두 개 연결, 한쪽 실패·중복 재시도를 검증한다.
+- [x] 격리된 개발 빌드에서 생성 미리보기·취소, 가짜 CLI 두 개 연결, 한쪽 실패·중복 재시도를 검증한다.
 - [ ] pane 등록과 대화 식별을 따로 표시하고 식별 지연·Codex 자동 매칭 실패 시 전용 일회용 코드 확인·표시 전 중단·재시작 후 재요청을 검증한다.
-- [ ] 데몬에서 기존 명령과 대기열의 작업 전달·팀 변경을 차단하고 거부 전후 상태를 비교한다. 실험 실행 명령과 종료 절차를 수동 검증 문서에 추가한다.
+- [x] 데몬에서 기존 명령과 대기열의 작업 전달·팀 변경을 차단하고 거부 전후 상태를 비교한다. 실험 실행 명령과 종료 절차를 수동 검증 문서에 추가한다.
 - 사용자가 별도 환경에서 수동 초대 없이 두 역할의 대화 식별을 확인하고 M-54·55·60을 통과하며 일반 관제탑을 계속 사용할 수 있으면 종료한다.
 
 Files:
@@ -64,7 +64,7 @@ Files:
 Refs: RQ-61, RQ-62, DC-71, DC-75, M-57, M-59
 
 - 권한 검증 후 진입한다. 기준 테스트는 `go test ./internal/controller ./internal/mcp`다.
-- [ ] 제출 1회당 검토 1회만 허용한다. 정지와 중복 차단을 먼저 구현하고 검토 결과를 표시한다.
+- [x] 제출 1회당 검토 1회만 허용한다. 정지와 중복 차단을 먼저 구현하고 검토 결과를 표시한다.
 - 검토 후 사람이 결정할 때까지 구현이 시작되지 않으면 종료한다.
 
 Files:
@@ -82,7 +82,7 @@ Files:
 Refs: RQ-61, RQ-62, RQ-63, DC-71, DC-74, DC-75, M-57, M-58, M-59
 
 - 단방향 검토 확인과 DC-74 결정 후 진입한다. 기준 테스트는 `go test ./internal/controller ./internal/daemon`이다.
-- [ ] 반복·시간 제한, 버전별 승인, 수정 요청과 재검토, 사용자 테스트 대기를 연결한다.
+- [x] 반복·시간 제한, 버전별 승인, 수정 요청과 재검토, 사용자 테스트 대기를 연결한다.
 - 설계부터 한 구현 단계까지 실사용하고 다음 단계로 자동 진입하지 않음을 확인하면 종료한다.
 
 Files:
@@ -99,7 +99,7 @@ Files:
 Refs: RQ-58, RQ-62, DC-68, DC-74, M-53, M-55, M-59
 
 - 왕복 검증 후 진입한다. 일반 빌드 회귀와 `go test -race -tags duo ./cmd/wmux-duo ./internal/daemon ./internal/controller`를 실행한다.
-- [ ] 중복 제출, 지연 응답, 정지 직전 경쟁, 장애 복구, 일반 세션 오인 사례를 반복 검증한다.
+- [x] 중복 제출, 지연 응답, 정지 직전 경쟁, 장애 복구, 일반 세션 오인 사례를 반복 검증한다.
 - 중복 실행·오전달·승인 우회가 없으면 종료한다.
 
 Files:
@@ -120,7 +120,18 @@ Refs: RQ-58, RQ-59, RQ-60, RQ-61, RQ-62, RQ-63, DC-68, DC-69, DC-70, DC-71, DC-7
 - [ ] 일반 관제탑과 실험 팀을 동시에 운영하고 실제 CLI 버전별로 생성부터 종료까지 기록한다.
 - 전체 수동 검증 통과 및 사용자 확인 후 실사용 확대 여부를 결정한다.
 
+Files:
+- `cmd/wmux-duo/integration_test.go` (added)
+- `internal/daemon/duo.go` (modified)
+- `internal/daemon/duo_test.go` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/REQUIREMENTS.md` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+
 ## 현재 인계
 
-- 기준 `79163db` · Phase 1 `b3d30de` · Phase 2 `d4fbaf3` · Phase 3 `d2b0c03`. Phase 4 데모까지 구현했다. 체크하지 않은 항목은 실제 CLI와 사용자 검증을 포함한 종료 조건이 남았다.
-- Phase 4 `5ed3774`까지 일괄 리뷰를 마치고 지적 사항을 Phase 5에서 수정했다. DC-73·74는 개발 빌드 실험안으로 한정한다. 실제 실행 성공과 사용자 한도 결정은 미확인이다.
+- `feat/autonomous-tower` · 설계 기준 `79163db` · Phase 1 `b3d30de` · Phase 2 `d4fbaf3` · Phase 3 `d2b0c03` · Phase 4 `5ed3774` · Phase 5 `67aa89a`. Phase 6 통합 검사 결과는 E-07에 기록했다.
+- Phase 1~4 일괄 리뷰의 중대 2건, 경고 3건과 제안 1건은 Phase 5에서 반영했다. 추가 독립 리뷰는 받지 않았다.
+- 다음은 폐기 가능한 프로젝트에서 M-53~60 실사용 확인이다. DC-73·74는 실험 설정으로만 적용한다. 제공자별 호출 성공과 실제 사용자 기준의 한도는 미확인이다. 일반 빌드에는 포함하지 않는다.

@@ -235,11 +235,23 @@ func (x *Duo) Start(ctx context.Context) error {
 			}
 			continue
 		}
-		if _, err := exec.LookPath(r.provider); err != nil {
+		bin, err := exec.LookPath(r.provider)
+		if err != nil {
 			failures = append(failures, err)
 			continue
 		}
-		_, err := x.launch(ctx, launchParams{ControllerID: x.tower.ID, Provider: r.provider, Alias: r.role, ProjectRoot: x.root, Target: x.session, TmuxSocket: x.Socket()})
+		// Give tmux a multi-argument command with the binary checked by the parent.
+		// This avoids a login shell resolving a different CLI on its own PATH.
+		prior := x.d.Launch
+		if prior == nil {
+			x.d.Launch = func(provider, nativeID string, resume bool) []string {
+				args := defaultLaunch(provider, nativeID, resume)
+				return append([]string{"/usr/bin/env", bin}, args[1:]...)
+			}
+
+		}
+		_, err = x.launch(ctx, launchParams{ControllerID: x.tower.ID, Provider: r.provider, Alias: r.role, ProjectRoot: x.root, Target: x.session, TmuxSocket: x.Socket()})
+		x.d.Launch = prior
 		if err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", r.role, err))
 		}
