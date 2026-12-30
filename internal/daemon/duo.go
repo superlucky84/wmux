@@ -288,3 +288,5 @@ func (x *Duo) identify(ctx context.Context, s controller.SessionSummary, out *Du
 	out.Reason = "연결 확인"
 	return nil
 }
+
+func (x *Duo) Project() string { return x.root }

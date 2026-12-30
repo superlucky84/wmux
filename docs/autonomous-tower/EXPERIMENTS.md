@@ -24,3 +24,7 @@ env -u CODEX_THREAD_ID -u CODEX_SESSION_ID -u TMUX -u TMUX_PANE go test ./...
 
 - `env WMUX_DUO_CHECK_TOOLS=1 go test -tags duo ./cmd/wmux-duo -v` 통과. macOS에서 실제 하위 셸이 임시 작업 공간 밖의 시험 파일을 바꾸지 못했다. 설치된 두 CLI의 격리된 도움말과 옵션을 확인했다. 모델 호출, 로그인 및 실제 응답 성공은 확인하지 않았다.
 - 역할·단계 위반, 심볼릭 링크, 변경된 원본, 취소된 쓰기를 거부하는 테스트가 통과했다.
+
+## E-04 — Phase 3 단방향 검토
+
+- 개발 빌드의 TestOneReview와 TestPause 통과. 역할 위조, 중복 제출, 중단 뒤 도착한 응답, 시간 초과를 거부했고 검토 통과 후 추가 지시 없이 사용자 확인을 기다렸다.

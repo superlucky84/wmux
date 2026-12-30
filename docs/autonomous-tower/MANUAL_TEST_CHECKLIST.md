@@ -32,3 +32,5 @@ go build -tags duo -o "$LAB/wmux-duo" ./cmd/wmux-duo
 - `exit`로 연결을 유지한 채 콘솔을 닫는다. `"$LAB/wmux-duo" open 실험폴더절대경로`로 다시 연다. 기존 팀 종료는 콘솔에서 `stop CONFIRM`을 입력한다. 실험 폴더와 프로젝트는 남는다.
 
 Phase 2 콘솔에서 `check`로 격리 환경과 두 CLI의 옵션을 확인한다. 확인만으로 모델 호출이나 프로젝트 쓰기를 시작하지 않는다.
+
+Phase 3에서는 `"$LAB/wmux-duo" demo`에서 `design DEMO 인사말 출력`을 입력해 설계와 리뷰 경로를 시험한다. 데모는 매번 비어 있는 임시 프로젝트를 만든다. 실제 콘솔에서는 연결 확인 후 `design LIVE 목표`를 입력한다. 이 명령은 DUO_DESIGN.md 전체 교체와 모델 호출을 허용한다. 민감한 자료가 없는 예제만 사용한다. `pause`는 진행 중 요청과 승인 코드를 폐기한다. 이미 반영된 파일은 남는다.

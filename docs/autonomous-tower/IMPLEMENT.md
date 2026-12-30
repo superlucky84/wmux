@@ -67,6 +67,16 @@ Refs: RQ-61, RQ-62, DC-71, DC-75, M-57, M-59
 - [ ] 제출 1회당 검토 1회만 허용한다. 정지와 중복 차단을 먼저 구현하고 검토 결과를 표시한다.
 - 검토 후 사람이 결정할 때까지 구현이 시작되지 않으면 종료한다.
 
+Files:
+- `cmd/wmux-duo/flow.go` (added)
+- `cmd/wmux-duo/flow_test.go` (added)
+- `cmd/wmux-duo/main.go` (modified)
+- `internal/daemon/duo.go` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+
 ## Phase 4 — 수정과 재검토
 
 Refs: RQ-61, RQ-62, RQ-63, DC-71, DC-74, DC-75, M-57, M-58, M-59
