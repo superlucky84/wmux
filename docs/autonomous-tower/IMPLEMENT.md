@@ -211,8 +211,34 @@ Files:
 - `internal/tui/mainchoice.go` (modified)
 - `internal/tui/picker.go` (modified)
 
+## Phase 10 — Antigravity 역할 지원
+
+Refs: RQ-66, RQ-67, DC-77, DC-78, M-64
+
+- Phase 9의 생성과 작업 경로에서 시작한다. 기준 검사는 `go test -tags duo ./internal/tui ./internal/daemon ./cmd/wmux-duo`다.
+- [x] 역할 선택과 창 확인, 격리 입출력을 연결한다. 혼합 팀 및 같은 서비스 팀과 잘못된 응답 거부를 검증한다.
+
+Files:
+- `README.en.md` (modified)
+- `README.md` (modified)
+- `cmd/wmux-duo/agy.go` (added)
+- `cmd/wmux-duo/agy_test.go` (added)
+- `cmd/wmux-duo/integration_test.go` (modified)
+- `cmd/wmux-duo/policy.go` (modified)
+- `cmd/wmux-duo/ui.go` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/REQUIREMENTS.md` (modified)
+- `internal/daemon/duo.go` (modified)
+- `internal/store/event.go` (modified)
+- `internal/tui/event.go` (modified)
+- `internal/tui/event_test.go` (modified)
+- `internal/tui/tower_test.go` (modified)
+
 ## 현재 인계
 
-- `feat/autonomous-tower` · Phase 8 기준 `61e5bd2`. Phase 9에서 생성 시 역할별 CLI와 모델 선택을 추가했다. 검증은 E-10에 기록했다.
+- `feat/autonomous-tower` · Phase 9 기준 `9990f16`. Phase 10에서 Antigravity 역할 선택과 격리 작업을 연결했다. 검증은 E-11에 기록했다.
 - Phase 1~4 일괄 리뷰 결과는 Phase 5에서 반영했다. 이후 추가 독립 리뷰는 받지 않았다.
-- 다음은 폐기 가능한 프로젝트에서 M-62~63과 M-53~61의 실제 제공자 동작 확인이다. 공개 배포는 하지 않았다.
+- 다음은 폐기 가능한 프로젝트에서 M-64와 M-53~63의 실제 모델 동작 확인이다. 공개 배포는 하지 않았다.

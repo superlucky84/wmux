@@ -23,7 +23,7 @@ import (
 // Only copies installed by this test act as fake provider binaries.
 func TestMain(m *testing.M) {
 	name := filepath.Base(os.Args[0])
-	if os.Getenv("DUO_FIXTURE_ROOT") != "" && (name == "codex" || name == "claude") {
+	if os.Getenv("DUO_FIXTURE_ROOT") != "" && (name == "codex" || name == "claude" || name == "agy") {
 		fixture(name)
 		os.Exit(0)
 	}
@@ -43,25 +43,49 @@ func fixture(name string) {
 		panic(err)
 	}
 	choice := store.EventModel{Provider: name, Model: model}
+	if name == "agy" {
+		choice.Provider = "antigravity"
+	}
 	switch {
 	case strings.Contains(args, "--help"):
-		fmt.Println("--model --sandbox --ignore-user-config --ignore-rules --ephemeral --no-subagents --restricted --tools --strict-mcp-config --no-session-persistence dontAsk")
+		out := os.Stdout
+		if name == "agy" {
+			out = os.Stderr
+		}
+		fmt.Fprintln(out, "--no-server --settings --disable-slash-commands --input-format --output-format stream-json --model --sandbox --ignore-user-config --ignore-rules --ephemeral --no-subagents --restricted --tools --strict-mcp-config --no-session-persistence dontAsk")
 		return
 	case args == "login status":
 		fmt.Println("fixture")
 		return
-	case strings.HasPrefix(args, "exec ") || strings.HasPrefix(args, "-p "):
+	case strings.HasPrefix(args, "exec ") || strings.HasPrefix(args, "-p "), strings.Contains(args, "--input-format stream-json"):
 		data, _ := io.ReadAll(os.Stdin)
+		if name == "agy" {
+			var req struct {
+				Event   string
+				Message struct{ Content string }
+			}
+			if json.Unmarshal(data, &req) != nil || req.Event != "user" || !strings.Contains(args, `--settings {"toolPermission":"strict"}`) || !strings.Contains(args, "--no-server --sandbox") || os.Getenv("ANTIGRAVITY_APP_DATA_DIR") != os.Getenv("TMPDIR") {
+				os.Exit(4)
+			}
+			data = []byte(req.Message.Content)
+		}
 		review := strings.HasPrefix(string(data), "Independently review")
 		if review && choice != team.Reviewer || !review && choice != team.Designer {
 			os.Exit(2)
 		}
+		var reply string
 		if review {
-			fmt.Println(`{"verdict":"approve","feedback":"ok"}`)
+			reply = `{"verdict":"approve","feedback":"ok"}`
 		} else if strings.Contains(string(data), `"phase":"implement"`) {
-			fmt.Println(`{"files":{"result.txt":"verified implementation","second.txt":"second"}}`)
+			reply = `{"files":{"result.txt":"verified implementation","second.txt":"second"}}`
 		} else {
-			fmt.Println(`{"body":"## Phase 1 — verified design"}`)
+			reply = `{"body":"## Phase 1 — verified design"}`
+		}
+		if name == "agy" {
+			fmt.Println(`{"event":"init","conversation_id":"sample","init":{"permission_mode":"strict"}}`)
+			json.NewEncoder(os.Stdout).Encode(map[string]any{"event": "result", "result": map[string]string{"conversation_id": "sample", "status": "SUCCESS", "response": reply}})
+		} else {
+			fmt.Println(reply)
 		}
 		return
 	}
@@ -79,6 +103,9 @@ func fixture(name string) {
 		user, _ := json.Marshal(map[string]any{"type": "event_msg", "payload": map[string]string{"type": "user_message", "message": msg}})
 		os.WriteFile(filepath.Join(dir, "rollout-2026-12-30T10-00-00-"+thread+".jsonl"), []byte(string(meta)+"\n"+string(user)+"\n"), 0600)
 		fmt.Println(msg)
+	} else if name == "agy" {
+		fmt.Println("Antigravity")
+		fmt.Print("> ")
 	} else {
 		sock := filepath.Join(base, fmt.Sprintf("c%d.sock", os.Getpid()))
 		l, e := net.Listen("unix", sock)
@@ -94,7 +121,13 @@ func fixture(name string) {
 	time.Sleep(2 * time.Minute)
 }
 func TestDuoCoexistence(t *testing.T) {
+	agy := store.EventModel{Provider: "antigravity", Model: "gemini-fixture"}
 	for name, team := range map[string]store.EventTeam{
+		"agy-claude":  {Designer: agy, Reviewer: store.EventModel{Provider: "claude", Model: "opus"}},
+		"claude-agy":  {Designer: store.EventModel{Provider: "claude"}, Reviewer: agy},
+		"agy-codex":   {Designer: agy, Reviewer: store.EventModel{Provider: "codex"}},
+		"codex-agy":   {Designer: store.EventModel{Provider: "codex"}, Reviewer: agy},
+		"agy-agy":     {Designer: agy, Reviewer: store.EventModel{Provider: "antigravity", Model: "gemini-second"}},
 		"default":     store.EventTeam{}.Defaults(),
 		"swapped":     {Designer: store.EventModel{Provider: "claude", Model: "opus"}, Reviewer: store.EventModel{Provider: "codex", Model: "fixture-codex"}},
 		"both-codex":  {Designer: store.EventModel{Provider: "codex", Model: "fixture-a"}, Reviewer: store.EventModel{Provider: "codex", Model: "fixture-b"}},
@@ -124,7 +157,7 @@ func runTeamFixture(t *testing.T, team store.EventTeam) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	for _, name := range []string{"claude", "codex"} {
+	for _, name := range []string{"claude", "codex", "agy"} {
 		if e = os.WriteFile(filepath.Join(base, name), bin, 0755); e != nil {
 			t.Fatal(e)
 		}
@@ -243,6 +276,26 @@ complete:
 	defer reopened.Close()
 	if reopened.Team() != team {
 		t.Fatal(reopened.Team())
+	}
+	if team.Designer.Provider == "antigravity" && team.Reviewer.Provider == "antigravity" {
+		if err := exec.Command("tmux", "-S", x.Socket(), "send-keys", "-t", roles[0].Pane, "-l", "draft").Run(); err != nil {
+			t.Fatal(err)
+		}
+		var checked bool
+		for i := 0; i < 10; i++ {
+			status, err := reopened.Status(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !status[0].Connected && strings.Contains(status[0].Reason, "작성 중") && status[1].Connected {
+				checked = true
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		if !checked {
+			t.Fatal("draft in a single Antigravity pane must block only that role")
+		}
 	}
 	if e = reopened.Stop(ctx); e != nil {
 		t.Fatal(e)

@@ -17,7 +17,7 @@ import (
 
 func eventChooser(provider string) *mainChooser {
 	c := newMainChooser(true)
-	c.providers = []mainProviderOption{{"codex", "Codex"}, {"claude", "Claude"}}
+	c.providers = []mainProviderOption{{"codex", "Codex"}, {"claude", "Claude"}, {"antigravity", "Antigravity"}}
 	if provider == "claude" {
 		c.providerIdx = 1
 	}

@@ -28,9 +28,18 @@ func (t EventTeam) Defaults() EventTeam {
 
 var eventModelID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,159}$`)
 
+func (m EventModel) Executable() string {
+	switch m.Provider {
+	case "codex", "claude":
+		return m.Provider
+	case "antigravity":
+		return "agy"
+	}
+	return ""
+}
 func (t EventTeam) Validate() error {
 	for _, m := range []EventModel{t.Designer, t.Reviewer} {
-		if (m.Provider != "codex" && m.Provider != "claude") || (m.Model != "" && !eventModelID.MatchString(m.Model)) {
+		if m.Executable() == "" || (m.Model != "" && !eventModelID.MatchString(m.Model)) {
 			return errors.New("지원하지 않는 협업 서비스 또는 모델입니다")
 		}
 	}

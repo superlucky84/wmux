@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/providers/antigravity"
 	"github.com/superlucky84/wmux/internal/providers/codex"
 	"github.com/superlucky84/wmux/internal/store"
 	"github.com/superlucky84/wmux/internal/tmux"
@@ -274,7 +275,7 @@ func (x *Duo) Start(ctx context.Context) error {
 			}
 			continue
 		}
-		bin, err := exec.LookPath(r.Provider)
+		bin, err := exec.LookPath(r.Executable())
 		if err != nil {
 			failures = append(failures, err)
 			continue
@@ -355,6 +356,22 @@ func (x *Duo) identify(ctx context.Context, s controller.SessionSummary, out *Du
 	mark, err := (tmux.Client{Socket: x.Socket()}).Run(ctx, "display-message", "-p", "-t", b.PaneID, "#{@wmux_launch}")
 	if err != nil || strings.TrimSpace(mark) != launch {
 		return controller.ErrBindingChanged
+	}
+	// A fresh agy shell has no transcript. Workers never send it prompts or use its history.
+	if s.Provider == "antigravity" {
+		screen, e := (tmux.Client{Socket: x.Socket()}).Run(ctx, "capture-pane", "-p", "-J", "-t", b.PaneID)
+		if e != nil {
+			return e
+		}
+		if reason := screenReason(screen, false); reason != "" {
+			return errors.New(reason)
+		}
+		if reason := antigravity.ScreenDraftReason(screen); reason != "" {
+			return errors.New(reason)
+		}
+		out.Connected = true
+		out.Reason = "연결 창 확인 · 별도 작업"
+		return nil
 	}
 	id := b.NativeConversationID
 	if s.Provider == "codex" && id != "" {

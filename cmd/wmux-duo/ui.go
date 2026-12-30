@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unicode"
 
 	"charm.land/bubbles/v2/textinput"
@@ -141,6 +142,16 @@ func (m *eventUI) connect(retry bool) tea.Cmd {
 			e = m.team.RetryPair(ctx)
 		}
 		rs, err := m.team.Status(ctx)
+		// Agy can be running before its input box is painted. Poll only for startup.
+		deadline := time.Now().Add(5 * time.Second)
+		for !retry && e == nil && err == nil && time.Now().Before(deadline) && slices.ContainsFunc(rs, func(r daemon.DuoRole) bool { return r.Provider == "antigravity" && !r.Connected }) {
+			select {
+			case <-ctx.Done():
+				return connected{rs, ctx.Err()}
+			case <-time.After(350 * time.Millisecond):
+				rs, err = m.team.Status(ctx)
+			}
+		}
 		return connected{rs, errors.Join(e, err)}
 	})
 }

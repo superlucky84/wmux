@@ -199,6 +199,8 @@ func providerArgs(team store.EventTeam, role string) ([]string, error) {
 	switch choice.Provider {
 	case "codex":
 		args = []string{"codex", "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--no-subagents", "--sandbox", "read-only", "--skip-git-repo-check"}
+	case "antigravity":
+		args = []string{"agy", "--no-server", "--sandbox", "--settings", `{"toolPermission":"strict"}`, "--disable-slash-commands", "--input-format", "stream-json", "--output-format", "stream-json"}
 	case "claude":
 		args = []string{"claude", "-p", "--no-session-persistence", "--restricted", "--strict-mcp-config", "--permission-mode", "dontAsk", "--tools", ""}
 	}
@@ -227,13 +229,21 @@ func live(ctx context.Context, team store.EventTeam, role, prompt string) (strin
 	if err != nil {
 		return "", err
 	}
+	agy := args[0] == "agy"
 	args[0] = bin
 	cmd := isolated(ctx, dir, args...)
+	if agy {
+		cmd.Env = append(cmd.Env, "ANTIGRAVITY_APP_DATA_DIR="+dir, "AGY_CLI_DISABLE_AUTO_UPDATE=true", "ANTIGRAVITY_CONVERSATION_ID=")
+		prompt = agyInput(prompt)
+	}
 	cmd.Stdin = strings.NewReader(prompt)
 	var out boundedOutput
 	cmd.Stdout = &out
 	if err = cmd.Run(); err != nil {
 		return "", fmt.Errorf("%s 격리 실행 실패, 자동 재시도 없음: %w", role, err)
+	}
+	if agy {
+		return agyResult(out.String())
 	}
 	return out.String(), nil
 }
@@ -256,20 +266,22 @@ func checkTeam(ctx context.Context, team store.EventTeam) error {
 		args, required []string
 	}{
 		{"codex", []string{"exec", "--help"}, []string{"--sandbox", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--no-subagents"}},
+		{"agy", []string{"--help"}, []string{"--no-server", "--sandbox", "--settings", "--disable-slash-commands", "--input-format", "--output-format", "stream-json"}},
 		{"claude", []string{"--help"}, []string{"--restricted", "--tools", "--strict-mcp-config", "--no-session-persistence", "dontAsk"}},
 	} {
-		if tool.name != team.Designer.Provider && tool.name != team.Reviewer.Provider {
+		if tool.name != team.Designer.Executable() && tool.name != team.Reviewer.Executable() {
 			continue
 		}
 		bin, e := exec.LookPath(tool.name)
 		if e != nil {
 			return e
 		}
-		data, e := isolated(ctx, dir, append([]string{bin}, tool.args...)...).Output()
+		// agy writes its successful --help output to stderr.
+		data, e := isolated(ctx, dir, append([]string{bin}, tool.args...)...).CombinedOutput()
 		if e != nil {
 			return fmt.Errorf("%s 격리 시작 실패: %w", tool.name, e)
 		}
-		if (team.Designer.Provider == tool.name && team.Designer.Model != "") || (team.Reviewer.Provider == tool.name && team.Reviewer.Model != "") {
+		if (team.Designer.Executable() == tool.name && team.Designer.Model != "") || (team.Reviewer.Executable() == tool.name && team.Reviewer.Model != "") {
 			tool.required = append(tool.required, "--model")
 		}
 		for _, flag := range tool.required {

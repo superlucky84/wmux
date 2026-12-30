@@ -72,3 +72,27 @@ func TestEventRoleSelection(t *testing.T) {
 		t.Fatalf("%+v", records)
 	}
 }
+
+func TestAntigravityForBothRoles(t *testing.T) {
+	p, _, _, _ := newTestPicker(t)
+	p.cfg.Binary = filepath.Join(p.cfg.Home, "wmux")
+	if err := os.WriteFile(p.cfg.Binary+"-duo", []byte("test"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	ptext(p, "n")
+	pkey(p, tea.KeyF2)
+	ptext(p, "Antigravity")
+	p.create.project.SetValue(t.TempDir())
+	for _, key := range []rune{tea.KeyTab, tea.KeyTab, tea.KeyLeft, tea.KeyTab, tea.KeyRight, tea.KeyTab, tea.KeyRight, tea.KeyTab, tea.KeyRight} {
+		pkey(p, key)
+	}
+	if strings.Count(ansi.Strip(p.Render()), "gemini-fixture") != 2 {
+		t.Fatal(p.Render())
+	}
+	pkey(p, tea.KeyEnter)
+	got := store.EventTowers(p.cfg.Home)
+	model := store.EventModel{Provider: "antigravity", Model: "gemini-fixture"}
+	if len(got) != 1 || got[0].Team.Designer != model || got[0].Team.Reviewer != model {
+		t.Fatal(got)
+	}
+}

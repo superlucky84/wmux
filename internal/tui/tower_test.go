@@ -88,6 +88,8 @@ func (f *fakeBackend) Call(ctx context.Context, method string, params, out any) 
 	case "models.list":
 		prov := fmt.Sprint(p["provider"])
 		switch prov {
+		case "antigravity":
+			result = modelListResult{Provider: prov, Listed: true, Models: []modelChoice{{ID: "gemini-fixture"}}}
 		case "claude":
 			result = modelListResult{Provider: "claude", Login: "logged_in", Models: []modelChoice{{ID: "sonnet"}, {ID: "opus"}, {ID: "haiku"}}}
 		case "codex":
