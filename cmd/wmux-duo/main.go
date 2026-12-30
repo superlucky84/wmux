@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/superlucky84/wmux/internal/daemon"
 	"github.com/superlucky84/wmux/internal/transport"
@@ -62,7 +63,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	sc := bufio.NewScanner(in)
 	home, root := path, ""
 	if args[0] == "create" {
-		fmt.Fprintf(out, "프로젝트 %q\n설계·구현 Codex / 리뷰 Claude · 각 CLI 기본 권한 · 작업 잠금\n두 CLI를 실행하려면 create 입력 > ", path)
+		fmt.Fprintf(out, "프로젝트 %q\n설계·구현 Codex / 리뷰 Claude · 각 CLI 기본 권한 · 작업 잠금\n연결용 두 창과 실제 작업용 비대화형 CLI는 별개입니다. 대화 이력은 전달하지 않습니다.\n두 CLI를 실행하려면 create 입력 > ", path)
 		if !sc.Scan() || sc.Text() != "create" {
 			return sc.Err()
 		}
@@ -92,6 +93,15 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 }
 
 func console(ctx context.Context, team *daemon.Duo, home, root string, sc *bufio.Scanner, out io.Writer) error {
+	var check func(context.Context) error
+	if team != nil {
+		check = checkTools
+	}
+	return consoleWith(ctx, team, home, root, sc, out, check)
+}
+func consoleWith(ctx context.Context, team *daemon.Duo, home, root string, sc *bufio.Scanner, out io.Writer, check func(context.Context) error) error {
+	ctx, closeConsole := context.WithCancel(ctx)
+	defer closeConsole()
 	lines := make(chan string)
 	go func() {
 		defer close(lines)
@@ -105,7 +115,7 @@ func console(ctx context.Context, team *daemon.Duo, home, root string, sc *bufio
 	}()
 	f := newFlow(root)
 	demo := team == nil
-	ready := func() error {
+	ready := func(ctx context.Context) error {
 		if demo {
 			return nil
 		}
@@ -122,32 +132,49 @@ func console(ctx context.Context, team *daemon.Duo, home, root string, sc *bufio
 	}
 	results := make(chan result, 1)
 	var cancel context.CancelFunc
-	defer func() {
+	drain := func() {
 		if cancel != nil {
 			cancel()
+			<-results
+			cancel = nil
 		}
-	}()
+	}
+	defer drain()
 	dispatch := func() error {
 		if err := f.current(); err != nil {
 			return err
 		}
-		if err := ready(); err != nil {
-			return err
-		}
-		if !demo {
-			if err := checkTools(ctx); err != nil {
-				return err
-			}
-		}
-		var worker context.Context
-		worker, cancel = context.WithDeadline(ctx, f.deadline)
+		worker, stop := context.WithDeadline(ctx, f.deadline)
+		cancel = stop
 		r, prompt := f.pending, f.prompt()
+		snapshot := *f
 		fmt.Fprintf(out, "[%s] %s · %s · %s\n", r.Stage, r.Role, f.file.path, r.Version[:10])
 		go func() {
-			res := execute(worker, r, prompt, demo)
-			select {
-			case results <- res:
-			case <-ctx.Done():
+			res := result{event: r}
+			defer func() { results <- res }()
+			if check != nil {
+				preflight, end := context.WithTimeout(worker, 20*time.Second)
+				res.err = check(preflight)
+				end()
+				if res.err != nil {
+					return
+				}
+			}
+			if res.err = ready(worker); res.err != nil {
+				return
+			}
+			if res.err = snapshot.current(); res.err != nil {
+				return
+			}
+			if res.err = worker.Err(); res.err != nil {
+				return
+			}
+			res = execute(worker, r, prompt, demo)
+			if res.err == nil {
+				res.err = ready(worker)
+			}
+			if res.err == nil {
+				res.err = worker.Err()
 			}
 		}()
 		return nil
@@ -181,22 +208,30 @@ func console(ctx context.Context, team *daemon.Duo, home, root string, sc *bufio
 	if demo {
 		fmt.Fprintln(out, "design DEMO 인사말 출력")
 	} else {
-		fmt.Fprintln(out, "design LIVE 목표 · 별도 모델 호출 및 DUO_DESIGN.md 교체")
+		fmt.Fprintln(out, "design LIVE 목표 · 별도 모델에 목표·설계·대상 파일을 전송하고 DUO_DESIGN.md를 교체합니다. 대화 이력은 전달하지 않습니다.")
 	}
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case res := <-results:
+			if res.event.ID == "" {
+				cancel()
+				cancel = nil
+				if res.err != nil {
+					fmt.Fprintln(out, res.err)
+				} else {
+					fmt.Fprintln(out, "격리 검사와 CLI 옵션 확인 통과 · 모델 호출 없음")
+				}
+				continue
+			}
 			if res.event != f.pending {
 				continue
 			}
 			cancel()
 			cancel = nil
 			err := res.err
-			if err == nil {
-				err = ready()
-			}
+
 			if err == nil {
 				err = f.accept(ctx, res.event, res.answer)
 			}
@@ -215,14 +250,16 @@ func console(ctx context.Context, team *daemon.Duo, home, root string, sc *bufio
 				return sc.Err()
 			}
 			cmd, arg, _ := strings.Cut(line, " ")
+			if cancel != nil && cmd != "pause" && cmd != "exit" && cmd != "stop" {
+				fmt.Fprintln(out, f.state, "· pause로 중단할 수 있습니다")
+				continue
+			}
 			switch cmd {
 			case "exit":
 				return nil
 			case "stop":
 				if arg == "CONFIRM" && !demo {
-					if cancel != nil {
-						cancel()
-					}
+					drain()
 					return team.Stop(ctx)
 				}
 			case "status":
@@ -235,17 +272,13 @@ func console(ctx context.Context, team *daemon.Duo, home, root string, sc *bufio
 					show()
 				}
 			case "check":
-				if e := checkTools(ctx); e != nil {
-					fmt.Fprintln(out, e)
-				} else {
-					fmt.Fprintln(out, "격리 검사와 CLI 옵션 확인 통과 · 모델 호출 없음")
-				}
+				probeCtx, end := context.WithTimeout(ctx, 20*time.Second)
+				cancel = end
+				go func() { results <- result{err: checkTools(probeCtx)} }()
 			case "pause":
-				if cancel != nil {
-					cancel()
-					cancel = nil
-				}
 				f.stop("중단 · 기존 승인 무효")
+				fmt.Fprintln(out, "중단 요청 · 실행 정리 중")
+				drain()
 				show()
 			case "approve", "revise", "finish":
 				code, value, _ := strings.Cut(arg, " ")

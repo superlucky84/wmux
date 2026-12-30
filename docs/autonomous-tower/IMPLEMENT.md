@@ -98,19 +98,29 @@ Files:
 
 Refs: RQ-58, RQ-62, DC-68, DC-74, M-53, M-55, M-59
 
-- 왕복 검증 후 진입한다. 기준 테스트는 `go test -race ./internal/controller ./internal/daemon`이다.
+- 왕복 검증 후 진입한다. 일반 빌드 회귀와 `go test -race -tags duo ./cmd/wmux-duo ./internal/daemon ./internal/controller`를 실행한다.
 - [ ] 중복 제출, 지연 응답, 정지 직전 경쟁, 장애 복구, 일반 세션 오인 사례를 반복 검증한다.
 - 중복 실행·오전달·승인 우회가 없으면 종료한다.
+
+Files:
+- `cmd/wmux-duo/main.go` (modified)
+- `cmd/wmux-duo/main_test.go` (modified)
+- `cmd/wmux-duo/policy_test.go` (modified)
+- `internal/daemon/duo.go` (modified)
+- `internal/daemon/duo_test.go` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
 
 ## Phase 6 — Integration Test
 
 Refs: RQ-58, RQ-59, RQ-60, RQ-61, RQ-62, RQ-63, DC-68, DC-69, DC-70, DC-71, DC-75, M-53, M-54, M-55, M-56, M-57, M-58, M-59, M-60
 
-- 장애 실험 통과 후 진입한다. 기준 테스트는 `go test -count=1 ./...`이다.
+- 장애 실험 통과 후 진입한다. 기준 테스트는 `go test -count=1 ./...` 및 `go test -count=1 -tags duo ./...`이다.
 - [ ] 일반 관제탑과 실험 팀을 동시에 운영하고 실제 CLI 버전별로 생성부터 종료까지 기록한다.
 - 전체 수동 검증 통과 및 사용자 확인 후 실사용 확대 여부를 결정한다.
 
 ## 현재 인계
 
 - 기준 `79163db` · Phase 1 `b3d30de` · Phase 2 `d4fbaf3` · Phase 3 `d2b0c03`. Phase 4 데모까지 구현했다. 체크하지 않은 항목은 실제 CLI와 사용자 검증을 포함한 종료 조건이 남았다.
-- Phase 5 전 일괄 리뷰가 다음이다. DC-73·74는 개발 빌드 실험안으로 한정한다. 실제 실행 성공과 사용자 한도 결정은 미확인이다.
+- Phase 4 `5ed3774`까지 일괄 리뷰를 마치고 지적 사항을 Phase 5에서 수정했다. DC-73·74는 개발 빌드 실험안으로 한정한다. 실제 실행 성공과 사용자 한도 결정은 미확인이다.

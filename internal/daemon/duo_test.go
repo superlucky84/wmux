@@ -101,4 +101,22 @@ func TestDuoLaunch(t *testing.T) {
 	if err != nil || len(next) != 2 || next[0].Pane != s[0].Pane || next[1].Pane != s[1].Pane {
 		t.Fatal(next, err)
 	}
+
+	tm := func(args ...string) {
+		t.Helper()
+		if b, e := exec.Command("tmux", append([]string{"-S", d.Socket()}, args...)...).CombinedOutput(); e != nil {
+			t.Fatal(e, string(b))
+		}
+	}
+	tm("new-window", "-d", "-t", "duo", "-n", "foreign", "/bin/sleep", "60")
+	if again.Stop(ctx) == nil {
+		t.Fatal("stopped foreign work")
+	}
+	tm("kill-window", "-t", "duo:foreign")
+	tm("rename-session", "-t", "duo", "original")
+	tm("new-session", "-d", "-s", "duo", "/bin/sleep", "60")
+	if err = again.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tm("has-session", "-t", "=duo")
 }

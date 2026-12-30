@@ -63,3 +63,36 @@ func TestInstalledTools(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestDelayedCommandCanceled(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS only")
+	}
+	dir, e := scratchDir()
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer os.RemoveAll(dir)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	cmd := isolated(ctx, dir, "/bin/sh", "-c", "echo started > marker; sleep 2; echo late > late")
+	if e = cmd.Start(); e != nil {
+		t.Fatal(e)
+	}
+	for {
+		if _, e = os.Stat(filepath.Join(dir, "marker")); e == nil {
+			break
+		}
+		if ctx.Err() != nil {
+			t.Fatal(ctx.Err())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	if cmd.Wait() == nil {
+		t.Fatal("completed despite cancel")
+	}
+	if _, e = os.Stat(filepath.Join(dir, "late")); !os.IsNotExist(e) {
+		t.Fatal("late write")
+	}
+}

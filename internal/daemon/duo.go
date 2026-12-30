@@ -23,12 +23,13 @@ import (
 // Duo is a foreground-only experiment. Never run the normal RPC router or dispatcher here.
 type Duo struct {
 	*handler
-	db      *store.Store
-	tower   controller.Controller
-	root    string
-	adapter *codex.Adapter
-	once    sync.Once
-	cancel  context.CancelFunc
+	db               *store.Store
+	tower            controller.Controller
+	root             string
+	session, control string
+	adapter          *codex.Adapter
+	once             sync.Once
+	cancel           context.CancelFunc
 }
 type DuoRole struct {
 	Role, Provider, Pane, Code, Reason string
@@ -97,10 +98,18 @@ func OpenDuo(ctx context.Context, home, root string) (*Duo, error) {
 	}
 	if fresh {
 		// A private server gives both child CLIs their own WMUX_HOME from birth.
-		cmd := exec.CommandContext(ctx, "tmux", "-S", x.Socket(), "-f", "/dev/null", "new-session", "-d", "-s", "duo", "-n", "control", "-c", root, "/bin/sleep", "604800")
+		cmd := exec.CommandContext(ctx, "tmux", "-S", x.Socket(), "-f", "/dev/null", "new-session", "-d", "-P", "-F", "#{session_id} #{pane_id}", "-s", "duo", "-n", "control", "-c", root, "/bin/sleep", "604800")
 		cmd.Env = append(os.Environ(), "TMUX=", "TMUX_PANE=", "CODEX_THREAD_ID=", "CODEX_SESSION_ID=", "WMUX_HOME="+home)
-		if b, e := cmd.CombinedOutput(); e != nil {
+		b, e := cmd.CombinedOutput()
+		if e != nil {
 			return nil, fmt.Errorf("tmux: %w %s", e, b)
+		}
+		x.session, x.control, _ = strings.Cut(strings.TrimSpace(string(b)), " ")
+		if x.session == "" || x.control == "" {
+			return nil, errors.New("missing tmux identity")
+		}
+		if err = os.WriteFile(filepath.Join(home, "session.id"), b, 0600); err != nil {
+			return nil, err
 		}
 		srv, e := (tmux.Client{Socket: x.Socket()}).Server(ctx)
 		if e != nil {
@@ -113,7 +122,15 @@ func OpenDuo(ctx context.Context, home, root string) (*Duo, error) {
 		if err != nil {
 			return nil, err
 		}
+		if _, e = (tmux.Client{Socket: x.Socket()}).Run(ctx, "set-option", "-t", x.session, "@duo_owner", x.tower.ID); e != nil {
+			return nil, e
+		}
 	} else {
+		b, err := os.ReadFile(filepath.Join(home, "session.id"))
+		if err != nil {
+			return nil, err
+		}
+		x.session, x.control, _ = strings.Cut(strings.TrimSpace(string(b)), " ")
 		ts, e := d.svc.Towers(ctx)
 		if e != nil || len(ts) != 1 {
 			return nil, errors.New("cannot identify team")
@@ -133,13 +150,38 @@ func (x *Duo) verify(ctx context.Context) error {
 	if err != nil || e != nil || s.Key() != string(key) || x.Socket() != x.tower.TmuxServer {
 		return errors.New("실험 tmux 서버를 확인할 수 없습니다")
 	}
+	owner, err := (tmux.Client{Socket: x.Socket()}).Run(ctx, "display-message", "-p", "-t", x.session, "#{session_id} #{@duo_owner}")
+	if err != nil || strings.TrimSpace(owner) != x.session+" "+x.tower.ID {
+		return errors.New("실험 세션 소유권 확인 실패")
+	}
 	return nil
 }
-func (x *Duo) Stop(ctx context.Context) error {
+func (x *Duo) owned(ctx context.Context) error {
 	if err := x.verify(ctx); err != nil {
 		return err
 	}
-	_, err := (tmux.Client{Socket: x.Socket()}).Run(ctx, "kill-session", "-t", "=duo")
+	panes, err := (tmux.Client{Socket: x.Socket()}).Run(ctx, "list-panes", "-s", "-t", x.session, "-F", "#{pane_id} #{@wmux_launch}")
+	if err != nil {
+		return err
+	}
+	for _, line := range strings.Split(strings.TrimSpace(panes), "\n") {
+		pane, mark, _ := strings.Cut(line, " ")
+		if pane == x.control {
+			continue
+		}
+		var count int
+		err = x.db.DB().QueryRowContext(ctx, "SELECT count(*) FROM launches WHERE controller_id=? AND launch_id=? AND (pane_id=? OR (state='requested' AND pane_id IS NULL))", x.tower.ID, mark, pane).Scan(&count)
+		if err != nil || count != 1 {
+			return fmt.Errorf("실험 소유가 확인되지 않은 pane %s · 작업 거부", pane)
+		}
+	}
+	return nil
+}
+func (x *Duo) Stop(ctx context.Context) error {
+	if err := x.owned(ctx); err != nil {
+		return err
+	}
+	_, err := (tmux.Client{Socket: x.Socket()}).Run(ctx, "kill-session", "-t", x.session)
 	return err
 }
 
@@ -174,7 +216,7 @@ func (x *Duo) Call(ctx context.Context, method string, raw json.RawMessage) (any
 }
 
 func (x *Duo) Start(ctx context.Context) error {
-	if err := x.verify(ctx); err != nil {
+	if err := x.owned(ctx); err != nil {
 		return err
 	}
 	if err := x.recoverLaunches(ctx); err != nil {
@@ -197,7 +239,7 @@ func (x *Duo) Start(ctx context.Context) error {
 			failures = append(failures, err)
 			continue
 		}
-		_, err := x.launch(ctx, launchParams{ControllerID: x.tower.ID, Provider: r.provider, Alias: r.role, ProjectRoot: x.root, Target: "duo", TmuxSocket: x.Socket()})
+		_, err := x.launch(ctx, launchParams{ControllerID: x.tower.ID, Provider: r.provider, Alias: r.role, ProjectRoot: x.root, Target: x.session, TmuxSocket: x.Socket()})
 		if err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", r.role, err))
 		}
@@ -261,6 +303,16 @@ func (x *Duo) identify(ctx context.Context, s controller.SessionSummary, out *Du
 		return controller.ErrBindingChanged
 	}
 	id := b.NativeConversationID
+	if s.Provider == "codex" && id != "" {
+		screen, e := (tmux.Client{Socket: x.Socket()}).Run(ctx, "capture-pane", "-p", "-J", "-t", b.PaneID)
+		current, ok := codex.MatchScreenThread(x.adapter.Home, x.root, screen, nil)
+		if e != nil || !ok {
+			return errors.New("Codex 현재 대화 재확인 대기")
+		}
+		if current != id {
+			return controller.ErrBindingChanged
+		}
+	}
 	if s.Provider == "claude" || id == "" {
 		id, err = x.nativeID(ctx, pane, nil, false)
 		if err != nil || id == "" {

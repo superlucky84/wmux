@@ -33,3 +33,9 @@ env -u CODEX_THREAD_ID -u CODEX_SESSION_ID -u TMUX -u TMUX_PANE go test ./...
 
 - TestReviewLoop, TestBounds 통과. 수정 요청 3회, 잘못된 승인 코드·만료된 설계·승인 후 설계 변경을 검증했다.
 - 직접 빌드한 demo에서 설계 → 검토 → 승인 대기 → hello.txt 구현 → 리뷰 반려 → 수정 → 재검토 → 사용자 확인 대기 → finish를 실행했다. 실제 파일 내용이 ‘안녕하세요!’로 바뀌었다. 데모는 정해진 응답으로 진행한다.
+
+## E-06 — Phase 5 통합 리뷰 후 회귀
+
+- Phase 1~4 일괄 리뷰에서 종료 대상의 소유권, 사전 검사 중 정지를 중대 결함으로 확인했다. 별도 창을 추가한 실험에서 기존 종료 코드가 창까지 종료하는 실패를 재현했다.
+- 세션 이름 교체와 외부 창 혼입, 검사 지연 중 중단, 중단 후 작업 정리, 대화 재확인, 일반 빌드와 실험 빌드의 명령 분리를 반영했다. 실제 작업이 별도 비대화형 모델 호출임을 콘솔에서 알린다.
+- `go test -race -tags duo ./cmd/wmux-duo ./internal/daemon ./internal/controller` 통과. 지연 명령 취소 사례 추가 후 주요 회귀를 `-race -count=3`으로 반복해 통과했다.
