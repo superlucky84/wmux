@@ -169,7 +169,11 @@ func console(ctx context.Context, team *daemon.Duo, home, root string, sc *bufio
 		}
 		fmt.Fprintf(out, "%s · %q\n", f.state, f.feedback)
 		if f.ticket != "" {
-			fmt.Fprintln(out, "검토한 파일", f.file.path, "승인 코드", f.ticket)
+			fmt.Fprintf(out, "검토한 파일 %q · 버전 %s · 승인 코드 %s\n", f.file.path, version(f.file)[:10], f.ticket)
+			fmt.Fprintf(out, "approve %s hello.txt (예시 · 대상 전체 교체) | revise %s 의견\n", f.ticket, f.ticket)
+			if f.file.stage == implement {
+				fmt.Fprintln(out, "직접 확인 후 finish", f.ticket)
+			}
 		}
 	}
 	show()
@@ -243,6 +247,20 @@ func console(ctx context.Context, team *daemon.Duo, home, root string, sc *bufio
 				}
 				f.stop("중단 · 기존 승인 무효")
 				show()
+			case "approve", "revise", "finish":
+				code, value, _ := strings.Cut(arg, " ")
+				if err := f.decide(cmd, code, value); err != nil {
+					fmt.Fprintln(out, err)
+					continue
+				}
+				if f.pending.ID == "" {
+					show()
+					continue
+				}
+				if err := dispatch(); err != nil {
+					f.stop("중단 · " + err.Error())
+					show()
+				}
 			case "design":
 				mode, goal, _ := strings.Cut(arg, " ")
 				if (demo && mode != "DEMO") || (!demo && mode != "LIVE") {

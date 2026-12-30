@@ -85,6 +85,15 @@ Refs: RQ-61, RQ-62, RQ-63, DC-71, DC-74, DC-75, M-57, M-58, M-59
 - [ ] 반복·시간 제한, 버전별 승인, 수정 요청과 재검토, 사용자 테스트 대기를 연결한다.
 - 설계부터 한 구현 단계까지 실사용하고 다음 단계로 자동 진입하지 않음을 확인하면 종료한다.
 
+Files:
+- `cmd/wmux-duo/flow.go` (modified)
+- `cmd/wmux-duo/flow_test.go` (modified)
+- `cmd/wmux-duo/main.go` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+
 ## Phase 5 — Test Hardening
 
 Refs: RQ-58, RQ-62, DC-68, DC-74, M-53, M-55, M-59
@@ -103,5 +112,5 @@ Refs: RQ-58, RQ-59, RQ-60, RQ-61, RQ-62, RQ-63, DC-68, DC-69, DC-70, DC-71, DC-7
 
 ## 현재 인계
 
-- 제품 기준 `47d38ba` · 문서 초안 `994d4cc` · `feat/autonomous-tower`. 초안 리뷰의 권한 분리·연결 판정·재시도·작업 잠금·참조 보완을 반영했다. 일반 빌드 변경은 없다.
-- Phase 1 개발 빌드를 추가했다. 실제 CLI 확인은 대기 중이다. DC-73, DC-74는 각각 Phase 2, 4 진입 전에 결정한다.
+- 기준 `79163db` · Phase 1 `b3d30de` · Phase 2 `d4fbaf3` · Phase 3 `d2b0c03`. Phase 4 데모까지 구현했다. 체크하지 않은 항목은 실제 CLI와 사용자 검증을 포함한 종료 조건이 남았다.
+- Phase 5 전 일괄 리뷰가 다음이다. DC-73·74는 개발 빌드 실험안으로 한정한다. 실제 실행 성공과 사용자 한도 결정은 미확인이다.

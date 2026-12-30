@@ -16,6 +16,7 @@ import (
 const waiting = "사용자 확인 대기"
 
 type request struct {
+	Revision                              int
 	Run, ID, Parent, Stage, Version, Role string
 }
 type reply struct {
@@ -24,6 +25,9 @@ type reply struct {
 	Feedback string `json:"feedback"`
 }
 type flow struct {
+	revisions                           int
+	approved                            fileGrant
+	reviewed                            request
 	root, goal, state, ticket, feedback string
 	file                                fileGrant
 	pending                             request
@@ -52,12 +56,17 @@ func (f *flow) begin(goal string) error {
 	return nil
 }
 func (f *flow) issue(run, parent, role string) {
-	f.pending = request{Run: run, Parent: parent, Role: role, Stage: f.file.stage, Version: version(f.file), ID: rand.Text()}
+	f.pending = request{Revision: f.revisions, Run: run, Parent: parent, Role: role, Stage: f.file.stage, Version: version(f.file), ID: rand.Text()}
 	f.state = role + " 작업 중"
 }
 func (f *flow) current() error {
 	if !time.Now().Before(f.deadline) {
 		return errors.New("단계 시간 한도 도달")
+	}
+	if f.file.stage == implement {
+		if e := f.approved.check(); e != nil {
+			return errors.New("설계 변경 · 구현 승인 만료")
+		}
 	}
 	return f.file.check()
 }
@@ -90,10 +99,11 @@ func (f *flow) accept(ctx context.Context, r request, a reply) error {
 		f.feedback = a.Feedback
 		switch a.Verdict {
 		case "approve":
+			f.reviewed = r
 			f.state = waiting
 			f.ticket = rand.Text()[:10]
 		case "revise":
-			f.stop("수정 요청")
+			return f.revise(r, a.Feedback)
 		default:
 			return errors.New("명시적인 검토 판정 필요")
 		}
@@ -102,9 +112,62 @@ func (f *flow) accept(ctx context.Context, r request, a reply) error {
 	}
 	return nil
 }
+func (f *flow) revise(r request, note string) error {
+	if f.revisions >= 3 {
+		return errors.New("단계 수정 한도 3회 도달")
+	}
+	if strings.TrimSpace(note) == "" || !validText(note) {
+		return errors.New("수정 사유 필요")
+	}
+	f.ticket = ""
+	f.revisions++
+	f.feedback = note
+	f.issue(r.Run, r.ID, designer)
+	return nil
+}
+
+func (f *flow) decide(action, code, arg string) error {
+	if code == "" || f.ticket != code || f.state != waiting {
+		return errors.New("현재 승인 코드 필요")
+	}
+	if err := f.current(); err != nil {
+		f.stop(err.Error())
+		return err
+	}
+	switch action {
+	case "finish":
+		if f.file.stage != implement {
+			return errors.New("구현 검토 후 완료할 수 있습니다")
+		}
+		f.stop("완료")
+	case "revise":
+		return f.revise(f.reviewed, arg)
+	case "approve":
+		next, e := grant(f.root, implement, arg)
+		if e != nil {
+			return e
+		}
+		if f.file.stage == design {
+			f.approved = f.file
+		}
+		f.file = next
+		f.revisions = 0
+		f.ticket = ""
+		f.feedback = ""
+		f.deadline = time.Now().Add(30 * time.Minute)
+		f.issue(f.reviewed.Run, f.reviewed.ID, designer)
+	default:
+		return errors.New("승인 동작 확인 필요")
+	}
+	return nil
+}
+
 func (f *flow) prompt() string {
-	input, _ := json.Marshal(map[string]string{"goal": f.goal, "phase": f.file.stage, "target": f.file.path, "current": f.file.before, "feedback": f.feedback})
+	input, _ := json.Marshal(map[string]string{"approved_design": f.approved.before, "goal": f.goal, "phase": f.file.stage, "target": f.file.path, "current": f.file.before, "feedback": f.feedback})
 	instruction := `You are the designer. Produce the complete Markdown design with requirements, phases and acceptance tests. Return only a JSON object {"body":"complete file text"}. Do not implement yet.`
+	if f.file.stage == implement {
+		instruction = `Implement only the specified target according to the approved design. Return only JSON {"body":"complete file text"}.`
+	}
 	if f.pending.Role == reviewer {
 		instruction = `Independently review the current file against the goal. Return only JSON {"verdict":"approve","feedback":"reason"} or {"verdict":"revise","feedback":"specific fixes"}.`
 	}
@@ -119,6 +182,19 @@ type result struct {
 
 func execute(ctx context.Context, r request, prompt string, demo bool) result {
 	if demo {
+		if r.Stage == implement {
+			if r.Role == designer {
+				body := "안녕"
+				if r.Revision > 0 {
+					body = "안녕하세요!\n"
+				}
+				return result{event: r, answer: reply{Body: body}}
+			}
+			if r.Revision == 0 {
+				return result{event: r, answer: reply{Verdict: "revise", Feedback: "존댓말로 수정하세요"}}
+			}
+			return result{event: r, answer: reply{Verdict: "approve", Feedback: "수정 확인"}}
+		}
 		if r.Role == designer {
 			return result{event: r, answer: reply{Body: "# 실험 설계\n\n인사말을 출력한다. 출력값을 확인한다.\n"}}
 		}

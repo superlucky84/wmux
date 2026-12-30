@@ -28,3 +28,8 @@ env -u CODEX_THREAD_ID -u CODEX_SESSION_ID -u TMUX -u TMUX_PANE go test ./...
 ## E-04 — Phase 3 단방향 검토
 
 - 개발 빌드의 TestOneReview와 TestPause 통과. 역할 위조, 중복 제출, 중단 뒤 도착한 응답, 시간 초과를 거부했고 검토 통과 후 추가 지시 없이 사용자 확인을 기다렸다.
+
+## E-05 — Phase 4 왕복
+
+- TestReviewLoop, TestBounds 통과. 수정 요청 3회, 잘못된 승인 코드·만료된 설계·승인 후 설계 변경을 검증했다.
+- 직접 빌드한 demo에서 설계 → 검토 → 승인 대기 → hello.txt 구현 → 리뷰 반려 → 수정 → 재검토 → 사용자 확인 대기 → finish를 실행했다. 실제 파일 내용이 ‘안녕하세요!’로 바뀌었다. 데모는 정해진 응답으로 진행한다.
