@@ -38,6 +38,7 @@ for arch in arm64 amd64; do
   CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -trimpath \
     -ldflags "-s -w -X main.version=$VERSION -X main.commit=$commit -X main.date=$date" \
     -o "$dist/$name/wmux" ./cmd/wmux
+  CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -tags duo -trimpath -ldflags "-s -w" -o "$dist/$name/wmux-duo" ./cmd/wmux-duo
   cp LICENSE README.md "$dist/$name/"
   cp -R "$notifier/wmux-notifier.app" "$dist/$name/"
   tar -C "$dist" -czf "$dist/$name.tar.gz" "$name"
@@ -72,6 +73,7 @@ class Wmux < Formula
 
   def install
     bin.install "wmux"
+    libexec.install "wmux-duo"
     # Posts macOS notifications as wmux; the daemon finds it at ../libexec next to bin/wmux.
     libexec.install "wmux-notifier.app" if File.directory?("wmux-notifier.app")
   end

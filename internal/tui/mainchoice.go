@@ -14,6 +14,7 @@ const noMainLabel = "⚠ 메인 없음"
 
 // mainChooser is the service and model part shared by the new-tower form and the /main screen.
 type mainChooser struct {
+	providers   []mainProviderOption
 	required    bool // no "없음" choice: the screen exists to pick one
 	providerIdx int  // index into options()
 	modelIdx    int  // 0: CLI 기본값, 1..: models[provider].Models
@@ -39,6 +40,9 @@ func newMainChooser(required bool) *mainChooser {
 }
 
 func (c *mainChooser) options() []mainProviderOption {
+	if c.providers != nil {
+		return c.providers
+	}
 	if c.required {
 		return mainProviderOptions[1:]
 	}

@@ -1,0 +1,276 @@
+# 자율 협업 관제탑 구현 계획
+
+[요구사항](REQUIREMENTS.md) · [설계](DESIGN.md) · [수동 검증](MANUAL_TEST_CHECKLIST.md) · [실험 기록](EXPERIMENTS.md)
+
+각 단계에서 실패하는 테스트를 먼저 작성하고 최소 구현 후 정리한다. 매번 전체 회귀와 M-53을 확인한다. 사용자가 개발 빌드를 시험한 결과를 기록하고 다음 단계 범위를 다시 정한다. 사용자 요청에 따라 자동 검증과 수동 검증을 분리한다. 수동 검증 전까지 실험 빌드에만 적용한다.
+
+각 Phase 커밋이 중간 빌드다. Phase 5 직전에 Phase 1~4를 한 번에 리뷰했다. 아래 체크는 해당 개발 빌드 작업 기준이다. 실제 사용자 확인 결과는 수동 검증 문서에 별도로 남긴다.
+
+## Phase 0 — 기준선 확인과 설계 초안 (완료)
+
+Refs: RQ-58, RQ-63, DC-68, DC-72, M-53
+
+- 진입 조건은 일반 관제탑만 있는 깨끗한 main이다.
+- [x] 기준 커밋과 실행 경로를 확인하고 전체 테스트를 실행한다.
+- [x] DC-72를 포함해 사용자와 첫 실험 범위를 확정한다.
+- 기준 테스트는 `go test ./...` 및 [환경별 비교](EXPERIMENTS.md)다. 기존 실패와 신규 회귀를 구별할 수 있고 설계를 승인받으면 종료한다.
+
+Files:
+- `docs/autonomous-tower/REQUIREMENTS.md` (added)
+- `docs/autonomous-tower/DESIGN.md` (added)
+- `docs/autonomous-tower/IMPLEMENT.md` (added)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (added)
+- `docs/autonomous-tower/EXPERIMENTS.md` (added)
+
+## Phase 1 — 두 세션 자동 연결
+
+Refs: RQ-58, RQ-59, RQ-62, RQ-63, DC-68, DC-69, DC-72, M-53, M-54, M-55, M-60
+
+- 진입 조건은 Phase 0 종료다. 기준 테스트는 `go test ./cmd/wmux -run 'TestLaunch|TestRestart|TestTemplate'`다.
+- [x] 격리된 개발 빌드에서 생성 미리보기·취소, 가짜 CLI 두 개 연결, 한쪽 실패·중복 재시도를 검증한다.
+- [ ] pane 등록과 대화 식별을 따로 표시하고 식별 지연·Codex 자동 매칭 실패 시 전용 일회용 코드 확인·표시 전 중단·재시작 후 재요청을 검증한다.
+- [x] 데몬에서 기존 명령과 대기열의 작업 전달·팀 변경을 차단하고 거부 전후 상태를 비교한다. 실험 실행 명령과 종료 절차를 수동 검증 문서에 추가한다.
+- 사용자가 별도 환경에서 수동 초대 없이 두 역할의 대화 식별을 확인하고 M-54·55·60을 통과하며 일반 관제탑을 계속 사용할 수 있으면 종료한다.
+
+Files:
+- `cmd/wmux-duo/main.go` (added)
+- `cmd/wmux-duo/main_test.go` (added)
+- `internal/daemon/duo.go` (added)
+- `internal/daemon/duo_test.go` (added)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+
+## Phase 2 — 역할별 자동 승인
+
+Refs: RQ-60, DC-70, DC-73, DC-75, M-56
+
+- 두 역할 연결 확인 및 DC-73 결정 후 진입한다. 기준 테스트는 `go test ./internal/providers/... ./internal/daemon`이다.
+- [ ] 역할과 단계별 실행 인자, 승인 전 쓰기 차단, 권한 전환·회수와 재실행 검증을 구현한다. 미지원과 확인 실패를 시험한다.
+- 허용 작업에 반복 승인이 없고 리뷰어 쓰기와 권한 확대가 차단되면 종료한다.
+
+Files:
+- `cmd/wmux-duo/main.go` (modified)
+- `cmd/wmux-duo/policy.go` (added)
+- `cmd/wmux-duo/policy_test.go` (added)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+
+## Phase 3 — 한 번의 설계 검토
+
+Refs: RQ-61, RQ-62, DC-71, DC-75, M-57, M-59
+
+- 권한 검증 후 진입한다. 기준 테스트는 `go test ./internal/controller ./internal/mcp`다.
+- [x] 제출 1회당 검토 1회만 허용한다. 정지와 중복 차단을 먼저 구현하고 검토 결과를 표시한다.
+- 검토 후 사람이 결정할 때까지 구현이 시작되지 않으면 종료한다.
+
+Files:
+- `cmd/wmux-duo/flow.go` (added)
+- `cmd/wmux-duo/flow_test.go` (added)
+- `cmd/wmux-duo/main.go` (modified)
+- `internal/daemon/duo.go` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+
+## Phase 4 — 수정과 재검토
+
+Refs: RQ-61, RQ-62, RQ-63, DC-71, DC-74, DC-75, M-57, M-58, M-59
+
+- 단방향 검토 확인과 DC-74 결정 후 진입한다. 기준 테스트는 `go test ./internal/controller ./internal/daemon`이다.
+- [x] 반복 제한과 초기 시간 제한(Phase 7에서 폐기), 버전별 승인, 수정 요청과 재검토, 사용자 테스트 대기를 연결한다.
+- 설계부터 한 구현 단계까지 실사용하고 다음 단계로 자동 진입하지 않음을 확인하면 종료한다.
+
+Files:
+- `cmd/wmux-duo/flow.go` (modified)
+- `cmd/wmux-duo/flow_test.go` (modified)
+- `cmd/wmux-duo/main.go` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+
+## Phase 5 — Test Hardening
+
+Refs: RQ-58, RQ-62, DC-68, DC-74, M-53, M-55, M-59
+
+- 왕복 검증 후 진입한다. 일반 빌드 회귀와 `go test -race -tags duo ./cmd/wmux-duo ./internal/daemon ./internal/controller`를 실행한다.
+- [x] 중복 제출, 지연 응답, 정지 직전 경쟁, 장애 복구, 일반 세션 오인 사례를 반복 검증한다.
+- 중복 실행·오전달·승인 우회가 없으면 종료한다.
+
+Files:
+- `cmd/wmux-duo/main.go` (modified)
+- `cmd/wmux-duo/main_test.go` (modified)
+- `cmd/wmux-duo/policy_test.go` (modified)
+- `internal/daemon/duo.go` (modified)
+- `internal/daemon/duo_test.go` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+
+## Phase 6 — Integration Test
+
+Refs: RQ-58, RQ-59, RQ-60, RQ-61, RQ-62, RQ-63, DC-68, DC-69, DC-70, DC-71, DC-75, M-53, M-54, M-55, M-56, M-57, M-58, M-59, M-60
+
+- 장애 실험 통과 후 진입한다. 기준 테스트는 `go test -count=1 ./...` 및 `go test -count=1 -tags duo ./...`이다.
+- [ ] 일반 관제탑과 실험 팀을 동시에 운영하고 실제 CLI 버전별로 생성부터 종료까지 기록한다.
+- 전체 수동 검증 통과 및 사용자 확인 후 실사용 확대 여부를 결정한다.
+
+Files:
+- `cmd/wmux-duo/integration_test.go` (added)
+- `internal/daemon/duo.go` (modified)
+- `internal/daemon/duo_test.go` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/REQUIREMENTS.md` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+
+## Phase 7 — 작업 시간 제한 제거와 문서 Phase 단위 검토
+
+Refs: RQ-60, RQ-61, RQ-62, RQ-64, DC-74, DC-75, M-57, M-58, M-59, M-61
+
+- Phase 6 개발 빌드에서 진입한다. 기준 검사는 `go test -tags duo ./cmd/wmux-duo`다.
+- [x] 기존 계획 선택·다중 파일 승인·한도 공유·사용자 확인 대기와 오래된 응답 차단을 검증한다.
+- 긴 작업과 확인 대기가 유지되고 새 Phase에만 자동 수정 횟수가 초기화되면 종료한다.
+
+Files:
+- `cmd/wmux-duo/phase.go` (added)
+- `cmd/wmux-duo/flow.go` (modified)
+- `cmd/wmux-duo/flow_test.go` (modified)
+- `cmd/wmux-duo/integration_test.go` (modified)
+- `cmd/wmux-duo/main.go` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/REQUIREMENTS.md` (modified)
+
+## Phase 8 — 관제탑 생성과 협업 화면 통합
+
+Refs: RQ-58, RQ-59, RQ-60, RQ-61, RQ-65, DC-68, DC-75, DC-76, M-53, M-62
+
+- Phase 7 흐름을 재사용한다. 기준 검사는 `go test ./internal/tui`와 `go test -tags duo ./cmd/wmux-duo`다.
+- [x] 목록 생성·재진입, 전용 화면과 배포물 동봉, 승인·중단 회귀를 확인한다.
+- 일반 생성 동작을 유지하고 화면만으로 데모의 Phase를 완료하면 개발 검증을 마친다.
+
+Files:
+- `.github/workflows/release.yml` (modified)
+- `Makefile` (modified)
+- `README.en.md` (modified)
+- `README.md` (modified)
+- `cmd/wmux-duo/main.go` (modified)
+- `cmd/wmux-duo/ui.go` (added)
+- `cmd/wmux-duo/ui_test.go` (added)
+- `cmd/wmux/release_test.go` (modified)
+- `docs/RELEASING.md` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/REQUIREMENTS.md` (modified)
+- `internal/daemon/duo.go` (modified)
+- `internal/store/event.go` (added)
+- `internal/tui/event.go` (added)
+- `internal/tui/event_test.go` (added)
+- `internal/tui/picker.go` (modified)
+- `internal/tui/render.go` (modified)
+- `internal/tui/tower.go` (modified)
+- `scripts/event-preview.command` (added)
+- `scripts/release.sh` (modified)
+
+## Phase 9 — 생성 시 역할별 서비스와 모델 선택
+
+Refs: RQ-66, DC-77, M-63
+
+- Phase 8 생성 화면에서 시작한다. 기준 검사는 `go test -tags duo ./internal/tui ./internal/daemon ./cmd/wmux-duo`다.
+- [x] 생성·저장·재연결과 실행 경로를 연결한다. 역할 교환과 같은 서비스 선택을 검증하고 기존 기본값을 유지하면 종료한다.
+
+Files:
+- `README.en.md` (modified)
+- `README.md` (modified)
+- `cmd/wmux-duo/flow.go` (modified)
+- `cmd/wmux-duo/integration_test.go` (modified)
+- `cmd/wmux-duo/main.go` (modified)
+- `cmd/wmux-duo/policy.go` (modified)
+- `cmd/wmux-duo/ui.go` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/REQUIREMENTS.md` (modified)
+- `internal/daemon/duo.go` (modified)
+- `internal/store/event.go` (modified)
+- `internal/store/event_test.go` (added)
+- `internal/tui/event.go` (modified)
+- `internal/tui/event_test.go` (modified)
+- `internal/tui/mainchoice.go` (modified)
+- `internal/tui/picker.go` (modified)
+
+## Phase 10 — Antigravity 역할 지원
+
+Refs: RQ-66, RQ-67, DC-77, DC-78, M-64
+
+- Phase 9의 생성과 작업 경로에서 시작한다. 기준 검사는 `go test -tags duo ./internal/tui ./internal/daemon ./cmd/wmux-duo`다.
+- [x] 역할 선택과 창 확인, 격리 입출력을 연결한다. 혼합 팀 및 같은 서비스 팀과 잘못된 응답 거부를 검증한다.
+
+Files:
+- `README.en.md` (modified)
+- `README.md` (modified)
+- `cmd/wmux-duo/agy.go` (added)
+- `cmd/wmux-duo/agy_test.go` (added)
+- `cmd/wmux-duo/integration_test.go` (modified)
+- `cmd/wmux-duo/policy.go` (modified)
+- `cmd/wmux-duo/ui.go` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/REQUIREMENTS.md` (modified)
+- `internal/daemon/duo.go` (modified)
+- `internal/store/event.go` (modified)
+- `internal/tui/event.go` (modified)
+- `internal/tui/event_test.go` (modified)
+- `internal/tui/tower_test.go` (modified)
+
+## Phase 11 — 독립 리뷰 7건 반영 및 회귀 검증
+
+Refs: RQ-59, RQ-60, RQ-61, RQ-62, RQ-68, DC-79, DC-80, DC-81, M-65
+
+- Phase 10과 독립 리뷰 결과에서 시작한다. 기준 검사는 `go test ./...`와 `go test -race -tags duo ./cmd/wmux-duo ./internal/daemon ./internal/tui ./internal/store`다.
+- [x] 승인 경로와 권한 확인, 테스트 통과, 실패 내역과 복구, 연결 조건 문서와 중첩 키 안내를 반영한다.
+- [x] 경계 조건 테스트와 모의 CLI 통합 검사를 통과하면 종료한다.
+
+Files:
+- `README.en.md` (modified)
+- `README.md` (modified)
+- `cmd/wmux-duo/agy.go` (modified)
+- `cmd/wmux-duo/agy_test.go` (modified)
+- `cmd/wmux-duo/flow.go` (modified)
+- `cmd/wmux-duo/flow_test.go` (modified)
+- `cmd/wmux-duo/integration_test.go` (modified)
+- `cmd/wmux-duo/main.go` (modified)
+- `cmd/wmux-duo/phase.go` (modified)
+- `cmd/wmux-duo/policy.go` (modified)
+- `cmd/wmux-duo/ui.go` (modified)
+- `cmd/wmux-duo/ui_test.go` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/REQUIREMENTS.md` (modified)
+- `internal/store/event.go` (modified)
+- `internal/tui/event.go` (modified)
+- `internal/tui/event_test.go` (modified)
+- `internal/tui/picker.go` (modified)
+- `internal/tui/render.go` (modified)
+- `internal/tui/tower.go` (modified)
+
+## 현재 인계
+
+- `feat/autonomous-tower` · Phase 10 기준 `1febb00`. Phase 5~10 독립 리뷰의 중대 2건, 경고 4건, 제안 1건을 Phase 11에서 반영했다. 검증 결과는 E-12에 있다.
+- 실제 모델로 폐기 가능한 프로젝트에서 M-53~65를 확인하는 작업이 남았다. 공개 배포는 하지 않았다.

@@ -2,6 +2,8 @@
 
 DESIGN 14.1절의 절차다. 태그 푸시는 공개 행위라 사람이 정한 때만 한다.
 
+macOS 아카이브에서 `wmux` 옆에 `wmux-duo`가 있는지, Homebrew 설치에서는 `libexec/wmux-duo`가 실행 가능한지 확인한다. 일반 관제탑과 이벤트 데모를 각각 열어 본다.
+
 formula는 사용자의 공개 tap [`superlucky84/homebrew-tap`](https://github.com/superlucky84/homebrew-tap)의 `Formula/wmux.rb`에 있다(같은 tap에 portwatch cask가 있다). 배포 파일은 이 저장소의 Release에 둔다. 사용자는 `brew install superlucky84/tap/wmux`로 설치한다.
 
 평소의 코드 수정은 이 저장소에만 커밋한다. tap은 새 버전을 낼 때만 바뀌고, 그것도 워크플로가 한다.

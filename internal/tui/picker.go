@@ -86,6 +86,7 @@ type Picker struct {
 
 	width, height int
 	snap          controller.Snapshot
+	events        []store.EventTower
 	loaded        bool
 	refreshing    bool
 	panes         map[string]string // session_id -> "server|pane"
@@ -133,6 +134,7 @@ type pickerRow struct {
 }
 
 type pickerLoadedMsg struct {
+	events []store.EventTower
 	snap   controller.Snapshot
 	panes  map[string]string
 	server string
@@ -169,15 +171,20 @@ type modelListResult struct {
 
 type towerCreateForm struct {
 	*mainChooser
-	name  textinput.Model
-	focus int // 0: name, 1: main provider, 2: main model
-	busy  bool
-	err   string
+	name    textinput.Model
+	project textinput.Model
+	roles   [2]*mainChooser
+	kind    int
+	focus   int // 0: name, 1: main provider, 2: main model
+	busy    bool
+	err     string
 }
 
 func newTowerCreateForm(width int) *towerCreateForm {
 	return &towerCreateForm{
 		mainChooser: newMainChooser(false),
+		roles:       [2]*mainChooser{eventChooser("codex"), eventChooser("claude")},
+		project:     promptInput(max(1, width-20), "프로젝트  ", "절대 경로"),
 		name:        promptInput(max(1, width-14), "이름  ", "예: 프로젝트 이름"),
 	}
 }
@@ -202,6 +209,7 @@ func (p *Picker) viewPath() string  { return filepath.Join(p.cfg.Home, "tmux-vie
 func (p *Picker) Init() tea.Cmd {
 	return func() tea.Msg {
 		var msg pickerLoadedMsg
+		msg.events = store.EventTowers(p.cfg.Home)
 		if msg.err = call(p.backend, 10*time.Second, "snapshot", struct{}{}, &msg.snap); msg.err != nil {
 			return msg
 		}
@@ -293,6 +301,9 @@ func (p *Picker) rows() []pickerRow {
 			rows = append(rows, children...)
 		}
 	}
+	if !p.attentionOnly {
+		rows = append(rows, eventRows(p.events, query)...)
+	}
 	return rows
 }
 
@@ -311,6 +322,7 @@ func (p *Picker) allRows() []pickerRow {
 func PlanDirectJump(ctx context.Context, b Backend, m Mover, cfg PickerConfig, targetID string) (tmux.Plan, *tmux.Hold, error) {
 	targetID = jumpRowID(targetID)
 	p := NewPicker(b, m, cfg, 100, 30)
+	p.events = store.EventTowers(cfg.Home)
 	var row pickerRow
 	if strings.HasPrefix(targetID, agentRowPrefix) {
 		row = agentRow(targetID)
@@ -377,7 +389,7 @@ func PlanDirectJump(ctx context.Context, b Backend, m Mover, cfg PickerConfig, t
 	if err := store.WritePrivateFile(cfg.RoutePath, []byte(plan.Command)); err != nil {
 		return tmux.Plan{}, nil, err
 	}
-	if row.header && row.towerID != "" {
+	if row.header && row.towerID != "" && !store.IsEventTower(row.towerID) {
 		SaveLastTower(cfg.Home, row.towerID)
 	}
 	return plan, nil, nil
@@ -439,7 +451,22 @@ func (p *Picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if p.create != nil {
 			p.create.name.SetWidth(max(1, p.width-14))
 		}
+	case eventCreated:
+		if p.create == nil {
+			return p, nil
+		}
+		if msg.err != nil {
+			p.create.busy = false
+			p.create.err = msg.err.Error()
+			return p, nil
+		}
+		p.create = nil
+		p.events = append(p.events, msg.tower)
+		p.searching, p.query, p.attentionOnly = false, "", false
+		p.cursor = "tower:" + msg.tower.ID
+		return p, p.choose(pickerRow{id: p.cursor, towerID: msg.tower.ID, header: true}, tmux.MoveRequest{})
 	case pickerLoadedMsg:
+		p.events = msg.events
 		p.refreshing = false
 		if msg.err != nil {
 			p.notice = "데몬에서 목록을 읽지 못했습니다: " + msg.err.Error() + " (wmux daemon run)"
@@ -449,6 +476,9 @@ func (p *Picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		p.snap, p.panes, p.server, p.loaded = msg.snap, msg.panes, msg.server, true
 		if firstLoad {
 			p.firstRow()
+			if p.cfg.Select == "new-event-form" {
+				p.create = newTowerCreateForm(p.width)
+			}
 		} else {
 			p.ensureSelection()
 		}
@@ -476,7 +506,7 @@ func (p *Picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case planMsg:
 		return p, p.planned(msg)
 	case mainModelsMsg:
-		if p.create != nil && p.create.mainChooser == msg.chooser {
+		if p.create != nil && (p.create.mainChooser == msg.chooser || p.create.roles[0] == msg.chooser || p.create.roles[1] == msg.chooser) {
 			msg.chooser.loaded(msg)
 		}
 		return p, nil
@@ -499,6 +529,12 @@ func (p *Picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return p, nil
 		}
 		p.deleting = nil
+		if store.IsEventTower(msg.towerID) {
+			p.events = store.EventTowers(p.cfg.Home)
+			p.notice = "목록 등록만 해제했습니다. 세션과 파일은 유지됩니다."
+			p.ensureSelection()
+			return p, nil
+		}
 		if msg.sessionID == "" {
 			p.snap.Towers = slices.DeleteFunc(p.snap.Towers, func(t controller.TowerSummary) bool { return t.ID == msg.towerID })
 			delete(p.collapsed, msg.towerID)
@@ -618,6 +654,15 @@ func (p *Picker) key(k tea.KeyPressMsg) tea.Cmd {
 	case "d", "x", "backspace", "delete":
 		if p.loaded && len(rows) > 0 {
 			r := rows[i]
+			if store.IsEventTower(r.towerID) {
+				for _, t := range p.events {
+					if t.ID == r.towerID {
+						p.deleting = &pickerDeleteState{towerID: t.ID, name: t.Name}
+						break
+					}
+				}
+				return nil
+			}
 			if r.header {
 				for _, tw := range p.snap.Towers {
 					if tw.ID == r.towerID {
@@ -709,7 +754,11 @@ func (p *Picker) createKey(msg tea.Msg) tea.Cmd {
 	if f.busy {
 		return nil
 	}
-	if key, ok := msg.(tea.KeyPressMsg); ok {
+	key, ok := msg.(tea.KeyPressMsg)
+	if f.kind != 0 || ok && (commandKey(key) == "f2" || commandKey(key) == "ctrl+e") {
+		return p.eventKey(msg)
+	}
+	if ok {
 		s := commandKey(key)
 		maxFocus := 1
 		if f.selectedProvider() != "" {
@@ -792,7 +841,9 @@ func (p *Picker) deleteKey(s string) tea.Cmd {
 		tid, sid := d.towerID, d.sessionID
 		return func() tea.Msg {
 			var err error
-			if sid == "" {
+			if store.IsEventTower(tid) {
+				err = store.UnregisterEventTower(p.cfg.Home, tid)
+			} else if sid == "" {
 				err = call(p.backend, 10*time.Second, "tower.delete", map[string]any{"controller_id": tid}, nil)
 			} else {
 				err = call(p.backend, 10*time.Second, "session.remove", map[string]any{"controller_id": tid, "session_id": sid}, nil)
@@ -887,7 +938,14 @@ func (p *Picker) targetOf(ctx context.Context, r pickerRow) (tmux.Target, error)
 			if home := os.Getenv(store.HomeEnv); home != "" {
 				args = append(args, "-e", store.HomeEnv+"="+home)
 			}
-			out, err := p.mover.Run(ctx, append(args, p.cfg.Binary, "ui", "--tower", r.towerID)...)
+			command := []string{p.cfg.Binary, "ui", "--tower", r.towerID}
+			if store.IsEventTower(r.towerID) {
+				command, err = p.eventArgs(r.towerID)
+				if err != nil {
+					return tmux.Target{}, err
+				}
+			}
+			out, err := p.mover.Run(ctx, append(args, command...)...)
 			if err != nil {
 				return tmux.Target{}, err
 			}
@@ -954,7 +1012,7 @@ func (p *Picker) planned(msg planMsg) tea.Cmd {
 		p.notice = "이동 명령을 쓰지 못했습니다: " + err.Error()
 		return nil
 	}
-	if msg.row.header && msg.row.towerID != "" {
+	if msg.row.header && msg.row.towerID != "" && !store.IsEventTower(msg.row.towerID) {
 		SaveLastTower(p.cfg.Home, msg.row.towerID)
 	}
 	if !msg.row.header && msg.row.session != nil && isUnreadReply(*msg.row.session) {
@@ -1059,7 +1117,26 @@ func (p *Picker) Render() string {
 	}
 	if f := p.create; f != nil {
 		title := lipgloss.NewStyle().Foreground(accent).Bold(true).Render("◆ 새 관제탑")
-		lines := []string{"", chooserPrefix(f.focus == 0) + f.name.View(), "", f.providerLine(f.focus == 1, w)}
+		if f.kind != 0 {
+			kind := "이벤트 협업 · 실험"
+			if f.kind == 2 {
+				kind = "이벤트 협업 · 데모 (임시 프로젝트, 모델 호출 없음)"
+			}
+			lines := []string{"", kind + "   F2 유형 변경", chooserPrefix(f.focus == 0) + f.name.View()}
+			if f.kind == 1 {
+				lines = append(lines, chooserPrefix(f.focus == 1)+f.project.View())
+				for i, c := range f.roles {
+					lines = append(lines, eventRoleLine(c, []string{"설계·구현", "리뷰"}[i], f.focus-2-i*2, w))
+				}
+				lines = append(lines, dim("← → 서비스·모델 변경  ·  생성 후 고정"), dim("두 CLI를 기본 권한으로 실행  ·  작업 전 별도 확인"))
+			}
+			lines = append(lines, dim("Enter 만들고 열기  ·  Tab 항목 이동  ·  Esc 취소"))
+			if f.err != "" {
+				lines = append(lines, ansi.Truncate(f.err, w, "…"))
+			}
+			return box(title, strings.Join(lines, "\n"))
+		}
+		lines := []string{"일반 관제탑   F2 이벤트 협업", chooserPrefix(f.focus == 0) + f.name.View(), "", f.providerLine(f.focus == 1, w)}
 		if f.selectedProvider() != "" {
 			lines = append(lines, f.modelLine(f.focus == 2, w))
 		} else {
@@ -1078,7 +1155,10 @@ func (p *Picker) Render() string {
 	if d := p.deleting; d != nil {
 		title := lipgloss.NewStyle().Foreground(gold).Bold(true).Render("관제탑 삭제 확인")
 		var lines []string
-		if d.sessionID == "" {
+		if store.IsEventTower(d.towerID) {
+			title = "목록 등록 해제"
+			lines = []string{"", unregisterMessage(d.name)}
+		} else if d.sessionID == "" {
 			lines = []string{
 				"",
 				fmt.Sprintf("관제탑 '%s'을(를) 삭제할까요?", d.name),
@@ -1097,6 +1177,9 @@ func (p *Picker) Render() string {
 			}
 		}
 		status := dim("Enter / y 삭제  ·  Esc / n 취소")
+		if store.IsEventTower(d.towerID) {
+			status = dim("Enter / y 등록 해제  ·  Esc / n 취소")
+		}
 		if d.busy {
 			status = dim("삭제하는 중…")
 		}
