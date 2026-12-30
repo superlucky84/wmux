@@ -19,3 +19,8 @@ env -u CODEX_THREAD_ID -u CODEX_SESSION_ID -u TMUX -u TMUX_PANE go test ./...
 
 - `go test -tags duo ./internal/daemon -run '^TestDuo'` 통과. 격리한 tmux에서 가짜 CLI 두 개를 띄우고 대화 식별 대기, 기존 API 거부, 일회용 코드 중복 거부, 재시작 후 pane 유지까지 확인했다.
 - 서버 식별 키와 소켓 경로를 구분하고, macOS 임시 경로는 심볼릭 링크를 해석한 뒤 대조한다. 실제 로그인과 대화 식별 성공은 사용자 실험 대상이다.
+
+## E-03 — Phase 2 권한 검사
+
+- `env WMUX_DUO_CHECK_TOOLS=1 go test -tags duo ./cmd/wmux-duo -v` 통과. macOS에서 실제 하위 셸이 임시 작업 공간 밖의 시험 파일을 바꾸지 못했다. 설치된 두 CLI의 격리된 도움말과 옵션을 확인했다. 모델 호출, 로그인 및 실제 응답 성공은 확인하지 않았다.
+- 역할·단계 위반, 심볼릭 링크, 변경된 원본, 취소된 쓰기를 거부하는 테스트가 통과했다.

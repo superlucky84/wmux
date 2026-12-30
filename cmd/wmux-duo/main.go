@@ -98,6 +98,12 @@ func console(ctx context.Context, team *daemon.Duo, home, root string, sc *bufio
 	cmd := "status"
 	for {
 		switch cmd {
+		case "check":
+			if e := checkTools(ctx); e != nil {
+				fmt.Fprintln(out, e)
+			} else {
+				fmt.Fprintln(out, "격리 검사와 CLI 옵션 확인 통과 · 모델 호출 없음")
+			}
 		case "exit":
 			return nil
 		case "stop CONFIRM":
@@ -122,7 +128,7 @@ func console(ctx context.Context, team *daemon.Duo, home, root string, sc *bufio
 		default:
 			fmt.Fprintln(out, "알 수 없는 명령")
 		}
-		fmt.Fprint(out, "[작업 잠금] status | retry | exit(유지) | stop CONFIRM(팀 종료) > ")
+		fmt.Fprint(out, "[작업 잠금] status | retry | check | exit(유지) | stop CONFIRM(팀 종료) > ")
 		select {
 		case <-ctx.Done():
 			return nil

@@ -50,6 +50,15 @@ Refs: RQ-60, DC-70, DC-73, DC-75, M-56
 - [ ] 역할과 단계별 실행 인자, 승인 전 쓰기 차단, 권한 전환·회수와 재실행 검증을 구현한다. 미지원과 확인 실패를 시험한다.
 - 허용 작업에 반복 승인이 없고 리뷰어 쓰기와 권한 확대가 차단되면 종료한다.
 
+Files:
+- `cmd/wmux-duo/main.go` (modified)
+- `cmd/wmux-duo/policy.go` (added)
+- `cmd/wmux-duo/policy_test.go` (added)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+
 ## Phase 3 — 한 번의 설계 검토
 
 Refs: RQ-61, RQ-62, DC-71, DC-75, M-57, M-59
