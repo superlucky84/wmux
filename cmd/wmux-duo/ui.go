@@ -98,7 +98,7 @@ func runEventUI(ctx context.Context, home, id string) error {
 		if fresh {
 			project = t.Project
 		}
-		team, err = daemon.OpenDuo(ctx, t.TeamHome, project)
+		team, err = daemon.OpenDuoWithTeam(ctx, t.TeamHome, project, t.Team)
 		if err != nil {
 			return err
 		}
@@ -148,9 +148,9 @@ func (m *eventUI) dispatch() tea.Cmd {
 	f := *m.flow
 	var check func(context.Context) error
 	if !m.record.Demo {
-		check = checkTools
+		check = teamCheck(m.team)
 	}
-	return m.work(f.pending.Role+" · "+f.label(), func(ctx context.Context) tea.Msg {
+	return m.work(roleTitle(f.pending.Role)+" · "+f.label(), func(ctx context.Context) tea.Msg {
 		return runStep(ctx, m.team, check, f, f.pending, f.prompt())
 	})
 }
@@ -191,7 +191,7 @@ func (m *eventUI) menu() {
 		m.add("연결 다시 확인", "retry", "")
 		for _, r := range m.roles {
 			if r.Pane != "" {
-				m.add(r.Provider+" 창 열기  ·  돌아오기 Ctrl+B, D", "attach", r.Pane)
+				m.add(roleTitle(r.Role)+" "+r.Provider+" 창 열기  ·  돌아오기 Ctrl+B, D", "attach", r.Pane)
 			}
 		}
 	}
@@ -502,6 +502,12 @@ func clean(s string) string {
 		return r
 	}, s)
 }
+func roleTitle(role string) string {
+	if role == designer {
+		return "설계·구현"
+	}
+	return "리뷰"
+}
 func (m *eventUI) View() tea.View {
 	w := max(16, m.width-6)
 	teal := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#53DDC8"))
@@ -513,7 +519,7 @@ func (m *eventUI) View() tea.View {
 	}
 	lines := []string{teal.Render(mode + "    " + clean(m.record.Name)), muted.Render(ansi.Truncate(clean(m.record.Project), w, "…"))}
 	for _, r := range m.roles {
-		lines = append(lines, r.Role+"  ·  "+r.Provider+"  "+clean(r.Reason))
+		lines = append(lines, roleTitle(r.Role)+"  ·  "+(store.EventModel{Provider: r.Provider, Model: r.Model}).String()+"  "+clean(r.Reason))
 	}
 	f := m.flow
 	label, state := strings.TrimPrefix(f.label(), "## "), f.state

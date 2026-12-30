@@ -5,13 +5,42 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
 // EventTower is a picker bookmark. Membership and pending approvals stay out of the normal daemon.
 type EventTower struct {
+	Team                        EventTeam
 	ID, Name, Project, TeamHome string
 	Demo                        bool
+}
+
+type EventModel struct{ Provider, Model string }
+type EventTeam struct{ Designer, Reviewer EventModel }
+
+func (t EventTeam) Defaults() EventTeam {
+	if t == (EventTeam{}) {
+		return EventTeam{Designer: EventModel{Provider: "codex"}, Reviewer: EventModel{Provider: "claude"}}
+	}
+	return t
+}
+
+var eventModelID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,159}$`)
+
+func (t EventTeam) Validate() error {
+	for _, m := range []EventModel{t.Designer, t.Reviewer} {
+		if (m.Provider != "codex" && m.Provider != "claude") || (m.Model != "" && !eventModelID.MatchString(m.Model)) {
+			return errors.New("지원하지 않는 협업 서비스 또는 모델입니다")
+		}
+	}
+	return nil
+}
+func (m EventModel) String() string {
+	if m.Model == "" {
+		return m.Provider + " (기본값)"
+	}
+	return m.Provider + " / " + m.Model
 }
 
 func IsEventTower(id string) bool      { return strings.HasPrefix(id, "duo-") && filepath.Base(id) == id }
@@ -28,9 +57,13 @@ func (t EventTower) Forget(home string) error {
 	}
 	return os.Remove(eventPath(home, t.ID))
 }
-func NewEventTower(home, name, project string, demo bool) (EventTower, error) {
+func NewEventTower(home, name, project string, demo bool, team EventTeam) (EventTower, error) {
 	t := EventTower{ID: "duo-" + rand.Text(), Name: name, Demo: demo}
 	if !demo {
+		t.Team = team.Defaults()
+		if err := t.Team.Validate(); err != nil {
+			return t, err
+		}
 		if !filepath.IsAbs(project) {
 			return t, errors.New("프로젝트 절대 경로를 입력하세요")
 		}
@@ -63,6 +96,9 @@ func EventTowers(home string) []EventTower {
 		}
 		var t EventTower
 		if found, e := ReadPrivateJSON(eventPath(home, id), &t); found && e == nil && t.ID == id {
+			if !t.Demo {
+				t.Team = t.Team.Defaults()
+			}
 			towers = append(towers, t)
 		}
 	}

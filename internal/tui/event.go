@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,9 +11,38 @@ import (
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/superlucky84/wmux/internal/store"
 )
 
+func eventChooser(provider string) *mainChooser {
+	c := newMainChooser(true)
+	c.providers = []mainProviderOption{{"codex", "Codex"}, {"claude", "Claude"}}
+	if provider == "claude" {
+		c.providerIdx = 1
+	}
+	return c
+}
+func eventRoleLine(c *mainChooser, title string, focus, width int) string {
+	provider := c.options()[c.providerIdx].label
+	model := c.selectedModel()
+	if model == "" {
+		model = "기본값"
+	}
+	p := c.selectedProvider()
+	suffix := fmt.Sprintf(" %d/%d", c.modelIdx+1, len(c.modelChoices()))
+	if c.loadingProv[p] {
+		suffix = " 목록 확인 중…"
+	} else if c.modelErr[p] != "" {
+		suffix = " 목록 조회 실패"
+	} else if _, ok := c.models[p]; !ok {
+		suffix = ""
+	}
+	return ansi.Truncate(title+"  "+chooserPrefix(focus == 0)+chooserChip(provider, true, focus == 0)+"  "+chooserPrefix(focus == 1)+chooserChip(model, true, focus == 1)+dim(suffix), width, "…")
+}
+func eventSelection(c *mainChooser) store.EventModel {
+	return store.EventModel{Provider: c.selectedProvider(), Model: c.selectedModel()}
+}
 func eventBinary(binary string) string {
 	if !filepath.IsAbs(binary) {
 		return ""
@@ -32,7 +62,10 @@ func eventRows(events []store.EventTower, query string) []pickerRow {
 		if t.Demo {
 			mode += " · 데모"
 		}
-		label := "◆ " + t.Name + "  [" + mode + "]  Codex + Claude  " + shortProject(t.Project)
+		label := "◆ " + t.Name + "  [" + mode + "]"
+		if !t.Demo {
+			label += "  설계 " + t.Team.Designer.String() + "  리뷰 " + t.Team.Reviewer.String() + "  " + shortProject(t.Project)
+		}
 		if strings.Contains(strings.ToLower(label), query) {
 			rows = append(rows, pickerRow{id: "tower:" + t.ID, towerID: t.ID, header: true, label: label})
 		}
@@ -47,7 +80,8 @@ type eventCreated struct {
 
 func (p *Picker) eventKey(msg tea.Msg) tea.Cmd {
 	f := p.create
-	if key, ok := msg.(tea.KeyPressMsg); ok {
+	key, ok := msg.(tea.KeyPressMsg)
+	if ok {
 		switch commandKey(key) {
 		case "f2", "ctrl+e":
 			f.kind = (f.kind + 1) % 3
@@ -70,14 +104,23 @@ func (p *Picker) eventKey(msg tea.Msg) tea.Cmd {
 			p.create = nil
 			return nil
 		case "up", "down", "tab", "shift+tab":
-			if f.kind == 1 && f.focus == 0 {
-				f.focus = 1
-				f.name.Blur()
+			if f.kind != 1 {
+				return nil
+			}
+			step := 1
+			if commandKey(key) == "up" || commandKey(key) == "shift+tab" {
+				step = -1
+			}
+			f.focus = (f.focus + step + 6) % 6
+			f.name.Blur()
+			f.project.Blur()
+			switch f.focus {
+			case 0:
+				return f.name.Focus()
+			case 1:
 				return f.project.Focus()
 			}
-			f.focus = 0
-			f.project.Blur()
-			return f.name.Focus()
+			return f.roles[(f.focus-2)/2].load(p.backend)
 		case "enter":
 			name := strings.TrimSpace(f.name.Value())
 			if name == "" || strings.IndexFunc(name, unicode.IsControl) >= 0 {
@@ -89,12 +132,26 @@ func (p *Picker) eventKey(msg tea.Msg) tea.Cmd {
 				return nil
 			}
 			f.busy = true
+			team := store.EventTeam{Designer: eventSelection(f.roles[0]), Reviewer: eventSelection(f.roles[1])}
 			project, demo := strings.TrimSpace(f.project.Value()), f.kind == 2
 			return func() tea.Msg {
-				t, e := store.NewEventTower(p.cfg.Home, name, project, demo)
+				t, e := store.NewEventTower(p.cfg.Home, name, project, demo, team)
 				return eventCreated{t, e}
 			}
 		}
+	}
+	if f.focus >= 2 {
+		if ok {
+			c := f.roles[(f.focus-2)/2]
+			if f.focus%2 == 0 {
+				if c.providerKey(commandKey(key)) {
+					return c.load(p.backend)
+				}
+			} else {
+				c.modelKey(commandKey(key))
+			}
+		}
+		return nil
 	}
 	var cmd tea.Cmd
 	if f.focus == 1 {

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/superlucky84/wmux/internal/daemon"
+	"github.com/superlucky84/wmux/internal/store"
 )
 
 // Only copies installed by this test act as fake provider binaries.
@@ -31,16 +32,31 @@ func TestMain(m *testing.M) {
 
 func fixture(name string) {
 	args := strings.Join(os.Args[1:], " ")
+	model := ""
+	for i, arg := range os.Args {
+		if arg == "--model" && i+1 < len(os.Args) {
+			model = os.Args[i+1]
+		}
+	}
+	var team store.EventTeam
+	if err := json.Unmarshal([]byte(os.Getenv("DUO_TEST_TEAM")), &team); err != nil {
+		panic(err)
+	}
+	choice := store.EventModel{Provider: name, Model: model}
 	switch {
 	case strings.Contains(args, "--help"):
-		fmt.Println("--sandbox --ignore-user-config --ignore-rules --ephemeral --no-subagents --restricted --tools --strict-mcp-config --no-session-persistence dontAsk")
+		fmt.Println("--model --sandbox --ignore-user-config --ignore-rules --ephemeral --no-subagents --restricted --tools --strict-mcp-config --no-session-persistence dontAsk")
 		return
 	case args == "login status":
 		fmt.Println("fixture")
 		return
 	case strings.HasPrefix(args, "exec ") || strings.HasPrefix(args, "-p "):
 		data, _ := io.ReadAll(os.Stdin)
-		if name == "claude" {
+		review := strings.HasPrefix(string(data), "Independently review")
+		if review && choice != team.Reviewer || !review && choice != team.Designer {
+			os.Exit(2)
+		}
+		if review {
 			fmt.Println(`{"verdict":"approve","feedback":"ok"}`)
 		} else if strings.Contains(string(data), `"phase":"implement"`) {
 			fmt.Println(`{"files":{"result.txt":"verified implementation","second.txt":"second"}}`)
@@ -49,11 +65,14 @@ func fixture(name string) {
 		}
 		return
 	}
+	if choice != team.Designer && choice != team.Reviewer {
+		os.Exit(3)
+	}
 	cwd, _ := os.Getwd()
 	base := os.Getenv("DUO_FIXTURE_ROOT")
 	if name == "codex" {
-		const thread = "019ab000-0000-7000-8000-00000000c0de"
-		const msg = "unique codex screen for the autonomous tower fixture"
+		thread := fmt.Sprintf("019ab000-0000-7000-8000-%012x", os.Getpid())
+		msg := fmt.Sprintf("unique codex screen for the autonomous tower fixture %d", os.Getpid())
 		dir := filepath.Join(base, "sessions", "2026", "12", "30")
 		os.MkdirAll(dir, 0700)
 		meta, _ := json.Marshal(map[string]any{"type": "session_meta", "payload": map[string]string{"id": thread, "cwd": cwd}})
@@ -61,7 +80,7 @@ func fixture(name string) {
 		os.WriteFile(filepath.Join(dir, "rollout-2026-12-30T10-00-00-"+thread+".jsonl"), []byte(string(meta)+"\n"+string(user)+"\n"), 0600)
 		fmt.Println(msg)
 	} else {
-		sock := filepath.Join(base, "c.sock")
+		sock := filepath.Join(base, fmt.Sprintf("c%d.sock", os.Getpid()))
 		l, e := net.Listen("unix", sock)
 		if e != nil {
 			panic(e)
@@ -75,6 +94,18 @@ func fixture(name string) {
 	time.Sleep(2 * time.Minute)
 }
 func TestDuoCoexistence(t *testing.T) {
+	for name, team := range map[string]store.EventTeam{
+		"default":     store.EventTeam{}.Defaults(),
+		"swapped":     {Designer: store.EventModel{Provider: "claude", Model: "opus"}, Reviewer: store.EventModel{Provider: "codex", Model: "fixture-codex"}},
+		"both-codex":  {Designer: store.EventModel{Provider: "codex", Model: "fixture-a"}, Reviewer: store.EventModel{Provider: "codex", Model: "fixture-b"}},
+		"both-claude": {Designer: store.EventModel{Provider: "claude", Model: "opus"}, Reviewer: store.EventModel{Provider: "claude", Model: "sonnet"}},
+	} {
+		t.Run(name, func(t *testing.T) { runTeamFixture(t, team) })
+	}
+}
+func runTeamFixture(t *testing.T, team store.EventTeam) {
+	data, _ := json.Marshal(team)
+	t.Setenv("DUO_TEST_TEAM", string(data))
 	if _, e := exec.LookPath("tmux"); e != nil {
 		t.Skip(e)
 	}
@@ -120,7 +151,7 @@ func TestDuoCoexistence(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	x, e := daemon.OpenDuo(ctx, filepath.Join(base, "experiment"), project)
+	x, e := daemon.OpenDuoWithTeam(ctx, filepath.Join(base, "experiment"), project, team)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -132,6 +163,17 @@ func TestDuoCoexistence(t *testing.T) {
 	roles, e := x.Status(ctx)
 	if e != nil || len(roles) != 2 || !roles[0].Connected || !roles[1].Connected {
 		t.Fatalf("%+v %v", roles, e)
+	}
+	for i, model := range []store.EventModel{team.Designer, team.Reviewer} {
+		if roles[i].Provider != model.Provider || roles[i].Model != model.Model {
+			t.Fatal(roles)
+		}
+		if model.Model != "" {
+			cmd, err := exec.Command("tmux", "-S", x.Socket(), "display-message", "-p", "-t", roles[i].Pane, "#{pane_start_command}").Output()
+			if err != nil || !strings.Contains(string(cmd), "--model "+model.Model) {
+				t.Fatal(string(cmd), err)
+			}
+		}
 	}
 	in, send := io.Pipe()
 	defer send.Close()
@@ -186,7 +228,23 @@ complete:
 	if b, e := os.ReadFile(filepath.Join(project, "second.txt")); e != nil || string(b) != "second" {
 		t.Fatal(e, string(b))
 	}
-	if e = x.Stop(ctx); e != nil {
+	x.Close()
+	home := filepath.Join(base, "experiment")
+	other := team
+	other.Reviewer.Model = "different"
+	if mismatch, err := daemon.OpenDuoWithTeam(ctx, home, "", other); err == nil {
+		mismatch.Close()
+		t.Fatal("changed selection accepted")
+	}
+	reopened, e := daemon.OpenDuoWithTeam(ctx, home, "", team)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer reopened.Close()
+	if reopened.Team() != team {
+		t.Fatal(reopened.Team())
+	}
+	if e = reopened.Stop(ctx); e != nil {
 		t.Fatal(e)
 	}
 	after, e := normal.Service().Snapshot(ctx)

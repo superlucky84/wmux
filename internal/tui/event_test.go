@@ -40,3 +40,35 @@ func TestEventCreationIsSeparate(t *testing.T) {
 		t.Fatal(p.Render())
 	}
 }
+
+func TestEventRoleSelection(t *testing.T) {
+	p, b, _, _ := newTestPicker(t)
+	p.cfg.Binary = filepath.Join(p.cfg.Home, "wmux")
+	if e := os.WriteFile(p.cfg.Binary+"-duo", []byte("test"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	ptext(p, "n")
+	pkey(p, tea.KeyF2)
+	ptext(p, "custom")
+	p.create.project.SetValue(t.TempDir())
+	for _, k := range []rune{tea.KeyTab, tea.KeyTab, tea.KeyRight, tea.KeyTab, tea.KeyRight, tea.KeyRight, tea.KeyTab, tea.KeyTab, tea.KeyRight} {
+		pkey(p, k)
+	}
+	first, second := p.create.roles[0], p.create.roles[1]
+	if first.selectedProvider() != "claude" || first.selectedModel() != "opus" || second.selectedProvider() != "claude" || second.selectedModel() != "sonnet" {
+		t.Fatal(p.Render())
+	}
+	pkey(p, tea.KeyUp)
+	pkey(p, tea.KeyLeft)
+	if second.selectedModel() != "" {
+		t.Fatal("old model retained")
+	}
+	pkey(p, tea.KeyTab)
+	pkey(p, tea.KeyRight)
+	pkey(p, tea.KeyEnter)
+	records := store.EventTowers(p.cfg.Home)
+	want := store.EventTeam{Designer: store.EventModel{Provider: "claude", Model: "opus"}, Reviewer: store.EventModel{Provider: "codex", Model: "gpt-5.4"}}
+	if len(records) != 1 || records[0].Team != want || len(b.called("tower.create")) != 0 {
+		t.Fatalf("%+v", records)
+	}
+}

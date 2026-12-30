@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/superlucky84/wmux/internal/store"
 )
 
 const waiting = "사용자 확인 대기"
@@ -201,8 +203,8 @@ type result struct {
 	err    error
 }
 
-func execute(ctx context.Context, r request, prompt string, demo bool) result {
-	if demo {
+func execute(ctx context.Context, r request, prompt string, team *store.EventTeam) result {
+	if team == nil {
 		if r.Stage == implement {
 			if r.Role == designer {
 				body := "안녕"
@@ -229,7 +231,7 @@ func execute(ctx context.Context, r request, prompt string, demo bool) result {
 		}
 		return result{event: r, answer: reply{Verdict: "approve", Feedback: "데모 검토 통과"}}
 	}
-	text, e := live(ctx, r.Role, prompt)
+	text, e := live(ctx, *team, r.Role, prompt)
 	var a reply
 	if e == nil {
 		dec := json.NewDecoder(strings.NewReader(text))

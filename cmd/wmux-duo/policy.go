@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"time"
 	"unicode/utf8"
+
+	"github.com/superlucky84/wmux/internal/store"
 )
 
 const (
@@ -181,7 +183,34 @@ func (b *boundedOutput) Write(p []byte) (int, error) {
 	}
 	return b.Builder.Write(p)
 }
-func live(ctx context.Context, role, prompt string) (string, error) {
+func providerArgs(team store.EventTeam, role string) ([]string, error) {
+	if err := team.Validate(); err != nil {
+		return nil, err
+	}
+	choice := team.Designer
+	switch role {
+	case designer:
+	case reviewer:
+		choice = team.Reviewer
+	default:
+		return nil, errors.New("unknown role")
+	}
+	var args []string
+	switch choice.Provider {
+	case "codex":
+		args = []string{"codex", "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--no-subagents", "--sandbox", "read-only", "--skip-git-repo-check"}
+	case "claude":
+		args = []string{"claude", "-p", "--no-session-persistence", "--restricted", "--strict-mcp-config", "--permission-mode", "dontAsk", "--tools", ""}
+	}
+	if choice.Model != "" {
+		args = append(args, "--model", choice.Model)
+	}
+	if choice.Provider == "codex" {
+		args = append(args, "-")
+	}
+	return args, nil
+}
+func live(ctx context.Context, team store.EventTeam, role, prompt string) (string, error) {
 	if err := probe(ctx); err != nil {
 		return "", err
 	}
@@ -190,14 +219,9 @@ func live(ctx context.Context, role, prompt string) (string, error) {
 		return "", err
 	}
 	defer os.RemoveAll(dir)
-	var args []string
-	switch role {
-	case designer:
-		args = []string{"codex", "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--no-subagents", "--sandbox", "read-only", "--skip-git-repo-check", "-"}
-	case reviewer:
-		args = []string{"claude", "-p", "--no-session-persistence", "--restricted", "--strict-mcp-config", "--permission-mode", "dontAsk", "--tools", ""}
-	default:
-		return "", errors.New("unknown role")
+	args, err := providerArgs(team, role)
+	if err != nil {
+		return "", err
 	}
 	bin, err := exec.LookPath(args[0])
 	if err != nil {
@@ -214,7 +238,11 @@ func live(ctx context.Context, role, prompt string) (string, error) {
 	return out.String(), nil
 }
 
-func checkTools(ctx context.Context) error {
+func checkTools(ctx context.Context) error { return checkTeam(ctx, store.EventTeam{}.Defaults()) }
+func checkTeam(ctx context.Context, team store.EventTeam) error {
+	if err := team.Validate(); err != nil {
+		return err
+	}
 	if err := probe(ctx); err != nil {
 		return err
 	}
@@ -230,6 +258,9 @@ func checkTools(ctx context.Context) error {
 		{"codex", []string{"exec", "--help"}, []string{"--sandbox", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--no-subagents"}},
 		{"claude", []string{"--help"}, []string{"--restricted", "--tools", "--strict-mcp-config", "--no-session-persistence", "dontAsk"}},
 	} {
+		if tool.name != team.Designer.Provider && tool.name != team.Reviewer.Provider {
+			continue
+		}
 		bin, e := exec.LookPath(tool.name)
 		if e != nil {
 			return e
@@ -237,6 +268,9 @@ func checkTools(ctx context.Context) error {
 		data, e := isolated(ctx, dir, append([]string{bin}, tool.args...)...).Output()
 		if e != nil {
 			return fmt.Errorf("%s 격리 시작 실패: %w", tool.name, e)
+		}
+		if (team.Designer.Provider == tool.name && team.Designer.Model != "") || (team.Reviewer.Provider == tool.name && team.Reviewer.Model != "") {
+			tool.required = append(tool.required, "--model")
 		}
 		for _, flag := range tool.required {
 			if !strings.Contains(string(data), flag) {

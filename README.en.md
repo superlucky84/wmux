@@ -10,7 +10,7 @@
 
 With Go and tmux installed, double-click [event-preview.command](scripts/event-preview.command) in Finder from a source checkout. It uses a separate tmux server and state directory. Press `Ctrl+L`, then `n`, then `Ctrl+E` twice for the demo. Name the tower and press Enter. Try design, phase approval and automatic revision in a temporary directory without model calls.
 
-Pressing `Ctrl+E` once selects experimental live Codex and Claude sessions. Check the project path with Tab and use a disposable copy. Approved files are replaced in full. Detach with `Ctrl+B` then `D` to resume later.
+Press `Ctrl+E` once for live collaboration. Use Tab to check the project path and move through the provider and model fields for each role. Use Left and Right to select a Codex model or Claude alias, or keep the CLI default. Both roles can use the same provider. Enter starts two sessions and locks these choices. Use a disposable project copy. Approved files are replaced in full. Detach with `Ctrl+B` then `D` to resume later.
 
 ## Key Capabilities
 

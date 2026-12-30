@@ -23,6 +23,7 @@ import (
 // Duo is a foreground-only experiment. Never run the normal RPC router or dispatcher here.
 type Duo struct {
 	*handler
+	team             store.EventTeam
 	db               *store.Store
 	tower            controller.Controller
 	root             string
@@ -32,12 +33,20 @@ type Duo struct {
 	cancel           context.CancelFunc
 }
 type DuoRole struct {
-	Role, Provider, Pane, Code, Reason string
-	Connected                          bool
+	Role, Provider, Model, Pane, Code, Reason string
+	Connected                                 bool
 }
 
-var duoRoles = []struct{ role, provider string }{{"designer", "codex"}, {"reviewer", "claude"}}
+func (x *Duo) Team() store.EventTeam { return x.team }
 
+type duoRoleSpec struct {
+	role string
+	store.EventModel
+}
+
+func (x *Duo) roles() []duoRoleSpec {
+	return []duoRoleSpec{{"designer", x.team.Designer}, {"reviewer", x.team.Reviewer}}
+}
 func (x *Duo) Socket() string { return filepath.Join(x.d.Home, "team.sock") }
 func (x *Duo) Close() {
 	x.once.Do(func() {
@@ -51,6 +60,12 @@ func (x *Duo) Close() {
 }
 
 func OpenDuo(ctx context.Context, home, root string) (*Duo, error) {
+	return openDuo(ctx, home, root, nil)
+}
+func OpenDuoWithTeam(ctx context.Context, home, root string, team store.EventTeam) (*Duo, error) {
+	return openDuo(ctx, home, root, &team)
+}
+func openDuo(ctx context.Context, home, root string, selection *store.EventTeam) (*Duo, error) {
 	if !filepath.IsAbs(home) {
 		return nil, errors.New("absolute experiment directory required")
 	}
@@ -59,10 +74,34 @@ func OpenDuo(ctx context.Context, home, root string) (*Duo, error) {
 		return nil, err
 	}
 	fresh := root != ""
+	config := filepath.Join(home, "team.json")
+	var team store.EventTeam
+	if !fresh {
+		found, err := store.ReadPrivateJSON(config, &team)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			team = team.Defaults()
+		}
+		if selection != nil && team != selection.Defaults() {
+			return nil, errors.New("저장된 역할별 모델이 일치하지 않습니다")
+		}
+	} else if selection != nil {
+		team = selection.Defaults()
+	} else {
+		team = team.Defaults()
+	}
+	if err := team.Validate(); err != nil {
+		return nil, err
+	}
 	if fresh {
 		entries, err := os.ReadDir(home)
 		if err != nil || len(entries) > 0 {
 			return nil, errors.New("empty experiment directory required")
+		}
+		if err = store.WritePrivateJSON(config, team); err != nil {
+			return nil, err
 		}
 		if err = os.WriteFile(marker, []byte(root), 0600); err != nil {
 			return nil, err
@@ -85,7 +124,7 @@ func OpenDuo(ctx context.Context, home, root string) (*Duo, error) {
 	a := codex.New()
 	self, _ := os.Executable()
 	d := &Daemon{Home: home, AutoPairBin: self, svc: controller.New(db.DB()), Main: func() string { return "locked" }, Adapters: map[string]controller.Adapter{"codex": a}}
-	x := &Duo{handler: &handler{d: d}, root: root, db: db, adapter: a, cancel: cancel}
+	x := &Duo{team: team, handler: &handler{d: d}, root: root, db: db, adapter: a, cancel: cancel}
 	ok := false
 	defer func() {
 		if !ok {
@@ -223,7 +262,7 @@ func (x *Duo) Start(ctx context.Context) error {
 		return err
 	}
 	var failures []error
-	for _, r := range duoRoles {
+	for _, r := range x.roles() {
 		var state string
 		if err := x.db.DB().QueryRowContext(ctx, "SELECT coalesce(max(state),'') FROM launches WHERE controller_id=? AND alias=?", x.tower.ID, r.role).Scan(&state); err != nil {
 			return err
@@ -235,7 +274,7 @@ func (x *Duo) Start(ctx context.Context) error {
 			}
 			continue
 		}
-		bin, err := exec.LookPath(r.provider)
+		bin, err := exec.LookPath(r.Provider)
 		if err != nil {
 			failures = append(failures, err)
 			continue
@@ -246,11 +285,14 @@ func (x *Duo) Start(ctx context.Context) error {
 		if prior == nil {
 			x.d.Launch = func(provider, nativeID string, resume bool) []string {
 				args := defaultLaunch(provider, nativeID, resume)
+				if r.Model != "" {
+					args = append(args, "--model", r.Model)
+				}
 				return append([]string{"/usr/bin/env", bin}, args[1:]...)
 			}
 
 		}
-		_, err = x.launch(ctx, launchParams{ControllerID: x.tower.ID, Provider: r.provider, Alias: r.role, ProjectRoot: x.root, Target: x.session, TmuxSocket: x.Socket()})
+		_, err = x.launch(ctx, launchParams{ControllerID: x.tower.ID, Provider: r.Provider, Alias: r.role, ProjectRoot: x.root, Target: x.session, TmuxSocket: x.Socket()})
 		x.d.Launch = prior
 		if err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", r.role, err))
@@ -271,10 +313,10 @@ func (x *Duo) Status(ctx context.Context) ([]DuoRole, error) {
 		return nil, errors.New("team unavailable")
 	}
 	var roles []DuoRole
-	for _, r := range duoRoles {
-		out := DuoRole{Role: r.role, Provider: r.provider, Reason: "미연결"}
+	for _, r := range x.roles() {
+		out := DuoRole{Role: r.role, Provider: r.Provider, Model: r.Model, Reason: "미연결"}
 		for _, s := range ts[0].Sessions {
-			if s.Alias != r.role || s.Provider != r.provider {
+			if s.Alias != r.role || s.Provider != r.Provider {
 				continue
 			}
 			if s.Role != r.role {

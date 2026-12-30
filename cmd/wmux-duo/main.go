@@ -98,7 +98,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 func console(ctx context.Context, team *daemon.Duo, home, root string, sc *bufio.Scanner, out io.Writer) error {
 	var check func(context.Context) error
 	if team != nil {
-		check = checkTools
+		check = teamCheck(team)
 	}
 	return consoleWith(ctx, team, home, root, sc, out, check)
 }
@@ -248,7 +248,7 @@ func consoleWith(ctx context.Context, team *daemon.Duo, home, root string, sc *b
 			case "check":
 				probeCtx, end := context.WithTimeout(ctx, 20*time.Second)
 				cancel = end
-				go func() { results <- result{err: checkTools(probeCtx)} }()
+				go func() { results <- result{err: teamCheck(team)(probeCtx)} }()
 			case "pause":
 				f.stop("중단 · 기존 승인 무효")
 				fmt.Fprintln(out, "중단 요청 · 실행 정리 중")
@@ -297,6 +297,12 @@ func consoleWith(ctx context.Context, team *daemon.Duo, home, root string, sc *b
 	}
 }
 
+func teamCheck(team *daemon.Duo) func(context.Context) error {
+	if team == nil {
+		return checkTools
+	}
+	return func(ctx context.Context) error { return checkTeam(ctx, team.Team()) }
+}
 func ready(ctx context.Context, team *daemon.Duo) error {
 	if team == nil {
 		return nil
@@ -333,7 +339,12 @@ func runStep(worker context.Context, team *daemon.Duo, check func(context.Contex
 	if res.err = worker.Err(); res.err != nil {
 		return res
 	}
-	res = execute(worker, r, prompt, team == nil)
+	if team == nil {
+		res = execute(worker, r, prompt, nil)
+	} else {
+		settings := team.Team()
+		res = execute(worker, r, prompt, &settings)
+	}
 	if res.err == nil {
 		res.err = ready(worker, team)
 	}

@@ -183,8 +183,36 @@ Files:
 - `scripts/event-preview.command` (added)
 - `scripts/release.sh` (modified)
 
+## Phase 9 — 생성 시 역할별 서비스와 모델 선택
+
+Refs: RQ-66, DC-77, M-63
+
+- Phase 8 생성 화면에서 시작한다. 기준 검사는 `go test -tags duo ./internal/tui ./internal/daemon ./cmd/wmux-duo`다.
+- [x] 생성·저장·재연결과 실행 경로를 연결한다. 역할 교환과 같은 서비스 선택을 검증하고 기존 기본값을 유지하면 종료한다.
+
+Files:
+- `README.en.md` (modified)
+- `README.md` (modified)
+- `cmd/wmux-duo/flow.go` (modified)
+- `cmd/wmux-duo/integration_test.go` (modified)
+- `cmd/wmux-duo/main.go` (modified)
+- `cmd/wmux-duo/policy.go` (modified)
+- `cmd/wmux-duo/ui.go` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/REQUIREMENTS.md` (modified)
+- `internal/daemon/duo.go` (modified)
+- `internal/store/event.go` (modified)
+- `internal/store/event_test.go` (added)
+- `internal/tui/event.go` (modified)
+- `internal/tui/event_test.go` (modified)
+- `internal/tui/mainchoice.go` (modified)
+- `internal/tui/picker.go` (modified)
+
 ## 현재 인계
 
-- `feat/autonomous-tower` · Phase 7 기준 `1abe44e`. Phase 8에서 관제탑 목록과 전용 화면을 연결했다. 데모 검증은 E-09에 기록했다.
+- `feat/autonomous-tower` · Phase 8 기준 `61e5bd2`. Phase 9에서 생성 시 역할별 CLI와 모델 선택을 추가했다. 검증은 E-10에 기록했다.
 - Phase 1~4 일괄 리뷰 결과는 Phase 5에서 반영했다. 이후 추가 독립 리뷰는 받지 않았다.
-- 다음은 폐기 가능한 프로젝트에서 M-62 실제 팀 연결과 M-53~61의 실제 제공자 동작 확인이다. 공개 배포는 하지 않았다.
+- 다음은 폐기 가능한 프로젝트에서 M-62~63과 M-53~61의 실제 제공자 동작 확인이다. 공개 배포는 하지 않았다.

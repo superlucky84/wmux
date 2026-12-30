@@ -173,6 +173,7 @@ type towerCreateForm struct {
 	*mainChooser
 	name    textinput.Model
 	project textinput.Model
+	roles   [2]*mainChooser
 	kind    int
 	focus   int // 0: name, 1: main provider, 2: main model
 	busy    bool
@@ -182,6 +183,7 @@ type towerCreateForm struct {
 func newTowerCreateForm(width int) *towerCreateForm {
 	return &towerCreateForm{
 		mainChooser: newMainChooser(false),
+		roles:       [2]*mainChooser{eventChooser("codex"), eventChooser("claude")},
 		project:     promptInput(max(1, width-20), "프로젝트  ", "절대 경로"),
 		name:        promptInput(max(1, width-14), "이름  ", "예: 프로젝트 이름"),
 	}
@@ -504,7 +506,7 @@ func (p *Picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case planMsg:
 		return p, p.planned(msg)
 	case mainModelsMsg:
-		if p.create != nil && p.create.mainChooser == msg.chooser {
+		if p.create != nil && (p.create.mainChooser == msg.chooser || p.create.roles[0] == msg.chooser || p.create.roles[1] == msg.chooser) {
 			msg.chooser.loaded(msg)
 		}
 		return p, nil
@@ -1109,9 +1111,13 @@ func (p *Picker) Render() string {
 			}
 			lines := []string{"", kind + "   F2 유형 변경", chooserPrefix(f.focus == 0) + f.name.View()}
 			if f.kind == 1 {
-				lines = append(lines, chooserPrefix(f.focus == 1)+f.project.View(), dim("생성 시 두 CLI를 기본 권한으로 실행 · 모델 호출은 별도 확인"))
+				lines = append(lines, chooserPrefix(f.focus == 1)+f.project.View())
+				for i, c := range f.roles {
+					lines = append(lines, eventRoleLine(c, []string{"설계·구현", "리뷰"}[i], f.focus-2-i*2, w))
+				}
+				lines = append(lines, dim("← → 서비스·모델 변경  ·  생성 후 고정"), dim("두 CLI를 기본 권한으로 실행  ·  작업 전 별도 확인"))
 			}
-			lines = append(lines, "", "설계·구현  Codex    /    독립 리뷰  Claude", dim("Enter 만들고 열기  ·  Tab 항목 이동  ·  Esc 취소"))
+			lines = append(lines, dim("Enter 만들고 열기  ·  Tab 항목 이동  ·  Esc 취소"))
 			if f.err != "" {
 				lines = append(lines, ansi.Truncate(f.err, w, "…"))
 			}
