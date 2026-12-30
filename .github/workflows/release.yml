@@ -55,6 +55,7 @@ jobs:
           tmux -V
       - run: go vet ./...
       - run: go test -race -count=1 ./...
+      - run: go test -race -tags duo -count=1 ./cmd/wmux-duo ./internal/daemon
       - name: 빌드와 formula
         env:
           VERSION: ${{ steps.version.outputs.version }}

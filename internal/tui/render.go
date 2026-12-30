@@ -660,7 +660,7 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 			}
 		}
 		lines = append(lines, "",
-			keyHint("Enter", "전환/선택", "g", "pane 이동", "d", "탑/세션 삭제"))
+			keyHint("Enter", "전환/선택", "n", "새 관제탑", "g", "pane 이동", "d", "탑/세션 삭제"))
 		return t.overlayBox("관제탑 · 세션", strings.Join(lines, "\n")), nil
 	}
 	w := t.width - 2

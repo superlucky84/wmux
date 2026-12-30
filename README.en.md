@@ -6,6 +6,12 @@
 
 > Status: `0.x` pre-release. Check provider capability levels with `wmux providers`.
 
+## Event collaboration preview (macOS)
+
+With Go and tmux installed, double-click [event-preview.command](scripts/event-preview.command) in Finder from a source checkout. It uses a separate tmux server and state directory. Press `Ctrl+L`, then `n`, then `Ctrl+E` twice for the demo. Name the tower and press Enter. Try design, phase approval and automatic revision in a temporary directory without model calls.
+
+Pressing `Ctrl+E` once selects experimental live Codex and Claude sessions. Check the project path with Tab and use a disposable copy. Approved files are replaced in full. Detach with `Ctrl+B` then `D` to resume later.
+
 ## Key Capabilities
 
 - **Control Tower TUI (`wmux ui`)**: 3-column hairline workspace (Sessions · Activity Log · collapsible Detail `[Replies | Queue | Preview]`). Sort/group sessions by invite order, `tmux` session, project, most recent reply (sessions waiting for you and new replies on top; numbers stay with their sessions), or manual order (`K`/`J`) via `/sort` (`s`). Cards show role tags (`[role]`), git branch/worktree (`⎇ branch` / `(wt)`), unread reply badge (`★`), and attention alerts (`▲`). Send direct instructions with `!A msg`, `!1,2 msg` (multi-target), `!* msg` (broadcast), or `!! msg` (selected session), with `Tab` completion and per-tower input history.

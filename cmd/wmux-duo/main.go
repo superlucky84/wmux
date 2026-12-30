@@ -1,6 +1,6 @@
 //go:build duo
 
-// Command wmux-duo is an opt-in development console, never installed with wmux.
+// Command wmux-duo runs the isolated collaboration screen and its developer console.
 package main
 
 import (
@@ -30,6 +30,9 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error {
+	if len(args) == 3 && args[0] == "ui" {
+		return runEventUI(ctx, args[1], args[2])
+	}
 	if len(args) == 3 && args[0] == "join" && args[1] == "--code" {
 		c, _, err := transport.Dial(ctx, os.Getenv("WMUX_HOME"), 0, "wmux-duo")
 		if err != nil {
@@ -115,21 +118,6 @@ func consoleWith(ctx context.Context, team *daemon.Duo, home, root string, sc *b
 	}()
 	f := newFlow(root)
 	demo := team == nil
-	ready := func(ctx context.Context) error {
-		if demo {
-			return nil
-		}
-		rs, err := team.Status(ctx)
-		if err != nil {
-			return err
-		}
-		for _, r := range rs {
-			if !r.Connected {
-				return fmt.Errorf("%s · %s", r.Role, r.Reason)
-			}
-		}
-		return nil
-	}
 	results := make(chan result, 1)
 	var cancel context.CancelFunc
 	drain := func() {
@@ -150,32 +138,7 @@ func consoleWith(ctx context.Context, team *daemon.Duo, home, root string, sc *b
 		snapshot := *f
 		fmt.Fprintf(out, "[%q] %s · %q · %s\n", f.label(), r.Role, f.paths(), r.Version[:10])
 		go func() {
-			res := result{event: r}
-			defer func() { results <- res }()
-			if check != nil {
-				preflight, end := context.WithTimeout(worker, 20*time.Second)
-				res.err = check(preflight)
-				end()
-				if res.err != nil {
-					return
-				}
-			}
-			if res.err = ready(worker); res.err != nil {
-				return
-			}
-			if res.err = snapshot.current(); res.err != nil {
-				return
-			}
-			if res.err = worker.Err(); res.err != nil {
-				return
-			}
-			res = execute(worker, r, prompt, demo)
-			if res.err == nil {
-				res.err = ready(worker)
-			}
-			if res.err == nil {
-				res.err = worker.Err()
-			}
+			results <- runStep(worker, team, check, snapshot, r, prompt)
 		}()
 		return nil
 	}
@@ -332,4 +295,50 @@ func consoleWith(ctx context.Context, team *daemon.Duo, home, root string, sc *b
 			}
 		}
 	}
+}
+
+func ready(ctx context.Context, team *daemon.Duo) error {
+	if team == nil {
+		return nil
+	}
+	rs, err := team.Status(ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range rs {
+		if !r.Connected {
+			return fmt.Errorf("%s · %s", r.Role, r.Reason)
+		}
+	}
+	return nil
+}
+
+func runStep(worker context.Context, team *daemon.Duo, check func(context.Context) error, snapshot flow, r request, prompt string) result {
+	res := result{event: r}
+
+	if check != nil {
+		preflight, end := context.WithTimeout(worker, 20*time.Second)
+		res.err = check(preflight)
+		end()
+		if res.err != nil {
+			return res
+		}
+	}
+	if res.err = ready(worker, team); res.err != nil {
+		return res
+	}
+	if res.err = snapshot.current(); res.err != nil {
+		return res
+	}
+	if res.err = worker.Err(); res.err != nil {
+		return res
+	}
+	res = execute(worker, r, prompt, team == nil)
+	if res.err == nil {
+		res.err = ready(worker, team)
+	}
+	if res.err == nil {
+		res.err = worker.Err()
+	}
+	return res
 }

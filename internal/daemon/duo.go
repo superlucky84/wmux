@@ -354,3 +354,32 @@ func (x *Duo) identify(ctx context.Context, s controller.SessionSummary, out *Du
 }
 
 func (x *Duo) Project() string { return x.root }
+
+// RetryPair lets the operator retry the guarded local shell pairing after clearing
+// an interactive CLI trust prompt. No model instruction is submitted.
+func (x *Duo) RetryPair(ctx context.Context) error {
+	if err := x.owned(ctx); err != nil {
+		return err
+	}
+	members, err := x.d.svc.ActiveMembers(ctx)
+	if err != nil {
+		return err
+	}
+	for _, m := range members {
+		if m.Provider != "codex" || m.ControllerID != x.tower.ID || m.Binding.NativeConversationID != "" {
+			continue
+		}
+		b, e := bindPane(ctx, x.Socket(), m.Binding.PaneID)
+		if e != nil || b.binding != m.Binding || b.pane.CWD != x.root {
+			return controller.ErrBindingChanged
+		}
+		code, e := x.d.svc.IssuePairing(ctx, x.tower.ID, m.Ref)
+		if e != nil {
+			return e
+		}
+		if !x.tryAutoPairCodex(ctx, x.tower.ID, m.Ref, b, code) {
+			return errors.New("Codex의 확인 창을 처리하고 입력란을 비운 뒤 다시 연결하세요")
+		}
+	}
+	return nil
+}

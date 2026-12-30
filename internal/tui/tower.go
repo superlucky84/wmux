@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/superlucky84/wmux/internal/store"
 	"slices"
 	"strconv"
 	"strings"
@@ -224,6 +225,7 @@ type Tower struct {
 	statusLineNote string // how the last change went
 	statusLineErr  bool
 
+	eventTowers   []store.EventTower
 	listCursor    string // row id, stable when the agents or towers change
 	listAgents    *agentList
 	paletteQuery  string
@@ -281,7 +283,7 @@ func (t *Tower) listRows() []pickerRow {
 				session: &sess, label: "    " + icon + " " + s.Alias + "  " + providerLabel(s.Provider) + "  " + state})
 		}
 	}
-	return rows
+	return append(rows, eventRows(t.eventTowers, "")...)
 }
 
 // switchTower keeps the current draft under its own tower and opens the other tower's state (DESIGN 11.1).
@@ -1530,7 +1532,20 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 			if len(rows) > 0 {
 				t.listCursor = rows[min(len(rows)-1, i+1)].id
 			}
+		case "n":
+			t.overlay = overlayNone
+			home := t.Home
+			return func() tea.Msg {
+				socket, pane := CurrentPane()
+				if socket == "" || home == "" {
+					return doneMsg{notice: "tmux에서 새 관제탑을 만들 수 있습니다"}
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				return doneMsg{notice: "새 관제탑", err: GoTo(ctx, socket, pane, home, "new-event-form")}
+			}, true
 		case "r":
+			t.eventTowers = store.EventTowers(t.Home)
 			return tea.Batch(loadSnapshot(t.backend), t.refreshListAgents()), true
 		case "u":
 			for _, r := range rows {
@@ -1542,6 +1557,10 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		case "g", "enter":
 			if len(rows) > 0 {
 				r := rows[i]
+				if store.IsEventTower(r.towerID) {
+					t.overlay = overlayNone
+					return t.jumpToTarget(r.id, "이벤트 협업"), true
+				}
 				if r.agent != nil {
 					t.overlay = overlayNone
 					return t.jumpToTarget(r.id, providerLabel(r.agent.Provider)), true
@@ -1566,6 +1585,10 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 			if len(rows) > 0 {
 				r := rows[i]
 				if r.agent != nil {
+					return nil, true
+				}
+				if store.IsEventTower(r.towerID) {
+					t.setNotice("이벤트 협업 화면에서 종료를 선택하세요", false)
 					return nil, true
 				}
 				if r.session == nil {
@@ -1861,6 +1884,7 @@ func (t *Tower) openDeleteTower(towerID string) tea.Cmd {
 }
 
 func (t *Tower) openList() tea.Cmd {
+	t.eventTowers = store.EventTowers(t.Home)
 	t.overlay, t.listCursor = overlayList, "tower:"+t.towerID
 	t.listAgents = nil
 	if t.selected != "" {

@@ -150,8 +150,41 @@ Files:
 - `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
 - `docs/autonomous-tower/REQUIREMENTS.md` (modified)
 
+## Phase 8 — 관제탑 생성과 협업 화면 통합
+
+Refs: RQ-58, RQ-59, RQ-60, RQ-61, RQ-65, DC-68, DC-75, DC-76, M-53, M-62
+
+- Phase 7 흐름을 재사용한다. 기준 검사는 `go test ./internal/tui`와 `go test -tags duo ./cmd/wmux-duo`다.
+- [x] 목록 생성·재진입, 전용 화면과 배포물 동봉, 승인·중단 회귀를 확인한다.
+- 일반 생성 동작을 유지하고 화면만으로 데모의 Phase를 완료하면 개발 검증을 마친다.
+
+Files:
+- `.github/workflows/release.yml` (modified)
+- `Makefile` (modified)
+- `README.en.md` (modified)
+- `README.md` (modified)
+- `cmd/wmux-duo/main.go` (modified)
+- `cmd/wmux-duo/ui.go` (added)
+- `cmd/wmux-duo/ui_test.go` (added)
+- `cmd/wmux/release_test.go` (modified)
+- `docs/RELEASING.md` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/REQUIREMENTS.md` (modified)
+- `internal/daemon/duo.go` (modified)
+- `internal/store/event.go` (added)
+- `internal/tui/event.go` (added)
+- `internal/tui/event_test.go` (added)
+- `internal/tui/picker.go` (modified)
+- `internal/tui/render.go` (modified)
+- `internal/tui/tower.go` (modified)
+- `scripts/event-preview.command` (added)
+- `scripts/release.sh` (modified)
+
 ## 현재 인계
 
-- `feat/autonomous-tower` · 설계 기준 `79163db` · Phase 1 `b3d30de` · Phase 2 `d4fbaf3` · Phase 3 `d2b0c03` · Phase 4 `5ed3774` · Phase 5 `67aa89a`. Phase 6 `13c0de9`의 결과는 E-07, Phase 7 검증 결과는 E-08에 기록했다.
-- Phase 1~4 일괄 리뷰의 중대 2건, 경고 3건과 제안 1건은 Phase 5에서 반영했다. 추가 독립 리뷰는 받지 않았다.
-- 다음은 폐기 가능한 프로젝트에서 M-53~61 실사용 확인이다. DC-74는 Phase 7에서 확정했고 DC-73의 실제 모델 호출은 미확인이다. 일반 빌드에는 포함하지 않는다.
+- `feat/autonomous-tower` · Phase 7 기준 `1abe44e`. Phase 8에서 관제탑 목록과 전용 화면을 연결했다. 데모 검증은 E-09에 기록했다.
+- Phase 1~4 일괄 리뷰 결과는 Phase 5에서 반영했다. 이후 추가 독립 리뷰는 받지 않았다.
+- 다음은 폐기 가능한 프로젝트에서 M-62 실제 팀 연결과 M-53~61의 실제 제공자 동작 확인이다. 공개 배포는 하지 않았다.
