@@ -305,6 +305,19 @@ func TestRelayReactiveOnLimitSignature(t *testing.T) {
 		return statuses
 	})
 	ctx := context.Background()
+	// Publish B's quota before enabling relay. A tick that sampled an empty
+	// snapshot can otherwise see the later limit signal and halt for no candidate.
+	reset := clock.Now().Add(2 * time.Hour)
+	mu.Lock()
+	statuses = []UsageStatus{{
+		Provider: "fake",
+		State:    providers.UsageOK,
+		Accounts: []UsageAccount{
+			{Sessions: []UsageSession{{SessionID: b.SessionID, Alias: "B"}}, Windows: []providers.LimitWindow{{Window: "5h", Remaining: 90, ResetsAt: &reset, ReadAt: clock.Now()}}, ReadAt: clock.Now()},
+		},
+	}}
+	mu.Unlock()
+
 	if _, err := r.d.svc.ConfigureRelay(ctx, cid, controller.RelayConfigPatch{
 		AutoRelay: boolPtrD(true),
 		Order:     strsPtrD("B"),
@@ -326,17 +339,6 @@ func TestRelayReactiveOnLimitSignature(t *testing.T) {
 		in, _ := r.d.svc.InstructionByID(ctx, cid, srcID)
 		return in.State == "accepted"
 	}, "initial dispatch")
-
-	reset := clock.Now().Add(2 * time.Hour)
-	mu.Lock()
-	statuses = []UsageStatus{{
-		Provider: "fake",
-		State:    providers.UsageOK,
-		Accounts: []UsageAccount{
-			{Sessions: []UsageSession{{SessionID: b.SessionID, Alias: "B"}}, Windows: []providers.LimitWindow{{Window: "5h", Remaining: 90, ResetsAt: &reset, ReadAt: clock.Now()}}, ReadAt: clock.Now()},
-		},
-	}}
-	mu.Unlock()
 
 	// Sudden limit-exceeded error observed even though A's quota was not polled yet.
 	r.d.RecordLimitSignalForTest(a, "Error: You've hit your limit for Claude 5h window")
