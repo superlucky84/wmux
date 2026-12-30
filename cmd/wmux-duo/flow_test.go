@@ -176,6 +176,14 @@ func TestPhaseWork(t *testing.T) {
 	if f.decide("approve", f.ticket, "2 c") == nil {
 		t.Fatal("same phase")
 	}
+	if f.decide("approve", f.ticket, "3 c") == nil {
+		t.Fatal("advanced without testing")
+	}
+	old := f.ticket
+	must(f.decide("tested", old, ""))
+	if f.decide("approve", old, "3 c") == nil {
+		t.Fatal("old ticket reused")
+	}
 	must(f.decide("approve", f.ticket, "3 c"))
 	if f.revisions != 0 {
 		t.Fatal("new phase budget")

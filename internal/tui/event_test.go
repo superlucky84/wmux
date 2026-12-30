@@ -96,3 +96,52 @@ func TestAntigravityForBothRoles(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestUnregisterEventOnly(t *testing.T) {
+	p, b, _, _ := newTestPicker(t)
+	home := p.cfg.Home
+	create := func() store.EventTower {
+		record, e := store.NewEventTower(home, "lost", home, false, store.EventTeam{})
+		if e != nil {
+			t.Fatal(e)
+		}
+		return record
+	}
+	record := create()
+	runPicker(p, p.Init()())
+	p.cursor = "tower:" + record.ID
+	ptext(p, "d")
+	if p.deleting == nil || !strings.Contains(ansi.Strip(p.Render()), "등록만 해제") {
+		t.Fatal(p.Render())
+	}
+	pkey(p, tea.KeyEscape)
+	if len(store.EventTowers(home)) != 1 {
+		t.Fatal("removed on cancel")
+	}
+	lock, e := store.LockEventTower(home, record.ID)
+	if e != nil {
+		t.Fatal(e)
+	}
+	ptext(p, "dy")
+	if p.deleting == nil || p.deleting.err == "" || len(store.EventTowers(home)) != 1 {
+		t.Fatal("removed while locked")
+	}
+	lock.Close()
+	ptext(p, "y")
+	if len(store.EventTowers(home)) != 0 || len(b.called("tower.delete")) != 0 {
+		t.Fatal("wrong deletion")
+	}
+	m, f := newTestTower(t, 130, 34)
+	m.Home = home
+	record = create()
+	m.openList()
+	m.listCursor = "tower:" + record.ID
+	letter(m, 'd')
+	if !strings.Contains(ansi.Strip(m.Render()), "목록 등록 해제") {
+		t.Fatal(m.Render())
+	}
+	letter(m, 'y')
+	if len(store.EventTowers(home)) != 0 || len(f.called("tower.delete")) != 0 || m.towerID != "c1" {
+		t.Fatal("ordinary tower affected")
+	}
+}

@@ -976,6 +976,11 @@ func (t *Tower) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			t.setNotice("관제탑 삭제 실패: "+msg.err.Error(), true)
 			return t, nil
 		}
+		if store.IsEventTower(msg.towerID) {
+			t.eventTowers = store.EventTowers(t.Home)
+			t.setNotice("목록 등록만 해제했습니다. 세션과 파일은 유지됩니다.", false)
+			return t, nil
+		}
 		ClearLastTower(t.Home, msg.towerID)
 		var remaining []controller.TowerSummary
 		for _, tw := range t.snap.Towers {
@@ -1505,6 +1510,12 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 				return nil, true
 			}
 			id, name := tw.ID, tw.Name
+			if store.IsEventTower(id) {
+				home := t.Home
+				return func() tea.Msg {
+					return towerDeletedMsg{towerID: id, name: name, err: store.UnregisterEventTower(home, id)}
+				}, true
+			}
 			return func() tea.Msg {
 				err := call(t.backend, 10*time.Second, "tower.delete", map[string]any{"controller_id": id}, nil)
 				return towerDeletedMsg{towerID: id, name: name, err: err}
@@ -1588,7 +1599,13 @@ func (t *Tower) key(k tea.KeyPressMsg) (tea.Cmd, bool) {
 					return nil, true
 				}
 				if store.IsEventTower(r.towerID) {
-					t.setNotice("이벤트 협업 화면에서 종료를 선택하세요", false)
+					for _, ev := range t.eventTowers {
+						if ev.ID == r.towerID {
+							t.deleteTower = &controller.TowerSummary{Controller: controller.Controller{ID: ev.ID, Name: ev.Name}}
+							t.overlay = overlayDeleteTower
+							break
+						}
+					}
 					return nil, true
 				}
 				if r.session == nil {

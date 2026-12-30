@@ -529,6 +529,12 @@ func (p *Picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return p, nil
 		}
 		p.deleting = nil
+		if store.IsEventTower(msg.towerID) {
+			p.events = store.EventTowers(p.cfg.Home)
+			p.notice = "목록 등록만 해제했습니다. 세션과 파일은 유지됩니다."
+			p.ensureSelection()
+			return p, nil
+		}
 		if msg.sessionID == "" {
 			p.snap.Towers = slices.DeleteFunc(p.snap.Towers, func(t controller.TowerSummary) bool { return t.ID == msg.towerID })
 			delete(p.collapsed, msg.towerID)
@@ -649,7 +655,12 @@ func (p *Picker) key(k tea.KeyPressMsg) tea.Cmd {
 		if p.loaded && len(rows) > 0 {
 			r := rows[i]
 			if store.IsEventTower(r.towerID) {
-				p.notice = "이벤트 협업 화면에서 종료를 선택하세요."
+				for _, t := range p.events {
+					if t.ID == r.towerID {
+						p.deleting = &pickerDeleteState{towerID: t.ID, name: t.Name}
+						break
+					}
+				}
 				return nil
 			}
 			if r.header {
@@ -830,7 +841,9 @@ func (p *Picker) deleteKey(s string) tea.Cmd {
 		tid, sid := d.towerID, d.sessionID
 		return func() tea.Msg {
 			var err error
-			if sid == "" {
+			if store.IsEventTower(tid) {
+				err = store.UnregisterEventTower(p.cfg.Home, tid)
+			} else if sid == "" {
 				err = call(p.backend, 10*time.Second, "tower.delete", map[string]any{"controller_id": tid}, nil)
 			} else {
 				err = call(p.backend, 10*time.Second, "session.remove", map[string]any{"controller_id": tid, "session_id": sid}, nil)
@@ -1142,7 +1155,10 @@ func (p *Picker) Render() string {
 	if d := p.deleting; d != nil {
 		title := lipgloss.NewStyle().Foreground(gold).Bold(true).Render("관제탑 삭제 확인")
 		var lines []string
-		if d.sessionID == "" {
+		if store.IsEventTower(d.towerID) {
+			title = "목록 등록 해제"
+			lines = []string{"", unregisterMessage(d.name)}
+		} else if d.sessionID == "" {
 			lines = []string{
 				"",
 				fmt.Sprintf("관제탑 '%s'을(를) 삭제할까요?", d.name),
@@ -1161,6 +1177,9 @@ func (p *Picker) Render() string {
 			}
 		}
 		status := dim("Enter / y 삭제  ·  Esc / n 취소")
+		if store.IsEventTower(d.towerID) {
+			status = dim("Enter / y 등록 해제  ·  Esc / n 취소")
+		}
 		if d.busy {
 			status = dim("삭제하는 중…")
 		}

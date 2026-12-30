@@ -15,6 +15,9 @@ import (
 	"github.com/superlucky84/wmux/internal/store"
 )
 
+func unregisterMessage(name string) string {
+	return fmt.Sprintf("이벤트 관제탑 %q의 목록 등록만 해제할까요?\n\n실행 중인 세션과 파일은 유지됩니다. 해제하면 이 목록에서 다시 연결할 수 없습니다.\n팀을 종료하려면 협업 화면에서 종료를 선택하세요.", name)
+}
 func eventChooser(provider string) *mainChooser {
 	c := newMainChooser(true)
 	c.providers = []mainProviderOption{{"codex", "Codex"}, {"claude", "Claude"}, {"antigravity", "Antigravity"}}

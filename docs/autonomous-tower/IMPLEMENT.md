@@ -237,8 +237,40 @@ Files:
 - `internal/tui/event_test.go` (modified)
 - `internal/tui/tower_test.go` (modified)
 
+## Phase 11 — 독립 리뷰 7건 반영 및 회귀 검증
+
+Refs: RQ-59, RQ-60, RQ-61, RQ-62, RQ-68, DC-79, DC-80, DC-81, M-65
+
+- Phase 10과 독립 리뷰 결과에서 시작한다. 기준 검사는 `go test ./...`와 `go test -race -tags duo ./cmd/wmux-duo ./internal/daemon ./internal/tui ./internal/store`다.
+- [x] 승인 경로와 권한 확인, 테스트 통과, 실패 내역과 복구, 연결 조건 문서와 중첩 키 안내를 반영한다.
+- [x] 경계 조건 테스트와 모의 CLI 통합 검사를 통과하면 종료한다.
+
+Files:
+- `README.en.md` (modified)
+- `README.md` (modified)
+- `cmd/wmux-duo/agy.go` (modified)
+- `cmd/wmux-duo/agy_test.go` (modified)
+- `cmd/wmux-duo/flow.go` (modified)
+- `cmd/wmux-duo/flow_test.go` (modified)
+- `cmd/wmux-duo/integration_test.go` (modified)
+- `cmd/wmux-duo/main.go` (modified)
+- `cmd/wmux-duo/phase.go` (modified)
+- `cmd/wmux-duo/policy.go` (modified)
+- `cmd/wmux-duo/ui.go` (modified)
+- `cmd/wmux-duo/ui_test.go` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/REQUIREMENTS.md` (modified)
+- `internal/store/event.go` (modified)
+- `internal/tui/event.go` (modified)
+- `internal/tui/event_test.go` (modified)
+- `internal/tui/picker.go` (modified)
+- `internal/tui/render.go` (modified)
+- `internal/tui/tower.go` (modified)
+
 ## 현재 인계
 
-- `feat/autonomous-tower` · Phase 9 기준 `9990f16`. Phase 10에서 Antigravity 역할 선택과 격리 작업을 연결했다. 검증은 E-11에 기록했다.
-- Phase 1~4 일괄 리뷰 결과는 Phase 5에서 반영했다. 이후 추가 독립 리뷰는 받지 않았다.
-- 다음은 폐기 가능한 프로젝트에서 M-64와 M-53~63의 실제 모델 동작 확인이다. 공개 배포는 하지 않았다.
+- `feat/autonomous-tower` · Phase 10 기준 `1febb00`. Phase 5~10 독립 리뷰의 중대 2건, 경고 4건, 제안 1건을 Phase 11에서 반영했다. 검증 결과는 E-12에 있다.
+- 실제 모델로 폐기 가능한 프로젝트에서 M-53~65를 확인하는 작업이 남았다. 공개 배포는 하지 않았다.

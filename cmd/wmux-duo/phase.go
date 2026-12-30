@@ -83,10 +83,12 @@ func (f *flow) plan(path string) error {
 	return nil
 }
 
-func (f *flow) next(arg string) error {
-	number, list, ok := strings.Cut(arg, " ")
-	if !ok {
-		return errors.New("approve 코드 Phase번호 파일경로 [| 추가경로]")
+func (f *flow) next(number string, paths []string) error {
+	if !f.canAdvance() {
+		return errors.New("현재 Phase 테스트 통과를 먼저 확인하세요")
+	}
+	if len(paths) == 0 {
+		return errors.New("대상 파일을 선택하세요")
 	}
 	index := -1
 	for i, p := range f.phases {
@@ -103,8 +105,7 @@ func (f *flow) next(arg string) error {
 	}
 	var grants []fileGrant
 	total := 0
-	for _, path := range strings.Split(list, "|") {
-		path = strings.TrimSpace(path)
+	for _, path := range paths {
 		if strings.EqualFold(path, plan.path) || strings.EqualFold(filepath.Base(path), "IMPLEMENT.md") {
 			return errors.New("계획 문서는 읽기 전용입니다")
 		}
@@ -151,11 +152,14 @@ func (f *flow) paths() string {
 	if len(f.files) == 0 {
 		return f.approved.path
 	}
-	var paths []string
-	for _, g := range f.files {
-		paths = append(paths, g.path)
+	return strings.Join(filePaths(f.files), " | ")
+}
+func filePaths(files []fileGrant) []string {
+	paths := make([]string, len(files))
+	for i, g := range files {
+		paths[i] = g.path
 	}
-	return strings.Join(paths, " | ")
+	return paths
 }
 
 func (f *flow) applyFiles(ctx context.Context, a reply) error {

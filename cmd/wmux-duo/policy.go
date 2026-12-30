@@ -234,16 +234,13 @@ func live(ctx context.Context, team store.EventTeam, role, prompt string) (strin
 	cmd := isolated(ctx, dir, args...)
 	if agy {
 		cmd.Env = append(cmd.Env, "ANTIGRAVITY_APP_DATA_DIR="+dir, "AGY_CLI_DISABLE_AUTO_UPDATE=true", "ANTIGRAVITY_CONVERSATION_ID=")
-		prompt = agyInput(prompt)
+		return runAgy(ctx, cmd, prompt)
 	}
 	cmd.Stdin = strings.NewReader(prompt)
 	var out boundedOutput
 	cmd.Stdout = &out
 	if err = cmd.Run(); err != nil {
 		return "", fmt.Errorf("%s 격리 실행 실패, 자동 재시도 없음: %w", role, err)
-	}
-	if agy {
-		return agyResult(out.String())
 	}
 	return out.String(), nil
 }

@@ -12,6 +12,10 @@ With Go and tmux installed, double-click [event-preview.command](scripts/event-p
 
 Press `Ctrl+E` once for live collaboration. Use Tab to check the project path and move through the provider and model fields for each role. Use Left and Right to select a Codex model, Antigravity model or Claude alias, or keep the CLI default. Both roles can use the same provider. Enter starts two sessions and locks these choices. If Antigravity requests workspace trust, review it in the role window and recheck the connection from the tower. Use a disposable project copy. Approved files are replaced in full. Detach with `Ctrl+B` then `D` to resume later.
 
+After review, test the phase and confirm it passed to unlock the next phase, or request changes. Reopen the last error to see all files applied before a failure. With default tmux bindings, press `Ctrl+B`, `Ctrl+B`, then `d` to detach only the nested role window.
+
+For an unreachable team, close its screen and press `d` in the list to remove its bookmark. Sessions and files remain, and the list can no longer reconnect to that team. To stop a running team, use the stop action inside the collaboration screen.
+
 ## Key Capabilities
 
 - **Control Tower TUI (`wmux ui`)**: 3-column hairline workspace (Sessions · Activity Log · collapsible Detail `[Replies | Queue | Preview]`). Sort/group sessions by invite order, `tmux` session, project, most recent reply (sessions waiting for you and new replies on top; numbers stay with their sessions), or manual order (`K`/`J`) via `/sort` (`s`). Cards show role tags (`[role]`), git branch/worktree (`⎇ branch` / `(wt)`), unread reply badge (`★`), and attention alerts (`▲`). Send direct instructions with `!A msg`, `!1,2 msg` (multi-target), `!* msg` (broadcast), or `!! msg` (selected session), with `Tab` completion and per-tower input history.

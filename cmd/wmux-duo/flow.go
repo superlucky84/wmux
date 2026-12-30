@@ -27,6 +27,7 @@ type reply struct {
 	Feedback string            `json:"feedback"`
 }
 type flow struct {
+	tested                              bool
 	revisions                           int
 	approved                            fileGrant
 	reviewed                            request
@@ -68,6 +69,7 @@ func (f *flow) begin(goal string) error {
 }
 
 func (f *flow) issue(run, parent, role string) {
+	f.tested = false
 	f.pending = request{Revision: f.revisions, Run: run, Parent: parent, Role: role, Stage: f.stage(), Version: f.version(), ID: rand.Text()}
 	f.state = role + " 작업 중"
 }
@@ -150,7 +152,7 @@ func (f *flow) revise(r request, note string, auto bool) error {
 	return nil
 }
 
-func (f *flow) decide(action, code, arg string) error {
+func (f *flow) checkTicket(code string) error {
 	if code == "" || f.ticket != code || f.state != waiting {
 		return errors.New("현재 승인 코드 필요")
 	}
@@ -158,7 +160,21 @@ func (f *flow) decide(action, code, arg string) error {
 		f.stop(err.Error())
 		return err
 	}
+	return nil
+}
+func (f *flow) canAdvance() bool { return f.stage() != implement || f.tested }
+func (f *flow) decide(action, code, arg string) error {
+	if err := f.checkTicket(code); err != nil {
+		return err
+	}
 	switch action {
+	case "tested":
+		if f.stage() != implement || f.tested {
+			return errors.New("구현 검토 후 테스트 결과를 확인하세요")
+		}
+		f.tested = true
+		f.ticket = rand.Text()[:10]
+		return nil
 	case "finish":
 		if f.stage() != implement {
 			return errors.New("구현 검토 후 완료할 수 있습니다")
@@ -170,7 +186,15 @@ func (f *flow) decide(action, code, arg string) error {
 		}
 		return f.revise(f.reviewed, arg, false)
 	case "approve":
-		return f.next(arg)
+		number, list, ok := strings.Cut(arg, " ")
+		if !ok {
+			return errors.New("approve 코드 Phase번호 파일경로 [| 추가경로]")
+		}
+		paths := strings.Split(list, "|")
+		for i := range paths {
+			paths[i] = strings.TrimSpace(paths[i])
+		}
+		return f.next(number, paths)
 	default:
 		return errors.New("승인 동작 확인 필요")
 	}

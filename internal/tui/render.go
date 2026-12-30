@@ -12,6 +12,7 @@ import (
 
 	"github.com/superlucky84/wmux/internal/controller"
 	"github.com/superlucky84/wmux/internal/providers"
+	"github.com/superlucky84/wmux/internal/store"
 )
 
 var (
@@ -625,6 +626,9 @@ func (t *Tower) renderFrame() (string, *tea.Cursor) {
 		}
 	case overlayDeleteTower:
 		if tw := t.deleteTower; tw != nil {
+			if store.IsEventTower(tw.ID) {
+				return t.overlayBox("목록 등록 해제", unregisterMessage(tw.Name)+"\n\n"+dim("Enter/y 등록 해제  ·  Esc/n 취소")), nil
+			}
 			active := 0
 			for _, s := range tw.Sessions {
 				if s.Epoch > 0 {

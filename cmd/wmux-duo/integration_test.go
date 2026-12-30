@@ -58,6 +58,9 @@ func fixture(name string) {
 		fmt.Println("fixture")
 		return
 	case strings.HasPrefix(args, "exec ") || strings.HasPrefix(args, "-p "), strings.Contains(args, "--input-format stream-json"):
+		if name == "agy" {
+			fmt.Println(`{"event":"init","conversation_id":"sample","init":{"permission_mode":"strict"}}`)
+		}
 		data, _ := io.ReadAll(os.Stdin)
 		if name == "agy" {
 			var req struct {
@@ -82,7 +85,6 @@ func fixture(name string) {
 			reply = `{"body":"## Phase 1 — verified design"}`
 		}
 		if name == "agy" {
-			fmt.Println(`{"event":"init","conversation_id":"sample","init":{"permission_mode":"strict"}}`)
 			json.NewEncoder(os.Stdout).Encode(map[string]any{"event": "result", "result": map[string]string{"conversation_id": "sample", "status": "SUCCESS", "response": reply}})
 		} else {
 			fmt.Println(reply)

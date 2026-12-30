@@ -13,7 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
+
 	"time"
 	"unicode"
 
@@ -32,6 +32,7 @@ type connected struct {
 }
 type returned struct{ err error }
 type eventUI struct {
+	recovery                                         bool
 	ctx                                              context.Context
 	record                                           store.EventTower
 	home                                             string
@@ -41,6 +42,7 @@ type eventUI struct {
 	page, notice, folder, action, arg, back, preview string
 	width, height, cursor, scroll                    int
 	input                                            textinput.Model
+	lastError                                        string
 	selected                                         []string
 	items                                            []option
 	busy                                             string
@@ -49,17 +51,11 @@ type eventUI struct {
 }
 
 func runEventUI(ctx context.Context, home, id string) error {
-	if !store.IsEventTower(id) || !filepath.IsAbs(home) {
-		return errors.New("잘못된 관제탑입니다")
-	}
-	lock, err := os.OpenFile(filepath.Join(home, "event-towers", id+".lock"), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
+	lock, err := store.LockEventTower(home, id)
 	if err != nil {
 		return err
 	}
 	defer lock.Close()
-	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
-		return errors.New("이미 열린 이벤트 협업 관제탑입니다")
-	}
 	var t store.EventTower
 	for _, candidate := range store.EventTowers(home) {
 		if candidate.ID == id {
@@ -76,45 +72,62 @@ func runEventUI(ctx context.Context, home, id string) error {
 		}
 		defer exec.Command("tmux", "set-option", "-p", "-u", "-t", pane, "@wmux_tower").Run()
 	}
-	var team *daemon.Duo
-	fresh := t.TeamHome == ""
-	if fresh {
-		tmp, e := os.MkdirTemp("/tmp", "wmux-team-")
-		if e != nil {
-			return e
-		}
-		t.TeamHome, e = filepath.EvalSymlinks(tmp)
-		if e != nil {
-			return e
-		}
-		if t.Demo {
-			t.Project = t.TeamHome
-		}
-		if err = t.Save(home); err != nil {
-			return err
-		}
-	}
-	if !t.Demo {
-		project := ""
-		if fresh {
-			project = t.Project
-		}
-		team, err = daemon.OpenDuoWithTeam(ctx, t.TeamHome, project, t.Team)
-		if err != nil {
-			return err
-		}
+	team, openErr := openEventTeam(ctx, home, &t)
+	if team != nil {
 		defer team.Close()
-		if team.Project() != t.Project {
-			return errors.New("프로젝트 경로가 변경됐습니다")
-		}
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	m := newEventUI(ctx, t, team)
 	m.home = home
+	if openErr != nil {
+		m.recovery = true
+		m.lastError = "협업 팀을 열지 못했습니다.\n" + openErr.Error() + "\n\nEsc 후 화면을 닫고 목록에서 다시 열거나 등록만 해제할 수 있습니다. 실행 중인 세션과 파일은 유지됩니다.\n팀 폴더  " + t.TeamHome
+		m.menu()
+		m.choose(option{action: "error"})
+	}
 	_, err = tea.NewProgram(m, tea.WithContext(ctx)).Run()
 	cancel()
 	m.wg.Wait()
 	return err
+}
+func openEventTeam(ctx context.Context, home string, t *store.EventTower) (*daemon.Duo, error) {
+	fresh := t.TeamHome == ""
+	if fresh {
+		tmp, e := os.MkdirTemp("/tmp", "wmux-team-")
+		if e != nil {
+			return nil, e
+		}
+		t.TeamHome, e = filepath.EvalSymlinks(tmp)
+		if e != nil {
+			return nil, e
+		}
+		if t.Demo {
+			t.Project = t.TeamHome
+		}
+		if err := t.Save(home); err != nil {
+			return nil, err
+		}
+	}
+	if t.Demo {
+		info, err := os.Stat(t.TeamHome)
+		if err != nil || !info.IsDir() || t.TeamHome != t.Project {
+			return nil, errors.New("데모 폴더를 확인할 수 없습니다")
+		}
+		return nil, nil
+	}
+	project := ""
+	if fresh {
+		project = t.Project
+	}
+	team, err := daemon.OpenDuoWithTeam(ctx, t.TeamHome, project, t.Team)
+	if err != nil {
+		return nil, err
+	}
+	if team.Project() != t.Project {
+		team.Close()
+		return nil, errors.New("프로젝트 경로가 변경됐습니다")
+	}
+	return team, nil
 }
 
 func newEventUI(ctx context.Context, t store.EventTower, team *daemon.Duo) *eventUI {
@@ -179,13 +192,24 @@ func (m *eventUI) menu() {
 	m.set("menu")
 	f := m.flow
 	ready := m.record.Demo || len(m.roles) == 2 && m.roles[0].Connected && m.roles[1].Connected
+	if m.lastError != "" {
+		m.add("마지막 오류와 적용 내역 보기", "error", "")
+	}
+	if m.recovery {
+		m.add("화면 닫기 · 목록 유지", "close", "")
+		m.add("목록에서 등록만 해제", "forget", "")
+		return
+	}
 	if ready && f.ticket == "" {
 		m.add("새 설계 시작", "goal", "")
 		m.add("기존 IMPLEMENT.md 선택", "plans", "")
 	}
 	if f.ticket != "" {
+		if !f.canAdvance() && f.index+1 < len(f.phases) {
+			m.add("테스트 통과 · 다음 Phase 선택", "tested", "")
+		}
 		for i, p := range f.phases {
-			if i > f.index {
+			if f.canAdvance() && i > f.index {
 				m.add("진행  "+strings.TrimPrefix(p.title, "## "), "phase", p.number)
 			}
 		}
@@ -194,7 +218,11 @@ func (m *eventUI) menu() {
 		}
 		m.add("검토한 파일과 리뷰 읽기", "read", "")
 		if f.stage() != "plan" {
-			m.add("수정 요청", "note", "")
+			title := "수정 요청"
+			if f.stage() == implement {
+				title = "테스트 반려 · 수정 요청"
+			}
+			m.add(title, "note", "")
 		}
 		m.add("현재 작업 취소", "discard", "")
 	}
@@ -202,7 +230,7 @@ func (m *eventUI) menu() {
 		m.add("연결 다시 확인", "retry", "")
 		for _, r := range m.roles {
 			if r.Pane != "" {
-				m.add(roleTitle(r.Role)+" "+r.Provider+" 창 열기  ·  돌아오기 Ctrl+B, D", "attach", r.Pane)
+				m.add(roleTitle(r.Role)+" "+r.Provider+" 창 열기  ·  안쪽 분리 Ctrl+B → Ctrl+B → d (기본값)", "attach", r.Pane)
 			}
 		}
 	}
@@ -271,6 +299,8 @@ func (m *eventUI) browse(plans bool) {
 }
 func (m *eventUI) choose(o option) tea.Cmd {
 	switch o.action {
+	case "close":
+		return tea.Quit
 	case "goal":
 		m.edit("goal", "구현할 목표를 입력하세요")
 	case "note":
@@ -314,7 +344,10 @@ func (m *eventUI) choose(o option) tea.Cmd {
 			m.notice = "대상 파일을 선택하세요."
 			break
 		}
-		m.confirm("approve", m.arg+" "+strings.Join(m.selected, " | "))
+		m.confirm("approve", m.arg)
+	case "error":
+		m.set("read")
+		m.preview = m.lastError
 	case "read":
 		m.set("read")
 		var b strings.Builder
@@ -330,9 +363,7 @@ func (m *eventUI) choose(o option) tea.Cmd {
 	case "retry":
 		return m.connect(true)
 	case "attach":
-		cmd := exec.Command("tmux", "-S", m.team.Socket(), "attach-session", "-t", o.value)
-		cmd.Env = append(os.Environ(), "TMUX=", "TMUX_PANE=")
-		return tea.ExecProcess(cmd, func(err error) tea.Msg { return returned{err} })
+		m.confirm("attach", o.value)
 	default:
 		m.confirm(o.action, "")
 	}
@@ -341,6 +372,20 @@ func (m *eventUI) choose(o option) tea.Cmd {
 func (m *eventUI) confirmNow() tea.Cmd {
 	var e error
 	switch m.action {
+	case "approve":
+		if e = m.flow.checkTicket(m.flow.ticket); e == nil {
+			e = m.flow.next(m.arg, m.selected)
+		}
+	case "attach":
+		cmd := exec.Command("tmux", "-S", m.team.Socket(), "attach-session", "-t", m.arg)
+		cmd.Env = append(os.Environ(), "TMUX=", "TMUX_PANE=")
+		return tea.ExecProcess(cmd, func(err error) tea.Msg { return returned{err} })
+	case "forget":
+		if m.recovery {
+			if e = m.record.Forget(m.home); e == nil {
+				return tea.Quit
+			}
+		}
 	case "stop":
 		if m.team != nil {
 			e = m.team.Stop(m.ctx)
@@ -403,8 +448,9 @@ func (m *eventUI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if err != nil {
 			m.flow.stop("작업 중단")
-			m.menu()
-			m.notice = err.Error()
+			m.lastError = err.Error()
+			m.set("read")
+			m.preview = m.lastError
 			return m, nil
 		}
 		if m.flow.pending.ID != "" {
@@ -434,7 +480,6 @@ func (m *eventUI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case m.page == "new":
 			m.browse(false)
 		case m.page == "confirm" && m.back == "files":
-			m.arg, _, _ = strings.Cut(m.arg, " ")
 			m.browse(false)
 		case m.page == "confirm" && (m.back == "goal" || m.back == "note"):
 			m.page = m.back
@@ -445,8 +490,11 @@ func (m *eventUI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if m.page == "goal" || m.page == "note" || m.page == "new" {
 		if key == "enter" {
-			value := strings.TrimSpace(m.input.Value())
-			if value == "" {
+			value := m.input.Value()
+			if m.page != "new" {
+				value = strings.TrimSpace(value)
+			}
+			if strings.TrimSpace(value) == "" {
 				m.notice = "내용을 입력하세요"
 				return m, nil
 			}
@@ -537,7 +585,9 @@ func (m *eventUI) View() tea.View {
 	switch label {
 	case "plan":
 		label = "작업 선택"
-		if state == "작업 잠금" && (m.record.Demo || len(m.roles) == 2 && m.roles[0].Connected && m.roles[1].Connected) {
+		if m.recovery {
+			state = "연결 실패"
+		} else if state == "작업 잠금" && (m.record.Demo || len(m.roles) == 2 && m.roles[0].Connected && m.roles[1].Connected) {
 			state = "시작 준비 완료"
 		}
 	case "design":
@@ -554,13 +604,19 @@ func (m *eventUI) View() tea.View {
 		body = []string{gold.Render(clean(m.busy))}
 		hint = "Esc 작업 중단"
 	case m.page == "confirm":
-		title := map[string]string{"design": "설계 생성 · DUO_DESIGN.md 전체 교체", "approve": "Phase 승인 · 지정한 파일 전체 교체", "revise": "수정 요청 · 같은 범위의 파일 전체 교체", "stop": "팀 종료 및 목록에서 제거 · 파일은 유지", "discard": "현재 작업과 승인 취소", "finish": "직접 테스트 완료"}[m.action]
+		title := map[string]string{"forget": "등록만 해제 · 실행 중인 세션과 파일은 유지", "attach": "역할 창 열기", "tested": "현재 Phase를 직접 테스트하고 통과했습니까?", "design": "설계 생성 · DUO_DESIGN.md 전체 교체", "approve": "Phase 승인 · 지정한 파일 전체 교체", "revise": "수정 요청 · 같은 범위의 파일 전체 교체", "stop": "팀 종료 및 목록에서 제거 · 파일은 유지", "discard": "현재 작업과 승인 취소", "finish": "직접 테스트 완료"}[m.action]
 		detail := m.arg
 		if m.action == "revise" {
-			detail = f.paths() + "\n" + m.arg
+			detail = fmt.Sprintf("파일 %q\n%s", filePaths(f.files), m.arg)
 		}
 		if m.action == "approve" {
-			detail = "Phase " + m.arg
+			detail = fmt.Sprintf("Phase %s · 파일 %q", m.arg, m.selected)
+		}
+		if m.action == "attach" {
+			detail = "기본 설정에서 Ctrl+B, Ctrl+B, d 순서로 안쪽 tmux만 분리합니다.\n설정을 바꿨다면 바깥 tmux의 prefix와 send-prefix 키로 안쪽 prefix를 전달한 뒤 안쪽 분리 키를 누르세요."
+		}
+		if m.action == "tested" {
+			detail = "통과하면 다음 Phase를 선택할 수 있습니다. 실패했다면 Esc 후 테스트 반려를 선택하세요."
 		}
 		body = []string{gold.Render(title)}
 		if !m.record.Demo && (m.action == "approve" || m.action == "design" || m.action == "revise") {

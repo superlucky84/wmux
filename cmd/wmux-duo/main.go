@@ -161,11 +161,13 @@ func consoleWith(ctx context.Context, team *daemon.Duo, home, root string, sc *b
 		if f.ticket != "" {
 			fmt.Fprintf(out, "%q · 파일 %q · 버전 %s · 승인 코드 %s\n", f.label(), f.paths(), f.version()[:10], f.ticket)
 			for i, p := range f.phases {
-				if i > f.index {
+				if f.canAdvance() && i > f.index {
 					fmt.Fprintf(out, "  %q\n", p.title)
 				}
 			}
-			if f.index+1 < len(f.phases) {
+			if !f.canAdvance() {
+				fmt.Fprintln(out, "직접 테스트 통과 후 다음 Phase 열기 · tested", f.ticket)
+			} else if f.index+1 < len(f.phases) {
 				fmt.Fprintf(out, "approve %s %s hello.txt | expected.txt (예시 · 대상 전체 교체)\n", f.ticket, f.phases[f.index+1].number)
 			}
 			if f.stage() != "plan" {
@@ -254,7 +256,7 @@ func consoleWith(ctx context.Context, team *daemon.Duo, home, root string, sc *b
 				fmt.Fprintln(out, "중단 요청 · 실행 정리 중")
 				drain()
 				show()
-			case "approve", "revise", "finish":
+			case "approve", "revise", "finish", "tested":
 				code, value, _ := strings.Cut(arg, " ")
 				if err := f.decide(cmd, code, value); err != nil {
 					fmt.Fprintln(out, err)
