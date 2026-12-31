@@ -1,0 +1,300 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/superlucky84/wmux/internal/controller"
+	"github.com/superlucky84/wmux/internal/store"
+	"github.com/superlucky84/wmux/internal/tmux"
+)
+
+// Only this standalone process creates the test tower. The V2 side never
+// invites, transfers or writes to the controller or an agent's terminal.
+type lab struct {
+	client    tmux.Client
+	svc       *controller.Service
+	original  identity
+	windows   map[string]string
+	bridge    link
+	delivered receipt
+}
+
+func (d *lab) observe(ctx context.Context) (observation, error) {
+	a := d.original
+	server, err := d.client.Server(ctx)
+	if err != nil || server.Key() != a.binding.TmuxServer {
+		return observation{}, tmux.ErrServerChanged
+	}
+	pane, err := d.client.Pane(ctx, a.binding.PaneID)
+	if err != nil {
+		return observation{}, err
+	}
+	if pane.Dead || pane.PID != a.binding.PanePID || pane.Started != a.binding.PaneStarted || pane.CWD != a.project || pane.WindowID != d.windows["designer"] {
+		return observation{}, controller.ErrBindingChanged
+	}
+	// A fixture-only signal for changing conversations inside the same process.
+	thread, err := d.client.Run(ctx, "show-options", "-p", "-v", "-t", pane.ID, "@fixture_thread")
+	if err != nil || strings.TrimSpace(thread) != a.binding.NativeConversationID {
+		return observation{}, controller.ErrBindingChanged
+	}
+	c, err := d.svc.SessionContinuation(ctx, a.owner, a.ref.SessionID)
+	if err != nil {
+		return observation{}, err
+	}
+	if c.Active != a.ref || c.Last != a.binding || c.ProjectRoot != a.project {
+		return observation{}, controller.ErrBindingChanged
+	}
+	towers, err := d.svc.Towers(ctx)
+	if err != nil {
+		return observation{}, err
+	}
+	for _, t := range towers {
+		if t.ID == a.owner {
+			return observation{who: a, sharing: t.SharingEnabled, policy: t.PolicyGeneration, paused: t.AutomationPaused, activity: c.Activity}, nil
+		}
+	}
+	return observation{}, controller.ErrStaleMembership
+}
+
+func (d *lab) activity(ctx context.Context, state controller.Activity) error {
+	_, err := d.svc.RecordObservation(ctx, d.original.owner, controller.Observation{Ref: d.original.ref, SourceEventID: rand.Text(), Activity: state})
+	return err
+}
+
+func (d *lab) setup(ctx context.Context, root, exe string) error {
+	d.windows = map[string]string{}
+	for _, name := range []string{"ordinary", "event", "designer"} {
+		args := []string{"new-window", "-d", "-t", "lab:"}
+		if name == "ordinary" {
+			args = []string{"-f", "/dev/null", "new-session", "-d", "-s", "lab"}
+		}
+		args = append(args, "-P", "-F", "#{window_id} #{pane_id}", "-c", root, "-n", name, exe, "view", name)
+		out, err := d.client.Run(ctx, args...)
+		if err != nil {
+			return err
+		}
+		win, pane, ok := strings.Cut(strings.TrimSpace(out), " ")
+		if !ok {
+			return fmt.Errorf("unexpected window %q", out)
+		}
+		d.windows[name] = win
+		if name == "designer" {
+			d.original.binding.PaneID = pane
+		}
+	}
+	srv, err := d.client.Server(ctx)
+	if err != nil {
+		return err
+	}
+	p, err := d.client.Pane(ctx, d.original.binding.PaneID)
+	if err != nil {
+		return err
+	}
+	tower, err := d.svc.CreateController(ctx, controller.Controller{Name: "일반 관제탑", TmuxServer: srv.Key()})
+	if err != nil {
+		return err
+	}
+	b := controller.Binding{TmuxServer: srv.Key(), PaneID: p.ID, PanePID: p.PID, PaneStarted: p.Started, NativeConversationID: rand.Text()}
+	if _, err = d.client.Run(ctx, "set-option", "-p", "-t", p.ID, "@fixture_thread", b.NativeConversationID); err != nil {
+		return err
+	}
+	if _, err = d.client.Run(ctx, "set-option", "-t", "lab", "status-right-length", "48"); err != nil {
+		return err
+	}
+	ref, err := d.svc.Invite(ctx, tower.ID, "A", "fake", b)
+	if err != nil {
+		return err
+	}
+	d.original = identity{tower.ID, root, ref, b}
+	if err = d.svc.SetProjectRoot(ctx, ref.SessionID, root); err != nil {
+		return err
+	}
+	if _, err = d.svc.SetSharing(ctx, tower.ID, true); err != nil {
+		return err
+	}
+	if err = d.activity(ctx, controller.ActivityWorking); err != nil {
+		return err
+	}
+	o, err := d.observe(ctx)
+	if err != nil {
+		return err
+	}
+	if !d.bridge.connect("event", root, o.who) || !d.bridge.queue("event") {
+		return errors.New("link unavailable")
+	}
+	return nil
+}
+
+var titles = map[string]string{"ordinary": "일반 관제탑 · 설계자 A 소유", "event": "이벤트 V2 · 외부 설계자 A", "designer": "설계자 A · 모의 CLI"}
+
+// The isolated demo has one client and a single command loop. The strings
+// below are fixture controls only, never parsed from conversation content.
+func (d *lab) command(ctx context.Context, view, key string) (string, error) {
+	o, err := d.observe(ctx)
+	if err != nil {
+		d.bridge.intervene()
+		return "", err
+	}
+	note := ""
+	switch key {
+	case "1", "2", "a":
+		dest := map[string]string{"1": "ordinary", "2": "event", "a": "designer"}[key]
+		_, err = d.client.Run(ctx, "select-window", "-t", d.windows[dest])
+	case "idle":
+		if view == "designer" {
+			err = d.activity(ctx, controller.ActivityIdle)
+		}
+	case "interrupt":
+		if view == "designer" {
+			d.bridge.intervene()
+		}
+	case "send":
+		if view == "event" {
+			if r, ok := d.bridge.start(o); ok {
+				d.delivered = r
+			} else {
+				note = "전달 보류"
+			}
+		}
+	case "reply", "report":
+		if view == "designer" {
+			if d.bridge.accept(o, d.delivered, key == "report") {
+				note = "명시적 응답 수락"
+			} else {
+				note = "응답 미반영"
+			}
+		}
+	case "", "status":
+	default:
+		note = "모의 명령만 사용하세요."
+	}
+	if err != nil {
+		return "", err
+	}
+	if key == "idle" {
+		o, err = d.observe(ctx)
+		if err != nil {
+			return "", err
+		}
+	}
+	status := d.bridge.status(o)
+	if _, err = d.client.Run(ctx, "set-option", "-t", "lab", "status-right", " A · "+status+" "); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s | A %s · 대화 %.8s | %s %s", titles[view], o.who.binding.PaneID, o.who.binding.NativeConversationID, status, note), nil
+}
+
+// Use the private working directory as the rendezvous point. There is no
+// option to connect this preview to a user's wmux daemon or tmux server.
+func view(name string) error {
+	fmt.Printf("\n  wmux  ·  Phase 14   /   %s\n  격리 실험 · 실제 모델 호출 없음\n\n", titles[name])
+	fmt.Println("  1 일반 관제탑   2 이벤트 V2   a 설계자   Enter 상태 갱신")
+	fmt.Println("  설계자에서 idle → V2에서 send → 설계자에서 reply(일반) → report(제출)")
+	fmt.Println("  설계자에서 interrupt 개입 · 현재 상태는 하단 표시줄에서 확인")
+	fmt.Println("  명령 입력 후 Enter · Ctrl+B 다음 d 로 실험 종료")
+	input := bufio.NewScanner(os.Stdin)
+	key := ""
+	for {
+		conn, err := net.DialTimeout("unix", "control.sock", 3*time.Second)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(conn, name, key)
+		_, err = io.Copy(os.Stdout, conn)
+		conn.Close()
+		if err != nil {
+			return err
+		}
+		fmt.Print("› ")
+		if !input.Scan() {
+			return input.Err()
+		}
+		key = strings.TrimSpace(input.Text())
+	}
+}
+
+func (d *lab) serve(ctx context.Context, ln net.Listener) {
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		c.SetDeadline(time.Now().Add(5 * time.Second))
+		var name, key string
+		n, scanErr := fmt.Fscanln(c, &name, &key)
+		if (n == 1 || (n == 2 && scanErr == nil)) && titles[name] != "" {
+			out, e := d.command(ctx, name, key)
+			if e != nil {
+				d.client.Run(ctx, "set-option", "-t", "lab", "status-right", " A · 연결 중단 ")
+				fmt.Fprintln(c, "연결 중단 ·", e)
+			} else {
+				fmt.Fprintln(c, out)
+			}
+		}
+		c.Close()
+	}
+}
+
+func withLab(ctx context.Context, run func(*lab) error) error {
+	dir, err := os.MkdirTemp("/tmp", "wmux-v2-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return err
+	}
+	db, err := store.Open(ctx, filepath.Join(root, "state"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	ln, err := net.Listen("unix", filepath.Join(root, "control.sock"))
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	d := &lab{svc: controller.New(db.DB()), client: tmux.Client{Socket: filepath.Join(root, "tmux.sock")}}
+	defer func() { d.client.Run(context.Background(), "kill-server") }()
+	if err = d.setup(ctx, root, exe); err != nil {
+		return err
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); d.serve(ctx, ln) }()
+	defer func() { ln.Close(); <-done }()
+	return run(d)
+}
+
+func main() {
+	var err error
+	if len(os.Args) == 3 && os.Args[1] == "view" {
+		err = view(os.Args[2])
+	} else {
+		err = withLab(context.Background(), func(d *lab) error {
+			cmd := exec.Command("tmux", "-u", "-S", d.client.Socket, "attach-session", "-t", "lab")
+			cmd.Env = append(os.Environ(), "TMUX=", "TMUX_PANE=")
+			cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+			return cmd.Run()
+		})
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
