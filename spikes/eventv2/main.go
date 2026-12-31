@@ -23,6 +23,7 @@ import (
 // Only this standalone process creates the test tower. The V2 side never
 // invites, transfers or writes to the controller or an agent's terminal.
 type lab struct {
+	cycling    bool
 	automation int64
 	policy     int
 	monitor    monitor
@@ -199,6 +200,19 @@ func (d *lab) command(ctx context.Context, view, key string) (string, error) {
 			key = "cancel"
 		}
 	}
+	if d.cycling && view == "designer" && key == "idle" && d.plan.External && !d.detached {
+		if _, err := d.observe(ctx); err != nil {
+			return "", err
+		}
+		if err := d.activity(ctx, controller.ActivityIdle); err != nil {
+			return "", err
+		}
+		// The ordinary session should see only the design question. Send
+		// the full progress report, including private notes, to V2 alone.
+		report, _ := d.progress(ctx, "event", "status")
+		_ = d.push("event", delivery{Update: report})
+		return "일반 대화 종료 · V2 상태 확인", nil
+	}
 	if view == "event" && key != "confirm" {
 		d.team.pending = nil
 	}
@@ -272,6 +286,9 @@ func (d *lab) command(ctx context.Context, view, key string) (string, error) {
 		return titles[view] + " · 모의 CLI · 대기 중", nil
 	}
 	if d.plan != nil && view == "event" && (key == "" || key == "status") {
+		if d.cycling {
+			return ongoing, nil
+		}
 		note := fmt.Sprintf("Phase %s · 구현 잠금 · %s\nB %s · C %s", d.plan.Phase, printable(d.plan.Folder), d.plan.Builder.String(), d.plan.Reviewer.String())
 		if !d.plan.External {
 			note += " · D " + d.plan.Designer.String()
@@ -340,7 +357,7 @@ func (d *lab) command(ctx context.Context, view, key string) (string, error) {
 // Use the private working directory as the rendezvous point. There is no
 // option to connect this preview to a user's wmux daemon or tmux server.
 func view(name string) error {
-	fmt.Printf("\n  wmux  ·  Phase 14–17   /   %s\n  격리 실험 · 실제 모델 호출 없음\n\n", titles[name])
+	fmt.Printf("\n  wmux  ·  Phase 14–18   /   %s\n  격리 실험 · 실제 모델 호출 없음\n\n", titles[name])
 	fmt.Println("  1 일반 관제탑   2 이벤트 V2   a 설계자   Enter 상태 갱신")
 	if name == "b" || name == "c" || name == "d" {
 		if os.Getenv("WMUX_V2_CONFIGURED") == "1" {
@@ -360,7 +377,9 @@ func view(name string) error {
 			if os.Getenv("WMUX_V2_CONFIGURED") != "1" {
 				fmt.Println("  team 외부 A + B,C 생성 / new 새 D,B,C 생성 · 한 번만 선택")
 			} else {
-				fmt.Println("  run 모의 시작 · timeline 진행 기록 · pause 일시정지 · resume 재개")
+				fmt.Println("  cycle 자동 모의 · approve 범위 승인 · pass 테스트 통과 · fail 사유")
+				fmt.Println("  cycle explain / design / requirements / limit · 설계 분기 또는 한도")
+				fmt.Println("  run 수동 모의 시작 · timeline 진행 기록 · pause 일시정지 · resume 재개")
 				fmt.Println("  note 의견 · apply 모의 반영 · abort 중단 · restart 관제 재시작")
 				fmt.Println("  3 일반 A   4 구현자 B   5 리뷰어 C   6 새 설계자 D")
 				fmt.Println("  7 연결 해제   8 팀 종료 미리보기   9 종료 확인   0 취소")
@@ -373,6 +392,13 @@ func view(name string) error {
 	input := bufio.NewScanner(os.Stdin)
 	key, ticket := "", ""
 	configured := os.Getenv("WMUX_V2_CONFIGURED") == "1"
+	if configured && name != "ordinary" {
+		ln, err := serveRole(name)
+		if err != nil {
+			return err
+		}
+		defer ln.Close()
+	}
 	for {
 		conn, err := net.DialTimeout("unix", "control.sock", 3*time.Second)
 		if err != nil {
@@ -422,6 +448,11 @@ func (d *lab) serve(ctx context.Context, ln net.Listener) {
 		c.SetDeadline(time.Now().Add(5 * time.Second))
 		line, scanErr := bufio.NewReader(c).ReadSlice('\n')
 		name, key, _ := strings.Cut(strings.TrimSpace(string(line)), " ")
+		if scanErr == nil && name == "result" {
+			c.Close()
+			d.callback(ctx, key)
+			continue
+		}
 		if scanErr == nil && titles[name] != "" {
 			out, e := d.command(ctx, name, key)
 			if e != nil {

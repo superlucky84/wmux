@@ -40,7 +40,7 @@ func (d *lab) readiness(ctx context.Context) string {
 func (d *lab) progress(ctx context.Context, view, key string) (string, bool) {
 	op, arg, _ := strings.Cut(key, " ")
 	arg = strings.TrimSpace(arg)
-	if op != "note" && arg != "" {
+	if op != "note" && !(view == "event" && (op == "cycle" || op == "fail")) && arg != "" {
 		if view == "event" {
 			return "입력 형식 확인 · 의견은 note 뒤에 입력하세요", true
 		}
@@ -51,7 +51,7 @@ func (d *lab) progress(ctx context.Context, view, key string) (string, bool) {
 	switch view {
 	case "event":
 		switch op {
-		case "run", "resume", "apply", "pause", "abort", "timeline", "restart", "note", "status", "":
+		case "cycle", "scope", "approve", "accept", "pass", "fail", "run", "resume", "apply", "pause", "abort", "timeline", "restart", "note", "status", "":
 		case "confirm", "unlink":
 			if op == "unlink" && (!d.plan.External || d.detached) {
 				return "", false
@@ -92,11 +92,11 @@ func (d *lab) progress(ctx context.Context, view, key string) (string, bool) {
 		}
 		op = "status"
 	}
-	if op == "note" && (arg == "" || utf8.RuneCountInString(arg) > 240) {
+	if (op == "note" || op == "fail") && (arg == "" || utf8.RuneCountInString(arg) > 240) {
 		if view != "event" {
 			d.monitor.call(action{Key: "interrupt"})
 		}
-		return "note 뒤에 의견을 1~240자로 입력하세요", true
+		return op + " 뒤에 의견을 1~240자로 입력하세요", true
 	}
 	if op != "abort" && op != "pause" && op != "interrupt" && op != "note" {
 		if reason := d.readiness(ctx); reason != "" {
@@ -108,13 +108,26 @@ func (d *lab) progress(ctx context.Context, view, key string) (string, bool) {
 			}
 		}
 	}
-	s, err := d.monitor.call(action{Key: op, Detail: arg})
+	a := action{Key: op, Detail: arg}
+	var s status
+	var err error
+	if d.cycling || op == "cycle" {
+		s, err = d.advance(ctx, a)
+	} else {
+		s, err = d.monitor.call(a)
+	}
 	if err != nil {
 		return err.Error(), true
 	}
 	d.client.Run(ctx, "set-option", "-t", "lab", "status-right", " "+s.Bar+" ")
 	if view == "event" && (key == "" || key == "status") {
 		return s.Text, false
+	}
+	if s.Active {
+		if view == "designer" {
+			return s.Bar, true
+		}
+		return s.Text, true
 	}
 	if s.Ticket != "" {
 		return "\x1e" + s.Ticket + "\n" + s.Text, true

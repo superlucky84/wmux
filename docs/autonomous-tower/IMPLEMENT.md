@@ -489,14 +489,29 @@ Files:
 - `spikes/eventv2/monitor_test.go` (added)
 - `spikes/eventv2/owned.go` (modified)
 
-## Phase 18 — 구현, 리뷰, 필요시 설계 요청
+## Phase 18 — 구현, 리뷰, 필요시 설계 요청 (격리 모형 완료)
 
 Refs: RQ-72, RQ-75, RQ-76, RQ-77, RQ-78, DC-85, DC-87, DC-88, DC-91, DC-92, DC-93, M-71, M-74, M-75, M-76, M-77, M-78
 
-- 진입 · 개입과 중단이 동작하고 대상 조합의 권한·응답 검증이 통과했다. 기준 검사 `go test -tags duo ./cmd/wmux-duo ./internal/controller ./internal/daemon`.
-- [ ] 승인된 한 Phase를 구현→검토→수정 순으로 진행하고 사용자 테스트 확인을 기다린다. 설계 판단이 없는 경우 설계자 호출 수를 확인한다.
-- [ ] 질문·설명·문서 변경을 구분한다. 변경 시 재승인 후 원래 수정 횟수로 이어간다.
+- 진입 · 개입과 중단을 검증한 격리 모의 CLI만 대상으로 한다. 실제 제공자는 권한·응답 검증 전까지 잠근다. 기준 검사 `go test -tags duo ./cmd/wmux-duo ./internal/controller ./internal/daemon`.
+- [x] 승인된 한 Phase를 구현→검토→수정 순으로 진행하고 사용자 테스트 확인을 기다린다. 설계 판단이 없는 경우 설계자 호출 수를 확인한다.
+- [x] 질문·설명·문서 변경을 구분한다. 변경 시 재승인 후 원래 수정 횟수로 이어간다.
 - 종료 · M-71·74~78을 재현하고 두 Phase 중간 버전을 사용자가 확인할 수 있다.
+
+- 결과 · [E-23](EXPERIMENTS.md#e23). 실제 tmux의 모의 CLI로 두 Phase와 설계 분기를 검증했다. 사용자 프로젝트에는 변경본을 쓰지 않는다.
+
+Files:
+- `README.md` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `spikes/eventv2/controls.go` (modified)
+- `spikes/eventv2/cycle.go` (added)
+- `spikes/eventv2/cycle_test.go` (added)
+- `spikes/eventv2/dispatch.go` (added)
+- `spikes/eventv2/main.go` (modified)
+- `spikes/eventv2/monitor.go` (modified)
 
 ## Phase 19 — 최종 기록과 설계자 인계
 
@@ -526,5 +541,5 @@ Refs: RQ-71, RQ-72, RQ-73, RQ-74, RQ-75, RQ-76, RQ-77, RQ-78, RQ-79, RQ-80, RQ-8
 
 - `feat/event-tower-v2` · 운영 기준 `af926f9` (v0.2.17), 계획 `2f5b80c`. Phase 14·15 격리 모형의 결과는 E-17·18에 있다. 설치본은 변경하지 않았다.
 - 기존 이벤트 팀의 추론 선택은 E-19에서 검증했다. 리뷰 수정은 E-20, Phase 16 격리 미리보기는 E-21에 있다.
-- Phase 17 결과는 E-22에 있다. 다음은 Phase 18 구현·리뷰·설계 요청의 한 Phase 모의 반복이다. 실모델 실행값과 권한 회수가 미확인인 조합은 자동 시작을 막는다. 외부 설계자에게는 자동 전송하지 않는다.
+- Phase 17 결과는 E-22에 있다. Phase 18 결과는 E-23에 있다. 다음은 Phase 19 최종 기록과 설계자 인계다. 실모델 실행값과 권한 회수가 미확인인 조합은 자동 시작을 막는다. 외부 설계자에게는 자동 전송하지 않는다.
 - DC-91~95는 미결정이다. 특히 모의 제출과 실사용 응답 식별을 구분한다. M-66·67 및 V2 실모델 검증은 남아 있다.

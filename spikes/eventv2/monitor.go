@@ -15,7 +15,7 @@ import (
 	"github.com/superlucky84/wmux/internal/store"
 )
 
-// This process owns the mock dispatch ledger only. Work stays in B's pane.
+// This process owns the mock dispatch ledger only. Each role runs its own fixture.
 // A lease lives only in memory and can never survive a coordinator restart.
 const (
 	waiting    = "시작 대기"
@@ -28,13 +28,22 @@ const (
 )
 
 type ledger struct {
+	Cycle                       *phaseRun
 	State, Reason, Note         string
 	Attempt, Held, Applied, Seq int
 	History                     []string
 	ticket                      string
 }
-type action struct{ Key, Detail string }
-type status struct{ Text, Bar, Ticket string }
+type action struct {
+	Key, Detail, Role, Phase string
+	Basis                    *basis
+	Reply                    *answer
+}
+type status struct {
+	Active                    bool
+	Text, Bar, Ticket, Target string
+	Task                      *task
+}
 
 func (l *ledger) log(line string) {
 	l.Seq++
@@ -46,6 +55,9 @@ func (l *ledger) log(line string) {
 func (l *ledger) valid() bool {
 	if l.Seq < 1 || len(l.History) != min(12, l.Seq) || l.Held < 0 || l.Attempt < 0 {
 		return false
+	}
+	if l.Cycle != nil {
+		return l.Cycle.Phase != "" && l.Cycle.Fixes >= 0 && l.Cycle.Fixes <= 3 && (l.State == "cycle" || l.State == paused || l.State == stopped)
 	}
 	switch l.State {
 	case waiting:
@@ -59,10 +71,15 @@ func (l *ledger) valid() bool {
 	}
 	return false
 }
-func (l *ledger) terminal() bool { return l.State == applied || l.State == stopped }
+func (l *ledger) terminal() bool {
+	return l.State == applied || l.State == stopped || l.Cycle != nil && (l.Cycle.Stage == exhausted || l.Cycle.Stage == complete)
+}
 func (l *ledger) hold(why string) {
 	if l.terminal() || l.State == paused && why == l.Reason {
 		return
+	}
+	if l.Cycle != nil {
+		l.Cycle.ticket = ""
 	}
 	if l.State == review {
 		l.Held++
@@ -71,6 +88,9 @@ func (l *ledger) hold(why string) {
 	l.log("일시정지 · " + why)
 }
 func (l *ledger) step(a action) status {
+	if a.Key == "cycle" || l.Cycle != nil {
+		return l.cycleStep(a)
+	}
 	var result status
 	switch a.Key {
 	case "run", "resume":

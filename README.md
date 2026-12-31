@@ -10,7 +10,9 @@ tmux 안에서 돌아가는 여러 AI 에이전트 CLI 세션(Codex CLI, Claude 
 
 Go와 tmux가 설치된 Mac에서 [event-v2-preview.command](scripts/event-v2-preview.command)를 더블클릭하세요. `Tab`으로 이동하고 `← →`로 Phase와 설계자 유형을 선택합니다. 맨 아래에서 Enter를 누르면 격리된 모의 팀이 열립니다. `F3`은 최근 설정을 불러옵니다. [자세한 조작법](docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md#v2-setup)을 참고하세요.
 
-진행 과정은 모의 팀을 연 뒤 `run` → `4` → `work` → `2` → `timeline` 순서로 확인하세요. 각 입력 뒤 Enter를 누릅니다. `pause`로 멈추고 `resume`으로 새 요청을 시작하거나 `abort`로 중단할 수 있습니다. `restart`는 실험용 관제 프로세스만 다시 시작합니다.
+**자동 반복 체험**은 모의 팀을 연 뒤 `cycle`을 입력하고 선택한 Phase를 확인한 다음 `approve`를 입력합니다. 구현자 B와 리뷰어 C의 창에서 합계 함수 예시의 구현·반려·수정·재검토를 확인할 수 있습니다. `pass`로 사용자 테스트 통과를 기록하면 다음 Phase는 다시 승인을 기다립니다. [설계 질문과 재승인 시험](docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md#v2-cycle)도 가능합니다.
+
+수동 개입 체험은 별도 실행에서 모의 팀을 연 뒤 `run` → `4` → `work` → `2` → `timeline` 순서로 확인하세요. 각 입력 뒤 Enter를 누릅니다. `pause`로 멈추고 `resume`으로 새 요청을 시작하거나 `abort`로 중단할 수 있습니다. `restart`는 실험용 관제 프로세스만 다시 시작합니다.
 
 실제 문서는 읽기만 합니다. 외부 설계자도 실험용 일반 관제탑에서 생성한 모의 세션입니다. 운영 중인 세션이나 모델에 작업을 전송하지 않습니다.
 
