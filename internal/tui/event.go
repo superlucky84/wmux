@@ -67,9 +67,13 @@ func eventRows(events []store.EventTower, query string) []pickerRow {
 		}
 		if t.Team.Trio() {
 			mode += " · 3인"
+		} else if t.Team.CrossReview {
+			mode += " · 교차 리뷰"
 		}
 		label := "◆ " + t.Name + "  [" + mode + "]"
-		if !t.Demo {
+		if t.Team.CrossReview {
+			label += "  A 설계·구현 리뷰 " + t.Team.Designer.String() + "  B 구현·설계 리뷰 " + t.Team.Developer.String() + "  " + shortProject(t.Project)
+		} else if !t.Demo {
 			label += "  설계 " + t.Team.Designer.String()
 			if t.Team.Trio() {
 				label += "  개발 " + t.Team.Developer.String()
@@ -89,7 +93,7 @@ type eventCreated struct {
 }
 
 func (f *towerCreateForm) eventRoles() []*mainChooser {
-	if f.trio {
+	if f.eventMode == store.EventTrio {
 		return []*mainChooser{f.roles[0], f.developer, f.roles[1]}
 	}
 	return f.roles[:]
@@ -100,9 +104,16 @@ func (p *Picker) eventKey(msg tea.Msg) tea.Cmd {
 	key, ok := msg.(tea.KeyPressMsg)
 	if ok {
 		switch commandKey(key) {
-		case "f3", "ctrl+t":
+		case "f3", "ctrl+t", "ctrl+r":
 			if f.kind == 1 {
-				f.trio = !f.trio
+				target := store.EventTrio
+				if commandKey(key) == "ctrl+r" {
+					target = store.EventCrossReview
+				}
+				if f.eventMode == target {
+					target = store.EventPair
+				}
+				f.eventMode = target
 				f.focus = 0
 				f.project.Blur()
 				f.err = ""
@@ -160,8 +171,12 @@ func (p *Picker) eventKey(msg tea.Msg) tea.Cmd {
 			}
 			f.busy = true
 			team := store.EventTeam{Designer: eventSelection(f.roles[0]), Reviewer: eventSelection(f.roles[1])}
-			if f.trio {
+			if f.eventMode == store.EventTrio {
 				team.Developer = eventSelection(f.developer)
+			} else if f.eventMode == store.EventCrossReview {
+				team.CrossReview = true
+				team.Developer = eventSelection(f.roles[1])
+				team.Reviewer = store.EventModel{}
 			}
 			project, demo := strings.TrimSpace(f.project.Value()), f.kind == 2
 			return func() tea.Msg {

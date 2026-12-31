@@ -132,7 +132,7 @@ func openEventTeam(ctx context.Context, home string, t *store.EventTower) (*daem
 
 func newEventUI(ctx context.Context, t store.EventTower, team *daemon.Duo) *eventUI {
 	m := &eventUI{ctx: ctx, record: t, team: team, flow: newFlow(t.Project), width: 100, height: 30}
-	m.flow.trio = t.Team.Trio()
+	m.flow.mode = t.Team.Mode()
 	m.menu()
 	return m
 }
@@ -175,7 +175,15 @@ func (m *eventUI) dispatch() tea.Cmd {
 	if !m.record.Demo {
 		check = teamCheck(m.team)
 	}
-	return m.work(m.roleTitle(f.pending.Role)+" · "+f.label(), func(ctx context.Context) tea.Msg {
+	title := m.roleTitle(f.pending.Role)
+	if m.record.Team.CrossReview && f.pending.Role != reviewer {
+		if f.pending.Role == designer {
+			title = "A 설계 작성"
+		} else {
+			title = "B 구현"
+		}
+	}
+	return m.work(title+" · "+f.label(), func(ctx context.Context) tea.Msg {
 		return runStep(ctx, m.team, check, f, f.pending, f.prompt())
 	})
 }
@@ -357,6 +365,25 @@ func (m *eventUI) choose(o option) tea.Cmd {
 		m.set("read")
 		var b strings.Builder
 		fmt.Fprintf(&b, "리뷰  %s\n\n", m.flow.feedback)
+		if m.record.Team.CrossReview {
+			writeNotes := func(title string, history []reviewNote) {
+				if len(history) == 0 {
+					return
+				}
+				fmt.Fprintf(&b, "── %s 검토 기록 ──\n", title)
+				for _, note := range history {
+					source := map[string]string{designer: "A", developer: "B", "user": "사용자"}[note.Source]
+					decision := "수정 요청"
+					if note.Decision == "approve" {
+						decision = "승인"
+					}
+					fmt.Fprintf(&b, "%s · %s  %s\n", source, decision, note.Feedback)
+				}
+				b.WriteString("\n")
+			}
+			writeNotes("설계", m.flow.designReviews)
+			writeNotes("현재 Phase", m.flow.phaseReviews)
+		}
 		files := m.flow.files
 		if len(files) == 0 {
 			files = []fileGrant{m.flow.approved}
@@ -567,6 +594,19 @@ func clean(s string) string {
 	}, s)
 }
 func (m *eventUI) roleTitle(role string) string {
+	if m.record.Team.CrossReview {
+		switch role {
+		case designer:
+			return "A 설계·구현 리뷰"
+		case developer:
+			return "B 구현·설계 리뷰"
+		case reviewer:
+			if m.flow.stage() == design {
+				return "B 설계 리뷰"
+			}
+			return "A 구현 리뷰"
+		}
+	}
 	if role == developer {
 		return "개발자"
 	}
@@ -584,6 +624,9 @@ func (m *eventUI) View() tea.View {
 	muted := lipgloss.NewStyle().Foreground(lipgloss.Color("#94A3B8"))
 	gold := lipgloss.NewStyle().Foreground(lipgloss.Color("#FBBF24"))
 	mode := fmt.Sprintf("이벤트 협업  /  %d인 실험", len(m.record.Team.Roles()))
+	if m.record.Team.CrossReview {
+		mode = "이벤트 협업  /  2인 교차 리뷰"
+	}
 	if m.record.Demo {
 		mode = "이벤트 협업  /  데모 · 모델 호출 없음"
 	}
@@ -631,6 +674,9 @@ func (m *eventUI) View() tea.View {
 		}
 		body = []string{gold.Render(title)}
 		if !m.record.Demo && (m.action == "approve" || m.action == "design" || m.action == "revise") {
+			if m.record.Team.CrossReview {
+				body = append(body, "A와 B의 작업에 설계 및 현재 Phase의 검토 기록을 함께 보냅니다.")
+			}
 			body = append(body, "별도 모델 호출에 목표·계획·대상 파일을 보냅니다.\n연결용 대화 이력은 전달하지 않습니다.")
 		}
 		body = append(body, clean(detail))

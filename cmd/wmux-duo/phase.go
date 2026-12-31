@@ -79,7 +79,7 @@ func (f *flow) plan(path string) error {
 	if e != nil {
 		return e
 	}
-	*f = flow{root: f.root, trio: f.trio, approved: g, phases: phases, index: -1, state: waiting, ticket: rand.Text()[:10], reviewed: request{Run: rand.Text()}, goal: "선택한 Phase의 요구사항을 구현한다."}
+	*f = flow{root: f.root, mode: f.mode, approved: g, phases: phases, index: -1, state: waiting, ticket: rand.Text()[:10], reviewed: request{Run: rand.Text()}, goal: "선택한 Phase의 요구사항을 구현한다."}
 	return nil
 }
 
@@ -130,6 +130,7 @@ func (f *flow) next(number string, paths []string) error {
 	f.revisions = 0
 	f.ticket = ""
 	f.feedback = ""
+	f.phaseReviews = nil
 	f.issue(f.reviewed.Run, f.reviewed.ID, f.author())
 	return nil
 }

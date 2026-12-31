@@ -175,7 +175,7 @@ type towerCreateForm struct {
 	project   textinput.Model
 	roles     [2]*mainChooser
 	developer *mainChooser
-	trio      bool
+	eventMode store.EventMode
 	kind      int
 	focus     int // 0: name, 1: main provider, 2: main model
 	busy      bool
@@ -1122,8 +1122,10 @@ func (p *Picker) Render() string {
 		title := lipgloss.NewStyle().Foreground(accent).Bold(true).Render("◆ 새 관제탑")
 		if f.kind != 0 {
 			kind := "이벤트 협업 · 2인 실험"
-			if f.trio {
+			if f.eventMode == store.EventTrio {
 				kind = "이벤트 협업 · 3인 실험"
+			} else if f.eventMode == store.EventCrossReview {
+				kind = "이벤트 협업 · 2인 교차 리뷰"
 			}
 			if f.kind == 2 {
 				kind = "이벤트 협업 · 데모 (임시 프로젝트, 모델 호출 없음)"
@@ -1132,13 +1134,15 @@ func (p *Picker) Render() string {
 			if f.kind == 1 {
 				lines = append(lines, chooserPrefix(f.focus == 1)+f.project.View())
 				titles := []string{"설계·구현", "리뷰"}
-				if f.trio {
+				if f.eventMode == store.EventTrio {
 					titles = []string{"설계자", "개발자", "리뷰어"}
+				} else if f.eventMode == store.EventCrossReview {
+					titles = []string{"A 설계·구현 리뷰", "B 구현·설계 리뷰"}
 				}
 				for i, c := range f.eventRoles() {
 					lines = append(lines, eventRoleLine(c, titles[i], f.focus-2-i*2, w))
 				}
-				lines = append(lines, dim("Ctrl+T 2인/3인 전환  ·  ← → 서비스·모델 변경"), dim("생성 후 고정  ·  CLI 기본 권한  ·  작업 전 별도 확인"))
+				lines = append(lines, dim("Ctrl+R 교차 리뷰  ·  Ctrl+T 2인/3인  ·  ← → 변경"), dim("생성 후 고정  ·  CLI 기본 권한  ·  작업 전 별도 확인"))
 			}
 			lines = append(lines, dim("Enter 만들고 열기  ·  Tab 항목 이동  ·  Esc 취소"))
 			if f.err != "" {

@@ -74,7 +74,15 @@ func fixture(name string) {
 		}
 		review := strings.HasPrefix(string(data), "Independently review")
 		expected := team.Designer
-		if review {
+		implementation := strings.Contains(string(data), `"phase":"implement"`)
+		if team.CrossReview {
+			if review != implementation {
+				expected = team.Developer
+			}
+			if implementation && !strings.Contains(string(data), "design accepted") {
+				os.Exit(5)
+			}
+		} else if review {
 			expected = team.Reviewer
 		} else if team.Trio() && strings.HasPrefix(string(data), "Implement only") {
 			expected = team.Developer
@@ -83,7 +91,15 @@ func fixture(name string) {
 			os.Exit(2)
 		}
 		var reply string
-		if review {
+		if team.CrossReview && !implementation && review {
+			reply = `{"verdict":"approve","feedback":"design accepted"}`
+		} else if team.CrossReview && implementation && !strings.Contains(string(data), "fix output") {
+			if review {
+				reply = `{"verdict":"revise","feedback":"fix output"}`
+			} else {
+				reply = `{"files":{"result.txt":"draft","second.txt":"second"}}`
+			}
+		} else if review {
 			reply = `{"verdict":"approve","feedback":"ok"}`
 		} else if strings.Contains(string(data), `"phase":"implement"`) {
 			reply = `{"files":{"result.txt":"verified implementation","second.txt":"second"}}`
@@ -131,6 +147,7 @@ func fixture(name string) {
 func TestDuoCoexistence(t *testing.T) {
 	agy := store.EventModel{Provider: "antigravity", Model: "gemini-fixture"}
 	for name, team := range map[string]store.EventTeam{
+		"cross":       {CrossReview: true, Designer: store.EventModel{Provider: "codex", Model: "fixture-a"}, Developer: store.EventModel{Provider: "claude", Model: "sonnet"}},
 		"trio-codex":  {Designer: store.EventModel{Provider: "codex", Model: "fixture-design"}, Developer: store.EventModel{Provider: "codex", Model: "fixture-dev"}, Reviewer: store.EventModel{Provider: "claude"}},
 		"trio":        {Designer: store.EventModel{Provider: "codex"}, Developer: agy, Reviewer: store.EventModel{Provider: "claude", Model: "opus"}},
 		"agy-claude":  {Designer: agy, Reviewer: store.EventModel{Provider: "claude", Model: "opus"}},
@@ -274,7 +291,7 @@ complete:
 	x.Close()
 	home := filepath.Join(base, "experiment")
 	other := team
-	if team.Trio() {
+	if team.Trio() || team.CrossReview {
 		other.Developer.Model = "different"
 	} else {
 		other.Reviewer.Model = "different"
@@ -291,7 +308,7 @@ complete:
 	if reopened.Team() != team {
 		t.Fatal(reopened.Team())
 	}
-	if team.Trio() {
+	if team.Trio() || team.CrossReview {
 		if err := reopened.Start(ctx); err != nil {
 			t.Fatal(err)
 		}

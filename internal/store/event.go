@@ -19,17 +19,41 @@ type EventTower struct {
 }
 
 type EventModel struct{ Provider, Model string }
-type EventTeam struct{ Designer, Developer, Reviewer EventModel }
+type EventTeam struct {
+	Designer, Developer, Reviewer EventModel
+	CrossReview                   bool
+}
+
+type EventMode int
+
+const (
+	EventPair EventMode = iota
+	EventTrio
+	EventCrossReview
+)
+
+func (t EventTeam) Mode() EventMode {
+	if t.CrossReview {
+		return EventCrossReview
+	}
+	if t.Trio() {
+		return EventTrio
+	}
+	return EventPair
+}
 
 type EventRole struct {
 	Role string
 	EventModel
 }
 
-func (t EventTeam) Trio() bool { return t.Developer != (EventModel{}) }
+func (t EventTeam) Trio() bool { return !t.CrossReview && t.Developer != (EventModel{}) }
 
 func (t EventTeam) Roles() []EventRole {
 	roles := []EventRole{{"designer", t.Designer}}
+	if t.CrossReview {
+		return append(roles, EventRole{"developer", t.Developer})
+	}
 	if t.Trio() {
 		roles = append(roles, EventRole{"developer", t.Developer})
 	}
@@ -39,6 +63,12 @@ func (t EventTeam) Roles() []EventRole {
 // A legacy reader ignores an extra Developer field on an object. An ordered
 // role list instead makes it reject both the bookmark and the console config.
 func (t EventTeam) MarshalJSON() ([]byte, error) {
+	if t.CrossReview {
+		if err := t.Validate(); err != nil {
+			return nil, err
+		}
+		return json.Marshal([]EventRole{{"designer-code-reviewer", t.Designer}, {"developer-design-reviewer", t.Developer}})
+	}
 	if t.Trio() {
 		return json.Marshal(t.Roles())
 	}
@@ -50,6 +80,14 @@ func (t *EventTeam) UnmarshalJSON(data []byte) error {
 		var roles []EventRole
 		if err := json.Unmarshal(data, &roles); err != nil {
 			return err
+		}
+		if len(roles) == 2 && roles[0].Role == "designer-code-reviewer" && roles[1].Role == "developer-design-reviewer" {
+			next := EventTeam{CrossReview: true, Designer: roles[0].EventModel, Developer: roles[1].EventModel}
+			if err := next.Validate(); err != nil {
+				return err
+			}
+			*t = next
+			return nil
 		}
 		if len(roles) != 3 || roles[0].Role != "designer" || roles[1].Role != "developer" || roles[2].Role != "reviewer" {
 			return errors.New("3인 협업 역할 구성이 올바르지 않습니다")
@@ -65,12 +103,12 @@ func (t *EventTeam) UnmarshalJSON(data []byte) error {
 		return nil
 	}
 	// Accept the original duo format and pre-release trio objects.
-	type legacy EventTeam
+	type legacy struct{ Designer, Developer, Reviewer EventModel }
 	var old legacy
 	if err := json.Unmarshal(data, &old); err != nil {
 		return err
 	}
-	*t = EventTeam(old)
+	*t = EventTeam{Designer: old.Designer, Developer: old.Developer, Reviewer: old.Reviewer}
 	return nil
 }
 
@@ -93,6 +131,9 @@ func (m EventModel) Executable() string {
 	return ""
 }
 func (t EventTeam) Validate() error {
+	if t.CrossReview && t.Reviewer != (EventModel{}) {
+		return errors.New("교차 리뷰에는 별도 리뷰어를 지정할 수 없습니다")
+	}
 	for _, m := range t.Roles() {
 		if m.Executable() == "" || (m.Model != "" && !eventModelID.MatchString(m.Model)) {
 			return errors.New("지원하지 않는 협업 서비스 또는 모델입니다")
@@ -108,11 +149,17 @@ func (m EventModel) String() string {
 }
 
 func IsEventTower(id string) bool {
-	return (strings.HasPrefix(id, "duo-") || strings.HasPrefix(id, "trio-")) && filepath.Base(id) == id
+	return (strings.HasPrefix(id, "duo-") || strings.HasPrefix(id, "trio-") || strings.HasPrefix(id, "cross-")) && filepath.Base(id) == id
 }
 func eventPath(home, id string) string { return filepath.Join(home, "event-towers", id+".json") }
+func (t EventTower) matchesMode() bool {
+	if strings.HasPrefix(t.ID, "cross-") || t.Team.CrossReview {
+		return strings.HasPrefix(t.ID, "cross-") && t.Team.CrossReview && !t.Demo
+	}
+	return !strings.HasPrefix(t.ID, "trio-") || (!t.Demo && t.Team.Trio())
+}
 func (t EventTower) Save(home string) error {
-	if !IsEventTower(t.ID) || !filepath.IsAbs(home) || (strings.HasPrefix(t.ID, "trio-") && (t.Demo || !t.Team.Trio())) {
+	if !IsEventTower(t.ID) || !filepath.IsAbs(home) || !t.matchesMode() {
 		return errors.New("invalid tower")
 	}
 	return WritePrivateJSON(eventPath(home, t.ID), t)
@@ -157,7 +204,9 @@ func (t EventTower) Forget(home string) error {
 }
 func NewEventTower(home, name, project string, demo bool, team EventTeam) (EventTower, error) {
 	prefix := "duo-"
-	if !demo && team.Trio() {
+	if !demo && team.CrossReview {
+		prefix = "cross-"
+	} else if !demo && team.Trio() {
 		prefix = "trio-"
 	}
 	t := EventTower{ID: prefix + rand.Text(), Name: name, Demo: demo}
@@ -198,7 +247,7 @@ func EventTowers(home string) []EventTower {
 		}
 		var t EventTower
 		if found, e := ReadPrivateJSON(eventPath(home, id), &t); found && e == nil && t.ID == id {
-			if strings.HasPrefix(id, "trio-") && (t.Demo || !t.Team.Trio()) {
+			if !t.matchesMode() {
 				continue
 			}
 			if !t.Demo {

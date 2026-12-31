@@ -157,7 +157,46 @@ func TestTrioReadiness(t *testing.T) {
 		}
 	}
 	m.roles[2].Connected = true
-	if !m.connected() || !m.flow.trio || !strings.Contains(m.View().Content, "개발자") {
+	if !m.connected() || m.flow.mode != store.EventTrio || !strings.Contains(m.View().Content, "개발자") {
 		t.Fatal(m.View().Content)
+	}
+}
+
+func TestCrossReviewScreen(t *testing.T) {
+	team := store.EventTeam{CrossReview: true, Designer: store.EventModel{Provider: "codex"}, Developer: store.EventModel{Provider: "claude"}}
+	m := newEventUI(t.Context(), store.EventTower{Project: t.TempDir(), Team: team}, nil)
+	for _, r := range team.Roles() {
+		m.roles = append(m.roles, daemon.DuoRole{Role: r.Role, Provider: r.Provider, Connected: true})
+	}
+	m.menu()
+	if !m.connected() || m.flow.mode != store.EventCrossReview || !strings.Contains(m.View().Content, "2인 교차 리뷰") {
+		t.Fatal(m.View().Content)
+	}
+	f := m.flow
+	if err := f.begin("goal"); err != nil {
+		t.Fatal(err)
+	}
+	if m.roleTitle(reviewer) != "B 설계 리뷰" {
+		t.Fatal(m.roleTitle(reviewer))
+	}
+	submit := func(a reply) {
+		t.Helper()
+		if err := f.accept(t.Context(), f.pending, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	submit(reply{Body: "## Phase 1 — first"})
+	submit(reply{Verdict: "approve", Feedback: "설계 확인"})
+	if err := f.decide("approve", f.ticket, "1 out.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if m.roleTitle(reviewer) != "A 구현 리뷰" {
+		t.Fatal(m.roleTitle(reviewer))
+	}
+	submit(reply{Body: "implementation"})
+	submit(reply{Verdict: "approve", Feedback: "구현 확인"})
+	m.choose(option{action: "read"})
+	if !strings.Contains(m.preview, "B · 승인  설계 확인") || !strings.Contains(m.preview, "A · 승인  구현 확인") {
+		t.Fatal(m.preview)
 	}
 }

@@ -10,6 +10,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/superlucky84/wmux/internal/store"
 )
 
 func TestOneReview(t *testing.T) {
@@ -242,7 +244,7 @@ func TestPhaseRejectsUnexpectedFilesBeforeWriting(t *testing.T) {
 
 func TestTrioRevisions(t *testing.T) {
 	f := newFlow(t.TempDir())
-	f.trio = true
+	f.mode = store.EventTrio
 	check := func(e error) {
 		t.Helper()
 		if e != nil {
@@ -275,7 +277,7 @@ func TestTrioRevisions(t *testing.T) {
 
 func TestTrioExistingPlan(t *testing.T) {
 	f := newFlow(t.TempDir())
-	f.trio = true
+	f.mode = store.EventTrio
 	if err := os.WriteFile(filepath.Join(f.root, "IMPLEMENT.md"), []byte("## Phase 1 — first"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +303,7 @@ func TestTrioWrongPendingAuthor(t *testing.T) {
 	for _, stage := range []string{design, implement} {
 		t.Run(stage, func(t *testing.T) {
 			f := newFlow(t.TempDir())
-			f.trio = true
+			f.mode = store.EventTrio
 			if err := f.begin("goal"); err != nil {
 				t.Fatal(err)
 			}
@@ -328,5 +330,85 @@ func TestTrioWrongPendingAuthor(t *testing.T) {
 				t.Fatal("file changed or workflow advanced")
 			}
 		})
+	}
+}
+
+func TestCrossReviewCycle(t *testing.T) {
+	f := newFlow(t.TempDir())
+	f.mode = store.EventCrossReview
+	check := func(e error) {
+		t.Helper()
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	submit := func(role, worker string, a reply) {
+		t.Helper()
+		r := f.pending
+		if r.Role != role || r.worker(f.mode) != worker {
+			t.Fatalf("wrong worker %+v", r)
+		}
+		check(f.accept(t.Context(), r, a))
+	}
+	check(f.begin("test"))
+	doc := reply{Body: "## Phase 1 — code\n## Phase 2 — tests"}
+	submit(designer, designer, doc)
+	submit(reviewer, developer, reply{Verdict: "revise", Feedback: "design-note"})
+	submit(designer, designer, doc)
+	submit(reviewer, developer, reply{Verdict: "approve", Feedback: "design-final"})
+	if f.pending.ID != "" || f.ticket == "" {
+		t.Fatal("implementation started without approval")
+	}
+	check(f.decide("approve", f.ticket, "1 code.txt"))
+	if !strings.Contains(f.prompt(), "design-note") || !strings.Contains(f.prompt(), "design-final") {
+		t.Fatal(f.prompt())
+	}
+	submit(developer, developer, reply{Body: "v1"})
+	submit(reviewer, designer, reply{Verdict: "revise", Feedback: "code-note"})
+	submit(developer, developer, reply{Body: "v2"})
+	submit(reviewer, designer, reply{Verdict: "approve", Feedback: "code-final"})
+	if f.decide("approve", f.ticket, "2 test.txt") == nil {
+		t.Fatal("skipped test gate")
+	}
+	check(f.decide("revise", f.ticket, "user-note"))
+	if !strings.Contains(f.prompt(), "code-note") || !strings.Contains(f.prompt(), "user-note") {
+		t.Fatal(f.prompt())
+	}
+	submit(developer, developer, reply{Body: "v3"})
+	submit(reviewer, designer, reply{Verdict: "approve", Feedback: "ok"})
+	check(f.decide("tested", f.ticket, ""))
+	check(f.decide("approve", f.ticket, "2 test.txt"))
+	if f.pending.Role != developer || f.revisions != 0 || strings.Contains(f.prompt(), "code-note") || strings.Contains(f.prompt(), "user-note") || !strings.Contains(f.prompt(), "design-final") {
+		t.Fatal(f.prompt())
+	}
+	submit(developer, developer, reply{Body: "test"})
+	if f.accept(t.Context(), f.pending, reply{Verdict: "approve", Body: "overwrite"}) == nil {
+		t.Fatal("reviewer wrote")
+	}
+	if data, e := os.ReadFile(filepath.Join(f.root, "test.txt")); e != nil || string(data) != "test" {
+		t.Fatal(string(data), e)
+	}
+}
+
+func TestCrossReviewExistingPlan(t *testing.T) {
+	f := newFlow(t.TempDir())
+	f.mode = store.EventCrossReview
+	if err := os.WriteFile(filepath.Join(f.root, "IMPLEMENT.md"), []byte("## Phase 1 — run"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.plan("IMPLEMENT.md"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.decide("approve", f.ticket, "1 output.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if f.pending.Role != developer {
+		t.Fatal(f.pending)
+	}
+	if err := f.accept(t.Context(), f.pending, reply{Body: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	if f.pending.Role != reviewer || f.pending.worker(f.mode) != designer {
+		t.Fatal(f.pending)
 	}
 }

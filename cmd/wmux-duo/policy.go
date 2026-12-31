@@ -184,15 +184,30 @@ func (b *boundedOutput) Write(p []byte) (int, error) {
 	}
 	return b.Builder.Write(p)
 }
-func providerArgs(team store.EventTeam, role string) ([]string, error) {
+
+// The worker selects a model only. A review remains a read-only reviewer event.
+func (r request) worker(mode store.EventMode) string {
+	if mode == store.EventCrossReview && r.Role == reviewer {
+		if r.Stage == design {
+			return developer
+		}
+		if r.Stage == implement {
+			return designer
+		}
+		return ""
+	}
+	return r.Role
+}
+
+func providerArgs(team store.EventTeam, r request) ([]string, error) {
 	if err := team.Validate(); err != nil {
 		return nil, err
 	}
 	choice := team.Designer
-	switch role {
+	switch r.worker(team.Mode()) {
 	case designer:
 	case developer:
-		if !team.Trio() {
+		if team.Mode() == store.EventPair {
 			return nil, errors.New("개발자 역할이 없는 팀입니다")
 		}
 		choice = team.Developer
@@ -218,7 +233,7 @@ func providerArgs(team store.EventTeam, role string) ([]string, error) {
 	}
 	return args, nil
 }
-func live(ctx context.Context, team store.EventTeam, role, prompt string) (string, error) {
+func live(ctx context.Context, team store.EventTeam, r request, prompt string) (string, error) {
 	if err := probe(ctx); err != nil {
 		return "", err
 	}
@@ -227,7 +242,7 @@ func live(ctx context.Context, team store.EventTeam, role, prompt string) (strin
 		return "", err
 	}
 	defer os.RemoveAll(dir)
-	args, err := providerArgs(team, role)
+	args, err := providerArgs(team, r)
 	if err != nil {
 		return "", err
 	}
@@ -246,7 +261,7 @@ func live(ctx context.Context, team store.EventTeam, role, prompt string) (strin
 	var out boundedOutput
 	cmd.Stdout = &out
 	if err = cmd.Run(); err != nil {
-		return "", fmt.Errorf("%s 격리 실행 실패, 자동 재시도 없음: %w", role, err)
+		return "", fmt.Errorf("%s 격리 실행 실패, 자동 재시도 없음: %w", r.worker(team.Mode()), err)
 	}
 	return out.String(), nil
 }

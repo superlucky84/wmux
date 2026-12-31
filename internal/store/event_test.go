@@ -97,3 +97,30 @@ func TestTrioStorageCompatibility(t *testing.T) {
 		}
 	}
 }
+
+func TestCrossReviewStorage(t *testing.T) {
+	home := t.TempDir()
+	m := EventModel{Provider: "codex"}
+	team := EventTeam{Designer: m, Developer: m, CrossReview: true}
+	tower, e := NewEventTower(home, "cross", home, false, team)
+	if e != nil || !strings.HasPrefix(tower.ID, "cross-") || len(team.Roles()) != 2 {
+		t.Fatal(tower, e)
+	}
+	got := EventTowers(home)
+	if len(got) != 1 || got[0] != tower {
+		t.Fatal(got)
+	}
+	tower.Team = EventTeam{}.Defaults()
+	if tower.Save(home) == nil {
+		t.Fatal("mode changed")
+	}
+	team.Reviewer = m
+	if team.Validate() == nil {
+		t.Fatal("extra reviewer")
+	}
+	team.Reviewer = EventModel{}
+	team.Developer = EventModel{}
+	if team.Validate() == nil {
+		t.Fatal("missing B")
+	}
+}

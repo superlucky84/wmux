@@ -118,7 +118,7 @@ func consoleWith(ctx context.Context, team *daemon.Duo, home, root string, sc *b
 	}()
 	f := newFlow(root)
 	if team != nil {
-		f.trio = team.Team().Trio()
+		f.mode = team.Team().Mode()
 	}
 	demo := team == nil
 	results := make(chan result, 1)
