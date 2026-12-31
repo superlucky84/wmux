@@ -41,7 +41,7 @@ func (c *crew) create(ctx context.Context, d *lab, roles string) error {
 		if e != nil || server.Key() != d.original.binding.TmuxServer {
 			return changed
 		}
-		out, e := d.client.Run(ctx, "new-window", "-dP", "-F", "#{pane_id} #{window_id} #{pane_pid}", "-t", "lab:", "-c", d.original.project, "-n", role, exe, "view", role)
+		out, e := d.client.Run(ctx, "new-window", "-dP", "-F", "#{pane_id} #{window_id} #{pane_pid}", "-t", "lab:", "-c", d.scratch, "-n", role, exe, "view", role)
 		if e != nil {
 			return e
 		}

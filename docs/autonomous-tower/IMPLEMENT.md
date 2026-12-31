@@ -441,14 +441,30 @@ Files:
 - `spikes/eventv2/main.go` (modified)
 - `spikes/eventv2/main_test.go` (modified)
 
-## Phase 16 — 문서 폴더와 팀 생성 화면
+## Phase 16 — 문서 폴더와 팀 생성 화면 (격리 미리보기 완료)
 
 Refs: RQ-71, RQ-72, RQ-73, RQ-74, RQ-81, DC-84, DC-85, DC-86, M-68, M-69, M-70, M-71, M-72, M-73
 
 - 진입 · 실행·연결 가능 조합과 차단 이유가 정리됐다. 기준 검사 `go test ./internal/store ./internal/tui`.
-- [ ] V2 선택, 네 문서 미리보기, Phase 선택, 새 설계자 또는 외부 설계자 선택, 연결 예약과 취소를 구현한다.
-- [ ] 구버전과 분리된 저장·재열기 경로를 검증한다. 생성 직후 작업은 잠겨 있어야 한다.
+- [x] 격리 미리보기에서 V2 선택, 네 문서 미리보기, Phase 선택, 새 설계자 또는 외부 설계자 선택, 연결 예약과 취소를 구현한다.
+- [x] 구버전과 분리된 저장·재열기 경로를 검증한다. 생성 직후 작업은 잠겨 있어야 한다.
 - 종료 · M-68~73을 확인하고 구현을 시작하지 않은 채 생성·관찰·종료를 시연한다.
+
+- 결과 · [E-21](EXPERIMENTS.md#e21). 최근 구성 한 건만 불러온다. 실험용 일반 세션으로 시험했으며 운영 세션과 모델은 열지 않았다.
+
+Files:
+- `README.md` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `scripts/event-v2-preview.command` (modified)
+- `spikes/eventv2/form.go` (added)
+- `spikes/eventv2/main.go` (modified)
+- `spikes/eventv2/main_test.go` (modified)
+- `spikes/eventv2/owned.go` (modified)
+- `spikes/eventv2/plan.go` (added)
+- `spikes/eventv2/plan_test.go` (added)
 
 ## Phase 17 — 진행 관찰, 개입, 재시작
 
@@ -493,7 +509,7 @@ Refs: RQ-71, RQ-72, RQ-73, RQ-74, RQ-75, RQ-76, RQ-77, RQ-78, RQ-79, RQ-80, RQ-8
 
 ## 현재 인계
 
-- `feat/event-tower-v2` · 운영 기준 `af926f9` (v0.2.17), 계획 `2f5b80c`. Phase 14·15 격리 모형의 결과는 E-17·18에 있다. 운영 관제탑이나 설치본은 변경하지 않았다.
-- 기존 이벤트 팀의 추론 선택은 E-19에서 검증했다. Phase 16에서는 같은 선택 규칙을 새 역할에 적용하고 외부 설계자 설정은 유지한다.
-- 다음은 Phase 16 문서 폴더와 팀 생성 화면이다. 실모델 실행값과 권한 회수가 미확인인 조합은 자동 시작을 막는다. 외부 설계자에게는 자동 전송하지 않는다.
+- `feat/event-tower-v2` · 운영 기준 `af926f9` (v0.2.17), 계획 `2f5b80c`. Phase 14·15 격리 모형의 결과는 E-17·18에 있다. 설치본은 변경하지 않았다.
+- 기존 이벤트 팀의 추론 선택은 E-19에서 검증했다. 리뷰 수정은 E-20, Phase 16 격리 미리보기는 E-21에 있다.
+- 다음은 Phase 17 진행 관찰·개입·재시작이다. 실모델 실행값과 권한 회수가 미확인인 조합은 자동 시작을 막는다. 외부 설계자에게는 자동 전송하지 않는다.
 - DC-91~95는 미결정이다. 특히 모의 제출과 실사용 응답 식별을 구분한다. M-66·67 및 V2 실모델 검증은 남아 있다.

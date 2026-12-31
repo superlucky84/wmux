@@ -6,6 +6,12 @@ tmux 안에서 돌아가는 여러 AI 에이전트 CLI 세션(Codex CLI, Claude 
 
 > 상태: `0.x` 사전 공개입니다. 첫 대체 판정(1.0)은 실제 사용 환경 확인 뒤에 합니다. 서비스별 지원 수준은 아래 표와 `wmux providers`로 확인하세요.
 
+## 이벤트 V2 문서 기반 팀 미리보기 (개발 브랜치)
+
+Go와 tmux가 설치된 Mac에서 [event-v2-preview.command](scripts/event-v2-preview.command)를 더블클릭하세요. `Tab`으로 이동하고 `← →`로 Phase와 설계자 유형을 선택합니다. 맨 아래에서 Enter를 누르면 격리된 모의 팀이 열립니다. `F3`은 최근 설정을 불러옵니다. [자세한 조작법](docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md#v2-setup)을 참고하세요.
+
+실제 문서는 읽기만 합니다. 외부 설계자도 실험용 일반 관제탑에서 생성한 모의 세션입니다. 운영 중인 세션이나 모델에 작업을 전송하지 않습니다.
+
 ## 이벤트 협업 관제탑 체험 (macOS)
 
 소스에서 Go와 tmux가 설치된 Mac이라면 Finder에서 [event-preview.command](scripts/event-preview.command)를 더블클릭하세요. 별도 tmux 서버와 상태 폴더를 사용합니다. 일반 관제탑에서 `Ctrl+L` → `n` → `Ctrl+E` 두 번으로 **데모**를 고르고 이름을 입력한 뒤 Enter를 누르세요. 모델 호출 없이 임시 폴더에서 설계, Phase 승인, 자동 수정과 재검토를 체험할 수 있습니다.

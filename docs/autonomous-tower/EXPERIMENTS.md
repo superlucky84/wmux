@@ -147,3 +147,11 @@ E-01 환경에서 초기 단위 경쟁 검사는 25회, 최종 `go test -race -c
 ## E-20 — Phase 15 리뷰 수정
 
 기존 JSON을 구버전이 읽는 문제, 분할 창의 다른 pane으로 이동하는 문제, 일시정지·재개 후 이전 응답 수락을 수정 전 재현했다. 수정 후 TestEffortRequiresNewReader, TestSplitDesignerAndPauseCycle, TestEventEffortSelection, TestEventModelLevels, TestInstalledEffortFlags, TestModelsComeFromTheAccountList가 통과했다. 실패 시 생성 화면 유지와 재시도를 확인했다. 모델의 실제 설정 수락 여부와 시작 후 장애 복구는 검증하지 않았다.
+
+<a id="e21"></a>
+## E-21 — Phase 16 문서와 팀 생성 화면
+
+- 기준 `go test ./internal/store ./internal/tui` 통과. TestDocumentSelection은 처음에 plan과 문서 검사 함수가 없어 빌드 실패했다. 이후 누락 파일, 중복 번호, 코드 블록, 프로젝트 외부 링크, 문서 변경, 저장 및 구버전 목록 분리를 확인했다.
+- TestSetupKeys와 TestConfiguredTeam으로 취소, 새 설계자·외부 설계자 전환, 설정 재열기, 중복 연결 거부, 지시 잠금, 연결 해제와 소유 pane 종료를 확인했다. 실험용 일반 A는 유지됐다.
+- 터미널에서 스크립트를 열어 기본 문서 네 개와 22단계 표시, Phase 변경, 새 설계자로 전환, Esc 종료를 직접 확인했다. 모델 호출은 없었다.
+- E-01 환경에서 `go test -race -count=2 ./spikes/eventv2`, `go test -tags duo ./...`, `go vet -tags duo ./...`가 통과했다. 일부 기존 패키지는 캐시를 사용했다. 운영 세션 재연결과 실제 모델 권한은 미검증이다.

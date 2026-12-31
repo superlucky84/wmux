@@ -23,6 +23,8 @@ import (
 // Only this standalone process creates the test tower. The V2 side never
 // invites, transfers or writes to the controller or an agent's terminal.
 type lab struct {
+	plan      *plan
+	scratch   string
 	db        *sql.DB
 	team      crew
 	client    tmux.Client
@@ -43,7 +45,7 @@ func (d *lab) observe(ctx context.Context) (observation, error) {
 	if err != nil {
 		return observation{}, err
 	}
-	if pane.Dead || pane.PID != a.binding.PanePID || pane.Started != a.binding.PaneStarted || pane.CWD != a.project || pane.WindowID != d.windows["designer"] {
+	if pane.Dead || pane.PID != a.binding.PanePID || pane.Started != a.binding.PaneStarted || pane.CWD != d.scratch || pane.WindowID != d.windows["designer"] {
 		return observation{}, controller.ErrBindingChanged
 	}
 	// A fixture-only signal for changing conversations inside the same process.
@@ -81,11 +83,19 @@ func (d *lab) activity(ctx context.Context, state controller.Activity) error {
 }
 
 func (d *lab) setup(ctx context.Context, root, exe string) error {
+	d.scratch = root
+	project := root
+	if d.plan != nil {
+		project = d.plan.Project
+	}
 	d.windows = map[string]string{}
 	for _, name := range []string{"ordinary", "event", "designer"} {
 		args := []string{"new-window", "-d", "-t", "lab:"}
 		if name == "ordinary" {
 			args = []string{"-f", "/dev/null", "new-session", "-d", "-s", "lab"}
+		}
+		if d.plan != nil {
+			args = append(args, "-e", "WMUX_V2_CONFIGURED=1")
 		}
 		args = append(args, "-P", "-F", "#{window_id} #{pane_id}", "-c", root, "-n", name, exe, "view", name)
 		out, err := d.client.Run(ctx, args...)
@@ -124,8 +134,8 @@ func (d *lab) setup(ctx context.Context, root, exe string) error {
 	if err != nil {
 		return err
 	}
-	d.original = identity{tower.ID, root, ref, b}
-	if err = d.svc.SetProjectRoot(ctx, ref.SessionID, root); err != nil {
+	d.original = identity{tower.ID, project, ref, b}
+	if err = d.svc.SetProjectRoot(ctx, ref.SessionID, project); err != nil {
 		return err
 	}
 	if _, err = d.svc.SetSharing(ctx, tower.ID, true); err != nil {
@@ -138,7 +148,22 @@ func (d *lab) setup(ctx context.Context, root, exe string) error {
 	if err != nil {
 		return err
 	}
-	if !d.bridge.connect("event", root, o.who) || !d.bridge.queue("event") {
+	if d.plan != nil {
+		roles := "dbc"
+		if d.plan.External {
+			if !d.bridge.connect("event", project, o.who) {
+				return errors.New("설계자 연결 예약 실패")
+			}
+			roles = "bc"
+		}
+		if err := d.team.create(ctx, d, roles); err != nil {
+			d.bridge.disconnect("event")
+			return err
+		}
+		_, err = d.client.Run(ctx, "select-window", "-t", d.windows["event"])
+		return err
+	}
+	if !d.bridge.connect("event", project, o.who) || !d.bridge.queue("event") {
 		return errors.New("link unavailable")
 	}
 	return nil
@@ -149,12 +174,41 @@ var titles = map[string]string{"b": "B 구현자", "c": "C 리뷰어", "d": "D �
 // The isolated demo has one client and a single command loop. The strings
 // below are fixture controls only, never parsed from conversation content.
 func (d *lab) command(ctx context.Context, view, key string) (string, error) {
+	if view == "event" && d.plan != nil {
+		switch key {
+		case "3":
+			key = "a"
+		case "4":
+			key = "b"
+		case "5":
+			key = "c"
+		case "6":
+			key = "d"
+		case "7":
+			key = "unlink"
+		case "8":
+			key = "stop"
+		case "9":
+			key = "confirm"
+		case "0":
+			key = "cancel"
+		}
+	}
 	if view == "event" && key != "confirm" {
 		d.team.pending = nil
 	}
 	if view == "event" {
 		switch key {
+		case "unlink":
+			if d.bridge.disconnect("event") {
+				_, err := d.client.Run(ctx, "set-option", "-t", "lab", "status-right", " A · 연결 해제 ")
+				return "설계자 연결 해제 · 일반 A 유지", err
+			}
+			return "연결된 설계자 없음", nil
 		case "new", "team":
+			if d.plan != nil {
+				return "생성된 팀 · 구성 고정", nil
+			}
 			if key == "team" {
 				if _, err := d.observe(ctx); err != nil {
 					return "", err
@@ -196,6 +250,10 @@ func (d *lab) command(ctx context.Context, view, key string) (string, error) {
 		}
 	}
 	if view == "b" || view == "c" || view == "d" {
+		if d.plan != nil {
+			selected := map[string]store.EventModel{"b": d.plan.Builder, "c": d.plan.Reviewer, "d": d.plan.Designer}[view]
+			return titles[view] + " · " + selected.String() + " · 모의 CLI · 구현 잠금", nil
+		}
 		return titles[view] + " · 모의 CLI · 대기 중", nil
 	}
 	o, err := d.observe(ctx)
@@ -204,6 +262,12 @@ func (d *lab) command(ctx context.Context, view, key string) (string, error) {
 		return "", err
 	}
 	note := ""
+	if d.plan != nil && view == "event" {
+		note = fmt.Sprintf("\nPhase %s · 구현 잠금 · %s\nB %s · C %s", d.plan.Phase, printable(d.plan.Folder), d.plan.Builder.String(), d.plan.Reviewer.String())
+		if !d.plan.External {
+			note += " · D " + d.plan.Designer.String()
+		}
+	}
 	switch key {
 	case "1", "2":
 	case "a":
@@ -217,6 +281,9 @@ func (d *lab) command(ctx context.Context, view, key string) (string, error) {
 			d.bridge.intervene()
 		}
 	case "send":
+		if d.plan != nil {
+			return "문서 미리보기 · 자동 지시 잠금", nil
+		}
 		if view == "event" {
 			if r, ok := d.bridge.start(o); ok {
 				d.delivered = r
@@ -255,15 +322,23 @@ func (d *lab) command(ctx context.Context, view, key string) (string, error) {
 // Use the private working directory as the rendezvous point. There is no
 // option to connect this preview to a user's wmux daemon or tmux server.
 func view(name string) error {
-	fmt.Printf("\n  wmux  ·  Phase 14–15   /   %s\n  격리 실험 · 실제 모델 호출 없음\n\n", titles[name])
+	fmt.Printf("\n  wmux  ·  Phase 14–16   /   %s\n  격리 실험 · 실제 모델 호출 없음\n\n", titles[name])
 	fmt.Println("  1 일반 관제탑   2 이벤트 V2   a 설계자   Enter 상태 갱신")
 	if name == "b" || name == "c" || name == "d" {
 		fmt.Println("  work 모의 과제 실행 · 2 관제탑 복귀")
 	} else {
-		fmt.Println("  설계자에서 idle → V2에서 send → 설계자에서 reply(일반) → report(제출)")
-		fmt.Println("  설계자에서 interrupt 개입 · 현재 상태는 하단 표시줄에서 확인")
+		if os.Getenv("WMUX_V2_CONFIGURED") != "1" {
+			fmt.Println("  설계자에서 idle → V2에서 send → 설계자에서 reply(일반) → report(제출)")
+			fmt.Println("  설계자에서 interrupt 개입 · 현재 상태는 하단 표시줄에서 확인")
+		}
 		if name == "event" {
-			fmt.Println("  team 외부 A + B,C 생성 / new 새 D,B,C 생성 · 한 번만 선택")
+			if os.Getenv("WMUX_V2_CONFIGURED") != "1" {
+				fmt.Println("  team 외부 A + B,C 생성 / new 새 D,B,C 생성 · 한 번만 선택")
+			} else {
+				fmt.Println("  3 일반 A   4 구현자 B   5 리뷰어 C   6 새 설계자 D")
+				fmt.Println("  7 연결 해제   8 팀 종료 미리보기   9 종료 확인   0 취소")
+			}
+			fmt.Println("  unlink 외부 A 연결 해제 · 실제 모델 호출과 구현은 잠김")
 			fmt.Println("  b 구현자   c 리뷰어   d 새 설계자   stop 전체 종료   stop-b 등 개별 종료")
 		}
 	}
@@ -322,6 +397,19 @@ func (d *lab) serve(ctx context.Context, ln net.Listener) {
 }
 
 func withLab(ctx context.Context, run func(*lab) error) error {
+	return withPlan(ctx, nil, run)
+}
+
+func withPlan(ctx context.Context, p *plan, run func(*lab) error) error {
+	if p != nil {
+		v, err := inspectPlan(*p)
+		if err != nil {
+			return err
+		}
+		if err = p.validateSelection(v); err != nil {
+			return err
+		}
+	}
 	dir, err := os.MkdirTemp("/tmp", "wmux-v2-")
 	if err != nil {
 		return err
@@ -345,7 +433,7 @@ func withLab(ctx context.Context, run func(*lab) error) error {
 	if err != nil {
 		return err
 	}
-	d := &lab{db: db.DB(), svc: controller.New(db.DB()), client: tmux.Client{Socket: filepath.Join(root, "tmux.sock")}}
+	d := &lab{plan: p, db: db.DB(), svc: controller.New(db.DB()), client: tmux.Client{Socket: filepath.Join(root, "tmux.sock")}}
 	defer func() { d.client.Run(context.Background(), "kill-server") }()
 	if err = d.setup(ctx, root, exe); err != nil {
 		return err
@@ -361,7 +449,18 @@ func main() {
 	if len(os.Args) == 3 && os.Args[1] == "view" {
 		err = view(os.Args[2])
 	} else {
-		err = withLab(context.Background(), func(d *lab) error {
+		var selected *plan
+		if len(os.Args) == 2 && os.Args[1] == "setup" {
+			selected, err = choosePlan()
+			if errors.Is(err, errCancelled) {
+				return
+			}
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+		}
+		err = withPlan(context.Background(), selected, func(d *lab) error {
 			cmd := exec.Command("tmux", "-u", "-S", d.client.Socket, "attach-session", "-t", "lab")
 			cmd.Env = append(os.Environ(), "TMUX=", "TMUX_PANE=")
 			cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr

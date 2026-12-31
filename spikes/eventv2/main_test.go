@@ -128,7 +128,7 @@ func TestTwoViews(t *testing.T) {
 }
 
 func (d *lab) ask(t *testing.T, name, key, want string) error {
-	c, e := net.DialTimeout("unix", filepath.Join(d.original.project, "control.sock"), time.Second)
+	c, e := net.DialTimeout("unix", filepath.Join(d.scratch, "control.sock"), time.Second)
 	if e != nil {
 		return e
 	}
