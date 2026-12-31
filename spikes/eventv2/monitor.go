@@ -28,6 +28,7 @@ const (
 )
 
 type ledger struct {
+	Completed                   []string
 	Cycle                       *phaseRun
 	State, Reason, Note         string
 	Attempt, Held, Applied, Seq int
@@ -40,6 +41,7 @@ type action struct {
 	Reply                    *answer
 }
 type status struct {
+	Basis                     *basis
 	Active                    bool
 	Text, Bar, Ticket, Target string
 	Task                      *task
@@ -88,6 +90,9 @@ func (l *ledger) hold(why string) {
 	l.log("일시정지 · " + why)
 }
 func (l *ledger) step(a action) status {
+	if a.Key == "record" {
+		return l.record()
+	}
 	if a.Key == "cycle" || l.Cycle != nil {
 		return l.cycleStep(a)
 	}

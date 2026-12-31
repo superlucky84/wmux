@@ -182,3 +182,23 @@ func TestConfiguredTeam(t *testing.T) {
 		}
 	}
 }
+
+func TestCompoundPhases(t *testing.T) {
+	data, err := os.ReadFile("../../docs/IMPLEMENT.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := phases(string(data))
+	if err != nil || len(got) != strings.Count("\n"+string(data), "\n## Phase ") {
+		t.Fatal(len(got), err)
+	}
+	for _, bad := range []string{"8?", "8a\n## Phase 8A", "8..1", "?"} {
+		if _, err := phases("## Phase 1\n## Phase " + bad); err == nil {
+			t.Fatal(bad)
+		}
+	}
+	got, err = phases("## Phase 8H1\n## Phase 8.1\n## Phase 8A")
+	if err != nil || len(got) != 3 || got[1].Number != "8.1" {
+		t.Fatal(got, err)
+	}
+}

@@ -7,17 +7,18 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/superlucky84/wmux/internal/phaseplan"
 	"github.com/superlucky84/wmux/internal/store"
 )
 
 // Only a reusable configuration is persisted. Never restore a live binding,
 // a token, document text, or an approval from the preview.
 type plan struct {
+	reports                     string
 	Version                     int
 	Project, Folder, Phase      string
 	External                    bool
@@ -43,48 +44,22 @@ func (p plan) validate() error {
 }
 
 var documents = []string{"REQUIREMENTS.md", "DESIGN.md", "IMPLEMENT.md", "MANUAL_TEST_CHECKLIST.md"}
-var phaseHeading = regexp.MustCompile(`(?i)^##[ \t]+phase[ \t]+(0|[1-9][0-9]*)(?:[ \t:—–-].*)?$`)
 
 type phaseChoice struct{ Number, Title string }
 type preview struct {
-	Files  []string
-	Phases []phaseChoice
-	hashes [4][32]byte
+	Files   []string
+	Phases  []phaseChoice
+	content [4]string
+	hashes  [4][32]byte
 }
 
 func phases(text string) ([]phaseChoice, error) {
-	var result []phaseChoice
-	seen := map[string]bool{}
-	fence := ""
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		if fence != "" {
-			if strings.HasPrefix(line, fence) && strings.Trim(line, fence[:1]) == "" {
-				fence = ""
-			}
-			continue
-		}
-		if strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~") {
-			fence = line[:len(line)-len(strings.TrimLeft(line, line[:1]))]
-			continue
-		}
-		m := phaseHeading.FindStringSubmatch(line)
-		if m == nil {
-			continue
-		}
-		if seen[m[1]] {
-			return nil, fmt.Errorf("중복 Phase %s", m[1])
-		}
-		seen[m[1]] = true
-		result = append(result, phaseChoice{m[1], strings.TrimPrefix(line, "## ")})
+	steps, err := phaseplan.Parse(text)
+	var out []phaseChoice
+	for _, v := range steps {
+		out = append(out, phaseChoice{v.Number, strings.TrimPrefix(v.Title, "## ")})
 	}
-	if fence != "" {
-		return nil, errors.New("닫히지 않은 코드 블록")
-	}
-	if len(result) == 0 {
-		return nil, errors.New("## Phase N — 제목 형식이 필요합니다")
-	}
-	return result, nil
+	return out, err
 }
 
 func readDoc(root *os.Root, name string) ([]byte, error) {
@@ -136,6 +111,7 @@ func inspectPlan(p plan) (preview, error) {
 			v.Files = append(v.Files, "× "+name)
 			continue
 		}
+		v.content[i] = string(data)
 		v.hashes[i] = sha256.Sum256(data)
 		v.Files = append(v.Files, fmt.Sprintf("✓ %s  %d B", name, len(data)))
 	}

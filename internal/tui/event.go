@@ -48,6 +48,8 @@ func eventRoleLine(c *mainChooser, title string, focus, width int) string {
 	effort := eventSelection(c).Effort
 	if effort == "" {
 		effort = "기본값"
+	} else if !slices.ContainsFunc(c.models[c.selectedProvider()].Models, func(m modelChoice) bool { return m.ID != "" && m.ID == c.selectedModel() && len(m.Efforts) > 0 }) {
+		effort += " (모델 지원 미확인)"
 	}
 	level := " " + chooserPrefix(focus == 2) + chooserChip("추론 "+effort, true, focus == 2)
 	return ansi.Truncate(title+"  "+chooserPrefix(focus == 0)+chooserChip(provider, true, focus == 0)+"  "+chooserPrefix(focus == 1)+chooserChip(model, true, focus == 1)+dim(suffix), max(1, width-ansi.StringWidth(level)), "…") + level

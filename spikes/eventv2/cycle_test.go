@@ -116,6 +116,7 @@ func TestCyclePanes(t *testing.T) {
 				p.External = false
 				p.Designer = store.EventModel{Provider: "codex", Effort: "high"}
 			}
+			p.reports = filepath.Join(t.TempDir(), "reports")
 			err := withPlan(ctx, &p, func(d *lab) error {
 				event := func(key, want string) {
 					t.Helper()
@@ -138,6 +139,11 @@ func TestCyclePanes(t *testing.T) {
 					}
 				}
 				event("cycle "+mode, approval)
+				if mode == "normal" {
+					if err := d.ask(t, "designer", "note private-message", "일반 대화 중"); err != nil {
+						return err
+					}
+				}
 				event("approve", "구현 B")
 				if mode == "limit" {
 					wait(exhausted)
@@ -170,6 +176,7 @@ func TestCyclePanes(t *testing.T) {
 						return err
 					}
 					event("pass", "승인 만료")
+					event("status", "1행부터")
 					event("approve", approval)
 					event("scope", "재확인")
 					event("approve", "수정 1/3")
@@ -185,6 +192,66 @@ func TestCyclePanes(t *testing.T) {
 				} else {
 					event("status", "설계 호출 1")
 				}
+				if mode == "design" || mode == "normal" {
+					if mode == "design" {
+						event("pass", "Phase 4")
+						event("approve", "구현 B")
+						wait("모의 변경 제안")
+						event("approve", "수정 1/3")
+						wait(testGate)
+						event("pass", complete)
+					}
+					event("report", "HANDOFF.md")
+					if p.External {
+						event("handoff", "전달 보류")
+						if err := d.ask(t, "designer", "idle", "일반 대화 종료"); err != nil {
+							return err
+						}
+					}
+					event("deliver", "handoff로")
+					event("handoff", "사용자 테스트 통과")
+					event("restart", "테스트 통과")
+					event("deliver", "handoff로")
+					event("handoff", "대상")
+					files, _ := filepath.Glob(filepath.Join(p.reports, "*", "HANDOFF.md"))
+					if len(files) != 1 {
+						t.Fatal(files)
+					}
+					if err := os.WriteFile(files[0], []byte("tampered"), 0600); err != nil {
+						return err
+					}
+					event("deliver", "기록 변경")
+					event("report", "HANDOFF.md")
+					event("handoff", "대상")
+					event("deliver", "인계 전달 확인")
+					event("deliver", "재전송 차단")
+					pane := d.team.members["d"].pane.ID
+					if p.External {
+						pane = d.original.binding.PaneID
+					}
+					delivered, err := d.client.Run(ctx, "capture-pane", "-p", "-S", "-", "-t", pane)
+					if err != nil || strings.Count(delivered, "# 이벤트 V2 모의 인계") != 1 || strings.Contains(delivered, "private-message") || strings.Contains(delivered, "빈 목록 보완") {
+						t.Fatal(delivered, err)
+					}
+					if p.External {
+						event("unlink", "연결 해제")
+					}
+				}
+				if mode == "requirements" {
+					event("report", "기록 저장")
+					event("handoff", "REQUIREMENTS.md")
+					pane := d.original.binding.PaneID
+					if _, err := d.client.Run(ctx, "set-option", "-p", "-t", pane, "@fixture_thread", "replaced"); err != nil {
+						return err
+					}
+					event("deliver", "전달 보류")
+					if _, err := d.client.Run(ctx, "set-option", "-p", "-t", pane, "@fixture_thread", d.original.binding.NativeConversationID); err != nil {
+						return err
+					}
+					event("handoff", "REQUIREMENTS.md")
+					event("unlink", "연결 해제")
+					event("deliver", "전달 보류")
+				}
 				for _, r := range []string{"b", "c"} {
 					out, err := d.client.Run(ctx, "capture-pane", "-p", "-S", "-", "-t", d.team.members[r].pane.ID)
 					if err != nil || !strings.Contains(out, "빈 목록") {
@@ -195,6 +262,22 @@ func TestCyclePanes(t *testing.T) {
 			})
 			if err != nil {
 				t.Fatal(err)
+			}
+			if mode == "normal" || mode == "design" || mode == "requirements" {
+				files, _ := filepath.Glob(filepath.Join(p.reports, "*", "HANDOFF.md"))
+				if len(files) == 0 {
+					t.Fatal("lost report")
+				}
+				for _, f := range files {
+					info, err := os.Stat(f)
+					if err != nil || info.Mode().Perm() != 0600 {
+						t.Fatal(info, err)
+					}
+					data, err := os.ReadFile(f)
+					if err != nil || strings.Contains(string(data), "private-message") || strings.Contains(string(data), "빈 목록 보완") {
+						t.Fatal(err, string(data))
+					}
+				}
 			}
 		})
 	}

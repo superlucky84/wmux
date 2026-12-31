@@ -650,7 +650,9 @@ A  tests: internal/controller/faults_test.go, races_test.go; internal/daemon/obs
 M  tests: internal/providers/codex/codex_test.go, internal/providers/claude/claude_test.go, internal/transport/transport_test.go, internal/proc/proc_test.go
 M  README.md, docs/REQUIREMENTS.md(DC-47), docs/DESIGN.md(5.10, 12.8), docs/IMPLEMENT.md, docs/MANUAL_TEST_CHECKLIST.md
 A  docs/evidence/phase7/RESULTS.md, codex-new-conversation-send-current.json, codex-new-conversation-loaded-current.json
-``` 2026-11-29 Phase 6 중 `make test` 한 번에서 `cmd/wmux`가 실패했고 이름을 남기지 못했다. 캐시 없는 재실행에서는 재현되지 않았다([Phase 6 기록](evidence/phase6/RESULTS.md)).
+```
+
+2026-11-29 Phase 6 중 `make test` 한 번에서 `cmd/wmux`가 실패했고 이름을 남기지 못했다. 캐시 없는 재실행에서는 재현되지 않았다([Phase 6 기록](evidence/phase6/RESULTS.md)).
 
 기준 검증: 채택 스택의 단위·통합 테스트와 정적 검사를 수행한다. 자동 검사만으로 실제 한글 입력이나 세 서비스 동시 사용을 통과 처리하지 않는다.
 

@@ -171,3 +171,9 @@ E-01 환경에서 초기 단위 경쟁 검사는 25회, 최종 `go test -race -c
 - TestPhaseCycle, TestDocumentRevocation, TestPhasePauseAndScope에서 사전 승인, 회차별 요청 식별, 역할·버전 불일치, 일시정지, 문서 변경과 재번호화, 요구사항 동의, 중단 후 재개 차단을 확인했다. TestDesignQuestionPrivacy는 질문에 사용자 의견과 코드가 포함되지 않는지 확인했다.
 - TestCyclePanes가 격리된 실제 tmux에서 다섯 시나리오를 실행했다. 일반 반복은 2개 Phase에서 설계 호출 0회였다. 설명·설계·요구사항 분기는 각 1회였다. 외부 A의 대화 종료 대기, 새로운 D의 변경 제안, 관제 재시작 뒤 재승인, 설계 문서 직접 수정 후 기존 테스트 통과 거부, 사용자 반려와 3회 한도도 확인했다.
 - `go test -race -count=1 ./spikes/eventv2`, `go test -tags duo ./...`, `go vet -tags duo ./...`가 통과했다. 외부 A의 상태 표시 범위를 조정한 후 `go test -race -tags duo ./spikes/eventv2`와 전체 정적 검사를 다시 통과했다. 일부 패키지는 캐시를 사용했다. 호출 수는 모의 요청 건수이며 실제 모델 호출·프로젝트 변경은 없다.
+
+<a id="e24"></a>
+## E-24 — Phase 16~18 리뷰 반영과 Phase 19 인계
+
+- 기존 docs/IMPLEMENT.md의 코드 블록 닫기 표시 뒤 문장을 분리했다. TestCompoundPhases는 이 파일의 26개 Phase와 복합 번호, 잘못된 번호, 중복 거부를 검사한다. TestEffortHelpValues는 다른 옵션의 값이 추론 후보로 섞이지 않는지 확인한다.
+- TestCyclePanes는 외부 A와 새 D로 두 단계의 모의 변경·리뷰·테스트를 완료하고, 저장·내용 확인·명시적 전달, 중복과 파일 변조 차단, 재시작 후 재확인, 종료 후 0600 파일 보존을 검사한다. 외부 A 연결 해제 직후에는 전송을 거부했지만 오래된 기록이라는 안내가 먼저 나왔다. 연결 해제 사유를 우선 표시하도록 수정했다.

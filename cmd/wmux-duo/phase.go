@@ -8,57 +8,20 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"strings"
+
+	"github.com/superlucky84/wmux/internal/phaseplan"
 )
 
 type phase struct{ number, title, body string }
 
-var heading = regexp.MustCompile(`(?i)^##[ \t]+phase[ \t]+(0|[1-9][0-9]*)(?:[ \t:—–-].*)?$`)
-
-// Match level-two Phase headings while ignoring fenced examples.
 func parsePhases(text string) ([]phase, error) {
-	var phases []phase
-	seen := map[string]bool{}
-	fence := ""
-	active := false
-	var body strings.Builder
-	flush := func() {
-		if active {
-			phases[len(phases)-1].body = body.String()
-			body.Reset()
-		}
+	steps, err := phaseplan.Parse(text)
+	var out []phase
+	for _, v := range steps {
+		out = append(out, phase{v.Number, v.Title, v.Body})
 	}
-	for _, raw := range strings.Split(text, "\n") {
-		line := strings.TrimSpace(raw)
-		if fence != "" {
-			if strings.HasPrefix(line, fence) && strings.Trim(line, fence[:1]) == "" {
-				fence = ""
-			}
-		} else if strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~") {
-			fence = line[:len(line)-len(strings.TrimLeft(line, line[:1]))]
-		} else if strings.HasPrefix(line, "## ") || strings.HasPrefix(line, "##\t") || strings.HasPrefix(line, "# ") {
-			flush()
-			active = false
-			if m := heading.FindStringSubmatch(line); m != nil {
-				if seen[m[1]] {
-					return nil, fmt.Errorf("중복된 Phase %s", m[1])
-				}
-				seen[m[1]] = true
-				phases = append(phases, phase{number: m[1], title: line})
-				active = true
-			}
-		}
-		if active {
-			body.WriteString(raw)
-			body.WriteByte(10)
-		}
-	}
-	flush()
-	if len(phases) == 0 {
-		return nil, errors.New("## Phase N — 제목 형식의 단계가 필요합니다")
-	}
-	return phases, nil
+	return out, err
 }
 
 func (f *flow) plan(path string) error {
@@ -92,7 +55,7 @@ func (f *flow) next(number string, paths []string) error {
 	}
 	index := -1
 	for i, p := range f.phases {
-		if p.number == number && i > f.index {
+		if strings.EqualFold(p.number, number) && i > f.index {
 			index = i
 		}
 	}

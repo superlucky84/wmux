@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/superlucky84/wmux/internal/controller"
 )
 
 // Recheck every participant before a mock request, response or application.
@@ -38,6 +40,28 @@ func (d *lab) readiness(ctx context.Context) string {
 }
 
 func (d *lab) progress(ctx context.Context, view, key string) (string, bool) {
+	if view == "designer" && d.plan.External && !d.detached {
+		switch key {
+		case "1", "2", "a", "status", "", "idle":
+			return "", false
+		case "interrupt":
+		default:
+			if _, err := d.observe(ctx); err != nil {
+				return err.Error(), true
+			}
+			if err := d.activity(ctx, controller.ActivityWorking); err != nil {
+				return err.Error(), true
+			}
+			if d.cycling {
+				s, err := d.monitor.call(action{Key: "ordinary"})
+				if err != nil {
+					return err.Error(), true
+				}
+				d.client.Run(ctx, "set-option", "-t", "lab", "status-right", " "+s.Bar+" ")
+			}
+			return "일반 대화 중 · 종료 후 idle", true
+		}
+	}
 	op, arg, _ := strings.Cut(key, " ")
 	arg = strings.TrimSpace(arg)
 	if op != "note" && !(view == "event" && (op == "cycle" || op == "fail")) && arg != "" {
@@ -51,6 +75,8 @@ func (d *lab) progress(ctx context.Context, view, key string) (string, bool) {
 	switch view {
 	case "event":
 		switch op {
+		case "report", "handoff", "deliver":
+			return d.handoffCommand(ctx, key), true
 		case "cycle", "scope", "approve", "accept", "pass", "fail", "run", "resume", "apply", "pause", "abort", "timeline", "restart", "note", "status", "":
 		case "confirm", "unlink":
 			if op == "unlink" && (!d.plan.External || d.detached) {
@@ -87,6 +113,7 @@ func (d *lab) progress(ctx context.Context, view, key string) (string, bool) {
 		return "", false
 	}
 	if op == "restart" {
+		d.report.reviewed = false
 		if err := d.monitor.start(ctx, d.scratch, true); err != nil {
 			return err.Error(), true
 		}

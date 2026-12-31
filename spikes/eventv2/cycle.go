@@ -19,6 +19,7 @@ const (
 )
 
 type basis struct {
+	Stats  [4]string
 	Hashes [4][32]byte
 	Phases []phaseChoice
 }
@@ -28,13 +29,18 @@ func (b basis) index(number string) int {
 }
 
 type phaseRun struct {
-	Mode, Phase, Stage, Reason                 string
-	Docs                                       basis
-	Fixes, Version, DesignCalls                int
-	Code, Feedback, Question, Answer, ReturnTo string
-	Proposal, Change                           string
-	NeedsConsent, Refresh                      bool
-	ticket                                     string
+	InitialDesign                                   [32]byte
+	Failures, Invalidations                         int
+	Explained, DesignApproved, RequirementsApproved bool
+	Mode, Phase, Stage, Reason                      string
+	Docs                                            basis
+	Fixes, Version, DesignCalls                     int
+	Code, Feedback, Question, Answer, ReturnTo      string
+	Proposal, Change                                string
+	Impact                                          string
+	ExternalConsent                                 bool
+	NeedsConsent, Refresh                           bool
+	ticket                                          string
 }
 type task struct {
 	ID, Role, Phase, Title, Mode           string
@@ -100,6 +106,7 @@ func (l *ledger) receive(a action) {
 		c.ReturnTo, c.Question = c.Stage, r.Text
 		l.cycleStage("d", r.Text)
 	case "d:explain":
+		c.Explained = true
 		c.Answer = r.Text
 		l.cycleStage(c.ReturnTo, "설계 설명 · "+r.Text)
 	case "d:design", "d:requirements":
@@ -139,6 +146,14 @@ func (l *ledger) dispatch(role string) *task {
 	return job
 }
 
+func (c *phaseRun) invalidate() {
+	if !c.Refresh {
+		c.Invalidations++
+	}
+	c.Answer, c.Proposal, c.Change, c.Question, c.ReturnTo = "", "", "", "", ""
+	c.NeedsConsent = c.ExternalConsent
+	c.Refresh = true
+}
 func (l *ledger) cycleStep(a action) status {
 	if l.Cycle == nil {
 		if l.State != waiting || a.Basis == nil || a.Basis.index(a.Phase) < 0 {
@@ -151,7 +166,7 @@ func (l *ledger) cycleStep(a action) status {
 		if !slices.Contains([]string{"normal", "limit", "explain", "design", "requirements"}, mode) {
 			return status{Text: "cycle [normal | explain | design | requirements | limit]"}
 		}
-		l.Cycle = &phaseRun{Phase: a.Phase, Mode: mode, Docs: *a.Basis}
+		l.Cycle = &phaseRun{InitialDesign: a.Basis.Hashes[1], Phase: a.Phase, Mode: mode, Docs: *a.Basis}
 		l.cycleStage(approval, "모의 sum.go 변경 · approve 승인")
 	}
 	c := l.Cycle
@@ -176,16 +191,21 @@ func (l *ledger) cycleStep(a action) status {
 			why = "연결 확인 필요 · " + a.Detail
 		}
 		l.hold(why)
+	case a.Key == "ordinary":
+		if c.Stage == "d" && c.ticket != "" {
+			l.hold("일반 대화 개입 · idle 이후 resume")
+		}
 	case a.Basis == nil:
-		c.Refresh = true
+		c.invalidate()
 		l.cycleStage(approval, "문서 확인 실패 · 복구 후 scope")
 	case a.Basis.Hashes != c.Docs.Hashes || a.Basis.index(c.Phase) < 0:
 		var changed []string
 		for i, name := range documents {
 			if c.Docs.Hashes[i] != a.Basis.Hashes[i] {
-				changed = append(changed, name)
+				impact := [4]string{"요구사항 동의 필요", "설계 답변 재검토", "단계 순서·범위 확인", "시험 기준 재확인"}
+				changed = append(changed, name+" "+a.Basis.Stats[i]+" · "+impact[i])
 				if name == "REQUIREMENTS.md" {
-					c.NeedsConsent = true
+					c.ExternalConsent = true
 				}
 			}
 		}
@@ -193,8 +213,9 @@ func (l *ledger) cycleStep(a action) status {
 			changed = append(changed, "Phase 번호 없음")
 		}
 		c.Docs = *a.Basis
-		c.Refresh = true
-		l.cycleStage(approval, "승인 만료 · "+strings.Join(changed, ", ")+" · scope로 재확인")
+		c.invalidate()
+		c.Impact = strings.Join(changed, ", ") + " · 기존 답변·승인 무효, 수정 횟수 유지"
+		l.cycleStage(approval, "승인 만료 · scope로 재확인")
 	case l.State == paused:
 		if a.Key == "resume" {
 			l.cycleStage(c.Stage, c.Reason)
@@ -207,12 +228,15 @@ func (l *ledger) cycleStep(a action) status {
 		c.Refresh = false
 		l.cycleStage(approval, "모의 sum.go 기준 재확인 · approve 승인")
 	case a.Key == "accept" && c.NeedsConsent && !c.Refresh:
-		c.NeedsConsent = false
+		c.NeedsConsent, c.ExternalConsent = false, false
 		l.cycleStage(approval, "요구사항 제안 동의 · approve 범위 재승인")
 	case a.Key == "approve" && c.Stage == approval && !c.NeedsConsent && !c.Refresh:
+		c.Impact = ""
 		if c.Proposal != "" {
 			c.Answer = c.Proposal
 			c.Change = c.Proposal
+			c.DesignApproved = c.Mode == "design"
+			c.RequirementsApproved = c.Mode == "requirements"
 			c.Proposal = ""
 			l.log("사용자 승인 · 모의 설계 반영 · " + c.Change)
 		}
@@ -222,15 +246,17 @@ func (l *ledger) cycleStep(a action) status {
 	case a.Key == "result":
 		l.receive(a)
 	case a.Key == "fail" && c.Stage == testGate && a.Detail != "":
+		c.Failures++
 		l.revise(printable(a.Detail))
 	case a.Key == "pass" && c.Stage == testGate:
+		l.Completed = append(l.Completed, c.summary(true))
 		l.Applied++
 		l.log("사용자 테스트 통과 · Phase " + c.Phase)
 		next := c.Docs.index(c.Phase) + 1
 		if next >= len(c.Docs.Phases) {
 			l.cycleStage(complete, "모든 선택 단계 확인")
 		} else {
-			*c = phaseRun{Phase: c.Docs.Phases[next].Number, Mode: c.Mode, DesignCalls: c.DesignCalls, Docs: c.Docs}
+			*c = phaseRun{InitialDesign: c.Docs.Hashes[1], Phase: c.Docs.Phases[next].Number, Mode: c.Mode, DesignCalls: c.DesignCalls, Docs: c.Docs}
 			l.Note = ""
 			l.cycleStage(approval, "다음 Phase · approve 별도 승인")
 		}
@@ -252,6 +278,9 @@ func (l *ledger) cycleStep(a action) status {
 		title = printable(c.Docs.Phases[i].Title)
 	}
 	out.Text = fmt.Sprintf("%s · 모의 sum.go · %s\n%s · 설계 호출 %d · 보류 %d\n%s", title, c.Mode, out.Bar, c.DesignCalls, l.Held, reason)
+	if c.Impact != "" {
+		out.Text += "\n" + c.Impact
+	}
 	if c.NeedsConsent && !c.Refresh {
 		out.Text += "\n요구사항 변경 · accept 동의 후 approve 재승인"
 	}

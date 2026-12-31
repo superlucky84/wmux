@@ -23,7 +23,10 @@ import (
 // Only this standalone process creates the test tower. The V2 side never
 // invites, transfers or writes to the controller or an agent's terminal.
 type lab struct {
+	report     handoff
 	cycling    bool
+	lastDocs   preview
+	pendingID  string
 	automation int64
 	policy     int
 	monitor    monitor
@@ -379,6 +382,7 @@ func view(name string) error {
 			} else {
 				fmt.Println("  cycle 자동 모의 · approve 범위 승인 · pass 테스트 통과 · fail 사유")
 				fmt.Println("  cycle explain / design / requirements / limit · 설계 분기 또는 한도")
+				fmt.Println("  report 기록 저장 · handoff 대상과 내용 확인 · deliver 한 번 전달")
 				fmt.Println("  run 수동 모의 시작 · timeline 진행 기록 · pause 일시정지 · resume 재개")
 				fmt.Println("  note 의견 · apply 모의 반영 · abort 중단 · restart 관제 재시작")
 				fmt.Println("  3 일반 A   4 구현자 B   5 리뷰어 C   6 새 설계자 D")
@@ -449,8 +453,10 @@ func (d *lab) serve(ctx context.Context, ln net.Listener) {
 		line, scanErr := bufio.NewReader(c).ReadSlice('\n')
 		name, key, _ := strings.Cut(strings.TrimSpace(string(line)), " ")
 		if scanErr == nil && name == "result" {
+			if d.callback(ctx, key) {
+				fmt.Fprintln(c, "received")
+			}
 			c.Close()
-			d.callback(ctx, key)
 			continue
 		}
 		if scanErr == nil && titles[name] != "" {

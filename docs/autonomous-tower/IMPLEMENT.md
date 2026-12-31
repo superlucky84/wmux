@@ -1,6 +1,6 @@
 # 자율 협업 관제탑 구현 계획
 
-> [이벤트 관제탑 V2 구현 계획](#v2-plan) · 기획 단계. 기존 버전 기록과 구분한다.
+> [이벤트 관제탑 V2 구현 계획](#v2-plan) · 격리 미리보기. 기존 버전 기록과 구분한다.
 
 [요구사항](REQUIREMENTS.md) · [설계](DESIGN.md) · [수동 검증](MANUAL_TEST_CHECKLIST.md) · [실험 기록](EXPERIMENTS.md)
 
@@ -513,13 +513,54 @@ Files:
 - `spikes/eventv2/main.go` (modified)
 - `spikes/eventv2/monitor.go` (modified)
 
-## Phase 19 — 최종 기록과 설계자 인계
+### Phase 16~18 리뷰 후속
+
+Refs: RQ-72, RQ-75, RQ-76, RQ-77, RQ-78, DC-85, DC-87, DC-91, DC-92, M-71, M-74~78
+
+- [x] 복합 단계 번호와 추론 후보를 검사하고 문서 변경 시 과거 답변을 폐기한다. 일반 대화와 직접 개입을 구분하고 미확인 전달을 보류한다. [E-24](EXPERIMENTS.md#e24)
+
+Files:
+- `cmd/wmux-duo/phase.go` (modified)
+- `cmd/wmux-duo/policy.go` (modified)
+- `cmd/wmux-duo/policy_test.go` (modified)
+- `docs/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `internal/phaseplan/parse.go` (added)
+- `internal/tui/event.go` (modified)
+- `spikes/eventv2/controls.go` (modified)
+- `spikes/eventv2/cycle.go` (modified)
+- `spikes/eventv2/dispatch.go` (modified)
+- `spikes/eventv2/main.go` (modified)
+- `spikes/eventv2/plan.go` (modified)
+- `spikes/eventv2/plan_test.go` (modified)
+
+## Phase 19 — 최종 기록과 설계자 인계 (격리 모형)
 
 Refs: RQ-77, RQ-80, DC-90, DC-95, M-78, M-81
 
 - 진입 · Phase별 결과와 설계 결정이 추적 가능하다. 기준 검사 `go test ./internal/controller ./internal/tui`.
-- [ ] DC-95를 결정하고 기록 생성, 검토, 전달을 분리한다. 연결 해제와 대상 변경을 처리한다.
+- [x] DC-95를 결정하고 기록 생성, 검토, 전달을 분리한다. 연결 해제와 대상 변경을 처리한다.
 - 종료 · M-81에서 누락·오전송 없이 결과와 남은 문제를 확인한다.
+
+- 결과 · [E-24](EXPERIMENTS.md#e24). 실험 종료 후에도 기록을 보존한다.
+
+Files:
+- `README.md` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `spikes/eventv2/controls.go` (modified)
+- `spikes/eventv2/cycle.go` (modified)
+- `spikes/eventv2/cycle_test.go` (modified)
+- `spikes/eventv2/dispatch.go` (modified)
+- `spikes/eventv2/form.go` (modified)
+- `spikes/eventv2/handoff.go` (added)
+- `spikes/eventv2/main.go` (modified)
+- `spikes/eventv2/monitor.go` (modified)
+- `spikes/eventv2/plan.go` (modified)
 
 ## Phase 20 — Test Hardening
 

@@ -121,3 +121,11 @@ func TestInstalledEffortFlags(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestEffortHelpValues(t *testing.T) {
+	for _, help := range []string{"  --effort <level>  Effort level\n          (low, medium, high)\n  --other max", "--effort  Reasoning (none|low|medium|high)"} {
+		if !effortAllowed(help, "high") || effortAllowed(help, "xhigh") || effortAllowed(help, "max") {
+			t.Fatal(help)
+		}
+	}
+}

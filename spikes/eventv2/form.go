@@ -277,6 +277,7 @@ func choosePlan() (*plan, error) {
 	if !f.ready {
 		return nil, errCancelled
 	}
+	f.p.reports = filepath.Join(dir, "wmux-event-v2-preview", "reports")
 	return &f.p, nil
 }
 

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -278,6 +279,12 @@ func hasOption(help, flag string) bool {
 	return slices.Contains(strings.FieldsFunc(help, func(r rune) bool { return strings.ContainsRune(" \n\t\r,=[]", r) }), flag)
 }
 
+var effortList = regexp.MustCompile(`(?m)^[ \t]*--effort\b[^\n(]*(?:\n[ \t]+)?\(([a-z]+(?:[ ,|]+[a-z]+)+)\)`)
+
+func effortAllowed(help, level string) bool {
+	values := effortList.FindStringSubmatch(help)
+	return values == nil || slices.Contains(strings.FieldsFunc(values[1], func(r rune) bool { return strings.ContainsRune(", |", r) }), level)
+}
 func checkTools(ctx context.Context) error { return checkTeam(ctx, store.EventTeam{}.Defaults()) }
 func checkTeam(ctx context.Context, team store.EventTeam) error {
 	return checkTeamOptions(ctx, team, false)
@@ -330,6 +337,11 @@ func checkTeamOptions(ctx context.Context, team store.EventTeam, interactive boo
 		for _, flag := range tool.required {
 			if !strings.Contains(string(data), flag) || (flag == "--config" || flag == "--effort") && !hasOption(string(data), flag) {
 				return fmt.Errorf("%s 미지원: %s", tool.name, flag)
+			}
+		}
+		for _, role := range team.Roles() {
+			if role.Executable() == tool.name && tool.name != "codex" && role.Effort != "" && !effortAllowed(string(data), role.Effort) {
+				return fmt.Errorf("%s 미지원 추론 수준: %s", tool.name, role.Effort)
 			}
 		}
 		if interactive && tool.name == "codex" {
