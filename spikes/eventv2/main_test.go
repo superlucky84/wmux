@@ -14,7 +14,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	if len(os.Args) == 3 && os.Args[1] == "view" {
+	if len(os.Args) == 3 && (os.Args[1] == "view" || os.Args[1] == "monitor") {
 		main()
 		return
 	}

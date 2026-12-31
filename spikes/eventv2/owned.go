@@ -41,7 +41,11 @@ func (c *crew) create(ctx context.Context, d *lab, roles string) error {
 		if e != nil || server.Key() != d.original.binding.TmuxServer {
 			return changed
 		}
-		out, e := d.client.Run(ctx, "new-window", "-dP", "-F", "#{pane_id} #{window_id} #{pane_pid}", "-t", "lab:", "-c", d.scratch, "-n", role, exe, "view", role)
+		args := []string{"new-window", "-dP", "-F", "#{pane_id} #{window_id} #{pane_pid}", "-t", "lab:", "-c", d.scratch, "-n", role}
+		if d.plan != nil {
+			args = append(args, "-e", "WMUX_V2_CONFIGURED=1")
+		}
+		out, e := d.client.Run(ctx, append(args, exe, "view", role)...)
 		if e != nil {
 			return e
 		}
@@ -140,5 +144,5 @@ func (c *crew) control(ctx context.Context, d *lab, key string) (string, error) 
 		return "", errors.New("대상 없음")
 	}
 	c.pending = targets
-	return "종료 예정 · " + strings.Join(list, ", ") + " · 모의 작업 대기 중 · confirm 확인 / cancel 취소", nil
+	return "종료 예정 · " + strings.Join(list, ", ") + " · 확정 시 모의 작업 중단 · confirm 확인 / cancel 취소", nil
 }

@@ -155,3 +155,11 @@ E-01 환경에서 초기 단위 경쟁 검사는 25회, 최종 `go test -race -c
 - TestSetupKeys와 TestConfiguredTeam으로 취소, 새 설계자·외부 설계자 전환, 설정 재열기, 중복 연결 거부, 지시 잠금, 연결 해제와 소유 pane 종료를 확인했다. 실험용 일반 A는 유지됐다.
 - 터미널에서 스크립트를 열어 기본 문서 네 개와 22단계 표시, Phase 변경, 새 설계자로 전환, Esc 종료를 직접 확인했다. 모델 호출은 없었다.
 - E-01 환경에서 `go test -race -count=2 ./spikes/eventv2`, `go test -tags duo ./...`, `go vet -tags duo ./...`가 통과했다. 일부 기존 패키지는 캐시를 사용했다. 운영 세션 재연결과 실제 모델 권한은 미검증이다.
+
+<a id="e22"></a>
+## E-22 — Phase 17 모의 진행과 재시작
+
+- E-01 환경에서 기준 `go test ./internal/tui ./internal/controller ./internal/daemon` 통과. 최초 테스트는 monitor 타입 미정의로 빌드되지 않았다. 초기 기록 시험에서 0755 테스트 폴더에 저장이 거부돼 0700 하위 폴더를 사용했다.
+- TestMonitorRecovery는 실제 관제 자식 프로세스를 강제로 종료한 뒤 새 PID로 복구하고 늦은 결과·재전송 거부, 반영 횟수 보존 및 손상된 기록 거부를 확인했다. TestMonitorStop은 중단 뒤 제출·재개·반영 차단을 확인했다.
+- TestMonitorPanes는 격리 tmux에서 B에 직접 입력해 단순 관찰, 직접 개입, 의견 표시, 재시작 후 pane 동일성, 일반 관제탑 일시정지·재개, 설계자 대화 교체와 팀 종료를 검증했다. 자동 검사에는 모의 세션만 사용했다.
+- `go test -race -count=2 ./spikes/eventv2`, `go test -tags duo ./...`, `go vet -tags duo ./...` 통과. 일부 패키지는 캐시를 사용했다. 운영 환경 수동 검사는 수행하지 않았다.

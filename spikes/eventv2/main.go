@@ -23,16 +23,20 @@ import (
 // Only this standalone process creates the test tower. The V2 side never
 // invites, transfers or writes to the controller or an agent's terminal.
 type lab struct {
-	plan      *plan
-	scratch   string
-	db        *sql.DB
-	team      crew
-	client    tmux.Client
-	svc       *controller.Service
-	original  identity
-	windows   map[string]string
-	bridge    link
-	delivered receipt
+	automation int64
+	policy     int
+	monitor    monitor
+	detached   bool
+	plan       *plan
+	scratch    string
+	db         *sql.DB
+	team       crew
+	client     tmux.Client
+	svc        *controller.Service
+	original   identity
+	windows    map[string]string
+	bridge     link
+	delivered  receipt
 }
 
 func (d *lab) observe(ctx context.Context) (observation, error) {
@@ -155,6 +159,7 @@ func (d *lab) setup(ctx context.Context, root, exe string) error {
 				return errors.New("설계자 연결 예약 실패")
 			}
 			roles = "bc"
+			d.automation, d.policy = o.automation, o.policy
 		}
 		if err := d.team.create(ctx, d, roles); err != nil {
 			d.bridge.disconnect("event")
@@ -197,10 +202,19 @@ func (d *lab) command(ctx context.Context, view, key string) (string, error) {
 	if view == "event" && key != "confirm" {
 		d.team.pending = nil
 	}
+	var ongoing string
+	if d.plan != nil {
+		var handled bool
+		ongoing, handled = d.progress(ctx, view, key)
+		if handled {
+			return ongoing, nil
+		}
+	}
 	if view == "event" {
 		switch key {
 		case "unlink":
 			if d.bridge.disconnect("event") {
+				d.detached = true
 				_, err := d.client.Run(ctx, "set-option", "-t", "lab", "status-right", " A · 연결 해제 ")
 				return "설계자 연결 해제 · 일반 A 유지", err
 			}
@@ -237,6 +251,7 @@ func (d *lab) command(ctx context.Context, view, key string) (string, error) {
 				return err.Error(), nil
 			}
 			if key == "confirm" && len(d.team.members) == 0 {
+				d.detached = true
 				d.bridge.disconnect("event")
 				_, err = d.client.Run(ctx, "set-option", "-t", "lab", "status-right", " A · 연결 해제 ")
 			}
@@ -256,18 +271,19 @@ func (d *lab) command(ctx context.Context, view, key string) (string, error) {
 		}
 		return titles[view] + " · 모의 CLI · 대기 중", nil
 	}
+	if d.plan != nil && view == "event" && (key == "" || key == "status") {
+		note := fmt.Sprintf("Phase %s · 구현 잠금 · %s\nB %s · C %s", d.plan.Phase, printable(d.plan.Folder), d.plan.Builder.String(), d.plan.Reviewer.String())
+		if !d.plan.External {
+			note += " · D " + d.plan.Designer.String()
+		}
+		return note + "\n" + ongoing, nil
+	}
 	o, err := d.observe(ctx)
 	if err != nil {
 		d.bridge.intervene()
 		return "", err
 	}
 	note := ""
-	if d.plan != nil && view == "event" {
-		note = fmt.Sprintf("\nPhase %s · 구현 잠금 · %s\nB %s · C %s", d.plan.Phase, printable(d.plan.Folder), d.plan.Builder.String(), d.plan.Reviewer.String())
-		if !d.plan.External {
-			note += " · D " + d.plan.Designer.String()
-		}
-	}
 	switch key {
 	case "1", "2":
 	case "a":
@@ -313,8 +329,10 @@ func (d *lab) command(ctx context.Context, view, key string) (string, error) {
 		}
 	}
 	status := d.bridge.status(o)
-	if _, err = d.client.Run(ctx, "set-option", "-t", "lab", "status-right", " A · "+status+" "); err != nil {
-		return "", err
+	if d.plan == nil {
+		if _, err = d.client.Run(ctx, "set-option", "-t", "lab", "status-right", " A · "+status+" "); err != nil {
+			return "", err
+		}
 	}
 	return fmt.Sprintf("%s | A %s · 대화 %.8s | %s %s", titles[view], o.who.binding.PaneID, o.who.binding.NativeConversationID, status, note), nil
 }
@@ -322,10 +340,17 @@ func (d *lab) command(ctx context.Context, view, key string) (string, error) {
 // Use the private working directory as the rendezvous point. There is no
 // option to connect this preview to a user's wmux daemon or tmux server.
 func view(name string) error {
-	fmt.Printf("\n  wmux  ·  Phase 14–16   /   %s\n  격리 실험 · 실제 모델 호출 없음\n\n", titles[name])
+	fmt.Printf("\n  wmux  ·  Phase 14–17   /   %s\n  격리 실험 · 실제 모델 호출 없음\n\n", titles[name])
 	fmt.Println("  1 일반 관제탑   2 이벤트 V2   a 설계자   Enter 상태 갱신")
 	if name == "b" || name == "c" || name == "d" {
-		fmt.Println("  work 모의 과제 실행 · 2 관제탑 복귀")
+		if os.Getenv("WMUX_V2_CONFIGURED") == "1" {
+			fmt.Println("  2 관제탑 복귀 · interrupt 직접 개입 · note 의견")
+			if name == "b" {
+				fmt.Println("  work 모의 요청 받기 · done 결과 제출")
+			}
+		} else {
+			fmt.Println("  work 모의 과제 실행 · 2 관제탑 복귀")
+		}
 	} else {
 		if os.Getenv("WMUX_V2_CONFIGURED") != "1" {
 			fmt.Println("  설계자에서 idle → V2에서 send → 설계자에서 reply(일반) → report(제출)")
@@ -335,6 +360,8 @@ func view(name string) error {
 			if os.Getenv("WMUX_V2_CONFIGURED") != "1" {
 				fmt.Println("  team 외부 A + B,C 생성 / new 새 D,B,C 생성 · 한 번만 선택")
 			} else {
+				fmt.Println("  run 모의 시작 · timeline 진행 기록 · pause 일시정지 · resume 재개")
+				fmt.Println("  note 의견 · apply 모의 반영 · abort 중단 · restart 관제 재시작")
 				fmt.Println("  3 일반 A   4 구현자 B   5 리뷰어 C   6 새 설계자 D")
 				fmt.Println("  7 연결 해제   8 팀 종료 미리보기   9 종료 확인   0 취소")
 			}
@@ -344,14 +371,26 @@ func view(name string) error {
 	}
 	fmt.Println("  명령 입력 후 Enter · Ctrl+B 다음 d 로 실험 종료")
 	input := bufio.NewScanner(os.Stdin)
-	key := ""
+	key, ticket := "", ""
+	configured := os.Getenv("WMUX_V2_CONFIGURED") == "1"
 	for {
 		conn, err := net.DialTimeout("unix", "control.sock", 3*time.Second)
 		if err != nil {
 			return err
 		}
+		if configured && name == "b" && key == "done" {
+			key += " " + ticket
+		}
 		fmt.Fprintln(conn, name, key)
-		_, err = io.Copy(os.Stdout, conn)
+		reader := bufio.NewReader(conn)
+		if configured && name == "b" {
+			if b, _ := reader.Peek(1); len(b) == 1 && b[0] == 0x1e {
+				line, _ := reader.ReadString('\n')
+				ticket = strings.TrimSpace(line[1:])
+				fmt.Println("모의 구현 · 합계 함수 작성 · 2 + 3 = 5")
+			}
+		}
+		_, err = io.Copy(os.Stdout, reader)
 		conn.Close()
 		if err != nil {
 			return err
@@ -361,7 +400,7 @@ func view(name string) error {
 			return input.Err()
 		}
 		key = strings.TrimSpace(input.Text())
-		if key == "work" {
+		if key == "work" && !configured {
 			switch name {
 			case "b":
 				fmt.Println("모의 구현 · 합계 함수 작성 · 2 + 3 = 5")
@@ -381,9 +420,9 @@ func (d *lab) serve(ctx context.Context, ln net.Listener) {
 			return
 		}
 		c.SetDeadline(time.Now().Add(5 * time.Second))
-		var name, key string
-		n, scanErr := fmt.Fscanln(c, &name, &key)
-		if (n == 1 || (n == 2 && scanErr == nil)) && titles[name] != "" {
+		line, scanErr := bufio.NewReader(c).ReadSlice('\n')
+		name, key, _ := strings.Cut(strings.TrimSpace(string(line)), " ")
+		if scanErr == nil && titles[name] != "" {
 			out, e := d.command(ctx, name, key)
 			if e != nil {
 				d.client.Run(ctx, "set-option", "-t", "lab", "status-right", " A · 연결 중단 ")
@@ -438,6 +477,12 @@ func withPlan(ctx context.Context, p *plan, run func(*lab) error) error {
 	if err = d.setup(ctx, root, exe); err != nil {
 		return err
 	}
+	if p != nil {
+		if err = d.monitor.start(ctx, root, false); err != nil {
+			return err
+		}
+		defer d.monitor.close()
+	}
 	done := make(chan struct{})
 	go func() { defer close(done); d.serve(ctx, ln) }()
 	defer func() { ln.Close(); <-done }()
@@ -446,7 +491,12 @@ func withPlan(ctx context.Context, p *plan, run func(*lab) error) error {
 
 func main() {
 	var err error
-	if len(os.Args) == 3 && os.Args[1] == "view" {
+	if len(os.Args) == 3 && os.Args[1] == "monitor" {
+		if os.Getenv("WMUX_LAB_MONITOR") != "1" {
+			os.Exit(1)
+		}
+		err = coordinate(os.Args[2] == "recover")
+	} else if len(os.Args) == 3 && os.Args[1] == "view" {
 		err = view(os.Args[2])
 	} else {
 		var selected *plan

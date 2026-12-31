@@ -466,13 +466,28 @@ Files:
 - `spikes/eventv2/plan.go` (added)
 - `spikes/eventv2/plan_test.go` (added)
 
-## Phase 17 — 진행 관찰, 개입, 재시작
+## Phase 17 — 진행 관찰, 개입, 재시작 (격리 모형 완료)
 
 Refs: RQ-75, RQ-78, RQ-79, DC-87, DC-89, DC-91, DC-94, M-74, M-75, M-76, M-79, M-80
 
 - 진입 · Phase 16에서 식별 가능한 역할 창을 만들 수 있다. 기준 검사 `go test ./internal/tui ./internal/controller ./internal/daemon`.
-- [ ] 타임라인과 대기 이유, 실제 터미널 이동, 개입·보류·중단·재개를 모의 작업으로 검증한다. 늦은 결과와 재시작을 다룬다.
+- [x] 타임라인과 대기 이유, 실제 터미널 이동, 개입·보류·중단·재개를 모의 작업으로 검증한다. 늦은 결과와 재시작을 다룬다.
 - 종료 · M-74~76·79·80에서 자동 진행 차단과 소유권 보존을 확인하고 DC-94의 복구 범위를 결정한다.
+
+- 결과 · [E-22](EXPERIMENTS.md#e22). 부모 실험과 창을 유지한 채 관제 프로세스만 복구한다. 전체 운영 데몬 복구는 미검증이다.
+
+Files:
+- `README.md` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `spikes/eventv2/controls.go` (added)
+- `spikes/eventv2/main.go` (modified)
+- `spikes/eventv2/main_test.go` (modified)
+- `spikes/eventv2/monitor.go` (added)
+- `spikes/eventv2/monitor_test.go` (added)
+- `spikes/eventv2/owned.go` (modified)
 
 ## Phase 18 — 구현, 리뷰, 필요시 설계 요청
 
@@ -511,5 +526,5 @@ Refs: RQ-71, RQ-72, RQ-73, RQ-74, RQ-75, RQ-76, RQ-77, RQ-78, RQ-79, RQ-80, RQ-8
 
 - `feat/event-tower-v2` · 운영 기준 `af926f9` (v0.2.17), 계획 `2f5b80c`. Phase 14·15 격리 모형의 결과는 E-17·18에 있다. 설치본은 변경하지 않았다.
 - 기존 이벤트 팀의 추론 선택은 E-19에서 검증했다. 리뷰 수정은 E-20, Phase 16 격리 미리보기는 E-21에 있다.
-- 다음은 Phase 17 진행 관찰·개입·재시작이다. 실모델 실행값과 권한 회수가 미확인인 조합은 자동 시작을 막는다. 외부 설계자에게는 자동 전송하지 않는다.
+- Phase 17 결과는 E-22에 있다. 다음은 Phase 18 구현·리뷰·설계 요청의 한 Phase 모의 반복이다. 실모델 실행값과 권한 회수가 미확인인 조합은 자동 시작을 막는다. 외부 설계자에게는 자동 전송하지 않는다.
 - DC-91~95는 미결정이다. 특히 모의 제출과 실사용 응답 식별을 구분한다. M-66·67 및 V2 실모델 검증은 남아 있다.
