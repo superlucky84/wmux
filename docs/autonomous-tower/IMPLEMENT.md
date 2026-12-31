@@ -567,8 +567,15 @@ Files:
 Refs: RQ-74, RQ-75, RQ-76, RQ-77, RQ-78, RQ-79, RQ-81, DC-86, DC-87, DC-88, DC-89, DC-91, DC-92, DC-93, DC-94, M-68, M-73, M-74, M-75, M-76, M-77, M-78, M-79, M-80
 
 - 진입 · 주요 흐름과 오류 복구를 모의 실행할 수 있다. 기준 검사 `go test -race -tags duo ./internal/... ./cmd/wmux-duo`.
-- [ ] 동시 연결, 직접 입력 직전 전송, 중복·지연 결과, 승인 만료, 종료 직전 pane 교체와 재시작을 반복한다. 기존 일반·이벤트 경로를 회귀 검사한다.
+- [x] 동시 연결, 직접 입력 직전 전송, 중복·지연 결과, 승인 만료, 종료 직전 pane 교체와 재시작을 반복한다. 기존 일반·이벤트 경로를 회귀 검사한다.
 - 종료 · 오발송·무단 쓰기·중복 생성·비소유 종료가 없어야 한다. 실패는 재현 절차와 함께 기록한다.
+
+- 결과 · [E-25](EXPERIMENTS.md#e25). 모의 경합과 기존 이벤트 회귀를 통과했다.
+
+Files:
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `spikes/eventv2/hardening_test.go` (added)
 
 ## Phase 21 — Integration Test
 

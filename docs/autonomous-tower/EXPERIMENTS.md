@@ -177,3 +177,10 @@ E-01 환경에서 초기 단위 경쟁 검사는 25회, 최종 `go test -race -c
 
 - 기존 docs/IMPLEMENT.md의 코드 블록 닫기 표시 뒤 문장을 분리했다. TestCompoundPhases는 이 파일의 26개 Phase와 복합 번호, 잘못된 번호, 중복 거부를 검사한다. TestEffortHelpValues는 다른 옵션의 값이 추론 후보로 섞이지 않는지 확인한다.
 - TestCyclePanes는 외부 A와 새 D로 두 단계의 모의 변경·리뷰·테스트를 완료하고, 저장·내용 확인·명시적 전달, 중복과 파일 변조 차단, 재시작 후 재확인, 종료 후 0600 파일 보존을 검사한다. 외부 A 연결 해제 직후에는 전송을 거부했지만 오래된 기록이라는 안내가 먼저 나왔다. 연결 해제 사유를 우선 표시하도록 수정했다.
+
+<a id="e25"></a>
+## E-25 — Phase 20 반복 및 회귀
+
+- `go test -race -tags duo ./internal/... ./cmd/wmux-duo` 통과. 기존 이벤트 경로의 13가지 모의 팀과 일반 관제탑 공존 시험을 포함했다.
+- `go test -race -count=3 ./spikes/eventv2` 통과. 연결 경쟁, 문서 갱신 시 답변 폐기, 재시작과 늦은 결과, 역할 창 소유권 및 결과 확인 실패를 검사했다. TestMissingReceipt는 닫힌 연결과 현재 요청의 실패 표시를 따로 주입한다.
+- TestConsentAcrossMultipleEdits, TestGuardAgainstLateResults, TestExclusive, TestConcurrentOrdinaryInput, TestInvalidateDesign, TestOrdinaryIntervention을 경합 탐지로 30회씩 통과했다. 요구사항 이후 다른 문서까지 바뀐 경우에도 동의가 필요하다. 개입·중단 전 응답은 재개 후 사용할 수 없으며 새 요청에 대한 일치 응답은 한 번만 처리한다.
