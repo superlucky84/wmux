@@ -335,7 +335,7 @@ Files:
 - `internal/tui/picker.go` (modified)
 
 <a id="v2-plan"></a>
-## 이벤트 관제탑 V2 · 구현 전 계획
+## 이벤트 관제탑 V2 · 격리 실험과 검증
 
 [합의한 요구사항](REQUIREMENTS.md#v2-requirements) · [설계와 TBD](DESIGN.md#v2-design) · [검증 절차](MANUAL_TEST_CHECKLIST.md#v2-checks)
 
@@ -577,17 +577,25 @@ Files:
 - `docs/autonomous-tower/IMPLEMENT.md` (modified)
 - `spikes/eventv2/hardening_test.go` (added)
 
-## Phase 21 — Integration Test
+## Phase 21 — Integration Test (모의 통과 · 실모델 일부 실패)
 
 Refs: RQ-71, RQ-72, RQ-73, RQ-74, RQ-75, RQ-76, RQ-77, RQ-78, RQ-79, RQ-80, RQ-81, DC-84, DC-85, DC-86, DC-87, DC-88, DC-89, DC-90, DC-91, DC-92, DC-93, DC-94, DC-95, M-68, M-69, M-70, M-71, M-72, M-73, M-74, M-75, M-76, M-77, M-78, M-79, M-80, M-81
 
 - 진입 · Phase 20 통과와 시험 환경 준비. 기준 검사 `make test vet` 및 V2 전용 검사 추가.
-- [ ] 새 설계자와 외부 설계자를 각각 선택해 문서 준비부터 설계 개입, 재승인, 완료와 종료까지 검증한다. 실제 제공자 검증과 모의 결과를 구분한다.
+- [x] 새 설계자와 외부 설계자를 각각 선택해 문서 준비부터 설계 개입, 재승인, 완료와 종료까지 검증한다. 실제 제공자 검증과 모의 결과를 구분한다.
 - 종료 · M-68~81의 결과, 지원 조합, 남은 제약과 배포 판단을 기록한다. 공개 배포는 별도 결정이다.
+
+- 결과 · [E-26](EXPERIMENTS.md#e26). 실모델은 기존 격리 어댑터로 최소 응답만 확인했다. 운영 도입 보류.
+
+Files:
+- `cmd/wmux-duo/live_smoke_test.go` (added)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
 
 ## 현재 인계
 
 - `feat/event-tower-v2` · 운영 기준 `af926f9` (v0.2.17), 계획 `2f5b80c`. Phase 14·15 격리 모형의 결과는 E-17·18에 있다. 설치본은 변경하지 않았다.
 - 기존 이벤트 팀의 추론 선택은 E-19에서 검증했다. 리뷰 수정은 E-20, Phase 16 격리 미리보기는 E-21에 있다.
-- Phase 17 결과는 E-22에 있다. Phase 18 결과는 E-23에 있다. 다음은 Phase 19 최종 기록과 설계자 인계다. 실모델 실행값과 권한 회수가 미확인인 조합은 자동 시작을 막는다. 외부 설계자에게는 자동 전송하지 않는다.
-- DC-91~95는 미결정이다. 특히 모의 제출과 실사용 응답 식별을 구분한다. M-66·67 및 V2 실모델 검증은 남아 있다.
+- 관찰·재시작과 자동 반복은 E-22·23, 리뷰 반영과 인계는 E-24, 회귀와 통합은 E-25·26에 있다. DC-95는 사용자 검토 후 명시적 전달로 정했다.
+- DC-91~94의 운영 조건과 M-66·67, M-68~81 실사용 확인이 남았다. Codex·Claude의 격리 실행 실패를 먼저 진단한다. 별도 승인 전까지 실모델 호출을 반복하지 않는다. 실모델 응답 식별, 권한 회수, 추론 실행값을 확인하기 전 V2 자동 시작과 외부 전송은 계속 차단한다.
