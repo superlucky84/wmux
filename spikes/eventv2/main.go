@@ -22,6 +22,7 @@ import (
 // Only this standalone process creates the test tower. The V2 side never
 // invites, transfers or writes to the controller or an agent's terminal.
 type lab struct {
+	team      crew
 	client    tmux.Client
 	svc       *controller.Service
 	original  identity
@@ -136,11 +137,60 @@ func (d *lab) setup(ctx context.Context, root, exe string) error {
 	return nil
 }
 
-var titles = map[string]string{"ordinary": "일반 관제탑 · 설계자 A 소유", "event": "이벤트 V2 · 외부 설계자 A", "designer": "설계자 A · 모의 CLI"}
+var titles = map[string]string{"b": "B 구현자", "c": "C 리뷰어", "d": "D 새 설계자", "ordinary": "일반 관제탑 · 설계자 A 소유", "event": "이벤트 V2", "designer": "설계자 A · 모의 CLI"}
 
 // The isolated demo has one client and a single command loop. The strings
 // below are fixture controls only, never parsed from conversation content.
 func (d *lab) command(ctx context.Context, view, key string) (string, error) {
+	if view == "event" && key != "confirm" {
+		d.team.pending = nil
+	}
+	if view == "event" {
+		switch key {
+		case "new", "team":
+			if key == "team" {
+				if _, err := d.observe(ctx); err != nil {
+					return "", err
+				}
+			}
+			roles := "bc"
+			if key == "new" {
+				roles = "dbc"
+			}
+			if d.team.members == nil && key == "new" {
+				d.bridge.disconnect("event")
+				if _, err := d.client.Run(ctx, "set-option", "-t", "lab", "status-right", " A · 연결 해제 "); err != nil {
+					return "", err
+				}
+			}
+			if err := d.team.create(ctx, d, roles); err != nil {
+				return fmt.Sprintf("생성 중단 · %v · 확인된 소유 창 %d개", err, len(d.team.members)), nil
+			}
+			return "소유 창 생성 · " + roles, nil
+		case "stop", "stop-b", "stop-c", "stop-d", "confirm", "b", "c", "d", "cancel":
+			if key == "cancel" {
+				return "종료 취소", nil
+			}
+			note, err := d.team.control(ctx, d, key)
+			if err != nil {
+				return err.Error(), nil
+			}
+			if key == "confirm" && len(d.team.members) == 0 {
+				d.bridge.disconnect("event")
+				_, err = d.client.Run(ctx, "set-option", "-t", "lab", "status-right", " A · 연결 해제 ")
+			}
+			return note, err
+		}
+	}
+	if key == "1" || key == "2" {
+		dest := map[string]string{"1": "ordinary", "2": "event"}[key]
+		if _, err := d.client.Run(ctx, "select-window", "-t", d.windows[dest]); err != nil {
+			return "", err
+		}
+	}
+	if view == "b" || view == "c" || view == "d" {
+		return titles[view] + " · 모의 CLI · 대기 중", nil
+	}
 	o, err := d.observe(ctx)
 	if err != nil {
 		d.bridge.intervene()
@@ -148,9 +198,9 @@ func (d *lab) command(ctx context.Context, view, key string) (string, error) {
 	}
 	note := ""
 	switch key {
-	case "1", "2", "a":
-		dest := map[string]string{"1": "ordinary", "2": "event", "a": "designer"}[key]
-		_, err = d.client.Run(ctx, "select-window", "-t", d.windows[dest])
+	case "1", "2":
+	case "a":
+		_, err = d.client.Run(ctx, "select-window", "-t", d.windows["designer"])
 	case "idle":
 		if view == "designer" {
 			err = d.activity(ctx, controller.ActivityIdle)
@@ -198,10 +248,18 @@ func (d *lab) command(ctx context.Context, view, key string) (string, error) {
 // Use the private working directory as the rendezvous point. There is no
 // option to connect this preview to a user's wmux daemon or tmux server.
 func view(name string) error {
-	fmt.Printf("\n  wmux  ·  Phase 14   /   %s\n  격리 실험 · 실제 모델 호출 없음\n\n", titles[name])
+	fmt.Printf("\n  wmux  ·  Phase 14–15   /   %s\n  격리 실험 · 실제 모델 호출 없음\n\n", titles[name])
 	fmt.Println("  1 일반 관제탑   2 이벤트 V2   a 설계자   Enter 상태 갱신")
-	fmt.Println("  설계자에서 idle → V2에서 send → 설계자에서 reply(일반) → report(제출)")
-	fmt.Println("  설계자에서 interrupt 개입 · 현재 상태는 하단 표시줄에서 확인")
+	if name == "b" || name == "c" || name == "d" {
+		fmt.Println("  work 모의 과제 실행 · 2 관제탑 복귀")
+	} else {
+		fmt.Println("  설계자에서 idle → V2에서 send → 설계자에서 reply(일반) → report(제출)")
+		fmt.Println("  설계자에서 interrupt 개입 · 현재 상태는 하단 표시줄에서 확인")
+		if name == "event" {
+			fmt.Println("  team 외부 A + B,C 생성 / new 새 D,B,C 생성 · 한 번만 선택")
+			fmt.Println("  b 구현자   c 리뷰어   d 새 설계자   stop 전체 종료   stop-b 등 개별 종료")
+		}
+	}
 	fmt.Println("  명령 입력 후 Enter · Ctrl+B 다음 d 로 실험 종료")
 	input := bufio.NewScanner(os.Stdin)
 	key := ""
@@ -221,6 +279,16 @@ func view(name string) error {
 			return input.Err()
 		}
 		key = strings.TrimSpace(input.Text())
+		if key == "work" {
+			switch name {
+			case "b":
+				fmt.Println("모의 구현 · 합계 함수 작성 · 2 + 3 = 5")
+			case "c":
+				fmt.Println("모의 리뷰 · 빈 목록의 합계 테스트 추가 요청")
+			case "d":
+				fmt.Println("모의 설계 · 빈 목록의 합계는 0으로 정의")
+			}
+		}
 	}
 }
 

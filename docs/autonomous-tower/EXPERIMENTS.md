@@ -125,3 +125,12 @@ env -u CODEX_THREAD_ID -u CODEX_SESSION_ID -u TMUX -u TMUX_PANE go test ./...
 
 E-01 환경에서 초기 단위 경쟁 검사는 25회, 최종 `go test -race -count=3 ./spikes/eventv2`와 `go vet ./spikes/eventv2`는 통과했다. 제공자별 관측 가능 신호와 차단 조건은 [DC-91·93 검토](DESIGN.md#v2-design)에 기록했다.
 같은 환경에서 `go test -tags duo ./...`와 `go vet -tags duo ./...`도 통과했다. 일부 기존 패키지는 캐시를 사용했다.
+
+<a id="e18"></a>
+## E-18 — Phase 15 소유 창과 권한 경계
+
+- E-01 환경에서 제공자·tmux·daemon 기준 검사가 통과했다. 처음에는 `crew` 미정의로 검사 빌드가 실패했다. 구현 후 `go test -race -count=3 ./spikes/eventv2`, `go test -tags duo ./...`, `go vet -tags duo ./...`가 통과했다. 일부 기존 패키지는 캐시를 사용했다.
+- M-70·79 자동 검사에서 실제 임시 tmux에 B·C 또는 D·B·C를 열었다. 이동 대상 pane과 B에 직접 입력한 모의 과제 응답을 확인했다. 중복 생성, 잘못된 두 번째 역할, 종료 취소, 개별·일괄 종료, 확인 직전 respawn을 시험했다. 일반 A와 리뷰어 창에 추가한 무관한 pane은 유지됐다. 운영 세션에는 접근하지 않았다.
+- M-71은 설치본의 버전과 도움말만 조회했다. [지원표](DESIGN.md#v2-design)를 참조한다. 모델을 호출하지 않아 두 Phase의 비용 조건이나 실행값은 검증하지 않았다.
+- macOS sandbox-exec의 첫 시험에서 /bin/sh의 bash 위임이 거부됐다. /bin/bash를 직접 허용하고 실행해 구현자의 src 쓰기, 모든 역할의 DESIGN.md 쓰기 금지 및 /bin/echo 실행 금지, 리뷰어와 권한 없는 새 프로세스의 src 쓰기 금지를 확인했다. 셸 내장 명령까지 막는 정책은 아니다.
+- 수동 실사용과 재시작 복구는 미검증이다. 미리보기 절차는 [수동 검사](MANUAL_TEST_CHECKLIST.md#v2-checks)에 있다.

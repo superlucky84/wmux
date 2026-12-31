@@ -32,24 +32,7 @@ func TestTwoViews(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		ask := func(name, key, want string) error {
-			c, e := net.DialTimeout("unix", filepath.Join(d.original.project, "control.sock"), time.Second)
-			if e != nil {
-				return e
-			}
-			defer c.Close()
-			c.SetDeadline(time.Now().Add(5 * time.Second))
-			fmt.Fprintln(c, name, key)
-			data, e := io.ReadAll(c)
-			if e != nil {
-				return e
-			}
-			t.Logf("%s %s → %s", name, key, strings.TrimSpace(string(data)))
-			if !strings.Contains(string(data), want) {
-				return fmt.Errorf("want %q in %s", want, data)
-			}
-			return nil
-		}
+		ask := func(name, key, want string) error { return d.ask(t, name, key, want) }
 		pane := d.original.binding.PaneID
 		for _, from := range []string{"ordinary", "event"} {
 			if err = ask(from, "a", "일반 대화 중"); err != nil {
@@ -142,4 +125,23 @@ func TestTwoViews(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+func (d *lab) ask(t *testing.T, name, key, want string) error {
+	c, e := net.DialTimeout("unix", filepath.Join(d.original.project, "control.sock"), time.Second)
+	if e != nil {
+		return e
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(5 * time.Second))
+	fmt.Fprintln(c, name, key)
+	data, e := io.ReadAll(c)
+	if e != nil {
+		return e
+	}
+	t.Logf("%s %s → %s", name, key, strings.TrimSpace(string(data)))
+	if !strings.Contains(string(data), want) {
+		return fmt.Errorf("want %q in %s", want, data)
+	}
+	return nil
 }

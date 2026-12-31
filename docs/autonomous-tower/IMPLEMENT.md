@@ -364,14 +364,27 @@ Files:
 - `spikes/eventv2/main.go` (added)
 - `spikes/eventv2/main_test.go` (added)
 
-## Phase 15 — 실제 터미널에서 실행하고 안전하게 종료하기
+## Phase 15 — 실제 터미널에서 실행하고 안전하게 종료하기 (모형 완료 · 실모델 보류)
 
 Refs: RQ-72, RQ-73, RQ-79, RQ-81, DC-85, DC-89, DC-92, M-68, M-70, M-71, M-79
 
 - 진입 · Phase 14의 식별 결과가 있다. 기준 검사 `go test ./internal/providers/... ./internal/tmux ./internal/daemon`.
 - [ ] 서비스별 모델·추론 수준 확인, 파일·명령 권한 제한과 회수, 실제 작업 창 이동을 검증한다. 소유 세션과 참조를 구분한다.
-- [ ] 부분 생성 실패, 무관한 창 혼재, pane 교체, 개별·일괄 종료에서 소유권을 다시 검사한다.
+- [x] 부분 생성 실패, 무관한 창 혼재, pane 교체, 개별·일괄 종료에서 소유권을 다시 검사한다.
 - 종료 · M-70·71·79의 증거와 제공자별 지원표를 남긴다. 자동으로 실행할 수 있는 범위를 DC-92에 기록한다.
+
+- 결과 · [E-18](EXPERIMENTS.md#e18). 실제 tmux에서 모의 CLI의 이동·종료를 확인했다. 모델과 추론 옵션은 도움말까지, 권한 제한은 격리 셸까지 확인했다. 실모델 자동 실행은 보류한다.
+
+Files:
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `spikes/eventv2/access_darwin_test.go` (added)
+- `spikes/eventv2/main.go` (modified)
+- `spikes/eventv2/main_test.go` (modified)
+- `spikes/eventv2/owned.go` (added)
+- `spikes/eventv2/owned_test.go` (added)
 
 ## Phase 16 — 문서 폴더와 팀 생성 화면
 
@@ -425,6 +438,6 @@ Refs: RQ-71, RQ-72, RQ-73, RQ-74, RQ-75, RQ-76, RQ-77, RQ-78, RQ-79, RQ-80, RQ-8
 
 ## 현재 인계
 
-- `feat/event-tower-v2` · 운영 기준 `af926f9` (v0.2.17), 계획 `2f5b80c`. Phase 14의 격리 모형과 실험 결과는 E-17에 있다. 운영 관제탑이나 설치본은 변경하지 않았다.
-- 다음은 Phase 15다. 격리한 환경에서 소유 세션의 실제 터미널 실행·이동·안전한 종료와 모델·추론 설정 확인부터 시작한다. 외부 설계자에게는 자동 전송하지 않는다.
+- `feat/event-tower-v2` · 운영 기준 `af926f9` (v0.2.17), 계획 `2f5b80c`. Phase 14·15 격리 모형의 결과는 E-17·18에 있다. 운영 관제탑이나 설치본은 변경하지 않았다.
+- 다음은 Phase 16 문서 폴더와 팀 생성 화면이다. 실모델 실행값과 권한 회수가 미확인인 조합은 자동 시작을 막는다. 외부 설계자에게는 자동 전송하지 않는다.
 - DC-91~95는 미결정이다. 특히 모의 제출과 실사용 응답 식별을 구분한다. M-66·67 및 V2 실모델 검증은 남아 있다.
