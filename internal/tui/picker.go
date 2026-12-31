@@ -1140,9 +1140,9 @@ func (p *Picker) Render() string {
 					titles = []string{"A 설계·구현 리뷰", "B 구현·설계 리뷰"}
 				}
 				for i, c := range f.eventRoles() {
-					lines = append(lines, eventRoleLine(c, titles[i], f.focus-2-i*2, w))
+					lines = append(lines, eventRoleLine(c, titles[i], f.focus-2-i*3, w))
 				}
-				lines = append(lines, dim("Ctrl+R 교차 리뷰  ·  Ctrl+T 2인/3인  ·  ← → 변경"), dim("생성 후 고정  ·  CLI 기본 권한  ·  작업 전 별도 확인"))
+				lines = append(lines, dim("Ctrl+R 교차 리뷰  ·  Ctrl+T 2인/3인  ·  ← → 변경"), dim("추론은 요청값 · 모델별 지원 상이 · 모델 변경 시 초기화"), dim("생성 후 고정  ·  CLI 기본 권한  ·  작업 전 별도 확인"))
 			}
 			lines = append(lines, dim("Enter 만들고 열기  ·  Tab 항목 이동  ·  Esc 취소"))
 			if f.err != "" {

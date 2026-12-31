@@ -34,8 +34,8 @@ type Duo struct {
 	cancel           context.CancelFunc
 }
 type DuoRole struct {
-	Role, Provider, Model, Pane, Code, Reason string
-	Connected                                 bool
+	Role, Provider, Model, Effort, Pane, Code, Reason string
+	Connected                                         bool
 }
 
 func (x *Duo) Team() store.EventTeam { return x.team }
@@ -281,6 +281,7 @@ func (x *Duo) Start(ctx context.Context) error {
 				if r.Model != "" {
 					args = append(args, "--model", r.Model)
 				}
+				args = append(args, r.EffortArgs()...)
 				return append([]string{"/usr/bin/env", bin}, args[1:]...)
 			}
 
@@ -307,7 +308,7 @@ func (x *Duo) Status(ctx context.Context) ([]DuoRole, error) {
 	}
 	var roles []DuoRole
 	for _, r := range x.team.Roles() {
-		out := DuoRole{Role: r.Role, Provider: r.Provider, Model: r.Model, Reason: "미연결"}
+		out := DuoRole{Role: r.Role, Provider: r.Provider, Model: r.Model, Effort: r.Effort, Reason: "미연결"}
 		for _, s := range ts[0].Sessions {
 			if s.Alias != r.Role || s.Provider != r.Provider {
 				continue

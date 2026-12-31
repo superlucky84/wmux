@@ -14,6 +14,7 @@ const noMainLabel = "⚠ 메인 없음"
 
 // mainChooser is the service and model part shared by the new-tower form and the /main screen.
 type mainChooser struct {
+	eventEffort int // index into store.EventEfforts for event creation only
 	providers   []mainProviderOption
 	required    bool // no "없음" choice: the screen exists to pick one
 	providerIdx int  // index into options()

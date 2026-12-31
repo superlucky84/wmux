@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -18,7 +19,38 @@ type EventTower struct {
 	Demo                        bool
 }
 
-type EventModel struct{ Provider, Model string }
+type EventModel struct {
+	Provider, Model string
+	Effort          string `json:",omitempty"`
+}
+
+// EventEfforts lists CLI requests. The selected model may impose further limits.
+func EventEfforts(provider string) []string {
+	levels := []string{"", "low", "medium", "high", "xhigh"}
+	switch provider {
+	case "claude":
+		return append(levels, "max")
+	case "antigravity":
+		return append(levels, "max", "none")
+	case "codex":
+		return levels
+	default:
+		return []string{""}
+	}
+}
+
+// EffortArgs is shared by the interactive session and isolated task runner.
+// Callers validate the whole team before launching either process.
+func (m EventModel) EffortArgs() []string {
+	if m.Effort == "" {
+		return nil
+	}
+	if m.Provider == "codex" {
+		return []string{"--config", `model_reasoning_effort="` + m.Effort + `"`}
+	}
+	return []string{"--effort", m.Effort}
+}
+
 type EventTeam struct {
 	Designer, Developer, Reviewer EventModel
 	CrossReview                   bool
@@ -135,6 +167,9 @@ func (t EventTeam) Validate() error {
 		return errors.New("교차 리뷰에는 별도 리뷰어를 지정할 수 없습니다")
 	}
 	for _, m := range t.Roles() {
+		if !slices.Contains(EventEfforts(m.Provider), m.Effort) {
+			return errors.New("지원하지 않는 추론 수준입니다")
+		}
 		if m.Executable() == "" || (m.Model != "" && !eventModelID.MatchString(m.Model)) {
 			return errors.New("지원하지 않는 협업 서비스 또는 모델입니다")
 		}
@@ -142,10 +177,14 @@ func (t EventTeam) Validate() error {
 	return nil
 }
 func (m EventModel) String() string {
-	if m.Model == "" {
-		return m.Provider + " (기본값)"
+	label := m.Provider + " (기본값)"
+	if m.Model != "" {
+		label = m.Provider + " / " + m.Model
 	}
-	return m.Provider + " / " + m.Model
+	if m.Effort != "" {
+		label += " · 추론 요청 " + m.Effort
+	}
+	return label
 }
 
 func IsEventTower(id string) bool {

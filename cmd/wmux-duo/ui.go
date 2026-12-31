@@ -659,7 +659,7 @@ func (m *eventUI) View() tea.View {
 	}
 	lines := []string{teal.Render(mode + "    " + clean(m.record.Name)), muted.Render(ansi.Truncate(clean(m.record.Project), w, "…"))}
 	for _, r := range m.roles {
-		lines = append(lines, m.roleTitle(r.Role)+"  ·  "+(store.EventModel{Provider: r.Provider, Model: r.Model}).String()+"  "+clean(r.Reason))
+		lines = append(lines, m.roleTitle(r.Role)+"  ·  "+(store.EventModel{Provider: r.Provider, Model: r.Model, Effort: r.Effort}).String()+"  "+clean(r.Reason))
 	}
 	f := m.flow
 	label, state := strings.TrimPrefix(f.label(), "## "), f.state

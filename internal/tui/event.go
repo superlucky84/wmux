@@ -41,10 +41,15 @@ func eventRoleLine(c *mainChooser, title string, focus, width int) string {
 	} else if _, ok := c.models[p]; !ok {
 		suffix = ""
 	}
-	return ansi.Truncate(title+"  "+chooserPrefix(focus == 0)+chooserChip(provider, true, focus == 0)+"  "+chooserPrefix(focus == 1)+chooserChip(model, true, focus == 1)+dim(suffix), width, "…")
+	effort := eventSelection(c).Effort
+	if effort == "" {
+		effort = "기본값"
+	}
+	level := " " + chooserPrefix(focus == 2) + chooserChip("추론 "+effort, true, focus == 2)
+	return ansi.Truncate(title+"  "+chooserPrefix(focus == 0)+chooserChip(provider, true, focus == 0)+"  "+chooserPrefix(focus == 1)+chooserChip(model, true, focus == 1)+dim(suffix), max(1, width-ansi.StringWidth(level)), "…") + level
 }
 func eventSelection(c *mainChooser) store.EventModel {
-	return store.EventModel{Provider: c.selectedProvider(), Model: c.selectedModel()}
+	return store.EventModel{Provider: c.selectedProvider(), Model: c.selectedModel(), Effort: store.EventEfforts(c.selectedProvider())[c.eventEffort]}
 }
 func eventBinary(binary string) string {
 	if !filepath.IsAbs(binary) {
@@ -148,7 +153,7 @@ func (p *Picker) eventKey(msg tea.Msg) tea.Cmd {
 			if commandKey(key) == "up" || commandKey(key) == "shift+tab" {
 				step = -1
 			}
-			fields := 2 + 2*len(f.eventRoles())
+			fields := 2 + 3*len(f.eventRoles())
 			f.focus = (f.focus + step + fields) % fields
 			f.name.Blur()
 			f.project.Blur()
@@ -158,7 +163,7 @@ func (p *Picker) eventKey(msg tea.Msg) tea.Cmd {
 			case 1:
 				return f.project.Focus()
 			}
-			return f.eventRoles()[(f.focus-2)/2].load(p.backend)
+			return f.eventRoles()[(f.focus-2)/3].load(p.backend)
 		case "enter":
 			name := strings.TrimSpace(f.name.Value())
 			if name == "" || strings.IndexFunc(name, unicode.IsControl) >= 0 {
@@ -187,13 +192,27 @@ func (p *Picker) eventKey(msg tea.Msg) tea.Cmd {
 	}
 	if f.focus >= 2 {
 		if ok {
-			c := f.eventRoles()[(f.focus-2)/2]
-			if f.focus%2 == 0 {
+			c := f.eventRoles()[(f.focus-2)/3]
+			switch (f.focus - 2) % 3 {
+			case 0:
 				if c.providerKey(commandKey(key)) {
+					c.eventEffort = 0
 					return c.load(p.backend)
 				}
-			} else {
+			case 1:
+				old := c.modelIdx
 				c.modelKey(commandKey(key))
+				if c.modelIdx != old {
+					c.eventEffort = 0
+				}
+			case 2:
+				n := len(store.EventEfforts(c.selectedProvider()))
+				switch commandKey(key) {
+				case "left", "h":
+					c.eventEffort = (c.eventEffort + n - 1) % n
+				case "right", "l", " ", "space":
+					c.eventEffort = (c.eventEffort + 1) % n
+				}
 			}
 		}
 		return nil

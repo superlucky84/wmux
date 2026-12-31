@@ -46,13 +46,24 @@ func fixture(name string) {
 	if name == "agy" {
 		choice.Provider = "antigravity"
 	}
+	for i, arg := range os.Args {
+		if i+1 >= len(os.Args) {
+			break
+		}
+		if arg == "--effort" && name != "codex" {
+			choice.Effort = os.Args[i+1]
+		}
+		if arg == "--config" && name == "codex" && strings.HasPrefix(os.Args[i+1], `model_reasoning_effort="`) {
+			choice.Effort = strings.TrimSuffix(strings.TrimPrefix(os.Args[i+1], `model_reasoning_effort="`), `"`)
+		}
+	}
 	switch {
 	case strings.Contains(args, "--help"):
 		out := os.Stdout
 		if name == "agy" {
 			out = os.Stderr
 		}
-		fmt.Fprintln(out, "--no-server --settings --disable-slash-commands --input-format --output-format stream-json --model --sandbox --ignore-user-config --ignore-rules --ephemeral --no-subagents --restricted --tools --strict-mcp-config --no-session-persistence dontAsk")
+		fmt.Fprintln(out, "--effort --config --no-server --settings --disable-slash-commands --input-format --output-format stream-json --model --sandbox --ignore-user-config --ignore-rules --ephemeral --no-subagents --restricted --tools --strict-mcp-config --no-session-persistence dontAsk")
 		return
 	case args == "login status":
 		fmt.Println("fixture")
@@ -147,6 +158,7 @@ func fixture(name string) {
 func TestDuoCoexistence(t *testing.T) {
 	agy := store.EventModel{Provider: "antigravity", Model: "gemini-fixture"}
 	for name, team := range map[string]store.EventTeam{
+		"effort":      {Designer: store.EventModel{Provider: "codex", Effort: "xhigh"}, Developer: store.EventModel{Provider: "antigravity", Model: "gemini-fixture", Effort: "medium"}, Reviewer: store.EventModel{Provider: "claude", Effort: "low"}},
 		"cross":       {CrossReview: true, Designer: store.EventModel{Provider: "codex", Model: "fixture-a"}, Developer: store.EventModel{Provider: "claude", Model: "sonnet"}},
 		"trio-codex":  {Designer: store.EventModel{Provider: "codex", Model: "fixture-design"}, Developer: store.EventModel{Provider: "codex", Model: "fixture-dev"}, Reviewer: store.EventModel{Provider: "claude"}},
 		"trio":        {Designer: store.EventModel{Provider: "codex"}, Developer: agy, Reviewer: store.EventModel{Provider: "claude", Model: "opus"}},
@@ -225,7 +237,7 @@ func runTeamFixture(t *testing.T, team store.EventTeam) {
 		t.Fatalf("%+v %v", roles, e)
 	}
 	for i, model := range team.Roles() {
-		if !roles[i].Connected || roles[i].Role != model.Role || roles[i].Provider != model.Provider || roles[i].Model != model.Model {
+		if !roles[i].Connected || roles[i].Role != model.Role || roles[i].Provider != model.Provider || roles[i].Model != model.Model || roles[i].Effort != model.Effort {
 			t.Fatal(roles)
 		}
 		if model.Model != "" {

@@ -134,3 +134,11 @@ E-01 환경에서 초기 단위 경쟁 검사는 25회, 최종 `go test -race -c
 - M-71은 설치본의 버전과 도움말만 조회했다. [지원표](DESIGN.md#v2-design)를 참조한다. 모델을 호출하지 않아 두 Phase의 비용 조건이나 실행값은 검증하지 않았다.
 - macOS sandbox-exec의 첫 시험에서 /bin/sh의 bash 위임이 거부됐다. /bin/bash를 직접 허용하고 실행해 구현자의 src 쓰기, 모든 역할의 DESIGN.md 쓰기 금지 및 /bin/echo 실행 금지, 리뷰어와 권한 없는 새 프로세스의 src 쓰기 금지를 확인했다. 셸 내장 명령까지 막는 정책은 아니다.
 - 수동 실사용과 재시작 복구는 미검증이다. 미리보기 절차는 [수동 검사](MANUAL_TEST_CHECKLIST.md#v2-checks)에 있다.
+
+<a id="e19"></a>
+## E-19 — 기존 이벤트 관제탑의 추론 요청값
+
+- 최초 저장 테스트는 Effort와 EffortArgs 미정의로 빌드 실패했다. 필드 추가 후 저장·검증, 기본값 생략, 역할별 선택, 모델 변경 시 초기화와 교차 리뷰 담당자 확인이 통과했다. 3인 생성 테스트는 추론 필드 추가로 바뀐 Tab 순서를 반영해 재검사했다.
+- 설치본의 격리 도움말을 읽는 TestInstalledEffortFlags와 모의 CLI를 쓰는 TestDuoCoexistence/effort가 통과했다. Codex xhigh, Antigravity medium, Claude low가 역할 창과 과제 실행에 전달됐다. 실모델 호출, 과금, 모델별 적용값 확인은 하지 않았다.
+- Codex 0.180.0의 exec 도움말은 일반 설정용 --config를 deprecated로 표시한다. 현재 저장소의 Codex probe와 같은 키를 사용했다. Claude Code 2.1.358의 --effort 목록과 Antigravity 1.6.7의 --effort 목록은 서로 달라 서비스별로 검증한다. 구버전 바이너리는 새 필드를 무시할 수 있다.
+- E-01 환경에서 `go test -tags duo ./...`와 `go vet -tags duo ./...`가 통과했다. 교차 리뷰 인자 검사와 설치본 옵션 검사는 별도로도 실행했다.

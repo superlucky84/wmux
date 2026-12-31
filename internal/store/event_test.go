@@ -124,3 +124,35 @@ func TestCrossReviewStorage(t *testing.T) {
 		t.Fatal("missing B")
 	}
 }
+
+func TestEventEffort(t *testing.T) {
+	team := EventTeam{}.Defaults()
+	data, _ := json.Marshal(team)
+	if strings.Contains(string(data), "Effort") {
+		t.Fatal(string(data))
+	}
+	for _, tc := range []struct{ provider, level, args string }{
+		{"codex", "xhigh", `--config model_reasoning_effort="xhigh"`},
+		{"claude", "high", "--effort high"},
+		{"antigravity", "none", "--effort none"},
+	} {
+		team.Designer = EventModel{Provider: tc.provider, Effort: tc.level}
+		if err := team.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(team.Designer.EffortArgs(), " "); got != tc.args {
+			t.Fatal(got)
+		}
+		data, err := json.Marshal(team)
+		var saved EventTeam
+		if err != nil || json.Unmarshal(data, &saved) != nil || saved != team {
+			t.Fatal(string(data), err)
+		}
+	}
+	for _, bad := range []EventModel{{Provider: "codex", Effort: "max"}, {Provider: "claude", Effort: "none"}, {Provider: "antigravity", Effort: "--help"}} {
+		team.Designer = bad
+		if team.Validate() == nil {
+			t.Fatal(bad)
+		}
+	}
+}

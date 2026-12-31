@@ -7,8 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/superlucky84/wmux/internal/store"
 )
 
 func TestGrant(t *testing.T) {
@@ -94,5 +97,27 @@ func TestDelayedCommandCanceled(t *testing.T) {
 	}
 	if _, e = os.Stat(filepath.Join(dir, "late")); !os.IsNotExist(e) {
 		t.Fatal("late write")
+	}
+}
+
+func TestCrossReviewEffort(t *testing.T) {
+	team := store.EventTeam{CrossReview: true, Designer: store.EventModel{Provider: "codex", Effort: "high"}, Developer: store.EventModel{Provider: "codex", Effort: "low"}}
+	for stage, level := range map[string]string{design: "low", implement: "high"} {
+		args, err := providerArgs(team, request{Stage: stage, Role: reviewer})
+		if err != nil || !strings.HasSuffix(strings.Join(args, " "), `--config model_reasoning_effort="`+level+`" -`) {
+			t.Fatal(stage, args, err)
+		}
+	}
+}
+
+func TestInstalledEffortFlags(t *testing.T) {
+	if os.Getenv("WMUX_DUO_CHECK_TOOLS") != "1" {
+		t.Skip("local CLI check")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	team := store.EventTeam{Designer: store.EventModel{Provider: "codex", Effort: "high"}, Developer: store.EventModel{Provider: "antigravity", Effort: "medium"}, Reviewer: store.EventModel{Provider: "claude", Effort: "low"}}
+	if err := checkTeam(ctx, team); err != nil {
+		t.Fatal(err)
 	}
 }

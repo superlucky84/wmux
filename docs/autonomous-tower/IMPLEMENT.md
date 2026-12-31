@@ -386,6 +386,33 @@ Files:
 - `spikes/eventv2/owned.go` (added)
 - `spikes/eventv2/owned_test.go` (added)
 
+## Phase 15 추가 — 기존 이벤트 관제탑의 역할별 추론 선택
+
+Refs: RQ-66, RQ-72, DC-77, DC-92, M-63, M-71
+
+- [x] 2인·3인·교차 리뷰에서 각 에이전트의 추론 요청값을 선택하고 보존한다. 역할 창과 격리 실행에 함께 전달한다.
+- [x] 기존 팀의 기본값, 설정 변경과 저장, 모의 CLI 인자, 설치본 도움말을 확인한다. [E-19](EXPERIMENTS.md#e19)에 범위를 기록한다.
+- [ ] 실제 모델별 적용값 확인은 별도 실사용 검증으로 남긴다. V2 자동 시작 조건은 유지한다.
+
+Files:
+- `README.md` (modified)
+- `cmd/wmux-duo/integration_test.go` (modified)
+- `cmd/wmux-duo/policy.go` (modified)
+- `cmd/wmux-duo/policy_test.go` (modified)
+- `cmd/wmux-duo/ui.go` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/autonomous-tower/REQUIREMENTS.md` (modified)
+- `internal/daemon/duo.go` (modified)
+- `internal/store/event.go` (modified)
+- `internal/store/event_test.go` (modified)
+- `internal/tui/event.go` (modified)
+- `internal/tui/event_test.go` (modified)
+- `internal/tui/mainchoice.go` (modified)
+- `internal/tui/picker.go` (modified)
+
 ## Phase 16 — 문서 폴더와 팀 생성 화면
 
 Refs: RQ-71, RQ-72, RQ-73, RQ-74, RQ-81, DC-84, DC-85, DC-86, M-68, M-69, M-70, M-71, M-72, M-73
@@ -439,5 +466,6 @@ Refs: RQ-71, RQ-72, RQ-73, RQ-74, RQ-75, RQ-76, RQ-77, RQ-78, RQ-79, RQ-80, RQ-8
 ## 현재 인계
 
 - `feat/event-tower-v2` · 운영 기준 `af926f9` (v0.2.17), 계획 `2f5b80c`. Phase 14·15 격리 모형의 결과는 E-17·18에 있다. 운영 관제탑이나 설치본은 변경하지 않았다.
+- 기존 이벤트 팀의 추론 선택은 E-19에서 검증했다. Phase 16에서는 같은 선택 규칙을 새 역할에 적용하고 외부 설계자 설정은 유지한다.
 - 다음은 Phase 16 문서 폴더와 팀 생성 화면이다. 실모델 실행값과 권한 회수가 미확인인 조합은 자동 시작을 막는다. 외부 설계자에게는 자동 전송하지 않는다.
 - DC-91~95는 미결정이다. 특히 모의 제출과 실사용 응답 식별을 구분한다. M-66·67 및 V2 실모델 검증은 남아 있다.

@@ -51,7 +51,7 @@ func TestEventRoleSelection(t *testing.T) {
 	pkey(p, tea.KeyF2)
 	ptext(p, "custom")
 	p.create.project.SetValue(t.TempDir())
-	for _, k := range []rune{tea.KeyTab, tea.KeyTab, tea.KeyRight, tea.KeyTab, tea.KeyRight, tea.KeyRight, tea.KeyTab, tea.KeyTab, tea.KeyRight} {
+	for _, k := range []rune{tea.KeyTab, tea.KeyTab, tea.KeyRight, tea.KeyTab, tea.KeyRight, tea.KeyRight, tea.KeyTab, tea.KeyTab, tea.KeyTab, tea.KeyRight} {
 		pkey(p, k)
 	}
 	first, second := p.create.roles[0], p.create.roles[1]
@@ -83,7 +83,7 @@ func TestAntigravityForBothRoles(t *testing.T) {
 	pkey(p, tea.KeyF2)
 	ptext(p, "Antigravity")
 	p.create.project.SetValue(t.TempDir())
-	for _, key := range []rune{tea.KeyTab, tea.KeyTab, tea.KeyLeft, tea.KeyTab, tea.KeyRight, tea.KeyTab, tea.KeyRight, tea.KeyTab, tea.KeyRight} {
+	for _, key := range []rune{tea.KeyTab, tea.KeyTab, tea.KeyLeft, tea.KeyTab, tea.KeyRight, tea.KeyTab, tea.KeyTab, tea.KeyRight, tea.KeyTab, tea.KeyRight} {
 		pkey(p, key)
 	}
 	if strings.Count(ansi.Strip(p.Render()), "gemini-fixture") != 2 {
@@ -158,7 +158,7 @@ func TestTrioSelection(t *testing.T) {
 	ctrl('t')
 	ptext(p, "three")
 	p.create.project.SetValue(t.TempDir())
-	for _, k := range []rune{tea.KeyTab, tea.KeyTab, tea.KeyTab, tea.KeyTab, tea.KeyLeft, tea.KeyTab, tea.KeyRight, tea.KeyTab, tea.KeyTab, tea.KeyRight} {
+	for _, k := range []rune{tea.KeyTab, tea.KeyTab, tea.KeyTab, tea.KeyTab, tea.KeyTab, tea.KeyLeft, tea.KeyTab, tea.KeyRight, tea.KeyTab, tea.KeyTab, tea.KeyTab, tea.KeyRight} {
 		pkey(p, k)
 	}
 	for _, label := range []string{"3인", "개발자", "gemini-fixture", "sonnet"} {
@@ -191,7 +191,7 @@ func TestCrossReviewSelection(t *testing.T) {
 	ctrl('r')
 	ptext(p, "cross")
 	p.create.project.SetValue(t.TempDir())
-	for _, k := range []rune{tea.KeyTab, tea.KeyTab, tea.KeyTab, tea.KeyRight, tea.KeyTab, tea.KeyRight, tea.KeyTab, tea.KeyRight} {
+	for _, k := range []rune{tea.KeyTab, tea.KeyTab, tea.KeyTab, tea.KeyRight, tea.KeyTab, tea.KeyTab, tea.KeyRight, tea.KeyTab, tea.KeyRight} {
 		pkey(p, k)
 	}
 	for _, label := range []string{"교차 리뷰", "A 설계·구현 리뷰", "B 구현·설계 리뷰", "gemini-fixture"} {
@@ -208,6 +208,41 @@ func TestCrossReviewSelection(t *testing.T) {
 	got := store.EventTowers(p.cfg.Home)
 	want := store.EventTeam{CrossReview: true, Designer: store.EventModel{Provider: "codex", Model: "gpt-5.4"}, Developer: store.EventModel{Provider: "antigravity", Model: "gemini-fixture"}}
 	if len(got) != 1 || got[0].Team != want || len(b.called("tower.create")) != 0 || len(eventRows(got, "교차 리뷰")) != 1 {
+		t.Fatal(got)
+	}
+}
+
+func TestEventEffortSelection(t *testing.T) {
+	p, _, _, _ := newTestPicker(t)
+	p.cfg.Binary = filepath.Join(p.cfg.Home, "wmux")
+	if err := os.WriteFile(p.cfg.Binary+"-duo", []byte("test"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	ptext(p, "n")
+	pkey(p, tea.KeyF2)
+	ptext(p, "effort")
+	p.create.project.SetValue(t.TempDir())
+	for range 4 {
+		pkey(p, tea.KeyTab)
+	}
+	pkey(p, tea.KeyLeft)
+	if !strings.Contains(ansi.Strip(p.Render()), "추론 xhigh") {
+		t.Fatal(p.Render())
+	}
+	pkey(p, tea.KeyUp)
+	pkey(p, tea.KeyRight)
+	if eventSelection(p.create.roles[0]).Effort != "" {
+		t.Fatal("effort survived model change")
+	}
+	pkey(p, tea.KeyTab)
+	pkey(p, tea.KeyLeft)
+	for range 3 {
+		pkey(p, tea.KeyTab)
+	}
+	pkey(p, tea.KeyRight)
+	pkey(p, tea.KeyEnter)
+	got := store.EventTowers(p.cfg.Home)
+	if len(got) != 1 || got[0].Team.Designer.Effort != "xhigh" || got[0].Team.Reviewer.Effort != "low" {
 		t.Fatal(got)
 	}
 }

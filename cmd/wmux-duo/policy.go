@@ -228,6 +228,7 @@ func providerArgs(team store.EventTeam, r request) ([]string, error) {
 	if choice.Model != "" {
 		args = append(args, "--model", choice.Model)
 	}
+	args = append(args, choice.EffortArgs()...)
 	if choice.Provider == "codex" {
 		args = append(args, "-")
 	}
@@ -292,6 +293,9 @@ func checkTeam(ctx context.Context, team store.EventTeam) error {
 			if role.Executable() == tool.name {
 				needed = true
 				custom = custom || role.Model != ""
+				if flags := role.EffortArgs(); len(flags) > 0 {
+					tool.required = append(tool.required, flags[0])
+				}
 			}
 		}
 		if !needed {
