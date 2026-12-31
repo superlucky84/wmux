@@ -108,23 +108,49 @@ func errorsIs(err, target error) bool { return errors.Is(err, target) }
 
 // Models lists the models the account can use, from the owned app-server (no model call).
 func (a *Adapter) Models(ctx context.Context) ([]string, error) {
+	models, err := a.ModelOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(models))
+	for _, m := range models {
+		ids = append(ids, m.ID)
+	}
+	return ids, nil
+}
+
+type ModelOption struct {
+	ID      string
+	Efforts []string
+}
+
+func (a *Adapter) ModelOptions(ctx context.Context) ([]ModelOption, error) {
 	app, err := a.server(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var answer struct {
 		Data []struct {
-			ID string `json:"id"`
+			ID      string `json:"id"`
+			Efforts []struct {
+				Level string `json:"reasoningEffort"`
+			} `json:"supportedReasoningEfforts"`
 		} `json:"data"`
 	}
 	if err := app.Call(ctx, "model/list", map[string]any{"limit": 100, "includeHidden": false}, &answer); err != nil {
 		return nil, err
 	}
-	var ids []string
+	var models []ModelOption
 	for _, m := range answer.Data {
 		if m.ID != "" && len(m.ID) <= 200 && !strings.ContainsAny(m.ID, "\r\n\t") {
-			ids = append(ids, m.ID)
+			option := ModelOption{ID: m.ID}
+			for _, effort := range m.Efforts {
+				if effort.Level != "" {
+					option.Efforts = append(option.Efforts, effort.Level)
+				}
+			}
+			models = append(models, option)
 		}
 	}
-	return ids, nil
+	return models, nil
 }

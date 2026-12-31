@@ -156,3 +156,22 @@ func TestEventEffort(t *testing.T) {
 		}
 	}
 }
+
+func TestEffortRequiresNewReader(t *testing.T) {
+	pair := EventTeam{}.Defaults()
+	pair.Designer.Effort = "high"
+	trio := pair
+	trio.Developer = pair.Reviewer
+	cross := EventTeam{Designer: pair.Designer, Developer: pair.Reviewer, CrossReview: true}
+	for _, team := range []EventTeam{pair, trio, cross} {
+		data, err := json.Marshal(team)
+		var roles []EventRole
+		if err != nil || json.Unmarshal(data, &roles) != nil || len(roles) != 1 || roles[0].Role != "effort-v1" {
+			t.Fatal(string(data))
+		}
+		var got EventTeam
+		if json.Unmarshal(data, &got) != nil || got != team {
+			t.Fatal(got)
+		}
+	}
+}

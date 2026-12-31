@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -267,8 +268,21 @@ func live(ctx context.Context, team store.EventTeam, r request, prompt string) (
 	return out.String(), nil
 }
 
+func preflightTeam(ctx context.Context, team store.EventTeam) error {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	return checkTeamOptions(ctx, team, true)
+}
+
+func hasOption(help, flag string) bool {
+	return slices.Contains(strings.FieldsFunc(help, func(r rune) bool { return strings.ContainsRune(" \n\t\r,=[]", r) }), flag)
+}
+
 func checkTools(ctx context.Context) error { return checkTeam(ctx, store.EventTeam{}.Defaults()) }
 func checkTeam(ctx context.Context, team store.EventTeam) error {
+	return checkTeamOptions(ctx, team, false)
+}
+func checkTeamOptions(ctx context.Context, team store.EventTeam, interactive bool) error {
 	if err := team.Validate(); err != nil {
 		return err
 	}
@@ -314,8 +328,26 @@ func checkTeam(ctx context.Context, team store.EventTeam) error {
 			tool.required = append(tool.required, "--model")
 		}
 		for _, flag := range tool.required {
-			if !strings.Contains(string(data), flag) {
+			if !strings.Contains(string(data), flag) || (flag == "--config" || flag == "--effort") && !hasOption(string(data), flag) {
 				return fmt.Errorf("%s 미지원: %s", tool.name, flag)
+			}
+		}
+		if interactive && tool.name == "codex" {
+			// Codex exec and the interactive CLI use different parsers.
+			help, err := isolated(ctx, dir, bin, "--help").CombinedOutput()
+			if err != nil {
+				return fmt.Errorf("codex 대화형 검사 실패: %w", err)
+			}
+			for _, role := range team.Roles() {
+				if role.Provider != "codex" {
+					continue
+				}
+				if role.Effort != "" && !hasOption(string(help), "--config") {
+					return errors.New("codex 대화형 추론 옵션 미지원")
+				}
+				if role.Model != "" && !hasOption(string(help), "--model") {
+					return errors.New("codex 대화형 모델 옵션 미지원")
+				}
 			}
 		}
 	}

@@ -386,7 +386,7 @@ Files:
 - `spikes/eventv2/owned.go` (added)
 - `spikes/eventv2/owned_test.go` (added)
 
-## Phase 15 추가 — 기존 이벤트 관제탑의 역할별 추론 선택
+### Phase 15 추가 — 기존 이벤트 관제탑의 역할별 추론 선택
 
 Refs: RQ-66, RQ-72, DC-77, DC-92, M-63, M-71
 
@@ -412,6 +412,34 @@ Files:
 - `internal/tui/event_test.go` (modified)
 - `internal/tui/mainchoice.go` (modified)
 - `internal/tui/picker.go` (modified)
+
+### Phase 15 리뷰 반영
+
+Refs: RQ-66, RQ-74, RQ-75, DC-77, DC-86, M-63, M-72, M-75
+
+- [x] 생성 전 검사 실패 시 설정 수정, 구버전 거부, 모델별 선택지, 분할 창 이동, 일시정지 이후 기존 응답 거부를 확인했다. [E-20](EXPERIMENTS.md#e20)
+
+Files:
+- `README.md` (modified)
+- `cmd/wmux-duo/main.go` (modified)
+- `cmd/wmux-duo/policy.go` (modified)
+- `cmd/wmux-duo/policy_test.go` (modified)
+- `cmd/wmux-duo/ui.go` (modified)
+- `docs/autonomous-tower/DESIGN.md` (modified)
+- `docs/autonomous-tower/EXPERIMENTS.md` (modified)
+- `docs/autonomous-tower/IMPLEMENT.md` (modified)
+- `docs/autonomous-tower/MANUAL_TEST_CHECKLIST.md` (modified)
+- `internal/daemon/main.go` (modified)
+- `internal/providers/codex/codex_test.go` (modified)
+- `internal/providers/codex/login.go` (modified)
+- `internal/store/event.go` (modified)
+- `internal/store/event_test.go` (modified)
+- `internal/tui/event.go` (modified)
+- `internal/tui/event_test.go` (modified)
+- `internal/tui/picker.go` (modified)
+- `spikes/eventv2/link.go` (modified)
+- `spikes/eventv2/main.go` (modified)
+- `spikes/eventv2/main_test.go` (modified)
 
 ## Phase 16 — 문서 폴더와 팀 생성 화면
 

@@ -1,11 +1,15 @@
 package tui
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -48,9 +52,41 @@ func eventRoleLine(c *mainChooser, title string, focus, width int) string {
 	level := " " + chooserPrefix(focus == 2) + chooserChip("추론 "+effort, true, focus == 2)
 	return ansi.Truncate(title+"  "+chooserPrefix(focus == 0)+chooserChip(provider, true, focus == 0)+"  "+chooserPrefix(focus == 1)+chooserChip(model, true, focus == 1)+dim(suffix), max(1, width-ansi.StringWidth(level)), "…") + level
 }
-func eventSelection(c *mainChooser) store.EventModel {
-	return store.EventModel{Provider: c.selectedProvider(), Model: c.selectedModel(), Effort: store.EventEfforts(c.selectedProvider())[c.eventEffort]}
+func eventLevels(c *mainChooser) []string {
+	levels := store.EventEfforts(c.selectedProvider())
+	for _, model := range c.models[c.selectedProvider()].Models {
+		if model.ID != "" && model.ID == c.selectedModel() && len(model.Efforts) > 0 {
+			return slices.DeleteFunc(levels, func(level string) bool { return level != "" && !slices.Contains(model.Efforts, level) })
+		}
+	}
+	return levels
 }
+
+func eventSelection(c *mainChooser) store.EventModel {
+	return store.EventModel{Provider: c.selectedProvider(), Model: c.selectedModel(), Effort: eventLevels(c)[c.eventEffort]}
+}
+
+// Run the companion's isolated checks before persisting an immutable team.
+// On failure the picker keeps the entire form editable.
+func checkEventTeam(bin string, team store.EventTeam) error {
+	data, err := json.Marshal(team)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, "check-team")
+	cmd.Stdin = bytes.NewReader(data)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		reason := strings.TrimSpace(string(out))
+		if reason == "" {
+			reason = err.Error()
+		}
+		return fmt.Errorf("설정 확인 실패 · %s", reason)
+	}
+	return nil
+}
+
 func eventBinary(binary string) string {
 	if !filepath.IsAbs(binary) {
 		return ""
@@ -170,7 +206,8 @@ func (p *Picker) eventKey(msg tea.Msg) tea.Cmd {
 				f.err = "관제탑 이름을 입력하세요."
 				return nil
 			}
-			if eventBinary(p.cfg.Binary) == "" {
+			bin := eventBinary(p.cfg.Binary)
+			if bin == "" {
 				f.err = "이벤트 협업 실행 파일이 없는 빌드입니다."
 				return nil
 			}
@@ -185,6 +222,11 @@ func (p *Picker) eventKey(msg tea.Msg) tea.Cmd {
 			}
 			project, demo := strings.TrimSpace(f.project.Value()), f.kind == 2
 			return func() tea.Msg {
+				if !demo && team.HasEffort() {
+					if err := checkEventTeam(bin, team); err != nil {
+						return eventCreated{err: err}
+					}
+				}
 				t, e := store.NewEventTower(p.cfg.Home, name, project, demo, team)
 				return eventCreated{t, e}
 			}
@@ -206,7 +248,7 @@ func (p *Picker) eventKey(msg tea.Msg) tea.Cmd {
 					c.eventEffort = 0
 				}
 			case 2:
-				n := len(store.EventEfforts(c.selectedProvider()))
+				n := len(eventLevels(c))
 				switch commandKey(key) {
 				case "left", "h":
 					c.eventEffort = (c.eventEffort + n - 1) % n

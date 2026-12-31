@@ -92,9 +92,27 @@ func (t EventTeam) Roles() []EventRole {
 	return append(roles, EventRole{"reviewer", t.Reviewer})
 }
 
+func (t EventTeam) HasEffort() bool {
+	return t.Designer.Effort != "" || t.Developer.Effort != "" || t.Reviewer.Effort != ""
+}
+
+// Older readers reject a single-element array. Do not let them silently
+// discard a requested effort when reading a bookmark or team.json.
+type wireTeam EventTeam
+type effortRecord struct {
+	Role string
+	Team wireTeam
+}
+
 // A legacy reader ignores an extra Developer field on an object. An ordered
 // role list instead makes it reject both the bookmark and the console config.
 func (t EventTeam) MarshalJSON() ([]byte, error) {
+	if t.HasEffort() {
+		if err := t.Validate(); err != nil {
+			return nil, err
+		}
+		return json.Marshal([]effortRecord{{"effort-v1", wireTeam(t)}})
+	}
 	if t.CrossReview {
 		if err := t.Validate(); err != nil {
 			return nil, err
@@ -112,6 +130,21 @@ func (t *EventTeam) UnmarshalJSON(data []byte) error {
 		var roles []EventRole
 		if err := json.Unmarshal(data, &roles); err != nil {
 			return err
+		}
+		if len(roles) == 1 && roles[0].Role == "effort-v1" {
+			var records []effortRecord
+			if err := json.Unmarshal(data, &records); err != nil {
+				return err
+			}
+			next := EventTeam(records[0].Team)
+			if !next.HasEffort() {
+				return errors.New("추론 설정이 누락됐습니다")
+			}
+			if err := next.Validate(); err != nil {
+				return err
+			}
+			*t = next
+			return nil
 		}
 		if len(roles) == 2 && roles[0].Role == "designer-code-reviewer" && roles[1].Role == "developer-design-reviewer" {
 			next := EventTeam{CrossReview: true, Designer: roles[0].EventModel, Developer: roles[1].EventModel}

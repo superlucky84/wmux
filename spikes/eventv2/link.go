@@ -16,6 +16,7 @@ type identity struct {
 }
 
 type observation struct {
+	automation                            int64
 	who                                   identity
 	sharing, paused, draft, normalPending bool
 	policy                                int
@@ -25,6 +26,7 @@ type observation struct {
 // The simulation holds the original receipt out of band. Text resembling an ID
 // never creates a receipt. A real provider still needs verified attribution.
 type receipt struct {
+	automation     int64
 	who            identity
 	event, request string
 	generation     uint64
@@ -90,7 +92,7 @@ func (l *link) hold(o observation) string {
 	switch {
 	case l.current.event == "":
 		return "연결 해제"
-	case l.halted || o.who != l.current.who || (l.sent && o.policy != l.current.policy):
+	case l.halted || o.who != l.current.who || (l.sent && (o.policy != l.current.policy || o.automation != l.current.automation)):
 		return "중단 · 연결 재확인 필요"
 	case !o.sharing:
 		return "원 관제탑 공유 꺼짐"
@@ -139,6 +141,7 @@ func (l *link) start(o observation) (receipt, bool) {
 	if l.hold(o) != "" || l.sent || l.current.request == "" {
 		return receipt{}, false
 	}
+	l.current.automation = o.automation
 	l.current.policy = o.policy
 	l.sent = true
 	return l.current, true

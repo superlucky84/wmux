@@ -30,8 +30,9 @@ type mainState struct {
 
 // ModelChoice is a model the user can pick for a tower's main agent.
 type ModelChoice struct {
-	ID    string `json:"id"`
-	Label string `json:"label,omitempty"`
+	ID      string   `json:"id"`
+	Label   string   `json:"label,omitempty"`
+	Efforts []string `json:"efforts,omitempty"`
 }
 
 // ModelList is a provider's choices: listed by the CLI, or documented aliases checked on first use.
@@ -64,12 +65,12 @@ func (d *Daemon) models(ctx context.Context, provider string) (ModelList, error)
 		if !ok {
 			return list, fmt.Errorf("%w: codex adapter not connected", controller.ErrInvalid)
 		}
-		ids, err := adapter.Models(ctx)
+		models, err := adapter.ModelOptions(ctx)
 		if err != nil {
 			return list, err
 		}
-		for _, id := range ids {
-			list.Models = append(list.Models, ModelChoice{ID: id})
+		for _, m := range models {
+			list.Models = append(list.Models, ModelChoice{ID: m.ID, Efforts: m.Efforts})
 		}
 		list.Listed = true
 		return list, nil

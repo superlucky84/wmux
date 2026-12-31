@@ -142,3 +142,8 @@ E-01 환경에서 초기 단위 경쟁 검사는 25회, 최종 `go test -race -c
 - 설치본의 격리 도움말을 읽는 TestInstalledEffortFlags와 모의 CLI를 쓰는 TestDuoCoexistence/effort가 통과했다. Codex xhigh, Antigravity medium, Claude low가 역할 창과 과제 실행에 전달됐다. 실모델 호출, 과금, 모델별 적용값 확인은 하지 않았다.
 - Codex 0.180.0의 exec 도움말은 일반 설정용 --config를 deprecated로 표시한다. 현재 저장소의 Codex probe와 같은 키를 사용했다. Claude Code 2.1.358의 --effort 목록과 Antigravity 1.6.7의 --effort 목록은 서로 달라 서비스별로 검증한다. 구버전 바이너리는 새 필드를 무시할 수 있다.
 - E-01 환경에서 `go test -tags duo ./...`와 `go vet -tags duo ./...`가 통과했다. 교차 리뷰 인자 검사와 설치본 옵션 검사는 별도로도 실행했다.
+
+<a id="e20"></a>
+## E-20 — Phase 15 리뷰 수정
+
+기존 JSON을 구버전이 읽는 문제, 분할 창의 다른 pane으로 이동하는 문제, 일시정지·재개 후 이전 응답 수락을 수정 전 재현했다. 수정 후 TestEffortRequiresNewReader, TestSplitDesignerAndPauseCycle, TestEventEffortSelection, TestEventModelLevels, TestInstalledEffortFlags, TestModelsComeFromTheAccountList가 통과했다. 실패 시 생성 화면 유지와 재시도를 확인했다. 모델의 실제 설정 수락 여부와 시작 후 장애 복구는 검증하지 않았다.

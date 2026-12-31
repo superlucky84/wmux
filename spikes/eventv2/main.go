@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -22,6 +23,7 @@ import (
 // Only this standalone process creates the test tower. The V2 side never
 // invites, transfers or writes to the controller or an agent's terminal.
 type lab struct {
+	db        *sql.DB
 	team      crew
 	client    tmux.Client
 	svc       *controller.Service
@@ -56,13 +58,18 @@ func (d *lab) observe(ctx context.Context) (observation, error) {
 	if c.Active != a.ref || c.Last != a.binding || c.ProjectRoot != a.project {
 		return observation{}, controller.ErrBindingChanged
 	}
+	// Pausing and resuming does not change the ordinary sharing generation.
+	var automation int64
+	if err := d.db.QueryRowContext(ctx, "SELECT coalesce(max(seq),0) FROM events WHERE controller_id=? AND kind='controller.automation'", a.owner).Scan(&automation); err != nil {
+		return observation{}, err
+	}
 	towers, err := d.svc.Towers(ctx)
 	if err != nil {
 		return observation{}, err
 	}
 	for _, t := range towers {
 		if t.ID == a.owner {
-			return observation{who: a, sharing: t.SharingEnabled, policy: t.PolicyGeneration, paused: t.AutomationPaused, activity: c.Activity}, nil
+			return observation{who: a, automation: automation, sharing: t.SharingEnabled, policy: t.PolicyGeneration, paused: t.AutomationPaused, activity: c.Activity}, nil
 		}
 	}
 	return observation{}, controller.ErrStaleMembership
@@ -200,7 +207,7 @@ func (d *lab) command(ctx context.Context, view, key string) (string, error) {
 	switch key {
 	case "1", "2":
 	case "a":
-		_, err = d.client.Run(ctx, "select-window", "-t", d.windows["designer"])
+		_, err = d.client.Run(ctx, "select-window", "-t", d.windows["designer"], ";", "select-pane", "-t", o.who.binding.PaneID)
 	case "idle":
 		if view == "designer" {
 			err = d.activity(ctx, controller.ActivityIdle)
@@ -338,7 +345,7 @@ func withLab(ctx context.Context, run func(*lab) error) error {
 	if err != nil {
 		return err
 	}
-	d := &lab{svc: controller.New(db.DB()), client: tmux.Client{Socket: filepath.Join(root, "tmux.sock")}}
+	d := &lab{db: db.DB(), svc: controller.New(db.DB()), client: tmux.Client{Socket: filepath.Join(root, "tmux.sock")}}
 	defer func() { d.client.Run(context.Background(), "kill-server") }()
 	if err = d.setup(ctx, root, exe); err != nil {
 		return err

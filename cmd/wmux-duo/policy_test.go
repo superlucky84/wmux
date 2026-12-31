@@ -117,7 +117,7 @@ func TestInstalledEffortFlags(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	team := store.EventTeam{Designer: store.EventModel{Provider: "codex", Effort: "high"}, Developer: store.EventModel{Provider: "antigravity", Effort: "medium"}, Reviewer: store.EventModel{Provider: "claude", Effort: "low"}}
-	if err := checkTeam(ctx, team); err != nil {
+	if err := preflightTeam(ctx, team); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -157,8 +157,9 @@ var mainProviderOptions = []mainProviderOption{
 }
 
 type modelChoice struct {
-	ID    string `json:"id"`
-	Label string `json:"label,omitempty"`
+	ID      string   `json:"id"`
+	Label   string   `json:"label,omitempty"`
+	Efforts []string `json:"efforts,omitempty"`
 }
 
 type modelListResult struct {

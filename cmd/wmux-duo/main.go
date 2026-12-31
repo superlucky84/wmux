@@ -6,6 +6,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/superlucky84/wmux/internal/daemon"
+	"github.com/superlucky84/wmux/internal/store"
 	"github.com/superlucky84/wmux/internal/transport"
 )
 
@@ -30,6 +32,13 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error {
+	if len(args) == 1 && args[0] == "check-team" {
+		var team store.EventTeam
+		if err := json.NewDecoder(io.LimitReader(in, 65536)).Decode(&team); err != nil {
+			return err
+		}
+		return preflightTeam(ctx, team)
+	}
 	if len(args) == 3 && args[0] == "ui" {
 		return runEventUI(ctx, args[1], args[2])
 	}

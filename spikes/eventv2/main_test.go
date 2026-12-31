@@ -145,3 +145,38 @@ func (d *lab) ask(t *testing.T, name, key, want string) error {
 	}
 	return nil
 }
+
+func TestSplitDesignerAndPauseCycle(t *testing.T) {
+	if _, err := exec.LookPath("tmux"); err != nil {
+		t.Skip(err)
+	}
+	ctx := t.Context()
+	err := withLab(ctx, func(d *lab) error {
+		id := d.original.binding.PaneID
+		if _, err := d.client.Run(ctx, "split-window", "-t", id, "sleep", "60"); err != nil {
+			return err
+		}
+		if err := d.ask(t, "event", "a", "일반 대화 중"); err != nil {
+			return err
+		}
+		out, err := d.client.Run(ctx, "display-message", "-p", "-t", "lab:", "#{pane_id}")
+		if err != nil || strings.TrimSpace(out) != id {
+			t.Errorf("wrong pane %s: %v", out, err)
+		}
+		if err := d.ask(t, "designer", "idle", "전달 가능"); err != nil {
+			return err
+		}
+		if err := d.ask(t, "event", "send", "응답 대기"); err != nil {
+			return err
+		}
+		for _, pause := range []bool{true, false} {
+			if err := d.svc.SetAutomationPaused(ctx, d.original.owner, pause, "test"); err != nil {
+				return err
+			}
+		}
+		return d.ask(t, "designer", "report", "응답 미반영")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

@@ -215,7 +215,7 @@ func TestCrossReviewSelection(t *testing.T) {
 func TestEventEffortSelection(t *testing.T) {
 	p, _, _, _ := newTestPicker(t)
 	p.cfg.Binary = filepath.Join(p.cfg.Home, "wmux")
-	if err := os.WriteFile(p.cfg.Binary+"-duo", []byte("test"), 0700); err != nil {
+	if err := os.WriteFile(p.cfg.Binary+"-duo", []byte("#!/bin/sh\necho unsupported >&2; exit 1\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	ptext(p, "n")
@@ -241,8 +241,24 @@ func TestEventEffortSelection(t *testing.T) {
 	}
 	pkey(p, tea.KeyRight)
 	pkey(p, tea.KeyEnter)
+	if p.create == nil || p.create.busy || !strings.Contains(p.create.err, "unsupported") || len(store.EventTowers(p.cfg.Home)) != 0 {
+		t.Fatal("failed preflight must leave form editable")
+	}
+	if err := os.WriteFile(p.cfg.Binary+"-duo", []byte("#!/bin/sh\ntest \"$1\" = check-team\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	pkey(p, tea.KeyEnter)
 	got := store.EventTowers(p.cfg.Home)
 	if len(got) != 1 || got[0].Team.Designer.Effort != "xhigh" || got[0].Team.Reviewer.Effort != "low" {
+		t.Fatal(got)
+	}
+}
+
+func TestEventModelLevels(t *testing.T) {
+	c := eventChooser("codex")
+	c.models["codex"] = modelListResult{Models: []modelChoice{{ID: "limited", Efforts: []string{"low", "high"}}}}
+	c.modelIdx = 1
+	if got := strings.Join(eventLevels(c), ","); got != ",low,high" {
 		t.Fatal(got)
 	}
 }

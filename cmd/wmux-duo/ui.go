@@ -151,7 +151,13 @@ func (m *eventUI) work(label string, fn func(context.Context) tea.Msg) tea.Cmd {
 }
 func (m *eventUI) connect(retry bool) tea.Cmd {
 	return m.work("역할별 연결 확인 중", func(ctx context.Context) tea.Msg {
-		e := m.team.Start(ctx)
+		var e error
+		if m.record.Team.HasEffort() {
+			e = preflightTeam(ctx, m.team.Team())
+		}
+		if e == nil {
+			e = m.team.Start(ctx)
+		}
 		if e == nil && retry {
 			e = m.team.RetryPair(ctx)
 		}
