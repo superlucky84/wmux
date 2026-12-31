@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/superlucky84/wmux/internal/daemon"
 	"github.com/superlucky84/wmux/internal/store"
 )
@@ -196,7 +197,69 @@ func TestCrossReviewScreen(t *testing.T) {
 	submit(reply{Body: "implementation"})
 	submit(reply{Verdict: "approve", Feedback: "구현 확인"})
 	m.choose(option{action: "read"})
-	if !strings.Contains(m.preview, "B · 승인  설계 확인") || !strings.Contains(m.preview, "A · 승인  구현 확인") {
+	if !strings.Contains(m.preview, "B · 승인\n│ 설계 확인") || !strings.Contains(m.preview, "A · 승인\n│ 구현 확인") {
 		t.Fatal(m.preview)
+	}
+}
+
+func TestCrossReviewLimitScreen(t *testing.T) {
+	team := store.EventTeam{CrossReview: true, Designer: store.EventModel{Provider: "codex"}, Developer: store.EventModel{Provider: "claude"}}
+	m := newEventUI(t.Context(), store.EventTower{Project: t.TempDir(), Team: team}, nil)
+	f := m.flow
+	check := func(e error) {
+		t.Helper()
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	check(f.begin("goal"))
+	submit := func(a reply) { t.Helper(); check(f.accept(t.Context(), f.pending, a)) }
+	submit(reply{Body: "## Phase 1 — first"})
+	submit(reply{Verdict: "approve", Feedback: "설계확인"})
+	check(f.decide("approve", f.ticket, "1 output.txt"))
+	for i := 0; i < 3; i++ {
+		submit(reply{Body: "draft"})
+		submit(reply{Verdict: "revise", Feedback: "수정필요"})
+	}
+	submit(reply{Body: "edited"})
+	last := "검토의견\nA · 승인\n사용자 · 수정 요청\n" + strings.Repeat("긴문장", 600) + "\n마지막줄"
+	_, cmd := m.Update(result{event: f.pending, answer: reply{Verdict: "revise", Feedback: last}})
+	if cmd != nil || !f.limitReached || f.revisions != 3 || f.ticket != "" || f.pending.ID != "" || f.feedback != last || len(f.phaseReviews) != 4 || f.phaseReviews[3].Decision != "revise" {
+		t.Fatal("revision limit did not stop safely")
+	}
+	for _, width := range []int{100, 32, 65} {
+		m.Update(tea.WindowSizeMsg{Width: width, Height: 16})
+		for _, want := range []string{"마지막 반려 사유", "│ 마지막줄", "│ A · 승인", "│ 사용자 · 수정 요청", "B · 승인\n│ 설계확인", "A · 수정 요청\n│ 검토의견"} {
+			if !strings.Contains(m.preview, want) {
+				t.Fatalf("missing %q at width %d", want, width)
+			}
+		}
+		for _, line := range strings.Split(m.preview, "\n") {
+			if strings.HasPrefix(line, "│ ") && ansi.StringWidth(line) > width-6 {
+				t.Fatalf("quote overflows width %d: %q", width, line)
+			}
+			if strings.Contains(line, "긴") && !strings.HasPrefix(line, "│ ") || line == "A · 승인" || line == "사용자 · 수정 요청" {
+				t.Fatal("unquoted review", line)
+			}
+		}
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.items[0].action != "read" {
+		t.Fatal(m.items)
+	}
+	for _, it := range m.items {
+		switch it.action {
+		case "tested", "phase", "note", "finish":
+			t.Fatal(it)
+		}
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.page != "review" || !strings.Contains(m.preview, "마지막줄") {
+		t.Fatal("last review inaccessible")
+	}
+	check(f.begin("next"))
+	m.menu()
+	if m.preview != "" || f.limitReached || len(f.phaseReviews) != 0 || len(f.designReviews) != 0 || m.items[0].action == "read" {
+		t.Fatal("stale review")
 	}
 }

@@ -412,3 +412,40 @@ func TestCrossReviewExistingPlan(t *testing.T) {
 		t.Fatal(f.pending)
 	}
 }
+
+func TestCrossReviewHistoryBounds(t *testing.T) {
+	f := newFlow(t.TempDir())
+	f.mode = store.EventCrossReview
+	if err := f.begin("first"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 11; i++ {
+		f.remember("user", "revise", strings.Repeat("x", i))
+	}
+	if len(f.designReviews) != 10 || f.designReviews[0].Feedback != "xx" || f.designReviews[9].Feedback != "xxxxxxxxxxx" {
+		t.Fatal(f.designReviews)
+	}
+	exact := strings.Repeat("가", 1365) + "a"
+	f.remember(developer, "approve", exact)
+	if f.designReviews[9].Feedback != exact {
+		t.Fatal("exact fit truncated")
+	}
+	if err := f.accept(t.Context(), f.pending, reply{Body: "## Phase 1 — first"}); err != nil {
+		t.Fatal(err)
+	}
+	full := strings.Repeat("한", 1400) + "마지막의견"
+	if err := f.accept(t.Context(), f.pending, reply{Verdict: "revise", Feedback: full}); err != nil {
+		t.Fatal(err)
+	}
+	short := f.designReviews[9].Feedback
+	if short != strings.Repeat("한", 1364)+"…" || len(short) > 4096 || f.feedback != full || !strings.Contains(f.prompt(), full) {
+		t.Fatal("history truncation or latest feedback failure")
+	}
+	f.stop("stop")
+	if err := f.begin("second"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.designReviews) != 0 || len(f.phaseReviews) != 0 || f.feedback != "" || strings.Contains(f.prompt(), "마지막의견") {
+		t.Fatal("previous history retained")
+	}
+}

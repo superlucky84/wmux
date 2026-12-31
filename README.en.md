@@ -14,7 +14,7 @@ Press `Ctrl+E` once for live collaboration. The default team combines design and
 
 Press `Ctrl+R` in the live creation form to select **two-agent cross-review**. Press it again for the default pair. A writes the design and B reviews it. Once you approve a phase and its files, B implements it and A reviews it. Each revision goes back to the author and then to the other agent for another review. Selecting an existing `IMPLEMENT.md` skips design review.
 
-Each task uses a separate model call. Calls include up to ten recent reviews and revision requests for the design and ten for the current phase. This history is cleared when you close the collaboration screen.
+Each task uses a separate model call. Calls include up to ten recent reviews and revision requests for the design and ten for the current phase. This history is cleared when you close the collaboration screen. If the reviewer requests another revision after three automatic fixes, work stops. You can reopen the full final feedback and review history until you start another task or close the screen.
 
 Use Tab to check the project path and move through the provider and model fields for each role. Use Left and Right to select a Codex model, Antigravity model or Claude alias, or keep the CLI default. Multiple roles can use the same provider. Enter starts one session per role and locks these choices. If Antigravity requests workspace trust, review it in the role window and recheck the connection from the tower. Use a disposable project copy. Approved files are replaced in full. Detach with `Ctrl+B` then `D` to resume later.
 

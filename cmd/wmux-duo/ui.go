@@ -189,6 +189,7 @@ func (m *eventUI) dispatch() tea.Cmd {
 }
 func (m *eventUI) set(page string) {
 	m.page = page
+	m.preview = ""
 	m.cursor = 0
 	m.scroll = 0
 	m.items = nil
@@ -205,7 +206,9 @@ func (m *eventUI) menu() {
 	m.set("menu")
 	f := m.flow
 	ready := m.connected()
-	if m.lastError != "" {
+	if f.limitReached {
+		m.add("마지막 반려 사유와 검토 기록 읽기", "read", "")
+	} else if m.lastError != "" {
 		m.add("마지막 오류와 적용 내역 보기", "error", "")
 	}
 	if m.recovery {
@@ -362,36 +365,8 @@ func (m *eventUI) choose(o option) tea.Cmd {
 		m.set("read")
 		m.preview = m.lastError
 	case "read":
-		m.set("read")
-		var b strings.Builder
-		fmt.Fprintf(&b, "리뷰  %s\n\n", m.flow.feedback)
-		if m.record.Team.CrossReview {
-			writeNotes := func(title string, history []reviewNote) {
-				if len(history) == 0 {
-					return
-				}
-				fmt.Fprintf(&b, "── %s 검토 기록 ──\n", title)
-				for _, note := range history {
-					source := map[string]string{designer: "A", developer: "B", "user": "사용자"}[note.Source]
-					decision := "수정 요청"
-					if note.Decision == "approve" {
-						decision = "승인"
-					}
-					fmt.Fprintf(&b, "%s · %s  %s\n", source, decision, note.Feedback)
-				}
-				b.WriteString("\n")
-			}
-			writeNotes("설계", m.flow.designReviews)
-			writeNotes("현재 Phase", m.flow.phaseReviews)
-		}
-		files := m.flow.files
-		if len(files) == 0 {
-			files = []fileGrant{m.flow.approved}
-		}
-		for _, g := range files {
-			fmt.Fprintf(&b, "── %s ──\n%s\n", g.path, g.before)
-		}
-		m.preview = b.String()
+		m.set("review")
+		m.preview = m.reviewText()
 	case "retry":
 		return m.connect(true)
 	case "attach":
@@ -401,6 +376,51 @@ func (m *eventUI) choose(o option) tea.Cmd {
 	}
 	return nil
 }
+
+// Wrap before quoting so a continuation line cannot look like a decision.
+func quoteReview(text string, width int) string {
+	wrapped := ansi.Hardwrap(clean(text), max(1, width-2), true)
+	return "│ " + strings.ReplaceAll(wrapped, "\n", "\n│ ")
+}
+
+func (m *eventUI) reviewText() string {
+	f := m.flow
+	w := max(16, m.width-6)
+	var b strings.Builder
+	if f.limitReached {
+		b.WriteString("자동 수정 3회 도달 · 작업 중단\n마지막 반려 사유\n")
+	} else {
+		b.WriteString("최근 리뷰\n")
+	}
+	b.WriteString(quoteReview(f.feedback, w))
+	b.WriteString("\n\n")
+	writeNotes := func(title string, history []reviewNote) {
+		if len(history) == 0 {
+			return
+		}
+		fmt.Fprintf(&b, "── %s 검토 기록 ──\n", title)
+		for _, note := range history {
+			source := map[string]string{designer: "A", developer: "B", "user": "사용자"}[note.Source]
+			decision := "수정 요청"
+			if note.Decision == "approve" {
+				decision = "승인"
+			}
+			fmt.Fprintf(&b, "%s · %s\n%s\n", source, decision, quoteReview(note.Feedback, w))
+		}
+		b.WriteString("\n")
+	}
+	writeNotes("설계", f.designReviews)
+	writeNotes("현재 Phase", f.phaseReviews)
+	files := f.files
+	if len(files) == 0 {
+		files = []fileGrant{f.approved}
+	}
+	for _, g := range files {
+		fmt.Fprintf(&b, "── %s ──\n%s\n", g.path, g.before)
+	}
+	return b.String()
+}
+
 func (m *eventUI) confirmNow() tea.Cmd {
 	var e error
 	switch m.action {
@@ -449,6 +469,9 @@ func (m *eventUI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width = v.Width
+		if m.page == "review" {
+			m.preview = m.reviewText()
+		}
 		m.height = v.Height
 		m.input.SetWidth(max(8, v.Width-10))
 		return m, nil
@@ -480,6 +503,10 @@ func (m *eventUI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if err != nil {
 			m.flow.stop("작업 중단")
+			if m.flow.limitReached {
+				m.lastError = ""
+				return m, m.choose(option{action: "read"})
+			}
 			m.lastError = err.Error()
 			m.set("read")
 			m.preview = m.lastError
@@ -559,7 +586,7 @@ func (m *eventUI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.page == "confirm" && key == "y" {
 		return m, m.confirmNow()
 	}
-	if m.page == "read" || m.page == "confirm" {
+	if m.page == "read" || m.page == "review" || m.page == "confirm" {
 		switch key {
 		case "down", "j":
 			m.scroll++
@@ -684,7 +711,7 @@ func (m *eventUI) View() tea.View {
 	case m.page == "goal" || m.page == "note" || m.page == "new":
 		body = []string{m.input.View()}
 		hint = "Enter 계속   Esc 취소"
-	case m.page == "read":
+	case m.page == "read" || m.page == "review":
 		body = []string{clean(m.preview)}
 		hint = "↑↓ / PgUp PgDn 스크롤   Esc 돌아가기"
 	default:

@@ -43,7 +43,7 @@ func (f *flow) remember(source, decision, note string) {
 	}
 	const limit = 4096
 	if len(note) > limit {
-		note = strings.ToValidUTF8(note[:limit], "") + "…"
+		note = strings.ToValidUTF8(note[:limit-len("…")], "") + "…"
 	}
 	*history = append(*history, reviewNote{source, decision, note})
 	if len(*history) > 10 {
@@ -54,7 +54,7 @@ func (f *flow) remember(source, decision, note string) {
 type flow struct {
 	mode                                store.EventMode
 	designReviews, phaseReviews         []reviewNote
-	tested                              bool
+	limitReached, tested                bool
 	revisions                           int
 	approved                            fileGrant
 	reviewed                            request
@@ -175,16 +175,17 @@ func (f *flow) accept(ctx context.Context, r request, a reply) error {
 }
 
 func (f *flow) revise(r request, note string, auto bool) error {
-	if auto && f.revisions >= 3 {
-		return errors.New("단계 수정 한도 3회 도달")
-	}
 	if strings.TrimSpace(note) == "" || !validText(note) {
 		return errors.New("수정 사유 필요")
 	}
 	f.ticket = ""
 	if auto {
-		f.revisions++
 		f.remember(r.worker(f.mode), "revise", note)
+		if f.revisions >= 3 {
+			f.limitReached = true
+			return errors.New("단계 수정 한도 3회 도달")
+		}
+		f.revisions++
 	} else {
 		f.remember("user", "revise", note)
 	}
